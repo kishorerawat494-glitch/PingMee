@@ -1,0 +1,38 @@
+name: Close verified PingMee build branch
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pingmee-close-validation.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  cleanup:
+    if: github.repository == 'kishorerawat494-glitch/PingMee'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Retire the temporary validation branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo='kishorerawat494-glitch/PingMee'
+          branch='ci/pingmee-build-verification'
+          expected='e09de6e8a14d5d61d639042b12601a28ef49b7c1'
+          for id in 48001226438 48001226473; do
+            for i in $(seq 1 26); do
+              status="$(gh api "repos/$repo/actions/runs/$id" --jq .status)"
+              if [[ "$status" == completed ]]; then break; fi
+              sleep 10
+            done
+            test "$status" = completed
+          done
+          actual="$(gh api "repos/$repo/git/ref/heads/$branch" --jq .object.sha)"
+          test "$actual" = "$expected"
+          relationship="$(gh api "repos/$repo/compare/$expected...${GITHUB_SHA}" --jq .status)"
+          test "$relationship" = ahead
+          gh api --method DELETE "repos/$repo/git/refs/heads/$branch"

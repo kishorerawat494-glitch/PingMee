@@ -11,9 +11,6 @@ on:
         options:
           - qa
           - release
-  push:
-    branches:
-      - ci/pingmee-build-verification
 
 permissions:
   contents: read

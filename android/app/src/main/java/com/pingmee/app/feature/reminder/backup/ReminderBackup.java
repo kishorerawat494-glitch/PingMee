@@ -17,8 +17,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class ReminderBackup {
-    private static final int MAX_ROWS=500, MAX_BYTES=950000;
-    public static final String PREFS="pingmee-reminder-backup";
+    private static final int MAX_ROWS=5000, MAX_BYTES=12000000;
+    public static final String PREFS="pingmee-personal-live-v3";
     private static final java.util.concurrent.locks.ReentrantLock SERIAL=new java.util.concurrent.locks.ReentrantLock();
     private final Context app;
     private final AuthGateway auth;
@@ -34,14 +34,8 @@ public final class ReminderBackup {
     public String status(){
         String owner=auth.backupOwner();
         if(owner.isEmpty()||!auth.status().optBoolean("signedIn",false))return "";
-        if(owner.equals(prefs.getString("consent","")))return "Backup pending";
-        if(enabled()){
-            if(prefs.getBoolean("conflict",false))return "Newer backup kept";
-            if(prefs.getString("generation","").equals(prefs.getString("saved_generation","-"))&&prefs.contains("hash"))return "Backed up";
-            if(owner.equals(statusOwner)&&java.util.Arrays.asList("Backup limit reached; reminders stay on this phone","No reminders to back up yet").contains(status))return status;
-            return "Backup pending";
-        }
-        return owner.equals(statusOwner)&&!status.isEmpty()?status:"Not backed up";
+        if(owner.equals(statusOwner)&&!status.isEmpty())return status;
+        return enabled()?"Waiting to sync":"Task sync ready";
     }
     public boolean enabled(){String owner=auth.backupOwner();return !owner.isEmpty()&&owner.equals(prefs.getString("owner",""))&&prefs.getBoolean("enabled",false);}
     private void message(String owner,String next,Runnable changed){
@@ -51,14 +45,20 @@ public final class ReminderBackup {
     }
     public void pause(String owner,Runnable changed){
         if(!owner.equals(auth.backupOwner()))return;
-        SharedPreferences.Editor edit=prefs.edit().remove("consent");
+        SharedPreferences.Editor edit=prefs.edit().remove("consent").putBoolean("paused-"+owner,true);
         if(owner.equals(prefs.getString("owner","")))edit.putBoolean("enabled",false);
-        edit.commit();ReminderBackupJob.cancel(app);message(owner,"Backup paused",changed);
+        edit.commit();ReminderBackupJob.cancel(app);message(owner,"Task sync paused",changed);
     }
     public boolean requested(){String owner=auth.backupOwner();return enabled()||(!owner.isEmpty()&&owner.equals(prefs.getString("consent","")));}
     public void refresh(String consentOwner,Runnable changed,Runnable restored){
         if(consentOwner!=null&&!consentOwner.isEmpty()&&consentOwner.equals(auth.backupOwner())){
             prefs.edit().putString("consent",consentOwner).commit();
+        }
+        final String current=auth.backupOwner();
+        if(!current.isEmpty()&&(!prefs.getBoolean("paused-"+current,false)||current.equals(consentOwner))
+           &&(!current.equals(prefs.getString("owner",""))||!enabled())){
+            prefs.edit().putString("owner",current).putBoolean("enabled",true)
+                .putString("generation",java.util.UUID.randomUUID().toString()).remove("paused-"+current).commit();
         }
         if((consentOwner!=null||requested())&&!prefs.getBoolean("conflict",false))ReminderBackupJob.enqueue(app);
         if(!ReminderBackupJob.online(app)||!busy.compareAndSet(false,true))return;
@@ -68,97 +68,114 @@ public final class ReminderBackup {
             }finally{busy.set(false);}
         });}catch(java.util.concurrent.RejectedExecutionException e){busy.set(false);}
     }
-    // Returns true only when durable work still needs retrying. No notifications or alarm changes on sync failure.
+    // Device data is an alarm/offline cache. All cloud operations are per-task and
+    // authenticated to the current account; an entire backup is never uploaded.
     public boolean sync(boolean job,java.util.function.BooleanSupplier cancelled,Runnable changed,Runnable restored){
-        if(cancelled.getAsBoolean())return false;
-        if(!ReminderBackupJob.online(app))return requested();
+        if(cancelled.getAsBoolean()||!ReminderBackupJob.online(app))return requested();
         if(!SERIAL.tryLock())return requested();
         String account=auth.backupOwner();
         try{
-            if(account.isEmpty()||cancelled.getAsBoolean())return false;
-            String bound=prefs.getString("owner","");
-            boolean consent=account.equals(prefs.getString("consent",""));
-            if(!bound.isEmpty()&&!bound.equals(account)){
-                if(consent)prefs.edit().remove("consent").apply();
-                message(account,"Backup belongs to another account on this phone",changed);return false;
-            }
-            boolean on=enabled();
-            if(!on&&!consent&&(job||!bound.isEmpty()))return false;
-            if(prefs.getBoolean("conflict",false)&&on&&!consent)return false;
+            if(account.isEmpty()||!account.equals(store.scope())||cancelled.getAsBoolean())return false;
+            if(prefs.getBoolean("paused-"+account,false)&&!account.equals(prefs.getString("consent","")))return false;
+            prefs.edit().putString("owner",account).putBoolean("enabled",true).putBoolean("conflict",false)
+                .remove("paused-"+account).remove("consent").commit();
             AuthGateway.BackupSession session=auth.backupSession();
             if(session==null||!account.equals(session.owner())||cancelled.getAsBoolean())return false;
             String generation=prefs.getString("generation","");
-            List<ReminderStore.Reminder> local=store.all();
-            if(bound.isEmpty()){
-                JSONObject remote=auth.readReminderBackup(session);
-                String revision=remote.optString("revision");
-                if(!account.equals(auth.backupOwner())||cancelled.getAsBoolean())return false;
-                if(job&&!account.equals(prefs.getString("consent","")))return false;
-                if(!revision.isEmpty()){
-                    if(!local.isEmpty()){
-                        prefs.edit().remove("consent").apply();
-                        message(account,"Existing cloud backup kept; this phone already has reminders",changed);return false;
-                    }
-                    List<ReminderStore.Reminder> rows=decode(remote.getJSONObject("payload"));
-                    synchronized(auth){
-                        if(!account.equals(auth.backupOwner())||cancelled.getAsBoolean()||!store.restoreBackupIfEmpty(rows))return false;
-                        if(!prefs.edit().putString("owner",account).putBoolean("enabled",true).remove("consent")
-                            .putString("revision",revision).putString("hash",hash(encode(rows)))
-                            .putString("saved_generation",generation).commit())return true;
-                    }
-                    message(account,"Reminders restored",changed);restored.run();
-                    return !generation.equals(prefs.getString("generation",""));
-                }
-                if(!consent){message(account,"Not backed up",changed);return false;}
-                if(!account.equals(prefs.getString("consent","")))return false;
-                if(!prefs.edit().putString("owner",account).putBoolean("enabled",true).remove("consent")
-                    .putString("revision","").remove("hash").commit())return true;
-            }else if(consent){
-                if(!account.equals(prefs.getString("consent","")))return false;
-                if(!prefs.edit().putBoolean("enabled",true).remove("consent").commit())return true;
+            String stateKey="tasks-basis-"+account;
+            JSONObject basis=new JSONObject(prefs.getString(stateKey,"{}"));
+            java.util.Map<String,JSONObject> local=index(encode(store.all()).getJSONArray("reminders"));
+            java.util.Map<String,JSONObject> remote=fetch(session,cancelled);
+            java.util.Set<String> keys=new java.util.TreeSet<>(local.keySet());
+            java.util.Iterator<String> oldKeys=basis.keys();while(oldKeys.hasNext())keys.add(oldKeys.next());
+            boolean conflict=false,wrote=false;
+            for(String id:keys){
+                if(cancelled.getAsBoolean()||!account.equals(auth.backupOwner())||!account.equals(store.scope()))return false;
+                JSONObject prior=basis.optJSONObject(id), phone=local.get(id), cloud=remote.get(id);
+                String h=fingerprint(phone), current=fingerprint(cloud);
+                String baseHash=prior==null?null:prior.optString("hash");
+                long baseVersion=prior==null?0:prior.optLong("revision");
+                long remoteVersion=cloud==null?0:cloud.optLong("revision");
+                TaskSyncDecision.Action action=TaskSyncDecision.decide(h,current,baseHash,baseVersion,remoteVersion);
+                if(action==TaskSyncDecision.Action.CONFLICT){conflict=true;continue;}
+                if(action!=TaskSyncDecision.Action.SAVE&&action!=TaskSyncDecision.Action.DELETE)continue;
+                String operation=action==TaskSyncDecision.Action.DELETE?"delete":"save";
+                String mutation=java.util.UUID.nameUUIDFromBytes((id+"|"+baseVersion+"|"+operation+"|"+h).getBytes(StandardCharsets.UTF_8)).toString();
+                JSONObject ack=auth.writePersonalTask(session,id,baseVersion,mutation,operation,phone);
+                if(ack.optBoolean("ok")){
+                    if(phone==null)basis.remove(id);
+                    else basis.put(id,new JSONObject().put("hash",h).put("revision",ack.getLong("revision")));
+                    // Persist only hashes and revisions, not another task backup.
+                    if(!prefs.edit().putString(stateKey,basis.toString()).commit())return true;
+                    wrote=true;
+                }else if(ack.optBoolean("conflict")||ack.optBoolean("missing")){
+                    conflict=true;wrote=true;
+                }else return true;
             }
-            if(!enabled()||!account.equals(auth.backupOwner())||cancelled.getAsBoolean())return false;
-            if(local.size()>MAX_ROWS){message(account,"Backup limit reached; reminders stay on this phone",changed);return false;}
-            JSONObject payload=encode(local);
-            decode(payload);
-            String digest=hash(payload);
-            if(digest.equals(prefs.getString("hash",""))){
-                prefs.edit().putString("saved_generation",generation).apply();message(account,"Backed up",changed);
-                return !generation.equals(prefs.getString("generation",""));
+            if(wrote)remote=fetch(session,cancelled);
+            if(cancelled.getAsBoolean()||!account.equals(auth.backupOwner())||!account.equals(store.scope()))return false;
+            JSONObject accepted=new JSONObject();
+            JSONArray rows=new JSONArray();
+            for(var entry:remote.entrySet()){
+                JSONObject row=entry.getValue();
+                accepted.put(entry.getKey(),new JSONObject().put("hash",fingerprint(row)).put("revision",row.getLong("revision")));
+                rows.put(row);
             }
-            String expected=prefs.getString("revision","");
-            if(local.isEmpty()&&expected.isEmpty()){message(account,"No reminders to back up yet",changed);return false;}
-            JSONObject saved=auth.saveReminderBackup(session,payload,expected);
-            String revision=saved.optString("revision");
-            if(saved.optBoolean("conflict")){
-                // A previous attempt may have committed before Android stopped it.
-                // Only acknowledge when the cloud data is exactly this snapshot.
-                JSONObject remote=auth.readReminderBackup(session);
-                JSONObject previous=remote.optJSONObject("payload");
-                if(previous!=null&&digest.equals(hash(encode(decode(previous))))){
-                    revision=remote.optString("revision");
-                }else{
-                    prefs.edit().putBoolean("conflict",true).apply();
-                    message(account,"Newer backup kept",changed);return false;
-                }
-            }
-            if(!revision.matches("[0-9a-fA-F-]{36}")||!account.equals(auth.backupOwner()))return false;
-            if(!prefs.edit().putString("revision",revision).putString("hash",digest).putBoolean("conflict",false)
-                .putString("saved_generation",generation).commit())return true;
-            message(account,"Backed up",changed);
+            List<ReminderStore.Reminder> restoredRows=decode(new JSONObject().put("version",1).put("reminders",rows));
+            List<Long> alarmChanges=store.applyCloudSnapshot(account,currentRows->{
+                try{return sameRows(local,index(encode(currentRows).getJSONArray("reminders")));}catch(Exception invalid){return false;}
+            },restoredRows);
+            if(alarmChanges==null)return true;
+            if(!prefs.edit().putString(stateKey,accepted.toString()).putString("saved_generation",generation).commit())return true;
+            for(long id:alarmChanges)com.pingmee.app.feature.reminder.alarm.AlertEngine.clear(app,id);
+            if(!sameRows(local,remote)){restored.run();}
+            message(account,conflict?"This task changed on another phone. Latest saved version kept.":"Synced",changed);
             return !generation.equals(prefs.getString("generation",""));
-        }catch(IllegalArgumentException e){return false;}
-        catch(Exception e){
-            if(requested())message(account,"Backup pending",changed);
+        }catch(Exception e){
+            if(requested())message(account,"Waiting to sync",changed);
             return requested();
         }finally{SERIAL.unlock();}
+    }
+    private java.util.Map<String,JSONObject> fetch(AuthGateway.BackupSession session,java.util.function.BooleanSupplier cancelled)throws Exception{
+        java.util.Map<String,JSONObject> result=new java.util.TreeMap<>();
+        String after=null;
+        for(int page=0;page<1000;page++){
+            if(cancelled.getAsBoolean()||!session.owner().equals(auth.backupOwner()))throw new IllegalStateException("Sync cancelled");
+            JSONObject response=auth.readPersonalTasks(session,after);
+            JSONArray rows=response.getJSONArray("tasks");
+            for(int i=0;i<rows.length();i++){
+                JSONObject row=rows.getJSONObject(i);String id=row.getString("id");
+                if(!java.util.UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException();
+                after=id;result.put(id,row);
+            }
+            if(!response.optBoolean("has_more"))return result;
+            if(rows.length()==0)throw new IllegalStateException("Missing task page cursor");
+        }
+        throw new IllegalStateException("Task pagination did not finish");
+    }
+    private static java.util.Map<String,JSONObject> index(JSONArray rows)throws Exception{
+        java.util.Map<String,JSONObject> out=new java.util.TreeMap<>();
+        for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);out.put(row.getString("id"),row);}
+        return out;
+    }
+    private static String fingerprint(JSONObject row)throws Exception{
+        if(row==null)return null;
+        JSONObject normal=new JSONObject();
+        for(String k:new String[]{"id","title","notes","due","anchor","state","repeat","zone","priority","category","event","advance","input_method"})
+            normal.put(k,row.opt(k)==null?JSONObject.NULL:row.opt(k));
+        return hash(normal);
+    }
+    private static boolean sameRows(java.util.Map<String,JSONObject> a,java.util.Map<String,JSONObject> b)throws Exception{
+        if(!a.keySet().equals(b.keySet()))return false;
+        for(String k:a.keySet())if(!java.util.Objects.equals(fingerprint(a.get(k)),fingerprint(b.get(k))))return false;
+        return true;
     }
     public void close(){worker.shutdownNow();}
     public static JSONObject encode(List<ReminderStore.Reminder> list)throws Exception{
         if(list.size()>MAX_ROWS)throw new IllegalArgumentException();
         JSONArray rows=new JSONArray();
-        for(ReminderStore.Reminder r:list)rows.put(new JSONObject().put("title",r.title).put("due",r.due)
-            .put("anchor",r.anchor==0?r.due:r.anchor).put("state",r.state).put("repeat",r.repeat).put("zone",r.zone)
+        for(ReminderStore.Reminder r:list)rows.put(new JSONObject().put("id",r.cloudId).put("input_method",r.inputMethod==null?JSONObject.NULL:r.inputMethod).put("title",r.title).put("due",r.due)
+            .put("anchor",r.anchor==0?r.due:r.anchor).put("state","done".equals(r.state)?"done":"pending").put("repeat",r.repeat).put("zone",r.zone)
             .put("priority",r.priority).put("category",r.category).put("event",r.eventType)
             .put("advance",r.advanceDays).put("notes",r.notes));
         JSONObject payload=new JSONObject().put("version",1).put("reminders",rows);
@@ -180,7 +197,11 @@ public final class ReminderBackup {
                 ||!java.util.Arrays.asList("Low","Normal","High","Urgent","Important").contains(priority)||!java.util.Arrays.asList("Personal","Work","Health","Study","Bills","Other").contains(category)
                 ||!java.util.Arrays.asList("","Birthday","Anniversary","Other").contains(event)||!java.util.Arrays.asList(0,1,3,7).contains(advance))throw new IllegalArgumentException();
             ZoneId.of(zone);
-            result.add(new ReminderStore.Reminder(0,title,due,1,state,repeat,anchor,zone,priority,category,event,advance,notes));
+            String cloudId=r.getString("id");
+            if(!java.util.UUID.fromString(cloudId).toString().equals(cloudId))throw new IllegalArgumentException();
+            String method=r.isNull("input_method")?null:r.getString("input_method");
+            if(method!=null&&!"voice".equals(method)&&!"typed".equals(method))throw new IllegalArgumentException();
+            result.add(new ReminderStore.Reminder(0,title,due,1,state,repeat,anchor,zone,priority,category,event,advance,notes,cloudId,method));
         }
         return result;
     }

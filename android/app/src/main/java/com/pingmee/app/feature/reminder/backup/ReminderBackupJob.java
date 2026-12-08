@@ -49,7 +49,7 @@ public final class ReminderBackupJob extends JobService {
         try{synchronized(SCHEDULE_LOCK){
             SharedPreferences p=prefs(context);
             if((!p.getBoolean("enabled",false)&&p.getString("consent","").isEmpty())||p.getBoolean("conflict",false))return;
-            if(p.getString("consent","").isEmpty()&&p.contains("hash")&&p.getString("generation","").equals(p.getString("saved_generation","-")))return;
+            if(p.getString("consent","").isEmpty()&&p.contains("saved_generation")&&p.getString("generation","").equals(p.getString("saved_generation","-")))return;
             JobScheduler scheduler=context.getSystemService(JobScheduler.class);
             if(scheduler==null||scheduler.getPendingJob(JOB_ID)!=null)return;
             scheduler.schedule(new JobInfo.Builder(JOB_ID,new ComponentName(context,ReminderBackupJob.class))

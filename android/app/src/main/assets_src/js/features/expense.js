@@ -2,10 +2,11 @@
 const EXPENSE_STORE_KEY='pingmee-tools-expenses-v1';
 const EXPENSE_CATS_KEY='pingmee-tools-expense-cats-v1';
 const DEFAULT_EXP_CATS=['Bills','Grocery','Entertainment','Travel','Other'];
-function loadExpenses(){try{return JSON.parse(localStorage.getItem(EXPENSE_STORE_KEY)||'[]');}catch{return [];}}
-function saveExpenses(items){try{localStorage.setItem(EXPENSE_STORE_KEY,JSON.stringify(items.slice(0,300)));}catch{}}
-function loadExpCats(){try{const c=JSON.parse(localStorage.getItem(EXPENSE_CATS_KEY)||'[]');return c.length?c:DEFAULT_EXP_CATS;}catch{return DEFAULT_EXP_CATS;}}
-function saveExpCats(cats){try{localStorage.setItem(EXPENSE_CATS_KEY,JSON.stringify(cats.slice(0,20)));}catch{}}
+function expenseStoreKey(key){const uid=authState().accountKey;return isUtilityCloudId(uid)?key+'-'+uid:key;}
+function loadExpenses(){try{return JSON.parse(localStorage.getItem(expenseStoreKey(EXPENSE_STORE_KEY))||'[]');}catch{return [];}}
+function saveExpenses(items){try{localStorage.setItem(expenseStoreKey(EXPENSE_STORE_KEY),JSON.stringify(items.slice(0,300)));}catch{}}
+function loadExpCats(){try{const c=JSON.parse(localStorage.getItem(expenseStoreKey(EXPENSE_CATS_KEY))||'[]');return c.length?c:DEFAULT_EXP_CATS;}catch{return DEFAULT_EXP_CATS;}}
+function saveExpCats(cats){try{localStorage.setItem(expenseStoreKey(EXPENSE_CATS_KEY),JSON.stringify(cats.slice(0,20)));}catch{}}
 function detectExpenseCategory(text,cats){
  const q=String(text||'').toLowerCase();
  if(/electric|bijli|bill|recharge|wifi|broadband|rent|gas|water|emi|dth/.test(q)&&cats.includes('Bills'))return 'Bills';
@@ -17,8 +18,8 @@ function detectExpenseCategory(text,cats){
 }
 const EXPENSE_BUDGET_KEY='pingmee-tools-expense-budget-v1';
 let expFilterCat='All';
-function loadExpBudget(){return Number(localStorage.getItem(EXPENSE_BUDGET_KEY)||0);}
-function saveExpBudget(v){try{localStorage.setItem(EXPENSE_BUDGET_KEY,String(v));}catch{}}
+function loadExpBudget(){return Number(localStorage.getItem(expenseStoreKey(EXPENSE_BUDGET_KEY))||0);}
+function saveExpBudget(v){try{localStorage.setItem(expenseStoreKey(EXPENSE_BUDGET_KEY),String(v));}catch{}}
 function openExpenseTool(prefillAmount=''){
  const rows=loadExpenses(), cats=loadExpCats(), month=days(0).slice(0,7), budget=loadExpBudget();
  const monthRows=rows.filter(x=>String(x.date||'').startsWith(month));
@@ -69,21 +70,21 @@ function openExpenseTool(prefillAmount=''){
  $('expAmount').oninput=()=>{$('expAmount').dataset.manual='1';};
  $('setExpBudget').onclick=()=>{
   const v=Number(prompt(rcopy('Monthly budget (₹):','मासिक बजट (₹):'),budget||'15000'));
-  if(Number.isFinite(v)&&v>0){saveExpBudget(v);syncUtility('upsert_budget',{monthly_limit:v});openExpenseTool($('expAmount').value);}
+  if(Number.isFinite(v)&&v>0){saveExpBudget(v);openExpenseTool($('expAmount').value);}
  };
  for(const b of $('panel').querySelectorAll('[data-exp-filter]'))b.onclick=()=>{expFilterCat=b.dataset.expFilter;openExpenseTool($('expAmount').value);};
  $('addExpCat').onclick=()=>{
   const name=prompt(rcopy('New category name (e.g. Gym, Rent):','नई कैटेगरी का नाम:'));
   const clean=String(name||'').trim().slice(0,24);
   if(!clean||cats.includes(clean))return;
-  saveExpCats([...cats,clean]);syncUtility('insert_category',{name:clean});openExpenseTool($('expAmount').value);
+  saveExpCats([...cats,clean]);openExpenseTool($('expAmount').value);
  };
  $('featureExpenseForm').onsubmit=e=>{
   e.preventDefault();
   const rawTitle=$('expTitle').value.trim(), title=rawTitle.replace(/\s+\d+(?:\.\d{1,2})?\s*$/,'').trim()||rawTitle;
   const amount=Number($('expAmount').value), cat=$('expCat').value;
   if(!title||!Number.isFinite(amount)||amount<=0)return;
-  const item={id:Date.now(),title,amount,cat,date:days(0)};
+  const item={id:utilityCloudId(),title,amount,cat,date:days(0)};
   saveExpenses([item,...loadExpenses()]);
   syncUtility('insert_expense',item);
   openExpenseTool();
@@ -91,6 +92,6 @@ function openExpenseTool(prefillAmount=''){
  $('featureExpenseList').onclick=e=>{
   const del=e.target.closest('[data-exp-id]');if(!del)return;
   const id=String(del.dataset.expId);
-  saveExpenses(loadExpenses().filter(x=>String(x.id)!==id));openExpenseTool();
+  saveExpenses(loadExpenses().filter(x=>String(x.id)!==id));if(isUtilityCloudId(id))syncUtility('delete_expense',{id});openExpenseTool();
  };
 }

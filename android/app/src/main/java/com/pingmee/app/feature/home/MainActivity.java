@@ -10,6 +10,7 @@ import com.pingmee.app.feature.reminder.alarm.AlertDiagnostics;
 import com.pingmee.app.feature.reminder.alarm.AlertEngine;
 import com.pingmee.app.feature.reminder.alarm.DueReminderScreen;
 import com.pingmee.app.feature.reminder.backup.ReminderBackup;
+import com.pingmee.app.feature.reminder.backup.TaskRealtime;
 import com.pingmee.app.feature.reminder.data.MarketDefaults;
 import com.pingmee.app.feature.reminder.data.NativeCopy;
 import com.pingmee.app.feature.reminder.data.PlanRules;
@@ -46,13 +47,17 @@ public final class MainActivity extends Activity {
     private static final int INK=0xff182822, MUTED=0xff52645c;
     private ReminderStore db;
     private ReminderBackup backup;
+    private TaskRealtime taskRealtime;
+    private int syncHeartbeat;
     private final android.os.Handler backupHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable backupTick=new Runnable(){public void run(){
         if(!foreground||closed)return;
-        refreshBackup(null);
-        backupHandler.postDelayed(this,45000);
+        if(taskRealtime!=null)taskRealtime.tick();
+        if(syncHeartbeat++%3==0)refreshBackup(null);
+        backupHandler.postDelayed(this,20000);
     }};
     private void refreshBackup(String consent){
+        if(!closed&&auth!=null){ReminderStore.setOwner(this,auth.backupOwner());auth.retryUtilityV2();}
         if(!closed&&backup!=null)backup.refresh(consent,()->runOnUiThread(()->{if(!closed)render();}),
             ()->runOnUiThread(()->{if(!closed){AlertEngine.reconcile(this,db);render();}}));
     }
@@ -61,9 +66,9 @@ public final class MainActivity extends Activity {
         String owner=auth.backupOwner();
         if(owner.isEmpty())return;
         if(backup.enabled()){backup.pause(owner,this::render);return;}
-        new AlertDialog.Builder(this).setTitle("Back up reminders")
-            .setMessage("Save this phone’s personal reminders and events to your signed-in PingMee account so you can restore them after reinstalling. A newer backup is never overwritten automatically.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Back up",(dlg,which)->refreshBackup(owner)).show();
+        new AlertDialog.Builder(this).setTitle("Resume task sync")
+            .setMessage("Sync changes for this account on all your devices. Reminders will still work offline on this phone.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Resume",(dlg,which)->refreshBackup(owner)).show();
     }
     private WebView web;
     private UiFeedback uiFeedback;
@@ -123,7 +128,7 @@ public final class MainActivity extends Activity {
         if(auth!=null)auth.syncProfile(()->runOnUiThread(()->{if(!closed)render();}));
     }
     private void authMessage(String event){
-        if("Signed in.".equals(event)){refreshCloudProfile();refreshBackup(null);}
+        if("Signed in.".equals(event)){refreshCloudProfile();refreshBackup(null);if(taskRealtime!=null)taskRealtime.tick();}
         runOnUiThread(()->js("window.accountResult?.("+JSONObject.quote(event)+")"));
     }
     private void handleLoginIntent(Intent intent){
@@ -207,6 +212,8 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         uiFeedback=new UiFeedback(this);if(feedbackSound())uiFeedback.prepare();
         initMarket();auth=new AuthGateway(this);
+        ReminderStore.setOwner(this,auth.backupOwner());
+        taskRealtime=new TaskRealtime(auth,()->{if(foreground&&!closed)refreshBackup(null);});
         if(!getPreferences(0).getBoolean("gemini_account_migrated",false)){
             clearGeminiAuto();getPreferences(0).edit().putBoolean("gemini_account_migrated",true).apply();
         }
@@ -310,7 +317,7 @@ public final class MainActivity extends Activity {
             }catch(Exception ignored){}
         });}catch(java.util.concurrent.RejectedExecutionException ignored){}
     }
-    @Override public void onResume(){super.onResume();initMarket();foreground=true;DueReminderScreen.resumed(this);resumeGrantedVoice();AlertEngine.reconcile(this,db);render();refreshFamilyAlarms();refreshCloudProfile();backupHandler.removeCallbacks(backupTick);backupHandler.post(backupTick);}
+    @Override public void onResume(){super.onResume();initMarket();foreground=true;DueReminderScreen.resumed(this);resumeGrantedVoice();AlertEngine.reconcile(this,db);render();refreshFamilyAlarms();refreshCloudProfile();syncHeartbeat=0;if(taskRealtime!=null)taskRealtime.start();backupHandler.removeCallbacks(backupTick);backupHandler.post(backupTick);}
     private volatile boolean googleAuthAvailable=false;
     private volatile long authProvidersChecked=0;
     private void refreshAuth(){
@@ -363,7 +370,7 @@ public final class MainActivity extends Activity {
             String result;
             try{
                 if("logout".equals(action)){FamilyAlarmReceiver.clear(this);auth.signOut();clearGeminiAuto();result="Signed out.";}
-                else if("delete_account".equals(action)){FamilyAlarmReceiver.clear(this);auth.deleteLocalAccount();clearGeminiAuto();result="Account deleted.";}
+                else if("delete_account".equals(action)){auth.requestAccountDeletion();FamilyAlarmReceiver.clear(this);clearGeminiAuto();result="Account deletion requested.";}
                 else if("verify_signup".equals(action)){auth.verifySignupCode(email,password);result="Signed in.";}
                 else if("resend_signup".equals(action)){auth.resendSignupCode(email);result="If your email is awaiting confirmation, a new message is on its way.";}
                 else if("forgot_password".equals(action)){auth.forgotPassword(email);result="Check your email for a password reset link.";}
@@ -387,6 +394,7 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putLong("pendingAlertTarget",alertTarget.get());}
     @Override protected void onPause(){
         backupHandler.removeCallbacks(backupTick);
+        if(taskRealtime!=null)taskRealtime.stop();
         stopAlarmVoicePreview();
         DueReminderScreen.paused(this);
         boolean interrupted=recognizer!=null||sessionLocale!=null;
@@ -400,7 +408,7 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
     @Override public void onDestroy(){
-        backupHandler.removeCallbacks(backupTick);if(backup!=null)backup.close();
+        backupHandler.removeCallbacks(backupTick);if(taskRealtime!=null)taskRealtime.close();if(backup!=null)backup.close();
         if(Build.VERSION.SDK_INT>=33&&backCallback!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
         closed=true;endLive();authWorker.shutdownNow();if(auth!=null)auth.close();stopVoice();if(tts!=null)tts.shutdown();db.close();
         if(web!=null){web.removeJavascriptInterface("RemindNative");((ViewGroup)web.getParent()).removeView(web);web.destroy();web=null;}
@@ -438,7 +446,7 @@ public final class MainActivity extends Activity {
                 boolean event=!r.eventType.isEmpty();
                 LocalDateTime local=Instant.ofEpochMilli(event?r.anchor:r.due()).atZone(event?ZoneId.of(r.zone):zone).toLocalDateTime();
                 JSONObject item=new JSONObject().put("id",Long.toString(r.id())).put("title",r.title())
-                    .put("notes",r.notes).put("alarmSpokenType",!event&&AlarmMode.speakTypeWhenLocked(this,r.id())).put("alarmVoice",!event&&AlarmMode.voiceEnabled(this,r.id())).put("alarmMode",!event&&AlarmMode.enabled(this,r.id())).put("date",local.toLocalDate().toString()).put("time",local.toLocalTime().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).toString())
+                    .put("notes",r.notes).put("cloudId",r.cloudId).put("alarmSpokenType",!event&&AlarmMode.speakTypeWhenLocked(this,r.id())).put("alarmVoice",!event&&AlarmMode.voiceEnabled(this,r.id())).put("alarmMode",!event&&AlarmMode.enabled(this,r.id())).put("date",local.toLocalDate().toString()).put("time",local.toLocalTime().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).toString())
                     .put("category",r.category).put("done",r.state().equals("done")).put("status",r.state()).put("alarmSchedule",AlertEngine.lastSchedule(this,r))
                     .put("repeat",r.repeat.equals("Once")?"none":r.repeat.toLowerCase(Locale.ROOT))
                     .put("priority",r.priority.equals("Normal")?"medium":r.priority.toLowerCase(Locale.ROOT));
@@ -510,11 +518,10 @@ public final class MainActivity extends Activity {
             try{
                 JSONObject d=new JSONObject(payload);
                 switch(op){
-                    case "insert_expense" -> auth.syncUtility("expenses","POST",new JSONObject().put("title",d.optString("title")).put("amount",d.optDouble("amount",0)).put("spent_on",d.optString("date")));
-                    case "upsert_budget" -> auth.syncUtility("expense_budgets","POST",new JSONObject().put("monthly_limit",d.optDouble("monthly_limit",0)));
-                    case "insert_category" -> auth.syncUtility("expense_categories","POST",new JSONObject().put("name",d.optString("name")));
-                    case "insert_focus" -> auth.syncUtility("focus_sessions","POST",new JSONObject().put("category",d.optString("category","Focus")).put("duration_mins",d.optInt("duration_mins",25)));
-                    case "insert_note" -> auth.syncUtility("quick_notes","POST",new JSONObject().put("content",d.optString("text")));
+                    case "insert_expense" -> auth.syncUtilityV2(op,new JSONObject().put("id",d.optString("id")).put("title",d.optString("title")).put("amount",d.optDouble("amount",0)).put("spent_on",d.optString("date")).put("category",d.optString("cat","general")).put("currency_code","INR"));
+                    case "insert_note" -> auth.syncUtilityV2(op,new JSONObject().put("id",d.optString("id")).put("content",d.optString("text")));
+                    case "save_quick_note" -> auth.syncUtilityV2(op,d);
+                    case "delete_note", "delete_expense" -> auth.syncUtilityV2(op,new JSONObject().put("id",d.optString("id")));
                 }
             }catch(Exception ignored){}
         }
@@ -579,7 +586,7 @@ public final class MainActivity extends Activity {
                         if(!store.delete(item))return "Could not undo this reminder.";
                         AlarmMode.select(MainActivity.this,id,false);AlertEngine.clear(MainActivity.this,id);lastAssistantSave="";
                     }
-                    case "saveVoiceBatch" -> {return saveVoiceBatch(data,store);}
+                    case "saveVoiceBatch", "saveManualBatch" -> {return saveReminderBatch(data,store,action.equals("saveVoiceBatch"));}
                     case "undoVoiceBatch" -> {
                         if(!store.deleteVoiceBatch(voiceBatchUndo))return "Those reminders have changed. Manage them in Tasks.";
                         for(long id:voiceBatchUndo){AlarmMode.select(MainActivity.this,id,false);AlertEngine.clear(MainActivity.this,id);}
@@ -628,7 +635,7 @@ public final class MainActivity extends Activity {
                             }
                         }
                         long id;
-                        if(r==null)id=store.add(title,when,anchor,repeat,recurrenceZone,priority,cat,kind,advanceDays,notes);
+                        if(r==null)id="voice".equals(data.optString("inputMethod"))?store.addSpoken(title,when,anchor,repeat,recurrenceZone,priority,cat,kind,advanceDays,notes):store.add(title,when,anchor,repeat,recurrenceZone,priority,cat,kind,advanceDays,notes);
                         else {
                             if(!store.edit(r,title,when,anchor,repeat,recurrenceZone,priority,cat,kind,advanceDays,notes))return "This reminder changed. Reopen it and try again.";
                             id=r.id();AlertEngine.clear(MainActivity.this,id);
@@ -1005,9 +1012,10 @@ public final class MainActivity extends Activity {
         else if(foreground&&!closed)js("window.plannerVoiceSessionResult?.("+JSONObject.quote(result)+","+JSONObject.quote(tag)+","+detected+")");
     }
     private java.util.List<Long> voiceBatchUndo=java.util.Collections.emptyList();
-    private String saveVoiceBatch(JSONObject data,ReminderStore store)throws JSONException {
+    private String saveReminderBatch(JSONObject data,ReminderStore store,boolean byVoice)throws JSONException {
         JSONArray rows=data.optJSONArray("rows");
-        if(rows==null||rows.length()<2||rows.length()>6)return "Say two to six reminders at a time.";
+        if(rows==null||rows.length()<2||rows.length()>(byVoice?6:20))
+            return byVoice?"Say two to six reminders at a time.":"Add between 2 and 20 reminders.";
         ZoneId zone=ZoneId.systemDefault();long now=System.currentTimeMillis();
         java.util.ArrayList<String> titles=new java.util.ArrayList<>(), notes=new java.util.ArrayList<>();
         java.util.ArrayList<Long> times=new java.util.ArrayList<>();
@@ -1028,11 +1036,13 @@ public final class MainActivity extends Activity {
             String note=row.optString("notes").trim();if(note.length()>1000)return "Notes can contain up to 1,000 characters.";
             titles.add(title);notes.add(note);times.add(due);alarmModes.add(row.optBoolean("alarmMode",false));
         }
-        java.util.List<Long> saved=store.addVoiceBatch(titles,times,notes,zone.getId());
-        voiceBatchUndo=saved;
-        for(int i=0;i<saved.size();i++)if(alarmModes.get(i))AlarmMode.select(this,saved.get(i),true);
+        java.util.List<Long> saved=byVoice?store.addVoiceBatch(titles,times,notes,zone.getId()):store.addBatch(titles,times,zone.getId());
+        if(byVoice){
+            voiceBatchUndo=saved;
+            for(int i=0;i<saved.size();i++)if(alarmModes.get(i))AlarmMode.select(this,saved.get(i),true);
+        }
         scheduleSaved(store,saved);
-        confirmedFeedback(true);
+        confirmedFeedback(byVoice);
         return "";
     }
     private void stopVoice(){

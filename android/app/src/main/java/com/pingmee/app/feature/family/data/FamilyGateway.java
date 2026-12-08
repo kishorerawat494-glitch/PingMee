@@ -17,32 +17,12 @@ public final class FamilyGateway {
     private final AuthGateway auth;
     public FamilyGateway(AuthGateway auth){this.auth=auth;}
     public boolean configured(){return PROJECT.equals(auth.projectEndpoint());}
-    public void publishName(String name) throws Exception {
-        if(!configured()||name==null)return;
-        name=name.trim();
-        if(name.isEmpty()||name.codePointCount(0,name.length())>60)return;
-        String token=auth.assistantAccessToken();
-        if(token.isEmpty())return;
-        HttpsURLConnection c=(HttpsURLConnection)new URL(PROJECT+"/rest/v1/pingmee_profiles?on_conflict=user_id").openConnection();
-        try {
-            c.setRequestMethod("POST");c.setConnectTimeout(4500);c.setReadTimeout(5000);
-            c.setInstanceFollowRedirects(false);c.setUseCaches(false);
-            c.setRequestProperty("apikey",auth.publishableKey());
-            c.setRequestProperty("Authorization","Bearer "+token);
-            c.setRequestProperty("Content-Type","application/json");
-            c.setRequestProperty("Prefer","resolution=merge-duplicates,return=minimal");
-            byte[] bytes=new JSONObject().put("display_name",name).toString().getBytes(StandardCharsets.UTF_8);
-            c.setDoOutput(true);c.setFixedLengthStreamingMode(bytes.length);
-            try(OutputStream out=c.getOutputStream()){out.write(bytes);}
-            c.getResponseCode();
-        }finally{c.disconnect();}
-    }
     public Object call(String action, JSONObject args) throws Exception {
         if(!configured())throw new IOException("unavailable");
         String token=auth.assistantAccessToken();
         if(token.isEmpty())throw new IOException("unauthorized");
         JSONObject body=new JSONObject().put("action",action).put("args",args);
-        HttpsURLConnection c=(HttpsURLConnection)new URL(PROJECT+"/rest/v1/rpc/pingmee_family").openConnection();
+        HttpsURLConnection c=(HttpsURLConnection)new URL(PROJECT+"/rest/v1/rpc/pingmee_family_app_v2").openConnection();
         try {
             c.setRequestMethod("POST");c.setConnectTimeout(8000);c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);

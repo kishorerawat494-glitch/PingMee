@@ -1975,6 +1975,85 @@ pointer-events:none}
 #phone .focus-ring-center{position:absolute;text-align:center}
 #phone .focus-ring-center strong{display:block;font-size:2rem;font-weight:840;letter-spacing:.03em;color:var(--ink);line-height:1.1}
 #phone .focus-ring-center span{display:block;font-size:.75rem;font-weight:750;color:var(--brand);margin-top:3px}
+
+/* Profile, Family and utility layout. */
+#phone .profile-refresh .profile-head {display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:6px}
+#phone .profile-refresh .profile-head h2{font-size:clamp(21px,6.45vw,28px);overflow-wrap:anywhere}
+#phone .profile-head #openEmailAccount{display:inline-flex;align-items:center;justify-content:center;max-width:110px;line-height:1.2;text-align:center;min-height:44px;margin:0;padding:0 10px;border-radius:20px;font-size:11px;font-weight:750}
+#phone .profile-account-panel[data-signed-in=true]{grid-template-columns:56px minmax(0,1fr);padding:14px}
+#phone .profile-account-panel[data-signed-in=true] p{word-break:normal;overflow-wrap:anywhere}
+#phone .profile-person{padding:13px 14px}
+#phone .profile-person .profile-headline{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#phone .profile-person .profile-headline h3{margin:0}
+#phone .family-panel #familyMessage:empty{display:none}
+#phone .family-panel .family-load-error p{margin:6px 0 12px}
+#phone .tools-hub-card{min-height:64px;padding-block:8px}
+#phone:has(.focus-ring-wrap.is-live) :is(.phonebar,#screen,#nav){filter:blur(6px);pointer-events:none}
+
+#phone .family-load-error .btn{margin-block-start:4px}
+#phone #sheet[data-screen=speak] #panel[data-voice-focus=true] .voice-panel #orbStage[data-phase=listening] #micStatus{position:static;width:auto;height:auto;margin:6px 0 0;clip-path:none;font-size:17px;font-weight:750}
+#phone #sheet[data-screen=speak] #panel[data-voice-focus=true] .voice-panel #orbStage[data-phase=listening] .orb-ring-outer{animation:pingmee-focused-orb 1.7s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){#phone #sheet[data-screen=speak] #panel[data-voice-focus=true] .voice-panel #orbStage[data-phase=listening] .orb-ring-outer{animation:none}}
+#phone .calc-display .calc-res{font-size:clamp(30px,9vw,46px);font-variant-numeric:tabular-nums}
+#phone .tools-hub-grid{grid-auto-rows:1fr}
+
+/* Quick Notes: distinct note/checklist cards and a separate reminder action. */
+#phone #panel .qn-screen{display:grid;gap:12px}
+#phone #panel .qn-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#phone #panel .qn-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding-inline:6px;font-size:.85rem}
+#phone #panel .qn-actions svg,#phone #panel .qn-footer svg{width:15px;height:15px;flex:none}
+#phone #panel .qn-search{position:relative;display:flex;align-items:center}
+#phone #panel .qn-search>svg{position:absolute;inset-inline-start:12px;width:16px;height:16px;color:var(--muted);pointer-events:none}
+#phone #panel .qn-search input{padding-inline-start:36px;margin:0;min-height:44px}
+#phone #panel .qn-filters{display:flex;gap:6px;flex-wrap:wrap}
+#phone #panel .qn-filters .btn{min-height:36px;padding:5px 12px;box-shadow:none;font-size:.8rem;border-radius:20px}
+#phone #panel .qn-filters .btn[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-solid,#fff)}
+#phone[data-dark=true] #panel .qn-filters .btn[aria-pressed=true]{color:#1f1233}
+#phone #panel .qn-list,#phone #panel .qn-group{display:grid;gap:9px}
+#phone #panel .qn-group>h3{margin:3px 1px 1px;color:var(--muted);font-family:inherit;font-size:.79rem;font-weight:760}
+#phone #panel .qn-card{display:grid;gap:9px;padding:12px;border:1px solid var(--art-outline,var(--border));border-radius:18px;background:var(--surface);color:var(--ink)}
+#phone #panel .qn-card-head{display:flex;align-items:flex-start;gap:6px;justify-content:space-between}
+#phone #panel :is(.qn-open,.qn-pin,.qn-link,.qn-more,.qn-back){background:none;border:0;color:inherit;box-shadow:none;cursor:pointer}
+#phone #panel .qn-open{display:flex;align-items:center;gap:8px;text-align:start;min-width:0;padding:0;min-height:42px;flex:1}
+#phone #panel .qn-card-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:var(--brand-soft,var(--field));color:var(--brand);flex:none}
+#phone #panel .qn-card-icon svg,#phone #panel .qn-pin svg{width:18px;height:18px}
+#phone #panel .qn-title{display:grid;line-height:1.3;min-width:0}
+#phone #panel .qn-title strong{overflow-wrap:anywhere;font-weight:810}
+#phone #panel .qn-title small{color:var(--muted);font-size:.72rem;margin-top:3px}
+#phone #panel .qn-pin{height:42px;width:42px;display:grid;place-items:center;border-radius:12px;flex:none;color:var(--muted)}
+#phone #panel .qn-pin[aria-pressed=true]{color:var(--brand);background:var(--brand-soft,var(--field))}
+#phone #panel .qn-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:.88rem;line-height:1.45}
+#phone #panel .qn-items{display:grid;gap:2px;list-style:none;margin:0;padding:0}
+#phone #panel .qn-items label,#phone #panel .qn-editor-pin{display:flex;align-items:center;gap:9px;min-height:32px;color:var(--ink);font-size:.86rem;font-weight:620}
+#phone #panel :is(.qn-items,.qn-edit-item,.qn-editor-pin) input[type=checkbox]{width:18px;min-width:18px;height:18px;min-height:18px;margin:0;accent-color:var(--brand);flex:none}
+#phone #panel .qn-items input:checked+span{color:var(--muted);text-decoration:line-through}
+#phone #panel .qn-items label span{overflow-wrap:anywhere}
+#phone #panel .qn-footer{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;border-top:1px solid var(--art-outline,var(--border));padding-block-start:5px}
+#phone #panel .qn-link,#phone #panel .qn-more,#phone #panel .qn-back{min-height:40px;display:inline-flex;align-items:center;gap:6px;color:var(--brand);text-align:start;padding:3px 1px;font-size:.8rem;font-weight:750;justify-self:start}
+#phone #panel .qn-linked{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.77rem;max-width:100%;overflow-wrap:anywhere}
+#phone #panel .qn-empty{text-align:center;background:var(--surface);border:1px dashed var(--art-outline,var(--border));border-radius:18px;padding:20px 12px}
+#phone #panel .qn-empty>svg{width:25px;height:25px;color:var(--brand)}
+#phone #panel .qn-empty h3{font-size:1rem;margin:5px 0}
+#phone #panel .qn-empty p{font-size:.85rem;color:var(--muted);margin:4px 0 12px}
+#phone #panel :is(.qn-editor,.qn-link-editor){display:grid;gap:8px}
+#phone #panel .qn-editor textarea{resize:vertical;min-height:125px;margin:0}
+#phone #panel .qn-editor input:not([type=checkbox]),#phone #panel .qn-link-editor select{margin:0}
+#phone #panel .qn-edit-item{display:grid;grid-template-columns:20px minmax(0,1fr) 38px;align-items:center;gap:7px;margin:4px 0}
+#phone #panel .qn-edit-item .btn{min-width:0;padding:0;min-height:40px;margin:0}
+#phone #panel .qn-link-context{display:grid;padding:12px;gap:2px;border-radius:12px;background:var(--field);overflow-wrap:anywhere}
+#phone #panel .qn-link-context small{color:var(--muted)}
+#phone #panel .qn-sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);white-space:nowrap;overflow:hidden}
+
+/* Quick Add: multi-reminder editor */
+#phone #manualBatchRows,#phone .manual-batch-review{display:grid;gap:10px}
+#phone .manual-batch-row{min-inline-size:0;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:14px}
+#phone .manual-batch-row legend{padding-inline:4px;font-weight:750}
+#phone .manual-batch-row label{display:grid;gap:3px;min-width:0}
+#phone .manual-batch-row .form-two{margin:6px 0}
+#phone .manual-batch-row input{min-width:0;width:100%}
+#phone .manual-batch-review{padding-inline-start:24px}
+#phone .manual-batch-review li{overflow-wrap:anywhere}
+#phone .manual-batch-review small{display:block;color:var(--muted)}
 /* Centered luminous Speak orb inside a transparent circular dock cutout. */
 #phone[data-dark] #nav{
  --dock-fill:#fbf7ff;--dock-edge:#e5dbf1;--dock-notch:radial-gradient(circle 31px at 50% 50%,transparent 30.5px,#000 31.5px);
@@ -2220,10 +2299,10 @@ function accountCard(){
  const copy=account.signedIn?(account.email||d.email||rcopy('Signed in','लॉग इन है')):(canSignIn
   ?rcopy('Sign in to sync & share reminders.','रिमाइंडर सिंक और शेयर करने के लिए लॉग इन करें।')
   :rcopy('Login is not available in this build.','इस बिल्ड में लॉग इन उपलब्ध नहीं है।'));
- const badge=account.signedIn?`<span class="profile-status-pill">${esc(rcopy('Synced','सिंक है'))}</span>`:canSignIn?`<span class="profile-status-pill is-guest">${esc(rcopy('Guest','गेस्ट'))}</span>`:'';
+ const badge=account.signedIn?'':canSignIn?`<span class="profile-status-pill is-guest">${esc(rcopy('Guest','गेस्ट'))}</span>`:'';
  return `<section class="pcard account-entry profile-account-panel" data-signed-in="${!!account.signedIn}" aria-labelledby="profileAccountTitle">
  ${profileAvatar('profile-account-identity')}<div class="profile-account-copy"><div class="profile-account-title-row"><h3 id="profileAccountTitle">${esc(title)}</h3>${badge}</div><p>${esc(copy)}</p></div>
- ${canSignIn?authEntryButtons():`<button type="button" class="btn soft" id="openEmailAccount" disabled>${esc(authLabel('Log in','लॉग इन करें'))}</button>`}</section>`;
+ ${account.signedIn?'':canSignIn?authEntryButtons():`<button type="button" class="btn soft" id="openEmailAccount" disabled>${esc(authLabel('Log in','लॉग इन करें'))}</button>`}</section>`;
 }
 const googleG=`<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.61 24.46c0-1.35-.12-2.64-.34-3.9H24v7.38h11a9.4 9.4 0 0 1-4.08 6.16v5.13h6.61c3.87-3.56 6.08-8.72 6.08-14.77Z"/><path fill="#34A853" d="M24 44c5.5 0 10.12-1.83 13.5-4.77l-6.61-5.13c-1.83 1.22-4.15 1.94-6.89 1.94-5.34 0-9.88-3.61-11.5-8.47H5.68v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.5 27.57a12.01 12.01 0 0 1 0-7.14v-5.3H5.68a20 20 0 0 0 0 17.74l6.82-5.3Z"/><path fill="#EA4335" d="M24 11.96c3 0 5.68 1.03 7.8 3.05l5.85-5.85A19.25 19.25 0 0 0 24 4 20 20 0 0 0 5.68 15.13l6.82 5.3c1.62-4.86 6.16-8.47 11.5-8.47Z"/></svg>`;
 function emailAccountContent(lang){
@@ -2260,7 +2339,7 @@ function emailAccountContent(lang){
    <p class="message" id="accountFeedback" role="status">${esc(msg?t(...msg):tCopy(authFeedback))}</p></div>
    <div class="account-alternate"><button class="btn journey-link" type="button" id="otpBack" ${authPending?'disabled':''}>${esc(t('Back to log in','लॉग इन पर लौटें'))}</button></div></section>`;
  }
- if(authEntryChoice&&account.googleEnabled===true){
+ if(authEntryChoice){
   const googleReady=isPreview||account.googleEnabled===true;
   return `<section class="auth-choice" aria-label="${esc(t('Sign-in options','लॉग इन विकल्प'))}">
    <p class="auth-choice-copy">${esc(t('Choose how to sign in.','लॉग इन का तरीका चुनें।'))}</p>
@@ -2285,7 +2364,7 @@ function emailAccountContent(lang){
   <button type="button" role="tab" class="account-tab" data-auth-tab="signin" aria-selected="${!signup&&!forgot}" ${authPending?'disabled':''}>${esc(login)}</button>
   <button type="button" role="tab" class="account-tab" data-auth-tab="signup" aria-selected="${signup}" ${authPending?'disabled':''}>${esc(create)}</button>
  </div>`}
- ${forgot?'':`<div data-account-google><button class="btn account-google" id="continueGoogle" type="button" ${authPending?'disabled':''}>${googleG}${esc(t('Continue with Google','Google से जारी रखें'))}</button><div class="account-divider">${esc(t('or','या'))}</div></div>`}
+ ${forgot?'':`<div data-account-google><button class="btn account-google" id="continueGoogle" type="button" ${authPending||(!isPreview&&account.googleEnabled!==true)?'disabled':''}>${googleG}${esc(t('Continue with Google','Google से जारी रखें'))}</button><div class="account-divider">${esc(t('or','या'))}</div></div>`}
  ${authVerify?`<div class="account-confirm"><h3>${esc(t('Confirm your email','अपना ईमेल सत्यापित करें'))}</h3><p class="intro-desc">${esc(t('Look for the confirmation link at','इस ईमेल पते पर पुष्टि लिंक देखें:'))} <b dir="ltr">${esc(authEmail)}</b>. ${esc(t('Then return here to log in.','फिर यहाँ वापस आकर लॉग इन करें।'))}</p></div>`:''}
  ${isPreview?`<p class="intro-desc">${esc(t('Preview only. Use the Android app to create an account or log in.','यह केवल पूर्वावलोकन है। खाता बनाने या लॉग इन करने के लिए Android ऐप खोलें।'))}</p>`:''}
  <form id="emailAccountForm">
@@ -2299,7 +2378,7 @@ function emailAccountContent(lang){
  <div class="account-alternate"><span>${esc(forgot?t('Remembered your password?','पासवर्ड याद आ गया?'):signup?t('Already have an account?','पहले से खाता है?'):t('New to PingMee?','PingMee पर नए हैं?'))}</span><button class="btn journey-link" type="button" id="accountSwitch" ${authPending?'disabled':''}>${esc(signup||forgot?login:create)}</button></div>
  </section>`;
 }
-function accountTitle(lang){return authState().signedIn?tIn('Account',lang):authVerify&&signupOtpEnabled()?authLabel('Verify email','ईमेल सत्यापित करें',lang):authEntryChoice&&authState().googleEnabled===true?authLabel('Sign in','लॉग इन करें',lang):authMode==='forgot'?authLabel('Reset password','पासवर्ड रीसेट करें',lang):authMode==='signup'?authLabel('Create account','खाता बनाएँ',lang):authLabel('Log in','लॉग इन करें',lang);}
+function accountTitle(lang){return authState().signedIn?tIn('Account',lang):authVerify&&signupOtpEnabled()?authLabel('Verify email','ईमेल सत्यापित करें',lang):authEntryChoice?authLabel('Sign in','लॉग इन करें',lang):authMode==='forgot'?authLabel('Reset password','पासवर्ड रीसेट करें',lang):authMode==='signup'?authLabel('Create account','खाता बनाएँ',lang):authLabel('Log in','लॉग इन करें',lang);}
 function paintEmailAccount(){
  if(introAccount){paintIntro();return;}
  $('sheet').dataset.screen='account';
@@ -2309,13 +2388,15 @@ function paintEmailAccount(){
 }
 function beginEmailAccount(mode='signin'){
  if(!authState().configured&&!isPreview)return;
- authEntryChoice=false;authVerify=false;authMode=mode==='signup'?'signup':'signin';authFeedback='';authEmail='';authPending=false;
+ authEntryChoice=mode==='signin'&&!authState().signedIn;authVerify=false;authMode=mode==='signup'?'signup':mode==='forgot'?'forgot':'signin';authFeedback='';authEmail='';authPending=false;
  if(introStep){introDirectAccount=introStep===1;introAccount=true;introStep=6;paintIntro();}
  else openSheet(paintEmailAccount);
 }
 window.accountProvidersChanged=()=>{
  if(isPreview||!$('continueGoogle'))return;
- $('continueGoogle').disabled=authPending;
+ const allowed=authState().googleEnabled===true;
+ $('continueGoogle').disabled=authPending||!allowed;
+ const hint=$('googleUnavailable');if(hint)hint.hidden=allowed;
 };
 window.accountResult=message=>{
  const active=introAccount||Boolean($('emailAccountScreen'));
@@ -2521,6 +2602,15 @@ function familySheet(title,inner){
  sheetHtml(esc(title),`<div class="family-panel">${inner}<p id="familyMessage" class="message" role="status"></p></div>`);
  return ++familyScreen;
 }
+function familyLoadError(title,error,retry){
+ const message=familyError(error);
+ const controls=error?.message==='unauthorized'
+  ?`<button type="button" class="btn primary" data-auth-entry="signin">${esc(familyText('Sign in','लॉग इन करें'))}</button>`
+  :`<button type="button" class="btn primary" id="retryFamilyLoad">${esc(familyText('Try again','फिर कोशिश करें'))}</button>`;
+ familySheet(title,`<section class="pcard family-load-error"><h3>${esc(familyText('Family couldn’t load','परिवार की जानकारी नहीं खुली'))}</h3>
+ <p class="small" role="alert">${esc(message)}</p>${controls}</section>`);
+ if($('retryFamilyLoad'))$('retryFamilyLoad').onclick=retry;
+}
 function familyCurrent(epoch){return epoch===familyScreen&&!!$('familyMessage')&&!$('sheet').hidden;}
 function familyMessage(text){if($('familyMessage'))$('familyMessage').textContent=text;}
 function familyDate(row){
@@ -2548,7 +2638,7 @@ async function familyHome(){
   <section><h3>${esc(familyText('Received','मिले हुए टास्क'))}</h3>${incoming||`<p class="small">${esc(familyText('No tasks assigned to you.','आपको कोई टास्क नहीं दिया गया है।'))}</p>`}</section>
   ${sent?`<section><h3>${esc(familyText('Sent','भेजे हुए टास्क'))}</h3>${sent}</section>`:''}
   ${familyButton('refresh',familyText('Refresh','रीफ़्रेश करें'))}`);
- }catch(e){if(familyCurrent(epoch))familyMessage(familyError(e));}
+ }catch(e){if(familyCurrent(epoch))familyLoadError(title,e,familyHome);}
 }
 async function familyGroup(g){
  if(!g)return;
@@ -2564,7 +2654,7 @@ async function familyGroup(g){
     ${people.map((p,i)=>`<article class="pcard family-card"><strong dir="auto">${esc(p.display_name)}</strong><div class="family-actions">
       ${familyButton(p.can_assign_to_me?'revoke':'allow',p.can_assign_to_me?familyText('Stop assignments','असाइनमेंट रोकें'):familyText('Allow assignments','असाइन करने दें'),i)}
       ${p.i_can_assign?familyButton('compose',familyText('Assign a reminder','रिमाइंडर दें'),i,'primary'):''}</div></article>`).join('')}`);
- }catch(e){if(familyCurrent(epoch))familyMessage(familyError(e));}
+ }catch(e){if(familyCurrent(epoch))familyLoadError(g.label,e,()=>familyGroup(g));}
 }
 function familyForm(mode,i){
  const person=familyPeople[i], title=mode==='compose'?familyText('Assign a reminder','रिमाइंडर दें'):mode==='create'?familyText('Create family','परिवार बनाएँ'):familyText('Join family','परिवार से जुड़ें');
@@ -2572,7 +2662,7 @@ function familyForm(mode,i){
  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
  const epoch=familySheet(title,`<form id="familyForm" autocomplete="off">
  ${person&&mode==='compose'?`<p class="small">${esc(person.display_name)}</p>`:''}
- <label>${esc(label)}<input id="familyTitle" maxlength="${mode==='join'?36:mode==='create'?50:120}" required dir="auto"></label>
+ <label>${esc(label)}<input id="familyTitle" maxlength="${mode==='join'?8:mode==='create'?50:120}" required dir="auto"></label>
  ${mode==='compose'?`<label>${esc(familyText('Date and time','तारीख और समय'))}<input id="familyDue" type="datetime-local" required><span class="small">${esc(zone)}</span></label><label>${esc(familyText('Notes (optional)','नोट्स (वैकल्पिक)'))}<textarea id="familyNotes" maxlength="1000" dir="auto"></textarea></label>`:''}
  <button class="btn primary" type="submit">${esc(title)}</button></form>`);
  let id=null;
@@ -2590,7 +2680,14 @@ function familyForm(mode,i){
     id=id||crypto.randomUUID();
     await familyCall('assign',{group_id:familyGroupId,member_id:person.id,id,title:input,notes:$('familyNotes').value,kind:'reminder',due_at:due.toISOString(),time_zone:zone});
    }else if(mode==='create')await familyCall('create_group',{label:input});
-   else await familyCall('join',{token:input});
+   else {
+    const joined=await familyCall('join',{token:input});
+    if(!joined?.ok){
+     if(familyCurrent(epoch))familyMessage(joined?.reason==='try_later'?familyText('Too many tries. Try again in 15 minutes.','बहुत बार कोशिश हुई। 15 मिनट बाद फिर कोशिश करें।'):familyText('This invite code is invalid, expired, or already used.','यह कोड गलत, समाप्त या पहले से इस्तेमाल किया हुआ है।'));
+     btn.disabled=false;
+     return;
+    }
+   }
    if(familyCurrent(epoch))await familyHome();
   }catch(e){if(familyCurrent(epoch)){familyMessage(familyError(e));btn.disabled=false;}}
  };
@@ -2616,6 +2713,10 @@ async function handleFamilyButton(btn){
  try{
   if(act==='invite'){
    const inv=await familyCall('invite',{group_id:familyGroupId});
+   if(!inv?.ok||!inv.token){
+    if(familyCurrent(epoch))familyMessage(familyText('Could not create another invite. Try again later.','अभी नया निमंत्रण नहीं बन सका। बाद में फिर कोशिश करें।'));
+    return;
+   }
    if(familyCurrent(epoch)&&$('familyInvite'))$('familyInvite').innerHTML=`<label>${esc(familyText('Invite code · valid for 24 hours','निमंत्रण कोड · 24 घंटे तक मान्य'))}<input readonly dir="ltr" value="${esc(inv.token)}"></label>`;
   }else if(act==='allow'||act==='revoke'){
    await familyCall(act,{group_id:familyGroupId,member_id:familyPeople[i].id});
@@ -2652,7 +2753,6 @@ window.familyResult=(tag,res,error)=>{
 function profileCompletionPill(){
  const d=ownDetails();
  const filled=[Boolean(d.name),Boolean(d.email),Boolean(d.phone),validCountry(d.country)].filter(Boolean).length;
- if(filled===4||(!d.name&&!validCountry(d.country)?false:false)){}
  const missing=!d.name?'profileName':!validCountry(d.country)?'profileCountry':!d.phone?'profilePhone':'';
  if(!missing)return '';
  const pct=Math.round((filled/4)*100);
@@ -2665,8 +2765,8 @@ function profileCompletionPill(){
 function profilePage(){
  const signedIn=authState().signedIn===true;
  const familyIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="2.6"/><path d="M3.8 18v-1.5c0-2.2 2.3-3.7 5.2-3.7s5.2 1.5 5.2 3.7V18M15.5 5.5a2.5 2.5 0 0 1 0 5m1.1 3.1c2.4.5 3.6 1.7 3.6 3.1V18"/></svg>`;
- return `<div class="profile-refresh"><div class="page-head profile-head">${profileBack('backProfile')}${heading(languageCode==='en'?'My Profile':ui2(0),'')}</div>
- ${accountCard()}${signedIn?profileCompletionPill():''}${signedIn&&typeof RemindNative.reminderBackup==='function'?`<section class="profile-card"><h3>${esc(rcopy('Reminder backup','रिमाइंडर बैकअप'))}</h3><p class="small" role="status">${esc(db.reminderBackupStatus||rcopy('Back up reminders for your next phone','अगले फ़ोन के लिए रिमाइंडर सहेजें'))}</p><button type="button" class="btn soft" id="toggleReminderBackup">${esc(db.reminderBackupEnabled?rcopy('Pause backup','बैकअप रोकें'):rcopy('Enable backup','बैकअप चालू करें'))}</button></section>`:''}
+ return `<div class="profile-refresh"><div class="page-head profile-head">${profileBack('backProfile')}${heading(languageCode==='en'?'My Profile':ui2(0),'')}${signedIn?authEntryButtons():''}</div>
+ ${accountCard()}${signedIn?profileCompletionPill():''}${signedIn?profileInfoCard():''}
  <section class="profile-footer">
  ${familyAvailable()?`<button type="button" class="profile-link" id="openFamily">
  <span class="profile-row-icon" aria-hidden="true">${familyIcon}</span><span class="profile-row-label">${esc(familyText('Family','परिवार'))}<small class="profile-row-note">${esc(familyText('Share reminders','रिमाइंडर साझा करें'))}</small></span>
@@ -2681,6 +2781,9 @@ function profileSettingsPanel(){
   <section class="settings-alerts pcard" aria-labelledby="settingsAlertsHeading"><h3 id="settingsAlertsHeading">${esc(ui2(1))}</h3>
   ${permissionStrip(true)||`<p class="small">${esc(rcopy('Alerts are on.','अलर्ट चालू हैं।'))}</p>`}
   ${tools?`<div class="settings-alert-actions">${tools}</div>`:''}</section>
+  ${authState().signedIn&&db.reminderBackupEnabled===false&&typeof RemindNative.reminderBackup==='function'?`<section class="pcard">
+   <p class="small">${esc(rcopy('Task sync is paused.','टास्क सिंक रुका हुआ है।'))}</p>
+   <button type="button" class="btn soft" id="toggleReminderBackup">${esc(rcopy('Resume sync','सिंक चालू करें'))}</button></section>`:''}
   <section class="settings-preferences" aria-label="${esc(rcopy('Language and voice','भाषा और आवाज़'))}">${refSettingsLinks()}</section>
   ${feedbackSettingsCard()}</div>`;
 }
@@ -3051,7 +3154,7 @@ function taskForm(t={}){
   const suggestedTime=k===key(suggestion)?String(suggestion.getHours()).padStart(2,'0')+':'+String(suggestion.getMinutes()).padStart(2,'0'):'09:00';
   const clock=t.time===undefined?suggestedTime:t.time;
   const more=true;
-  sheetHtml(tCopy(t.done?'Schedule again':t.id?'Edit reminder':'New reminder'),LCopy`<form id="reviewForm" data-id="${esc(t.id||'')}">${t.id?'':artHero(rcopy('Add reminder','रिमाइंडर जोड़ें'),rcopy('Choose a name, date and time.','नाम, तारीख और समय चुनें।'),'','left','h3')}<label for="title">Task name</label><input id="title" name="title" dir="auto" maxlength="120" required value="${esc(t.title||'')}"><div class="form-two"><div><label for="date">Date</label><input type="date" id="date" name="date" required value="${esc(k)}"></div><div><label for="time">Time</label><input type="time" id="time" name="time" required value="${esc(clock||'')}"></div></div>
+  sheetHtml(tCopy(t.done?'Schedule again':t.id?'Edit reminder':'New reminder'),LCopy`<form id="reviewForm" data-id="${esc(t.id||'')}" data-note-id="${esc(t.linkedNoteId||'')}">${t.id?'':artHero(rcopy('Add reminder','रिमाइंडर जोड़ें'),rcopy('Choose a name, date and time.','नाम, तारीख और समय चुनें।'),'','left','h3')}<label for="title">Task name</label><input id="title" name="title" dir="auto" maxlength="120" required value="${esc(t.title||'')}"><div class="form-two"><div><label for="date">Date</label><input type="date" id="date" name="date" required value="${esc(k)}"></div><div><label for="time">Time</label><input type="time" id="time" name="time" required value="${esc(clock||'')}"></div></div>
   <details class="task-options" ${more?'open':''}><summary>Repeat, priority and category</summary><label for="reminderNotes">Notes</label><textarea id="reminderNotes" name="notes" dir="auto" maxlength="1000">${esc(t.notes||'')}</textarea><div class="form-two"><div><label for="priority">Priority</label><select id="priority" name="priority">${['medium','low','high','urgent'].map(x=>`<option value="${x}" ${choice(x,t.priority||'medium')}>${tCopy(x)}</option>`).join('')}</select></div><div><label for="repeat">Repeat</label><select id="repeat" name="repeat">${['none','daily','weekly','monthly','yearly'].map(x=>`<option value="${x}" ${choice(x,t.repeat||'none')}>${tCopy(x)}</option>`).join('')}</select></div></div>
   <label for="category">Category</label><select id="category" name="category">${['Personal','Work','Health','Study','Bills','Other'].map(x=>`<option value="${x}" ${choice(x,t.category||'Personal')}>${tCopy(x)}</option>`).join('')}</select>
   ${!isPreview&&db.alarmModeSupported?`<label class="alarm-mode-toggle"><input id="alarmMode" name="alarmMode" type="checkbox" ${t.alarmMode?'checked':''}><span><strong>${esc(rcopy('Alarm mode','अलार्म मोड'))}</strong><small>${esc(rcopy('Sound and vibration. Alerts repeat about every 5 minutes until Done or Snooze. Android may delay them.','आवाज़ और कंपन। Done या Snooze तक अलर्ट लगभग हर 5 मिनट में दोहरता है। Android इसे देर से भेज सकता है।'))}</small></span></label>
@@ -3059,8 +3162,9 @@ function taskForm(t={}){
   <label class="alarm-mode-toggle alarm-spoken-type"><input id="alarmSpokenType" name="alarmSpokenType" type="checkbox" ${t.alarmSpokenType?'checked':''}><span><strong>${esc(rcopy('Say reminder type when locked','लॉक स्क्रीन पर रिमाइंडर का प्रकार बोलें','Называть тип напоминания при блокировке'))}</strong><small>${esc(rcopy('For example, “It’s time to take your medicine.” Anyone nearby may hear it.','जैसे, “दवाई लेने का वक्त हो गया है।” पास वाले भी सुन सकते हैं।','Например, «Пора принять лекарство». Люди рядом могут услышать.'))}</small></span></label>
   ${!db.alarmVoiceAvailable?`<p class="small">${esc(rcopy('No voice for this language yet. Voice only will vibrate without ringing.','इस भाषा की आवाज़ अभी उपलब्ध नहीं है। सिर्फ आवाज़ चुनने पर बिना रिंगटोन के कंपन होगा।','Для этого языка голос пока недоступен. Будет только вибрация, без мелодии.'))}</p>`:''}</div>
   ${!db.alarmFullScreen?`<button class="btn soft" type="button" data-native="alarm-full-screen">${esc(rcopy('Allow full-screen alarms','फुल-स्क्रीन अलार्म की अनुमति दें'))}</button>`:''}`:''}
-  </details><p id="validation" class="message" role="alert"></p>
+  </details>${linkedQuickNotesMarkup(t.cloudId)}<p id="validation" class="message" role="alert"></p>
   <div class="buttons"><button class="btn" type="submit">Save reminder</button>${t.id?LCopy`<button class="btn soft" type="button" data-delete-item="${esc(t.id)}">Delete</button>`:''}</div></form>`);
+  bindLinkedQuickNotes();
 }
 function commitTask(form){
   const data=Object.fromEntries(new FormData(form));
@@ -3072,7 +3176,7 @@ function commitTask(form){
   else delete data.alarmMode;
   const error=send('save',{id:form.dataset.id,...data,event:false});
   if(error){$('validation').textContent=tCopy(error);return;}
-  pull();hadSavedReminder=true;lastDone='';notice=saveNotice('Reminder saved.');saveFeedbackAlert={message:notice,alert:savedAlert()};
+  pull();if(form.dataset.noteId){const id=String(db.lastSavedAlerts?.[0]?.id||'');attachSavedQuickNote(form.dataset.noteId,tasks.find(t=>String(t.id)===id));}hadSavedReminder=true;lastDone='';notice=saveNotice('Reminder saved.');saveFeedbackAlert={message:notice,alert:savedAlert()};
   const fromPlan=page==='Plan';closeSheet();filter='All';if(fromPlan){planDay=data.date;const delta=localDay(data.date)-localDay(weekStart(0));weekOffset=Math.max(-52,Math.min(52,Math.floor(delta/7)));}else page='Tasks';render();
 }
 let plannerRevision=0, pendingPeriod=null;
@@ -3157,10 +3261,10 @@ function sheetHtml(title,inner){setSpeakFocus(false);if($('sheet').dataset.scree
 const langsAI=[['hi','Hindi'],['en','English'],['bn','Bengali'],['ta','Tamil'],['te','Telugu'],['mr','Marathi'],['ur','Urdu'],['es','Spanish'],['fr','French']];
 function sheetStart(){
  sheetHtml(tCopy('Quick Add'),LCopy`<div class="quick-tiles">
- <button class="quick-tile" data-mode="smart">${layoutIcon('wave')}<strong>Assistant</strong><span>Speak or type</span></button>
- <button class="quick-tile" data-mode="manual">${layoutIcon('clock')}<strong>New reminder</strong><span>Choose a date and time</span></button>
- <button class="quick-tile" data-mode="event">${layoutIcon('events')}<strong>New event</strong><span>Birthdays and occasions</span></button>
- <button class="quick-tile" data-native="batch">${layoutIcon('plan')}<strong>Batch add</strong><span>Add several scheduled tasks</span></button></div>`);
+ <button type="button" class="quick-tile" data-mode="smart">${layoutIcon('wave')}<strong>Assistant</strong><span>Speak or type</span></button>
+ <button type="button" class="quick-tile" data-mode="manual">${layoutIcon('clock')}<strong>New reminder</strong><span>Choose a date and time</span></button>
+ <button type="button" class="quick-tile" data-mode="event">${layoutIcon('events')}<strong>New event</strong><span>Birthdays and occasions</span></button>
+ <button type="button" class="quick-tile" data-mode="batch">${layoutIcon('plan')}<strong>Batch add</strong><span>Add several scheduled tasks</span></button></div>`);
 }
 function spokenReply(hi,en){
  if(!db.settings.voice)return;
@@ -3328,7 +3432,7 @@ function reviewSpokenReminder(d,date,time,spoken){
 function confirmSpokenReminder(){
  const d=pendingConfirmation;if(!d||d.rev!==plannerRevision)return;
  const btn=$('confirmSpokenReminder');if(btn)btn.disabled=true;
- const error=send('save',{title:d.title,notes:d.notes,date:d.date,time:d.time,repeat:'none',priority:'medium',category:'Personal',assistant:true,alarmMode:d.alarmMode===true});
+ const error=send('save',{title:d.title,notes:d.notes,date:d.date,time:d.time,repeat:'none',priority:'medium',category:'Personal',assistant:true,inputMethod:d.spoken?'voice':'typed',alarmMode:d.alarmMode===true});
  if(error){
   $('confirmationProblem').textContent=tCopy(error);if(btn)btn.disabled=false;
   if(spokenSession&&d.spoken){
@@ -3432,7 +3536,7 @@ function refHome(day,left){
  return `<div class="home-board">
  ${!db.notifications&&left.length?`<div class="home-alert-banner">${layoutIcon('bell')}<span>${esc(tCopy('Notifications are off'))}</span><button type="button" class="btn soft" data-native="notifications">${esc(tCopy('Enable'))}</button></div>`:''}
  <section class="art-panel home-today-panel"><button type="button" id="openBriefing" class="brief-link" aria-label="${esc(rcopy('Open today’s briefing','आज की जानकारी खोलें'))}"><span><strong>${esc(tCopy('Today'))}</strong><small>${esc(refDate())}</small></span>${layoutIcon(isRtl()?'back':'next')}</button>${briefingCounts()}</section>
- <div class="home-quick-actions"><button type="button" class="btn home-add-primary" id="manualBtn">${layoutIcon('plus')}<span>${esc(tCopy('Add task'))}</span></button><button type="button" class="btn soft" id="addEvent">${layoutIcon('events')}<span>${esc(tCopy('New event'))}</span></button>${authState().signedIn?`<button type="button" class="btn soft home-utilities-btn" data-open-tools>${layoutIcon('plan')}<span>${esc(rcopy('Utilities','टूल्स'))}</span></button>`:''}</div>
+ <div class="home-quick-actions"><button type="button" class="btn home-add-primary" id="manualBtn">${layoutIcon('plus')}<span>${esc(tCopy('Add task'))}</span></button><button type="button" class="btn soft" id="quickAddBtn">${layoutIcon('plan')}<span>${esc(tCopy('Quick Add'))}</span></button>${authState().signedIn?`<button type="button" class="btn soft home-utilities-btn" data-open-tools>${layoutIcon('plan')}<span>${esc(rcopy('Utilities','टूल्स'))}</span></button>`:''}</div>
  <div class="art-section-head"><h3>${esc(tCopy('Upcoming'))}</h3><button type="button" class="btn soft" id="refViewTasks">${esc(rcopy('View all','सभी देखें'))}</button></div>
  ${refTaskCards(up,'No upcoming tasks.')}</div>`;
 }
@@ -3563,11 +3667,70 @@ function introSample(tag){
  };
  return sample[tag]||voiceExamples[tag]||sample['en-IN'];
 }
+function manualBatch(initial=null) {
+ const copy=(en,hi)=>esc(rcopy(en,hi));
+ const title=copy('Batch add','एक साथ कई रिमाइंडर');
+ const empty=()=>({title:'',date:days(1),time:''});
+ const row=(r)=>`<fieldset class="manual-batch-row"><legend></legend>
+ <label>${copy('Task name','टास्क का नाम')}<input name="title" required maxlength="120" dir="auto" value="${esc(r.title)}"></label>
+ <div class="form-two"><label>${copy('Date','तारीख')}<input name="date" type="date" required value="${esc(r.date)}"></label><label>${copy('Time','समय')}<input name="time" type="time" required value="${esc(r.time)}"></label></div>
+ <button type="button" class="btn soft" data-batch-remove>${copy('Remove','हटाएँ')}</button></fieldset>`;
+ sheetHtml(title,`<form id="manualBatchForm"><p class="small">${copy('Add 2–20 reminders, then review them before saving.','2–20 रिमाइंडर जोड़ें, फिर सेव करने से पहले जाँचें।')}</p>
+ <div id="manualBatchRows">${(initial||[empty(),empty()]).map(row).join('')}</div>
+ <p id="manualBatchStatus" class="message" role="alert"></p><div class="buttons"><button class="btn soft" type="button" id="manualBatchAdd">${copy('Add row','एक और जोड़ें')}</button><button class="btn primary" type="submit">${copy('Review','जाँचें')}</button></div></form>`);
+ const form=$('manualBatchForm'), list=$('manualBatchRows'), add=$('manualBatchAdd'), status=$('manualBatchStatus');
+ function update(){
+  const rows=Array.from(list.children);add.disabled=rows.length>=20;
+  rows.forEach((el,i)=>{
+   el.querySelector('legend').textContent=rcopy('Reminder','रिमाइंडर')+' '+(i+1);
+   el.querySelector('[data-batch-remove]').disabled=rows.length<=2;
+  });
+ }
+ add.onclick=()=>{if(list.children.length>=20)return;list.insertAdjacentHTML('beforeend',row(empty()));update();list.lastElementChild.querySelector('input').focus();};
+ list.onclick=e=>{const remove=e.target.closest('[data-batch-remove]');if(remove&&list.children.length>2){remove.closest('fieldset').remove();update();add.focus();}};
+ form.onsubmit=e=>{
+  e.preventDefault();status.textContent='';
+  const rows=Array.from(list.children,el=>Object.fromEntries(Array.from(el.querySelectorAll('input'),x=>[x.name,x.value.trim()])));
+  const now=Date.now(), seen=new Set();
+  for(const [i,r] of rows.entries()){
+   if(!r.title||!(new Date(r.date+'T'+r.time).getTime()>now)){
+    status.textContent=rcopy('Enter a name and a future time for reminder ','रिमाइंडर का नाम और आने वाला समय चुनें: ')+(i+1);list.children[i].querySelector('input').focus();return;
+   }
+   const k=r.date+'T'+r.time+'|'+r.title.toLowerCase();
+   if(seen.has(k)){status.textContent=rcopy('This batch contains a duplicate reminder.','इस बैच में एक रिमाइंडर दो बार है।');return;}seen.add(k);
+  }
+  sheetHtml(title,`<p class="small">${copy('Check the names and times before saving.','सेव करने से पहले नाम और समय जाँचें।')}</p>
+  <ol class="manual-batch-review">${rows.map(r=>`<li><strong dir="auto">${esc(r.title)}</strong><small>${esc(dateLabel(r.date))} · ${esc(timeLabel(r.time))}</small></li>`).join('')}</ol>
+  <p id="manualBatchStatus" class="message" role="alert"></p>
+  <div class="buttons"><button class="btn soft" type="button" id="manualBatchEdit">${copy('Edit','बदलें')}</button><button class="btn primary" type="button" id="manualBatchSave">${copy('Save all','सभी सेव करें')}</button></div>`);
+  $('manualBatchEdit').onclick=()=>manualBatch(rows);
+  const save=$('manualBatchSave');
+  save.onclick=()=>{
+   if(save.disabled)return;save.disabled=true;
+   const error=send('saveManualBatch',{rows});
+   if(error){$('manualBatchStatus').textContent=tCopy(error);save.disabled=false;return;}
+   pull();hadSavedReminder=true;lastDone='';
+   const alerts=Array.isArray(db.lastSavedAlerts)?db.lastSavedAlerts:[];
+   const problem=alerts.find(a=>['failed','blocked','inexact'].includes(a.status));
+   notice=problem?saveNotice('Reminders saved.',problem):rcopy('Reminders saved.','रिमाइंडर सेव हो गए।');
+   saveFeedbackAlert={message:notice,alert:problem};
+   closeSheet();page='Tasks';filter='All';render();
+  };
+ };
+ update();
+}
 /* Background Supabase REST sync for Utilities (004_utilities_and_habits.sql) */
 function syncUtility(op,payload){
- if(isPreview||!authState().signedIn||typeof RemindNative.utilitySync!=='function')return;
+ if(isPreview||!(authState().signedIn||authState().accountKey)||typeof RemindNative.utilitySync!=='function')return;
  try{RemindNative.utilitySync(op,JSON.stringify(payload));}catch{}
 }
+
+function utilityCloudId(){
+ const b=crypto.getRandomValues(new Uint8Array(16)); b[6]=(b[6]&15)|64; b[8]=(b[8]&63)|128;
+ const h=Array.from(b,n=>n.toString(16).padStart(2,'0')).join('');
+ return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+}
+function isUtilityCloudId(id){return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(id||''));}
 /* Quick Todo List module */
 const TODO_STORE_KEY='pingmee-tools-todos-v1';
 function loadFeatureTodos(){try{return JSON.parse(localStorage.getItem(TODO_STORE_KEY)||'[]');}catch{return [];}}
@@ -3743,10 +3906,11 @@ function openCalculatorTool(){
 const EXPENSE_STORE_KEY='pingmee-tools-expenses-v1';
 const EXPENSE_CATS_KEY='pingmee-tools-expense-cats-v1';
 const DEFAULT_EXP_CATS=['Bills','Grocery','Entertainment','Travel','Other'];
-function loadExpenses(){try{return JSON.parse(localStorage.getItem(EXPENSE_STORE_KEY)||'[]');}catch{return [];}}
-function saveExpenses(items){try{localStorage.setItem(EXPENSE_STORE_KEY,JSON.stringify(items.slice(0,300)));}catch{}}
-function loadExpCats(){try{const c=JSON.parse(localStorage.getItem(EXPENSE_CATS_KEY)||'[]');return c.length?c:DEFAULT_EXP_CATS;}catch{return DEFAULT_EXP_CATS;}}
-function saveExpCats(cats){try{localStorage.setItem(EXPENSE_CATS_KEY,JSON.stringify(cats.slice(0,20)));}catch{}}
+function expenseStoreKey(key){const uid=authState().accountKey;return isUtilityCloudId(uid)?key+'-'+uid:key;}
+function loadExpenses(){try{return JSON.parse(localStorage.getItem(expenseStoreKey(EXPENSE_STORE_KEY))||'[]');}catch{return [];}}
+function saveExpenses(items){try{localStorage.setItem(expenseStoreKey(EXPENSE_STORE_KEY),JSON.stringify(items.slice(0,300)));}catch{}}
+function loadExpCats(){try{const c=JSON.parse(localStorage.getItem(expenseStoreKey(EXPENSE_CATS_KEY))||'[]');return c.length?c:DEFAULT_EXP_CATS;}catch{return DEFAULT_EXP_CATS;}}
+function saveExpCats(cats){try{localStorage.setItem(expenseStoreKey(EXPENSE_CATS_KEY),JSON.stringify(cats.slice(0,20)));}catch{}}
 function detectExpenseCategory(text,cats){
  const q=String(text||'').toLowerCase();
  if(/electric|bijli|bill|recharge|wifi|broadband|rent|gas|water|emi|dth/.test(q)&&cats.includes('Bills'))return 'Bills';
@@ -3758,8 +3922,8 @@ function detectExpenseCategory(text,cats){
 }
 const EXPENSE_BUDGET_KEY='pingmee-tools-expense-budget-v1';
 let expFilterCat='All';
-function loadExpBudget(){return Number(localStorage.getItem(EXPENSE_BUDGET_KEY)||0);}
-function saveExpBudget(v){try{localStorage.setItem(EXPENSE_BUDGET_KEY,String(v));}catch{}}
+function loadExpBudget(){return Number(localStorage.getItem(expenseStoreKey(EXPENSE_BUDGET_KEY))||0);}
+function saveExpBudget(v){try{localStorage.setItem(expenseStoreKey(EXPENSE_BUDGET_KEY),String(v));}catch{}}
 function openExpenseTool(prefillAmount=''){
  const rows=loadExpenses(), cats=loadExpCats(), month=days(0).slice(0,7), budget=loadExpBudget();
  const monthRows=rows.filter(x=>String(x.date||'').startsWith(month));
@@ -3810,21 +3974,21 @@ function openExpenseTool(prefillAmount=''){
  $('expAmount').oninput=()=>{$('expAmount').dataset.manual='1';};
  $('setExpBudget').onclick=()=>{
   const v=Number(prompt(rcopy('Monthly budget (₹):','मासिक बजट (₹):'),budget||'15000'));
-  if(Number.isFinite(v)&&v>0){saveExpBudget(v);syncUtility('upsert_budget',{monthly_limit:v});openExpenseTool($('expAmount').value);}
+  if(Number.isFinite(v)&&v>0){saveExpBudget(v);openExpenseTool($('expAmount').value);}
  };
  for(const b of $('panel').querySelectorAll('[data-exp-filter]'))b.onclick=()=>{expFilterCat=b.dataset.expFilter;openExpenseTool($('expAmount').value);};
  $('addExpCat').onclick=()=>{
   const name=prompt(rcopy('New category name (e.g. Gym, Rent):','नई कैटेगरी का नाम:'));
   const clean=String(name||'').trim().slice(0,24);
   if(!clean||cats.includes(clean))return;
-  saveExpCats([...cats,clean]);syncUtility('insert_category',{name:clean});openExpenseTool($('expAmount').value);
+  saveExpCats([...cats,clean]);openExpenseTool($('expAmount').value);
  };
  $('featureExpenseForm').onsubmit=e=>{
   e.preventDefault();
   const rawTitle=$('expTitle').value.trim(), title=rawTitle.replace(/\s+\d+(?:\.\d{1,2})?\s*$/,'').trim()||rawTitle;
   const amount=Number($('expAmount').value), cat=$('expCat').value;
   if(!title||!Number.isFinite(amount)||amount<=0)return;
-  const item={id:Date.now(),title,amount,cat,date:days(0)};
+  const item={id:utilityCloudId(),title,amount,cat,date:days(0)};
   saveExpenses([item,...loadExpenses()]);
   syncUtility('insert_expense',item);
   openExpenseTool();
@@ -3832,40 +3996,165 @@ function openExpenseTool(prefillAmount=''){
  $('featureExpenseList').onclick=e=>{
   const del=e.target.closest('[data-exp-id]');if(!del)return;
   const id=String(del.dataset.expId);
-  saveExpenses(loadExpenses().filter(x=>String(x.id)!==id));openExpenseTool();
+  saveExpenses(loadExpenses().filter(x=>String(x.id)!==id));if(isUtilityCloudId(id))syncUtility('delete_expense',{id});openExpenseTool();
  };
 }
-/* Quick Notes / Voice Memo module */
+/* Private notes and to-do lists, optionally linked to a personal reminder. */
 const NOTES_STORE_KEY='pingmee-tools-notes-v1';
-function loadFeatureNotes(){try{return JSON.parse(localStorage.getItem(NOTES_STORE_KEY)||'[]');}catch{return [];}}
-function saveFeatureNotes(items){try{localStorage.setItem(NOTES_STORE_KEY,JSON.stringify(items.slice(0,200)));}catch{}}
+function featureNotesKey(){const uid=authState().accountKey;return isUtilityCloudId(uid)?NOTES_STORE_KEY+'-'+uid:NOTES_STORE_KEY;}
+function loadFeatureNotes(){try{const rows=JSON.parse(localStorage.getItem(featureNotesKey())||'[]');return Array.isArray(rows)?rows:[];}catch{return [];}}
+function saveFeatureNotes(items){try{localStorage.setItem(featureNotesKey(),JSON.stringify(items.slice(0,200)));}catch{}}
+function noteItems(n){return Array.isArray(n?.checklist_items)?n.checklist_items:[];}
+const noteName=n=>n?.title||n?.text||rcopy('To-do list','कामों की सूची');
+function persistFeatureNote(note){
+ const list=loadFeatureNotes(),i=list.findIndex(n=>n.id===note.id);
+ if(i<0)list.unshift(note);else list[i]=note;
+ saveFeatureNotes(list);
+ syncUtility('save_quick_note',{id:note.id,title:note.title||null,content:note.text||null,note_type:note.note_type||'note',
+  checklist_items:note.checklist_items||null,is_pinned:!!note.is_pinned,reminder_id:note.reminder_id||null});
+}
+let quickNotesFilter='all', quickNotesQuery='';
+function quickNoteCard(n){
+ const rows=noteItems(n), isList=n.note_type==='checklist', checked=rows.filter(x=>x.is_done).length;
+ const linked=n.reminder_id?(tasks||[]).find(t=>t.cloudId===n.reminder_id):null;
+ const type=isList?rcopy('Checklist','चेकलिस्ट'):rcopy('Note','नोट');
+ const count=isList?rcopy(checked+' of '+rows.length+' done',checked+' / '+rows.length+' पूरे'):'';
+ const title=n.title?.trim()||(isList?rcopy('Untitled checklist','बिना शीर्षक की चेकलिस्ट'):rcopy('Untitled note','बिना शीर्षक का नोट'));
+ return `<article class="qn-card" data-note-card="${esc(n.id)}">
+ <div class="qn-card-head"><button type="button" class="qn-open" data-note-open="${esc(n.id)}">
+ <span class="qn-card-icon" aria-hidden="true">${layoutIcon(isList?'tasks':'edit')}</span>
+ <span class="qn-title"><strong dir="auto">${esc(title)}</strong><small>${esc(type)}${count?' · '+esc(count):''}</small></span></button>
+ <button type="button" class="qn-pin" data-note-pin="${esc(n.id)}" aria-pressed="${!!n.is_pinned}" aria-label="${esc(n.is_pinned?rcopy('Unpin note','पिन हटाएँ'):rcopy('Pin note','नोट पिन करें'))}">
+ <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5-3 1-2 3 .3 4.5L7 7.2 11.5 7 15 5.5 16 3ZM10.8 13.2l-6.3 6.3"/></svg></button></div>
+ ${isList?`<ul class="qn-items">${rows.slice(0,3).map(x=>`<li><label><input type="checkbox" data-note-item="${esc(x.id)}" ${x.is_done?'checked':''}><span dir="auto">${esc(x.text)}</span></label></li>`).join('')}</ul>
+ ${rows.length>3?`<button type="button" class="qn-more" data-note-open="${esc(n.id)}">${esc(rcopy('View all '+rows.length+' items','सभी आइटम देखें'))}</button>`:''}`:
+ `<p class="qn-text" dir="auto">${esc(n.text||'')}</p>`}
+ <footer class="qn-footer">${n.reminder_id?`<span class="qn-linked" title="${esc(linked?.title||'')}">${layoutIcon('bell')}${esc(linked?.title||rcopy('Linked reminder','जुड़ा रिमाइंडर'))}</span>`:''}
+ <button type="button" class="qn-link" data-note-remind="${esc(n.id)}">${layoutIcon('clock')}${esc(n.reminder_id?rcopy('Reminder options','रिमाइंडर विकल्प'):rcopy('Remind me','रिमाइंडर लगाएँ'))}</button></footer></article>`;
+}
 function openNotesTool(){
- const notes=loadFeatureNotes();
+ const filters=[['all',rcopy('All','सभी')],['note',rcopy('Notes','नोट्स')],['checklist',rcopy('Checklists','चेकलिस्ट')]];
  sheetHtml(rcopy('Quick Notes','त्वरित नोट्स'),`
-  <div class="tool-head-row">
-   <span class="tool-badge">${notes.length} ${esc(rcopy('saved','सेव'))}</span>
-   <button type="button" class="btn soft tool-back-btn" data-open-tools>${esc(rcopy('All tools','सभी टूल्स'))}</button>
-  </div>
-  <form id="featureNoteForm" class="tool-add-row">
-   <input id="featureNoteInput" maxlength="240" dir="auto" placeholder="${esc(rcopy('Jot down a quick note…','कोई नोट लिखें…'))}" autocomplete="off" required>
-   <button type="submit" class="btn art-primary">${layoutIcon('plus')}</button>
-  </form>
-  <div class="tool-list" id="featureNoteList">
-   ${notes.length?notes.map((n,idx)=>`<div class="tool-item">
-    <div class="exp-copy"><strong dir="auto">${esc(n.text)}</strong><small>${esc(n.date)}</small></div>
-    <button type="button" class="tool-del" data-note-del="${idx}" aria-label="${esc(tCopy('Delete'))}">×</button>
-   </div>`).join(''):`<p class="tool-empty">${esc(rcopy('No notes yet. Add one above.','अभी कोई नोट नहीं है। ऊपर से जोड़ें।'))}</p>`}
-  </div>`);
- $('featureNoteForm').onsubmit=e=>{
-  e.preventDefault();
-  const text=$('featureNoteInput').value.trim();if(!text)return;
-  saveFeatureNotes([{id:Date.now(),text,date:days(0)},...loadFeatureNotes()]);
-  syncUtility('insert_note',{text});
-  openNotesTool();
+ <section class="qn-screen">
+ <div class="qn-actions"><button type="button" class="btn art-primary" id="newPlainNote">${layoutIcon('edit')}${esc(rcopy('New note','नया नोट'))}</button>
+ <button type="button" class="btn soft" id="newTodoNote">${layoutIcon('tasks')}${esc(rcopy('New checklist','नई चेकलिस्ट'))}</button></div>
+ <div class="qn-search">${layoutIcon('search')}<input id="featureNoteSearch" type="search" aria-label="${esc(rcopy('Search notes','नोट खोजें'))}" placeholder="${esc(rcopy('Search notes and items','नोट और आइटम खोजें'))}" value="${esc(quickNotesQuery)}"></div>
+ <div class="qn-filters" role="group" aria-label="${esc(rcopy('Filter notes','नोट फ़िल्टर करें'))}">${filters.map(([k,t])=>`<button type="button" class="btn soft" data-note-filter="${k}" aria-pressed="${quickNotesFilter===k}">${esc(t)}</button>`).join('')}</div>
+ <div id="featureNoteList" class="qn-list"></div>
+ <p id="qnStatus" class="qn-sr" role="status"></p></section>`);
+ const box=$('featureNoteList');
+ const renderNotes=()=>{
+  const query=quickNotesQuery.trim().toLocaleLowerCase();
+  const rows=loadFeatureNotes().filter(n=>{
+    const type=n.note_type==='checklist'?'checklist':'note';
+    return (quickNotesFilter==='all'||type===quickNotesFilter)&&[n.title,n.text,...noteItems(n).map(x=>x.text)].filter(Boolean).join(' ').toLocaleLowerCase().includes(query);
+  });
+  const pinned=rows.filter(n=>n.is_pinned), rest=rows.filter(n=>!n.is_pinned);
+  const group=(label,entries)=>entries.length?`<section class="qn-group"><h3>${esc(label)}</h3>${entries.map(quickNoteCard).join('')}</section>`:'';
+  if(!rows.length){
+   const found=!!query||loadFeatureNotes().length>0;
+   box.innerHTML=`<div class="qn-empty">${layoutIcon(found?'search':'edit')}<h3>${esc(found?rcopy('No matches','कुछ नहीं मिला'):rcopy('Start with a note','पहला नोट लिखें'))}</h3><p>${esc(found?rcopy('Try another search or filter.','दूसरा शब्द या फ़िल्टर आज़माएँ।'):rcopy('Write an idea or make a list you can check off.','कोई विचार लिखें या कामों की सूची बनाएँ।'))}</p>
+   ${found?'':`<button type="button" class="btn soft" id="qnExample">${esc(rcopy('Start a shopping list','खरीदारी की सूची बनाएँ'))}</button>`}</div>`;
+   if($('qnExample'))$('qnExample').onclick=()=>openFeatureNoteEditor('checklist',null,{title:rcopy('Shopping list','खरीदारी की सूची')});
+  }else box.innerHTML=group(rcopy('Pinned','पिन किए गए'),pinned)+group(pinned.length?rcopy('Other notes','बाकी नोट्स'):rcopy('Your notes','आपके नोट्स'),rest);
  };
- $('featureNoteList').onclick=e=>{
-  const del=e.target.closest('[data-note-del]');if(!del)return;
-  const list=loadFeatureNotes();list.splice(+del.dataset.noteDel,1);saveFeatureNotes(list);openNotesTool();
+ $('featureNoteSearch').oninput=e=>{quickNotesQuery=e.target.value;renderNotes();};
+ for(const chip of $('panel').querySelectorAll('[data-note-filter]'))chip.onclick=()=>{
+  quickNotesFilter=chip.dataset.noteFilter;
+  for(const x of $('panel').querySelectorAll('[data-note-filter]'))x.setAttribute('aria-pressed',String(x===chip));
+  renderNotes();
+ };
+ $('newPlainNote').onclick=()=>openFeatureNoteEditor('note');
+ $('newTodoNote').onclick=()=>openFeatureNoteEditor('checklist');
+ box.onclick=e=>{
+  const btn=e.target.closest('[data-note-open],[data-note-pin],[data-note-remind]');
+  if(!btn)return;
+  const n=loadFeatureNotes().find(v=>String(v.id)===(btn.dataset.noteOpen||btn.dataset.notePin||btn.dataset.noteRemind));
+  if(!n)return;
+  if(btn.dataset.noteOpen)openFeatureNoteEditor(n.note_type||'note',n);
+  if(btn.dataset.noteRemind)openFeatureNoteLink(n);
+  if(btn.dataset.notePin){
+   persistFeatureNote({...n,is_pinned:!n.is_pinned});renderNotes();
+   [...box.querySelectorAll('[data-note-pin]')].find(x=>x.dataset.notePin===String(n.id))?.focus({preventScroll:true});
+   $('qnStatus').textContent=n.is_pinned?rcopy('Unpinned','पिन हटाया'):rcopy('Pinned','पिन किया');
+  }
+ };
+ box.onchange=e=>{
+  const input=e.target;if(!input.dataset.noteItem)return;
+  const id=input.closest('[data-note-card]')?.dataset.noteCard;
+  const n=loadFeatureNotes().find(v=>String(v.id)===id);if(!n)return;
+  persistFeatureNote({...n,checklist_items:noteItems(n).map(x=>String(x.id)===input.dataset.noteItem?{...x,is_done:input.checked}:x)});
+  renderNotes();[...box.querySelectorAll('[data-note-item]')].find(x=>x.closest('[data-note-card]')?.dataset.noteCard===id&&x.dataset.noteItem===input.dataset.noteItem)?.focus({preventScroll:true});
+ };
+ renderNotes();
+}
+function openFeatureNoteEditor(type,previous,prefill={}){
+ const note=previous||prefill,items=noteItems(note);
+ sheetHtml(esc(type==='checklist'?rcopy(previous?'Edit checklist':'New checklist',previous?'चेकलिस्ट बदलें':'नई चेकलिस्ट'):rcopy(previous?'Edit note':'New note',previous?'नोट बदलें':'नया नोट')),`
+ <form id="quickNoteEditor" class="qn-editor">
+ <button type="button" class="qn-back" id="quickNoteBack">← ${esc(rcopy('Quick Notes','त्वरित नोट्स'))}</button>
+  <label for="quickNoteTitle">${esc(rcopy('Title (optional)','शीर्षक (वैकल्पिक)'))}</label><input id="quickNoteTitle" maxlength="120" value="${esc(note.title||'')}">
+  ${type==='checklist'?'<div id="quickNoteItems"></div><button type="button" class="btn soft" id="quickNoteAddItem">+ Item</button>':`<label for="quickNoteBody">${esc(rcopy('Note','नोट'))}</label><textarea id="quickNoteBody" maxlength="500" required dir="auto" placeholder="${esc(rcopy('Write a note…','नोट लिखें…'))}">${esc(note.text||'')}</textarea>`}
+  <label class="qn-editor-pin"><input type="checkbox" id="quickNotePinned" ${note.is_pinned?'checked':''}> ${esc(rcopy('Pin note','नोट पिन करें'))}</label>
+  <p id="quickNoteError" class="message" role="alert"></p>
+  <div class="buttons"><button type="submit" class="btn art-primary">${esc(rcopy('Save','सेव करें'))}</button>
+  ${previous?'<button type="button" id="quickNoteReminder" class="btn soft">Remind me</button><button type="button" id="quickNoteDelete" class="btn soft">Delete</button>':''}</div>
+ </form>`);
+ $('quickNoteBack').onclick=openNotesTool;
+ const addItem=(item={},focus=false)=>{
+  const box=$('quickNoteItems');if(box.children.length>=30)return;
+  const row=document.createElement('div');row.className='qn-edit-item';row.dataset.quickItemId=isUtilityCloudId(item.id)?item.id:utilityCloudId();
+  row.innerHTML=`<input type="checkbox" aria-label="Item done" ${item.is_done?'checked':''}><input class="quick-item-text" aria-label="${esc(rcopy('Checklist item','चेकलिस्ट आइटम'))}" type="text" maxlength="160" value="${esc(item.text||'')}" placeholder="${esc(rcopy('Add an item','आइटम जोड़ें'))}"><button type="button" class="btn soft" aria-label="Remove item">×</button>`;
+  row.querySelector('button').onclick=()=>row.remove();box.append(row);if(focus)row.querySelector('.quick-item-text').focus();
+ };
+ if(type==='checklist'){(items.length?items:[{}]).forEach(addItem);$('quickNoteAddItem').onclick=()=>addItem({},true);}
+ const save=()=>{
+  const parts=type==='checklist'?[...$('quickNoteItems').children].map(row=>({id:row.dataset.quickItemId,text:row.querySelector('.quick-item-text').value.trim(),is_done:row.querySelector('input[type=checkbox]').checked})).filter(x=>x.text):null;
+  const body=type==='note'?$('quickNoteBody').value.trim():'';
+  if(type==='note'?!body:!parts?.length){$('quickNoteError').textContent=rcopy('Add something before saving.','सेव करने से पहले कुछ लिखें।');return null;}
+  if(previous&&!isUtilityCloudId(previous.id))saveFeatureNotes(loadFeatureNotes().filter(n=>n.id!==previous.id));
+  const n={...note,id:isUtilityCloudId(note.id)?note.id:utilityCloudId(),title:$('quickNoteTitle').value.trim(),text:body,note_type:type,
+   checklist_items:parts,is_pinned:$('quickNotePinned').checked,date:note.date||days(0)};
+  persistFeatureNote(n);return n;
+ };
+ $('quickNoteEditor').onsubmit=e=>{e.preventDefault();if(save())openNotesTool();};
+ if(previous){
+  $('quickNoteReminder').onclick=()=>{const saved=save();if(saved)openFeatureNoteLink(saved);};
+  $('quickNoteDelete').onclick=()=>{saveFeatureNotes(loadFeatureNotes().filter(n=>n.id!==note.id));if(isUtilityCloudId(note.id))syncUtility('delete_note',{id:note.id});openNotesTool();};
+ }
+}
+function openFeatureNoteLink(note){
+ const active=(tasks||[]).filter(t=>!t.done&&isUtilityCloudId(t.cloudId));
+ sheetHtml(esc(rcopy('Remind me','रिमाइंडर लगाएँ')),`
+ <div class="qn-link-editor"><button type="button" class="qn-back" id="quickNoteLinkBack">← ${esc(rcopy('Quick Notes','त्वरित नोट्स'))}</button>
+ <div class="qn-link-context"><strong dir="auto">${esc(noteName(note))}</strong><small>${esc(rcopy('Keep one note and attach it to a reminder.','एक ही नोट रखें और उसे रिमाइंडर से जोड़ें।'))}</small></div>
+ <label for="quickNoteTask">${esc(rcopy('Link to existing task','मौजूदा टास्क से जोड़ें'))}</label>
+ <select id="quickNoteTask"><option value="">${esc(rcopy('Choose a task','टास्क चुनें'))}</option>
+ ${active.map(t=>`<option value="${esc(t.cloudId)}" ${note.reminder_id===t.cloudId?'selected':''}>${esc(t.title+' · '+t.date)}</option>`).join('')}</select>
+ <div class="buttons"><button type="button" class="btn" id="quickNoteLink">${esc(rcopy('Link to task','टास्क से जोड़ें'))}</button><button type="button" class="btn soft" id="quickNoteCreateReminder">${esc(rcopy('Create reminder','रिमाइंडर बनाएँ'))}</button>
+ ${note.reminder_id?`<button type="button" class="btn soft" id="quickNoteUnlink">${esc(rcopy('Unlink','लिंक हटाएँ'))}</button>`:''}</div></div>`);
+ $('quickNoteLinkBack').onclick=openNotesTool;
+ const updateLink=()=>{ $('quickNoteLink').disabled=!$('quickNoteTask').value; };
+ $('quickNoteTask').onchange=updateLink;updateLink();
+ $('quickNoteLink').onclick=()=>{const id=$('quickNoteTask').value;if(id){persistFeatureNote({...note,reminder_id:id});openNotesTool();}};
+ $('quickNoteCreateReminder').onclick=()=>taskForm({title:String(noteName(note)).slice(0,120),linkedNoteId:note.id});
+ if($('quickNoteUnlink'))$('quickNoteUnlink').onclick=()=>{persistFeatureNote({...note,reminder_id:null});openNotesTool();};
+}
+function attachSavedQuickNote(noteId,task){
+ const note=loadFeatureNotes().find(n=>n.id===noteId);
+ if(note&&isUtilityCloudId(task?.cloudId))persistFeatureNote({...note,reminder_id:task.cloudId});
+}
+function linkedQuickNotesMarkup(cloudId){
+ if(!isUtilityCloudId(cloudId))return '';
+ const notes=loadFeatureNotes().filter(n=>n.reminder_id===cloudId);
+ if(!notes.length)return '';
+ return `<section class="tool-list"><h4>${esc(rcopy('Linked notes','जुड़े हुए नोट्स'))}</h4>${notes.map(n=>`<div class="tool-item"><div class="exp-copy"><strong>${esc(noteName(n))}</strong>
+ ${n.note_type==='checklist'?noteItems(n).map(x=>`<label><input type="checkbox" data-linked-note="${esc(n.id)}" data-linked-item="${esc(x.id)}" ${x.is_done?'checked':''}> ${esc(x.text)}</label>`).join(''):`<p>${esc(n.text||'')}</p>`}</div></div>`).join('')}</section>`;
+}
+function bindLinkedQuickNotes(){
+ for(const box of $('panel').querySelectorAll('[data-linked-item]'))box.onchange=()=>{
+  const n=loadFeatureNotes().find(v=>v.id===box.dataset.linkedNote);
+  if(n)persistFeatureNote({...n,checklist_items:noteItems(n).map(i=>i.id===box.dataset.linkedItem?{...i,is_done:box.checked}:i)});
  };
 }
 /* Focus Mode (Deep-Focus Ring + Category Tagging) */
@@ -3880,7 +4169,7 @@ function focusRingOffset(){
 function openTimerTool(){
  sheetHtml(rcopy('Focus Mode','फ़ोकस मोड'),`
   <div class="tool-head-row">
-   <span class="tool-badge">${focusRunning?esc(rcopy('Shield Active','डिस्टर्बेंस बंद')):`${esc(focusCat)} · ${focusMins}m`}</span>
+   <span class="tool-badge">${focusRunning?esc(rcopy('Focus active','फ़ोकस चालू है')):`${esc(focusCat)} · ${focusMins}m`}</span>
    <button type="button" class="btn soft tool-back-btn" data-open-tools ${focusRunning?'disabled':''}>${esc(rcopy('All','सभी'))}</button>
   </div>
   <div class="focus-cats">
@@ -3914,8 +4203,8 @@ function openTimerTool(){
    if($('focusRingFg'))$('focusRingFg').setAttribute('stroke-dashoffset',focusRingOffset());
    if(focusSecs===0){
     clearInterval(focusTimerId);focusTimerId=0;focusRunning=false;
+    $('focusClock')?.closest('.focus-ring-wrap')?.classList.remove('is-live');
     try{localStorage.setItem(FOCUS_MINS_KEY,String(Number(localStorage.getItem(FOCUS_MINS_KEY)||0)+focusMins));}catch{}
-    syncUtility('insert_focus',{category:focusCat,duration_mins:focusMins});
     if($('focusState'))$('focusState').textContent=rcopy('Complete!','पूरा हुआ!');
     if($('focusToggle'))$('focusToggle').textContent=rcopy('Start Focus','फ़ोकस शुरू');
    }
@@ -4024,7 +4313,7 @@ function finishReminder(p,chosen,rev,spoken=false){
  if(rev!==plannerRevision)return;
  const time=chosen||p.time;
  if(!p.date||!time||!p.title){taskForm({title:p.title||'',date:p.date||undefined,time:time||''});return;}
- const error=send('save',{title:p.title,date:p.date,time,repeat:'none',priority:'medium',category:'Personal',assistant:true});
+ const error=send('save',{title:p.title,date:p.date,time,repeat:'none',priority:'medium',category:'Personal',assistant:true,inputMethod:spoken?'voice':'typed'});
  if(error){
    bubble(error);
    if(!error.includes('already exists'))plannerButton(tCopy('Review reminder'),()=>{if(rev===plannerRevision)taskForm({title:p.title,date:p.date,time});});
@@ -4746,11 +5035,10 @@ function listen(locale,follow=false){
  }
  stopVoice();
  voiceActive=true;voiceHasPartial=false;heardVoiceTag='';
- if(!follow&&!locale&&liveGeminiAvailable()&&authState().signedIn&&!hasSpokenDraft()){
-  liveReminderPrimary=true;
-  orbPhase('waiting',rcopy('Connecting Gemini Live…','Gemini Live से जुड़ रहे हैं…'));
-  RemindNative.liveStart('reminder','');
-  return;
+ if(!follow&&!locale&&liveGeminiAvailable()&&authState().signedIn&&typeof db.settings.onlineReminderHelp!=='boolean'){
+  const useOnline=window.confirm(rcopy('Use online help for reminders? Only the recognized words are sent. Mic audio stays on this phone.','रिमाइंडर के लिए ऑनलाइन मदद इस्तेमाल करें? सिर्फ़ पहचाने गए शब्द भेजे जाएँगे। माइक की ऑडियो फ़ोन पर ही रहेगी।'));
+  setSetting('onlineReminderHelp',useOnline,false);
+  db.settings.onlineReminderHelp=useOnline;
  }
  const status=$('voiceLanguageStatus');if(status){status.hidden=true;status.textContent='';}
  // Reply language is not necessarily installed as an offline mic model.
@@ -5011,12 +5299,13 @@ $('phone').addEventListener('click',e=>{
  if(btn.id==='accountSwitch'){authVerify=false;authEmail=$('accountEmail')?.value.trim()||authEmail;authMode=authMode==='signin'?'signup':'signin';authFeedback='';paintEmailAccount();return;}
  if(btn.id==='accountEnd'){btn.disabled=true;RemindNative.emailAccount?.('logout','','');return;}
  if(btn.id==='accountDelete'){
-  if(!confirm(authLabel('Delete your account and clear synced profile data?','क्या आप अपना खाता और सिंक की गई जानकारी हटाना चाहते हैं?')))return;
+  if(!confirm(authLabel('Request deletion of your account and synced data?','क्या आप खाता और सिंक की गई जानकारी हटाने का अनुरोध भेजना चाहते हैं?')))return;
   btn.disabled=true;
   if(typeof RemindNative.deleteAccount==='function')RemindNative.deleteAccount();
-  else RemindNative.emailAccount?.('logout','','');
+  else {btn.disabled=false;alert(authLabel('Update PingMee to request deletion.','खाता हटाने का अनुरोध भेजने के लिए ऐप अपडेट करें।'));}
   return;
  }
+ if(btn.id==='quickAddBtn'){openSheet();return;}
  if(btn.id==='manualBtn'||btn.id==='firstReminder')openSheet(()=>taskForm({}));
  if(btn.id==='importantBtn'){filter='High';go('Tasks');}
  if(btn.dataset.doneTask){if(change('done',{id:btn.dataset.doneTask})){lastDone=btn.dataset.doneTask;notice='Marked done.';render();}}
@@ -5051,7 +5340,7 @@ $('phone').addEventListener('click',e=>{
  if(btn.dataset.filter){filter=btn.dataset.filter;render();$('screen').querySelector('[data-filter][aria-pressed=true]')?.focus();}
  if(btn.hasAttribute('data-close'))closeSheet();
  const m=btn.dataset.mode;
- if(m==='smart')assistant();if(m==='manual')taskForm({});if(m==='event')eventForm();if(m==='back')sheetStart();
+ if(m==='smart')assistant(true);if(m==='manual')taskForm({});if(m==='event')eventForm();if(m==='batch')manualBatch();if(m==='back')sheetStart();
 });
 $('phone').addEventListener('change',e=>{
  const el=e.target;

@@ -70,7 +70,7 @@ function taskForm(t={}){
   const suggestedTime=k===key(suggestion)?String(suggestion.getHours()).padStart(2,'0')+':'+String(suggestion.getMinutes()).padStart(2,'0'):'09:00';
   const clock=t.time===undefined?suggestedTime:t.time;
   const more=true;
-  sheetHtml(tCopy(t.done?'Schedule again':t.id?'Edit reminder':'New reminder'),LCopy`<form id="reviewForm" data-id="${esc(t.id||'')}">${t.id?'':artHero(rcopy('Add reminder','रिमाइंडर जोड़ें'),rcopy('Choose a name, date and time.','नाम, तारीख और समय चुनें।'),'','left','h3')}<label for="title">Task name</label><input id="title" name="title" dir="auto" maxlength="120" required value="${esc(t.title||'')}"><div class="form-two"><div><label for="date">Date</label><input type="date" id="date" name="date" required value="${esc(k)}"></div><div><label for="time">Time</label><input type="time" id="time" name="time" required value="${esc(clock||'')}"></div></div>
+  sheetHtml(tCopy(t.done?'Schedule again':t.id?'Edit reminder':'New reminder'),LCopy`<form id="reviewForm" data-id="${esc(t.id||'')}" data-note-id="${esc(t.linkedNoteId||'')}">${t.id?'':artHero(rcopy('Add reminder','रिमाइंडर जोड़ें'),rcopy('Choose a name, date and time.','नाम, तारीख और समय चुनें।'),'','left','h3')}<label for="title">Task name</label><input id="title" name="title" dir="auto" maxlength="120" required value="${esc(t.title||'')}"><div class="form-two"><div><label for="date">Date</label><input type="date" id="date" name="date" required value="${esc(k)}"></div><div><label for="time">Time</label><input type="time" id="time" name="time" required value="${esc(clock||'')}"></div></div>
   <details class="task-options" ${more?'open':''}><summary>Repeat, priority and category</summary><label for="reminderNotes">Notes</label><textarea id="reminderNotes" name="notes" dir="auto" maxlength="1000">${esc(t.notes||'')}</textarea><div class="form-two"><div><label for="priority">Priority</label><select id="priority" name="priority">${['medium','low','high','urgent'].map(x=>`<option value="${x}" ${choice(x,t.priority||'medium')}>${tCopy(x)}</option>`).join('')}</select></div><div><label for="repeat">Repeat</label><select id="repeat" name="repeat">${['none','daily','weekly','monthly','yearly'].map(x=>`<option value="${x}" ${choice(x,t.repeat||'none')}>${tCopy(x)}</option>`).join('')}</select></div></div>
   <label for="category">Category</label><select id="category" name="category">${['Personal','Work','Health','Study','Bills','Other'].map(x=>`<option value="${x}" ${choice(x,t.category||'Personal')}>${tCopy(x)}</option>`).join('')}</select>
   ${!isPreview&&db.alarmModeSupported?`<label class="alarm-mode-toggle"><input id="alarmMode" name="alarmMode" type="checkbox" ${t.alarmMode?'checked':''}><span><strong>${esc(rcopy('Alarm mode','अलार्म मोड'))}</strong><small>${esc(rcopy('Sound and vibration. Alerts repeat about every 5 minutes until Done or Snooze. Android may delay them.','आवाज़ और कंपन। Done या Snooze तक अलर्ट लगभग हर 5 मिनट में दोहरता है। Android इसे देर से भेज सकता है।'))}</small></span></label>
@@ -78,8 +78,9 @@ function taskForm(t={}){
   <label class="alarm-mode-toggle alarm-spoken-type"><input id="alarmSpokenType" name="alarmSpokenType" type="checkbox" ${t.alarmSpokenType?'checked':''}><span><strong>${esc(rcopy('Say reminder type when locked','लॉक स्क्रीन पर रिमाइंडर का प्रकार बोलें','Называть тип напоминания при блокировке'))}</strong><small>${esc(rcopy('For example, “It’s time to take your medicine.” Anyone nearby may hear it.','जैसे, “दवाई लेने का वक्त हो गया है।” पास वाले भी सुन सकते हैं।','Например, «Пора принять лекарство». Люди рядом могут услышать.'))}</small></span></label>
   ${!db.alarmVoiceAvailable?`<p class="small">${esc(rcopy('No voice for this language yet. Voice only will vibrate without ringing.','इस भाषा की आवाज़ अभी उपलब्ध नहीं है। सिर्फ आवाज़ चुनने पर बिना रिंगटोन के कंपन होगा।','Для этого языка голос пока недоступен. Будет только вибрация, без мелодии.'))}</p>`:''}</div>
   ${!db.alarmFullScreen?`<button class="btn soft" type="button" data-native="alarm-full-screen">${esc(rcopy('Allow full-screen alarms','फुल-स्क्रीन अलार्म की अनुमति दें'))}</button>`:''}`:''}
-  </details><p id="validation" class="message" role="alert"></p>
+  </details>${linkedQuickNotesMarkup(t.cloudId)}<p id="validation" class="message" role="alert"></p>
   <div class="buttons"><button class="btn" type="submit">Save reminder</button>${t.id?LCopy`<button class="btn soft" type="button" data-delete-item="${esc(t.id)}">Delete</button>`:''}</div></form>`);
+  bindLinkedQuickNotes();
 }
 function commitTask(form){
   const data=Object.fromEntries(new FormData(form));
@@ -91,7 +92,7 @@ function commitTask(form){
   else delete data.alarmMode;
   const error=send('save',{id:form.dataset.id,...data,event:false});
   if(error){$('validation').textContent=tCopy(error);return;}
-  pull();hadSavedReminder=true;lastDone='';notice=saveNotice('Reminder saved.');saveFeedbackAlert={message:notice,alert:savedAlert()};
+  pull();if(form.dataset.noteId){const id=String(db.lastSavedAlerts?.[0]?.id||'');attachSavedQuickNote(form.dataset.noteId,tasks.find(t=>String(t.id)===id));}hadSavedReminder=true;lastDone='';notice=saveNotice('Reminder saved.');saveFeedbackAlert={message:notice,alert:savedAlert()};
   const fromPlan=page==='Plan';closeSheet();filter='All';if(fromPlan){planDay=data.date;const delta=localDay(data.date)-localDay(weekStart(0));weekOffset=Math.max(-52,Math.min(52,Math.floor(delta/7)));}else page='Tasks';render();
 }
 let plannerRevision=0, pendingPeriod=null;

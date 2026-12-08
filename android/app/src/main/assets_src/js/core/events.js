@@ -26,7 +26,7 @@ function finishReminder(p,chosen,rev,spoken=false){
  if(rev!==plannerRevision)return;
  const time=chosen||p.time;
  if(!p.date||!time||!p.title){taskForm({title:p.title||'',date:p.date||undefined,time:time||''});return;}
- const error=send('save',{title:p.title,date:p.date,time,repeat:'none',priority:'medium',category:'Personal',assistant:true});
+ const error=send('save',{title:p.title,date:p.date,time,repeat:'none',priority:'medium',category:'Personal',assistant:true,inputMethod:spoken?'voice':'typed'});
  if(error){
    bubble(error);
    if(!error.includes('already exists'))plannerButton(tCopy('Review reminder'),()=>{if(rev===plannerRevision)taskForm({title:p.title,date:p.date,time});});
@@ -748,11 +748,10 @@ function listen(locale,follow=false){
  }
  stopVoice();
  voiceActive=true;voiceHasPartial=false;heardVoiceTag='';
- if(!follow&&!locale&&liveGeminiAvailable()&&authState().signedIn&&!hasSpokenDraft()){
-  liveReminderPrimary=true;
-  orbPhase('waiting',rcopy('Connecting Gemini Live…','Gemini Live से जुड़ रहे हैं…'));
-  RemindNative.liveStart('reminder','');
-  return;
+ if(!follow&&!locale&&liveGeminiAvailable()&&authState().signedIn&&typeof db.settings.onlineReminderHelp!=='boolean'){
+  const useOnline=window.confirm(rcopy('Use online help for reminders? Only the recognized words are sent. Mic audio stays on this phone.','रिमाइंडर के लिए ऑनलाइन मदद इस्तेमाल करें? सिर्फ़ पहचाने गए शब्द भेजे जाएँगे। माइक की ऑडियो फ़ोन पर ही रहेगी।'));
+  setSetting('onlineReminderHelp',useOnline,false);
+  db.settings.onlineReminderHelp=useOnline;
  }
  const status=$('voiceLanguageStatus');if(status){status.hidden=true;status.textContent='';}
  // Reply language is not necessarily installed as an offline mic model.
@@ -1013,12 +1012,13 @@ $('phone').addEventListener('click',e=>{
  if(btn.id==='accountSwitch'){authVerify=false;authEmail=$('accountEmail')?.value.trim()||authEmail;authMode=authMode==='signin'?'signup':'signin';authFeedback='';paintEmailAccount();return;}
  if(btn.id==='accountEnd'){btn.disabled=true;RemindNative.emailAccount?.('logout','','');return;}
  if(btn.id==='accountDelete'){
-  if(!confirm(authLabel('Delete your account and clear synced profile data?','क्या आप अपना खाता और सिंक की गई जानकारी हटाना चाहते हैं?')))return;
+  if(!confirm(authLabel('Request deletion of your account and synced data?','क्या आप खाता और सिंक की गई जानकारी हटाने का अनुरोध भेजना चाहते हैं?')))return;
   btn.disabled=true;
   if(typeof RemindNative.deleteAccount==='function')RemindNative.deleteAccount();
-  else RemindNative.emailAccount?.('logout','','');
+  else {btn.disabled=false;alert(authLabel('Update PingMee to request deletion.','खाता हटाने का अनुरोध भेजने के लिए ऐप अपडेट करें।'));}
   return;
  }
+ if(btn.id==='quickAddBtn'){openSheet();return;}
  if(btn.id==='manualBtn'||btn.id==='firstReminder')openSheet(()=>taskForm({}));
  if(btn.id==='importantBtn'){filter='High';go('Tasks');}
  if(btn.dataset.doneTask){if(change('done',{id:btn.dataset.doneTask})){lastDone=btn.dataset.doneTask;notice='Marked done.';render();}}
@@ -1053,7 +1053,7 @@ $('phone').addEventListener('click',e=>{
  if(btn.dataset.filter){filter=btn.dataset.filter;render();$('screen').querySelector('[data-filter][aria-pressed=true]')?.focus();}
  if(btn.hasAttribute('data-close'))closeSheet();
  const m=btn.dataset.mode;
- if(m==='smart')assistant();if(m==='manual')taskForm({});if(m==='event')eventForm();if(m==='back')sheetStart();
+ if(m==='smart')assistant(true);if(m==='manual')taskForm({});if(m==='event')eventForm();if(m==='batch')manualBatch();if(m==='back')sheetStart();
 });
 $('phone').addEventListener('change',e=>{
  const el=e.target;

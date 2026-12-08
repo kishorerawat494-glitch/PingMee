@@ -78,3 +78,82 @@
 #phone .focus-ring-center{position:absolute;text-align:center}
 #phone .focus-ring-center strong{display:block;font-size:2rem;font-weight:840;letter-spacing:.03em;color:var(--ink);line-height:1.1}
 #phone .focus-ring-center span{display:block;font-size:.75rem;font-weight:750;color:var(--brand);margin-top:3px}
+
+/* Profile, Family and utility layout. */
+#phone .profile-refresh .profile-head {display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:6px}
+#phone .profile-refresh .profile-head h2{font-size:clamp(21px,6.45vw,28px);overflow-wrap:anywhere}
+#phone .profile-head #openEmailAccount{display:inline-flex;align-items:center;justify-content:center;max-width:110px;line-height:1.2;text-align:center;min-height:44px;margin:0;padding:0 10px;border-radius:20px;font-size:11px;font-weight:750}
+#phone .profile-account-panel[data-signed-in=true]{grid-template-columns:56px minmax(0,1fr);padding:14px}
+#phone .profile-account-panel[data-signed-in=true] p{word-break:normal;overflow-wrap:anywhere}
+#phone .profile-person{padding:13px 14px}
+#phone .profile-person .profile-headline{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#phone .profile-person .profile-headline h3{margin:0}
+#phone .family-panel #familyMessage:empty{display:none}
+#phone .family-panel .family-load-error p{margin:6px 0 12px}
+#phone .tools-hub-card{min-height:64px;padding-block:8px}
+#phone:has(.focus-ring-wrap.is-live) :is(.phonebar,#screen,#nav){filter:blur(6px);pointer-events:none}
+
+#phone .family-load-error .btn{margin-block-start:4px}
+#phone #sheet[data-screen=speak] #panel[data-voice-focus=true] .voice-panel #orbStage[data-phase=listening] #micStatus{position:static;width:auto;height:auto;margin:6px 0 0;clip-path:none;font-size:17px;font-weight:750}
+#phone #sheet[data-screen=speak] #panel[data-voice-focus=true] .voice-panel #orbStage[data-phase=listening] .orb-ring-outer{animation:pingmee-focused-orb 1.7s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){#phone #sheet[data-screen=speak] #panel[data-voice-focus=true] .voice-panel #orbStage[data-phase=listening] .orb-ring-outer{animation:none}}
+#phone .calc-display .calc-res{font-size:clamp(30px,9vw,46px);font-variant-numeric:tabular-nums}
+#phone .tools-hub-grid{grid-auto-rows:1fr}
+
+/* Quick Notes: distinct note/checklist cards and a separate reminder action. */
+#phone #panel .qn-screen{display:grid;gap:12px}
+#phone #panel .qn-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#phone #panel .qn-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding-inline:6px;font-size:.85rem}
+#phone #panel .qn-actions svg,#phone #panel .qn-footer svg{width:15px;height:15px;flex:none}
+#phone #panel .qn-search{position:relative;display:flex;align-items:center}
+#phone #panel .qn-search>svg{position:absolute;inset-inline-start:12px;width:16px;height:16px;color:var(--muted);pointer-events:none}
+#phone #panel .qn-search input{padding-inline-start:36px;margin:0;min-height:44px}
+#phone #panel .qn-filters{display:flex;gap:6px;flex-wrap:wrap}
+#phone #panel .qn-filters .btn{min-height:36px;padding:5px 12px;box-shadow:none;font-size:.8rem;border-radius:20px}
+#phone #panel .qn-filters .btn[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on-solid,#fff)}
+#phone[data-dark=true] #panel .qn-filters .btn[aria-pressed=true]{color:#1f1233}
+#phone #panel .qn-list,#phone #panel .qn-group{display:grid;gap:9px}
+#phone #panel .qn-group>h3{margin:3px 1px 1px;color:var(--muted);font-family:inherit;font-size:.79rem;font-weight:760}
+#phone #panel .qn-card{display:grid;gap:9px;padding:12px;border:1px solid var(--art-outline,var(--border));border-radius:18px;background:var(--surface);color:var(--ink)}
+#phone #panel .qn-card-head{display:flex;align-items:flex-start;gap:6px;justify-content:space-between}
+#phone #panel :is(.qn-open,.qn-pin,.qn-link,.qn-more,.qn-back){background:none;border:0;color:inherit;box-shadow:none;cursor:pointer}
+#phone #panel .qn-open{display:flex;align-items:center;gap:8px;text-align:start;min-width:0;padding:0;min-height:42px;flex:1}
+#phone #panel .qn-card-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:var(--brand-soft,var(--field));color:var(--brand);flex:none}
+#phone #panel .qn-card-icon svg,#phone #panel .qn-pin svg{width:18px;height:18px}
+#phone #panel .qn-title{display:grid;line-height:1.3;min-width:0}
+#phone #panel .qn-title strong{overflow-wrap:anywhere;font-weight:810}
+#phone #panel .qn-title small{color:var(--muted);font-size:.72rem;margin-top:3px}
+#phone #panel .qn-pin{height:42px;width:42px;display:grid;place-items:center;border-radius:12px;flex:none;color:var(--muted)}
+#phone #panel .qn-pin[aria-pressed=true]{color:var(--brand);background:var(--brand-soft,var(--field))}
+#phone #panel .qn-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:.88rem;line-height:1.45}
+#phone #panel .qn-items{display:grid;gap:2px;list-style:none;margin:0;padding:0}
+#phone #panel .qn-items label,#phone #panel .qn-editor-pin{display:flex;align-items:center;gap:9px;min-height:32px;color:var(--ink);font-size:.86rem;font-weight:620}
+#phone #panel :is(.qn-items,.qn-edit-item,.qn-editor-pin) input[type=checkbox]{width:18px;min-width:18px;height:18px;min-height:18px;margin:0;accent-color:var(--brand);flex:none}
+#phone #panel .qn-items input:checked+span{color:var(--muted);text-decoration:line-through}
+#phone #panel .qn-items label span{overflow-wrap:anywhere}
+#phone #panel .qn-footer{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;border-top:1px solid var(--art-outline,var(--border));padding-block-start:5px}
+#phone #panel .qn-link,#phone #panel .qn-more,#phone #panel .qn-back{min-height:40px;display:inline-flex;align-items:center;gap:6px;color:var(--brand);text-align:start;padding:3px 1px;font-size:.8rem;font-weight:750;justify-self:start}
+#phone #panel .qn-linked{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.77rem;max-width:100%;overflow-wrap:anywhere}
+#phone #panel .qn-empty{text-align:center;background:var(--surface);border:1px dashed var(--art-outline,var(--border));border-radius:18px;padding:20px 12px}
+#phone #panel .qn-empty>svg{width:25px;height:25px;color:var(--brand)}
+#phone #panel .qn-empty h3{font-size:1rem;margin:5px 0}
+#phone #panel .qn-empty p{font-size:.85rem;color:var(--muted);margin:4px 0 12px}
+#phone #panel :is(.qn-editor,.qn-link-editor){display:grid;gap:8px}
+#phone #panel .qn-editor textarea{resize:vertical;min-height:125px;margin:0}
+#phone #panel .qn-editor input:not([type=checkbox]),#phone #panel .qn-link-editor select{margin:0}
+#phone #panel .qn-edit-item{display:grid;grid-template-columns:20px minmax(0,1fr) 38px;align-items:center;gap:7px;margin:4px 0}
+#phone #panel .qn-edit-item .btn{min-width:0;padding:0;min-height:40px;margin:0}
+#phone #panel .qn-link-context{display:grid;padding:12px;gap:2px;border-radius:12px;background:var(--field);overflow-wrap:anywhere}
+#phone #panel .qn-link-context small{color:var(--muted)}
+#phone #panel .qn-sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);white-space:nowrap;overflow:hidden}
+
+/* Quick Add: multi-reminder editor */
+#phone #manualBatchRows,#phone .manual-batch-review{display:grid;gap:10px}
+#phone .manual-batch-row{min-inline-size:0;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:14px}
+#phone .manual-batch-row legend{padding-inline:4px;font-weight:750}
+#phone .manual-batch-row label{display:grid;gap:3px;min-width:0}
+#phone .manual-batch-row .form-two{margin:6px 0}
+#phone .manual-batch-row input{min-width:0;width:100%}
+#phone .manual-batch-review{padding-inline-start:24px}
+#phone .manual-batch-review li{overflow-wrap:anywhere}
+#phone .manual-batch-review small{display:block;color:var(--muted)}

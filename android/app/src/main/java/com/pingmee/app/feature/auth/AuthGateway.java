@@ -23,6 +23,7 @@ public final class AuthGateway {
     private static final String KEY_ALIAS="remindai-account-v1";
     private static final long TTL=10*60*1000L;
     private final Activity activity;
+    private final Context appContext;
     private final SharedPreferences store;
     private final String base,key;
     private final boolean loginQa;
@@ -31,6 +32,7 @@ public final class AuthGateway {
     private final java.util.concurrent.ExecutorService syncWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
 
     public AuthGateway(Context context){
+        this.appContext=context.getApplicationContext();
         this.loginQa="com.pingmee.app.qalogin".equals(context.getPackageName());
         this.activity=context instanceof Activity?(Activity)context:null;
         this.store=context.getSharedPreferences("remindai-account",Context.MODE_PRIVATE);
@@ -55,7 +57,8 @@ public final class AuthGateway {
         try{local=new JSONObject(read("account","{}"));}catch(Exception ignored){}
         try{
             boolean signedIn=!base.isEmpty()&&base.equals(local.optString("project"))&&!local.optString("id").isEmpty()&&local.optLong("expires")>System.currentTimeMillis();
-            result.put("configured",!base.isEmpty()).put("loginQa",loginQa).put("signedIn",signedIn).put("email",signedIn?local.optString("email"):"");
+            result.put("configured",!base.isEmpty()).put("loginQa",loginQa).put("signedIn",signedIn).put("email",signedIn?local.optString("email"):"")
+                .put("accountKey",base.equals(local.optString("project"))?local.optString("id"):"");
         }catch(org.json.JSONException ignored){}
         return result;
     }
@@ -121,46 +124,68 @@ public final class AuthGateway {
         });}catch(java.util.concurrent.RejectedExecutionException ignored){}
     }
     private org.json.JSONArray profileRows(String method,String suffix,String token,JSONObject body)throws Exception{
-        HttpsURLConnection c=(HttpsURLConnection)new URL(base+"/rest/v1/pingmee_profiles"+suffix).openConnection();
-        try{
-            c.setConnectTimeout(7000);c.setReadTimeout(10000);c.setRequestMethod(method);
-            c.setInstanceFollowRedirects(false);c.setUseCaches(false);
-            c.setRequestProperty("apikey",key);c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Accept","application/json");
-            if(body!=null){
-                c.setRequestProperty("Prefer","return=representation");c.setRequestProperty("Content-Type","application/json");
-                byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);c.setDoOutput(true);c.setFixedLengthStreamingMode(bytes.length);
-                try(OutputStream out=c.getOutputStream()){out.write(bytes);}
-            }
-            int status=c.getResponseCode();if(status<200||status>=300)throw new Rejected(status);
-            try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1){if(out.size()+n>16384)throw new IOException("Profile response too large");out.write(b,0,n);}
-                return new org.json.JSONArray(out.toString("UTF-8"));}
-        }finally{c.disconnect();}
+        JSONObject response=request("/rest/v1/rpc/pingmee_mobile_profile_v2","POST",token,
+            new JSONObject().put("p_profile",body==null?JSONObject.NULL:body),16384);
+        return new org.json.JSONArray().put(response);
     }
     public void close(){syncWorker.shutdownNow();}
-    public void syncUtility(String table,String method,JSONObject body){
+    public void syncUtilityV2(String op,JSONObject data){
         if(!configured())return;
+        final String owner=backupOwner(),id=data.optString("id");
+        if(owner.isEmpty()||!id.matches("[a-f0-9-]{36}"))return;
+        if(!java.util.Arrays.asList("save_quick_note","insert_note","delete_note","insert_expense","delete_expense").contains(op))return;
+        final String rowKey=(op.contains("note")?"note:":"expense:")+id;
         try{
-            syncWorker.execute(()->{
-                try{
-                    String token=assistantAccessToken();
-                    if(token.isEmpty())return;
-                    HttpsURLConnection c=(HttpsURLConnection)new URL(base+"/rest/v1/"+table).openConnection();
+            synchronized(this){
+                if(!owner.equals(backupOwner()))return;
+                final String key="utility-v2-"+owner;
+                JSONObject queue=new JSONObject(read(key,"{}"));
+                if(queue.length()>=500&&!queue.has(rowKey))return;
+                queue.put(rowKey,new JSONObject().put("nonce",java.util.UUID.randomUUID().toString()).put("op",op).put("data",data));
+                if(!put(key,queue.toString()))return;
+            }
+            retryUtilityV2();
+        }catch(Exception ignored){}
+    }
+    public void retryUtilityV2(){
+        final String owner=backupOwner();
+        if(owner.isEmpty())return;
+        try{syncWorker.execute(()->{
+            try{
+                final String key="utility-v2-"+owner;
+                JSONObject snapshot;
+                synchronized(this){
+                    if(!owner.equals(backupOwner()))return;
+                    snapshot=new JSONObject(read(key,"{}"));
+                }
+                if(snapshot.length()==0)return;
+                String token=assistantAccessToken();
+                if(token.isEmpty()||!owner.equals(backupOwner()))return;
+                java.util.Iterator<String> entries=snapshot.keys();
+                int tries=0;
+                while(entries.hasNext()&&tries++<8&&owner.equals(backupOwner())){
+                    String rowKey=entries.next();
+                    JSONObject row=snapshot.getJSONObject(rowKey), data=row.getJSONObject("data");
+                    String op=row.getString("op");
+                    JSONObject result;
                     try{
-                        c.setConnectTimeout(7000);c.setReadTimeout(10000);c.setRequestMethod(method);
-                        c.setRequestProperty("apikey",key);c.setRequestProperty("Authorization","Bearer "+token);
-                        c.setRequestProperty("Content-Type","application/json");
-                        c.setRequestProperty("Prefer","resolution=merge-duplicates,return=minimal");
-                        if(body!=null){
-                            byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
-                            c.setDoOutput(true);c.setFixedLengthStreamingMode(bytes.length);
-                            try(OutputStream out=c.getOutputStream()){out.write(bytes);}
+                        if("save_quick_note".equals(op)){
+                            result=request("/rest/v1/rpc/pingmee_save_quick_note_v2","POST",token,new JSONObject().put("p_note",data));
+                        }else result=request("/rest/v1/rpc/pingmee_mobile_utility_mutation_v2","POST",token,
+                            new JSONObject().put("p_op",op).put("p_data",data));
+                    }catch(Rejected e){
+                        if(e.code==401||e.code==403||e.code>=500)break;
+                        continue;
+                    }catch(IOException e){break;}
+                    if(result.optBoolean("ok")||op.startsWith("delete_"))synchronized(this){
+                        JSONObject queue=new JSONObject(read(key,"{}")), latest=queue.optJSONObject(rowKey);
+                        if(latest!=null&&row.optString("nonce").equals(latest.optString("nonce"))){
+                            queue.remove(rowKey);put(key,queue.toString());
                         }
-                        c.getResponseCode();
-                    }finally{c.disconnect();}
-                }catch(Exception ignored){}
-            });
-        }catch(java.util.concurrent.RejectedExecutionException ignored){}
+                    }
+                }
+            }catch(Exception ignored){}
+        });}catch(java.util.concurrent.RejectedExecutionException ignored){}
     }
     public boolean configured(){return !base.isEmpty();}
     public String assistantEndpoint(){return base+"/functions/v1/reminder-assistant-account";}
@@ -243,6 +268,7 @@ public final class AuthGateway {
         if(!store.edit().putString("account",encrypt(account.toString())).remove("pending").commit())
             throw new IOException("Could not save account");
         accessToken=token;
+        com.pingmee.app.feature.reminder.data.ReminderStore.setOwner(appContext,id);
         try{
             JSONObject meta=user.optJSONObject("user_metadata");
             if(meta!=null){
@@ -342,14 +368,20 @@ public final class AuthGateway {
             token=accessToken;
             if(token.isEmpty())try{token=new JSONObject(read("account","{}")).optString("access");}catch(Exception ignored){}
             accessToken="";store.edit().remove("account").remove("pending").commit();
+            com.pingmee.app.feature.reminder.data.ReminderStore.setOwner(appContext,"");
         }
         if(!token.isEmpty())try{request("/auth/v1/logout?scope=local","POST",token,null);}catch(Exception ignored){}
     }
-    public void deleteLocalAccount(){
-        String pKey=null;
-        try{pKey=profileRecord();}catch(Exception ignored){}
+    public void requestAccountDeletion() throws Exception {
+        final String owner=backupOwner();
+        final String token=assistantAccessToken();
+        if(owner.isEmpty()||token.isEmpty()||!owner.equals(backupOwner()))throw new IOException("Sign in required");
+        JSONObject answer=request("/rest/v1/rpc/pingmee_submit_account_deletion_v2","POST",token,new JSONObject());
+        if(!answer.optBoolean("ok"))throw new IOException("Deletion request was not saved");
+        if(!owner.equals(backupOwner()))return;
+        String pKey=profileRecord();
         signOut();
-        if(pKey!=null&&!"profile-guest".equals(pKey))store.edit().remove(pKey).commit();
+        if(!"profile-guest".equals(pKey))store.edit().remove(pKey).commit();
     }
 
     public static final class Rejected extends IOException {
@@ -366,12 +398,14 @@ public final class AuthGateway {
         String token=assistantAccessToken(),owner=backupOwner();
         return token.isEmpty()||owner.isEmpty()?null:new BackupSession(owner,token);
     }
-    public JSONObject readReminderBackup(BackupSession session)throws Exception{
-        return request("/rest/v1/rpc/pingmee_read_device_backup","POST",session.token(),new JSONObject(),1100000);
+    public JSONObject readPersonalTasks(BackupSession session,String after)throws Exception{
+        return request("/rest/v1/rpc/pingmee_read_personal_tasks_v3","POST",session.token(),
+            new JSONObject().put("p_after",after==null?JSONObject.NULL:after).put("p_limit",100),500000);
     }
-    public JSONObject saveReminderBackup(BackupSession session,JSONObject payload,String revision)throws Exception{
-        return request("/rest/v1/rpc/pingmee_save_device_backup","POST",session.token(),new JSONObject()
-            .put("backup",payload).put("expected_revision",revision.isEmpty()?JSONObject.NULL:revision));
+    public JSONObject writePersonalTask(BackupSession session,String id,long revision,String mutation,String op,JSONObject task)throws Exception{
+        return request("/rest/v1/rpc/pingmee_write_personal_task_v3","POST",session.token(),
+            new JSONObject().put("p_id",id).put("p_revision",revision).put("p_mutation",mutation)
+            .put("p_operation",op).put("p_task",task==null?JSONObject.NULL:task));
     }
     public JSONObject fetchTaskIconCatalog() throws Exception {
         if (!configured()) throw new IOException("Icon catalog unavailable");

@@ -32,7 +32,7 @@ function emailAccountContent(lang){
    <p class="message" id="accountFeedback" role="status">${esc(msg?t(...msg):tCopy(authFeedback))}</p></div>
    <div class="account-alternate"><button class="btn journey-link" type="button" id="otpBack" ${authPending?'disabled':''}>${esc(t('Back to log in','लॉग इन पर लौटें'))}</button></div></section>`;
  }
- if(authEntryChoice&&account.googleEnabled===true){
+ if(authEntryChoice){
   const googleReady=isPreview||account.googleEnabled===true;
   return `<section class="auth-choice" aria-label="${esc(t('Sign-in options','लॉग इन विकल्प'))}">
    <p class="auth-choice-copy">${esc(t('Choose how to sign in.','लॉग इन का तरीका चुनें।'))}</p>
@@ -57,7 +57,7 @@ function emailAccountContent(lang){
   <button type="button" role="tab" class="account-tab" data-auth-tab="signin" aria-selected="${!signup&&!forgot}" ${authPending?'disabled':''}>${esc(login)}</button>
   <button type="button" role="tab" class="account-tab" data-auth-tab="signup" aria-selected="${signup}" ${authPending?'disabled':''}>${esc(create)}</button>
  </div>`}
- ${forgot?'':`<div data-account-google><button class="btn account-google" id="continueGoogle" type="button" ${authPending?'disabled':''}>${googleG}${esc(t('Continue with Google','Google से जारी रखें'))}</button><div class="account-divider">${esc(t('or','या'))}</div></div>`}
+ ${forgot?'':`<div data-account-google><button class="btn account-google" id="continueGoogle" type="button" ${authPending||(!isPreview&&account.googleEnabled!==true)?'disabled':''}>${googleG}${esc(t('Continue with Google','Google से जारी रखें'))}</button><div class="account-divider">${esc(t('or','या'))}</div></div>`}
  ${authVerify?`<div class="account-confirm"><h3>${esc(t('Confirm your email','अपना ईमेल सत्यापित करें'))}</h3><p class="intro-desc">${esc(t('Look for the confirmation link at','इस ईमेल पते पर पुष्टि लिंक देखें:'))} <b dir="ltr">${esc(authEmail)}</b>. ${esc(t('Then return here to log in.','फिर यहाँ वापस आकर लॉग इन करें।'))}</p></div>`:''}
  ${isPreview?`<p class="intro-desc">${esc(t('Preview only. Use the Android app to create an account or log in.','यह केवल पूर्वावलोकन है। खाता बनाने या लॉग इन करने के लिए Android ऐप खोलें।'))}</p>`:''}
  <form id="emailAccountForm">
@@ -71,7 +71,7 @@ function emailAccountContent(lang){
  <div class="account-alternate"><span>${esc(forgot?t('Remembered your password?','पासवर्ड याद आ गया?'):signup?t('Already have an account?','पहले से खाता है?'):t('New to PingMee?','PingMee पर नए हैं?'))}</span><button class="btn journey-link" type="button" id="accountSwitch" ${authPending?'disabled':''}>${esc(signup||forgot?login:create)}</button></div>
  </section>`;
 }
-function accountTitle(lang){return authState().signedIn?tIn('Account',lang):authVerify&&signupOtpEnabled()?authLabel('Verify email','ईमेल सत्यापित करें',lang):authEntryChoice&&authState().googleEnabled===true?authLabel('Sign in','लॉग इन करें',lang):authMode==='forgot'?authLabel('Reset password','पासवर्ड रीसेट करें',lang):authMode==='signup'?authLabel('Create account','खाता बनाएँ',lang):authLabel('Log in','लॉग इन करें',lang);}
+function accountTitle(lang){return authState().signedIn?tIn('Account',lang):authVerify&&signupOtpEnabled()?authLabel('Verify email','ईमेल सत्यापित करें',lang):authEntryChoice?authLabel('Sign in','लॉग इन करें',lang):authMode==='forgot'?authLabel('Reset password','पासवर्ड रीसेट करें',lang):authMode==='signup'?authLabel('Create account','खाता बनाएँ',lang):authLabel('Log in','लॉग इन करें',lang);}
 function paintEmailAccount(){
  if(introAccount){paintIntro();return;}
  $('sheet').dataset.screen='account';
@@ -81,13 +81,15 @@ function paintEmailAccount(){
 }
 function beginEmailAccount(mode='signin'){
  if(!authState().configured&&!isPreview)return;
- authEntryChoice=false;authVerify=false;authMode=mode==='signup'?'signup':'signin';authFeedback='';authEmail='';authPending=false;
+ authEntryChoice=mode==='signin'&&!authState().signedIn;authVerify=false;authMode=mode==='signup'?'signup':mode==='forgot'?'forgot':'signin';authFeedback='';authEmail='';authPending=false;
  if(introStep){introDirectAccount=introStep===1;introAccount=true;introStep=6;paintIntro();}
  else openSheet(paintEmailAccount);
 }
 window.accountProvidersChanged=()=>{
  if(isPreview||!$('continueGoogle'))return;
- $('continueGoogle').disabled=authPending;
+ const allowed=authState().googleEnabled===true;
+ $('continueGoogle').disabled=authPending||!allowed;
+ const hint=$('googleUnavailable');if(hint)hint.hidden=allowed;
 };
 window.accountResult=message=>{
  const active=introAccount||Boolean($('emailAccountScreen'));

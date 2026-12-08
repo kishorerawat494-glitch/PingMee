@@ -10,7 +10,7 @@ function focusRingOffset(){
 function openTimerTool(){
  sheetHtml(rcopy('Focus Mode','फ़ोकस मोड'),`
   <div class="tool-head-row">
-   <span class="tool-badge">${focusRunning?esc(rcopy('Shield Active','डिस्टर्बेंस बंद')):`${esc(focusCat)} · ${focusMins}m`}</span>
+   <span class="tool-badge">${focusRunning?esc(rcopy('Focus active','फ़ोकस चालू है')):`${esc(focusCat)} · ${focusMins}m`}</span>
    <button type="button" class="btn soft tool-back-btn" data-open-tools ${focusRunning?'disabled':''}>${esc(rcopy('All','सभी'))}</button>
   </div>
   <div class="focus-cats">
@@ -44,8 +44,8 @@ function openTimerTool(){
    if($('focusRingFg'))$('focusRingFg').setAttribute('stroke-dashoffset',focusRingOffset());
    if(focusSecs===0){
     clearInterval(focusTimerId);focusTimerId=0;focusRunning=false;
+    $('focusClock')?.closest('.focus-ring-wrap')?.classList.remove('is-live');
     try{localStorage.setItem(FOCUS_MINS_KEY,String(Number(localStorage.getItem(FOCUS_MINS_KEY)||0)+focusMins));}catch{}
-    syncUtility('insert_focus',{category:focusCat,duration_mins:focusMins});
     if($('focusState'))$('focusState').textContent=rcopy('Complete!','पूरा हुआ!');
     if($('focusToggle'))$('focusToggle').textContent=rcopy('Start Focus','फ़ोकस शुरू');
    }

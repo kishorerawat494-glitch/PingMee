@@ -23,7 +23,6 @@ window.familyResult=(tag,res,error)=>{
 function profileCompletionPill(){
  const d=ownDetails();
  const filled=[Boolean(d.name),Boolean(d.email),Boolean(d.phone),validCountry(d.country)].filter(Boolean).length;
- if(filled===4||(!d.name&&!validCountry(d.country)?false:false)){}
  const missing=!d.name?'profileName':!validCountry(d.country)?'profileCountry':!d.phone?'profilePhone':'';
  if(!missing)return '';
  const pct=Math.round((filled/4)*100);
@@ -36,8 +35,8 @@ function profileCompletionPill(){
 function profilePage(){
  const signedIn=authState().signedIn===true;
  const familyIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="2.6"/><path d="M3.8 18v-1.5c0-2.2 2.3-3.7 5.2-3.7s5.2 1.5 5.2 3.7V18M15.5 5.5a2.5 2.5 0 0 1 0 5m1.1 3.1c2.4.5 3.6 1.7 3.6 3.1V18"/></svg>`;
- return `<div class="profile-refresh"><div class="page-head profile-head">${profileBack('backProfile')}${heading(languageCode==='en'?'My Profile':ui2(0),'')}</div>
- ${accountCard()}${signedIn?profileCompletionPill():''}${signedIn&&typeof RemindNative.reminderBackup==='function'?`<section class="profile-card"><h3>${esc(rcopy('Reminder backup','रिमाइंडर बैकअप'))}</h3><p class="small" role="status">${esc(db.reminderBackupStatus||rcopy('Back up reminders for your next phone','अगले फ़ोन के लिए रिमाइंडर सहेजें'))}</p><button type="button" class="btn soft" id="toggleReminderBackup">${esc(db.reminderBackupEnabled?rcopy('Pause backup','बैकअप रोकें'):rcopy('Enable backup','बैकअप चालू करें'))}</button></section>`:''}
+ return `<div class="profile-refresh"><div class="page-head profile-head">${profileBack('backProfile')}${heading(languageCode==='en'?'My Profile':ui2(0),'')}${signedIn?authEntryButtons():''}</div>
+ ${accountCard()}${signedIn?profileCompletionPill():''}${signedIn?profileInfoCard():''}
  <section class="profile-footer">
  ${familyAvailable()?`<button type="button" class="profile-link" id="openFamily">
  <span class="profile-row-icon" aria-hidden="true">${familyIcon}</span><span class="profile-row-label">${esc(familyText('Family','परिवार'))}<small class="profile-row-note">${esc(familyText('Share reminders','रिमाइंडर साझा करें'))}</small></span>
@@ -52,6 +51,9 @@ function profileSettingsPanel(){
   <section class="settings-alerts pcard" aria-labelledby="settingsAlertsHeading"><h3 id="settingsAlertsHeading">${esc(ui2(1))}</h3>
   ${permissionStrip(true)||`<p class="small">${esc(rcopy('Alerts are on.','अलर्ट चालू हैं।'))}</p>`}
   ${tools?`<div class="settings-alert-actions">${tools}</div>`:''}</section>
+  ${authState().signedIn&&db.reminderBackupEnabled===false&&typeof RemindNative.reminderBackup==='function'?`<section class="pcard">
+   <p class="small">${esc(rcopy('Task sync is paused.','टास्क सिंक रुका हुआ है।'))}</p>
+   <button type="button" class="btn soft" id="toggleReminderBackup">${esc(rcopy('Resume sync','सिंक चालू करें'))}</button></section>`:''}
   <section class="settings-preferences" aria-label="${esc(rcopy('Language and voice','भाषा और आवाज़'))}">${refSettingsLinks()}</section>
   ${feedbackSettingsCard()}</div>`;
 }

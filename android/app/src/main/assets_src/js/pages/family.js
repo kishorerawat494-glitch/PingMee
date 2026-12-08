@@ -19,6 +19,15 @@ function familySheet(title,inner){
  sheetHtml(esc(title),`<div class="family-panel">${inner}<p id="familyMessage" class="message" role="status"></p></div>`);
  return ++familyScreen;
 }
+function familyLoadError(title,error,retry){
+ const message=familyError(error);
+ const controls=error?.message==='unauthorized'
+  ?`<button type="button" class="btn primary" data-auth-entry="signin">${esc(familyText('Sign in','लॉग इन करें'))}</button>`
+  :`<button type="button" class="btn primary" id="retryFamilyLoad">${esc(familyText('Try again','फिर कोशिश करें'))}</button>`;
+ familySheet(title,`<section class="pcard family-load-error"><h3>${esc(familyText('Family couldn’t load','परिवार की जानकारी नहीं खुली'))}</h3>
+ <p class="small" role="alert">${esc(message)}</p>${controls}</section>`);
+ if($('retryFamilyLoad'))$('retryFamilyLoad').onclick=retry;
+}
 function familyCurrent(epoch){return epoch===familyScreen&&!!$('familyMessage')&&!$('sheet').hidden;}
 function familyMessage(text){if($('familyMessage'))$('familyMessage').textContent=text;}
 function familyDate(row){
@@ -46,7 +55,7 @@ async function familyHome(){
   <section><h3>${esc(familyText('Received','मिले हुए टास्क'))}</h3>${incoming||`<p class="small">${esc(familyText('No tasks assigned to you.','आपको कोई टास्क नहीं दिया गया है।'))}</p>`}</section>
   ${sent?`<section><h3>${esc(familyText('Sent','भेजे हुए टास्क'))}</h3>${sent}</section>`:''}
   ${familyButton('refresh',familyText('Refresh','रीफ़्रेश करें'))}`);
- }catch(e){if(familyCurrent(epoch))familyMessage(familyError(e));}
+ }catch(e){if(familyCurrent(epoch))familyLoadError(title,e,familyHome);}
 }
 async function familyGroup(g){
  if(!g)return;
@@ -62,7 +71,7 @@ async function familyGroup(g){
     ${people.map((p,i)=>`<article class="pcard family-card"><strong dir="auto">${esc(p.display_name)}</strong><div class="family-actions">
       ${familyButton(p.can_assign_to_me?'revoke':'allow',p.can_assign_to_me?familyText('Stop assignments','असाइनमेंट रोकें'):familyText('Allow assignments','असाइन करने दें'),i)}
       ${p.i_can_assign?familyButton('compose',familyText('Assign a reminder','रिमाइंडर दें'),i,'primary'):''}</div></article>`).join('')}`);
- }catch(e){if(familyCurrent(epoch))familyMessage(familyError(e));}
+ }catch(e){if(familyCurrent(epoch))familyLoadError(g.label,e,()=>familyGroup(g));}
 }
 function familyForm(mode,i){
  const person=familyPeople[i], title=mode==='compose'?familyText('Assign a reminder','रिमाइंडर दें'):mode==='create'?familyText('Create family','परिवार बनाएँ'):familyText('Join family','परिवार से जुड़ें');
@@ -70,7 +79,7 @@ function familyForm(mode,i){
  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
  const epoch=familySheet(title,`<form id="familyForm" autocomplete="off">
  ${person&&mode==='compose'?`<p class="small">${esc(person.display_name)}</p>`:''}
- <label>${esc(label)}<input id="familyTitle" maxlength="${mode==='join'?36:mode==='create'?50:120}" required dir="auto"></label>
+ <label>${esc(label)}<input id="familyTitle" maxlength="${mode==='join'?8:mode==='create'?50:120}" required dir="auto"></label>
  ${mode==='compose'?`<label>${esc(familyText('Date and time','तारीख और समय'))}<input id="familyDue" type="datetime-local" required><span class="small">${esc(zone)}</span></label><label>${esc(familyText('Notes (optional)','नोट्स (वैकल्पिक)'))}<textarea id="familyNotes" maxlength="1000" dir="auto"></textarea></label>`:''}
  <button class="btn primary" type="submit">${esc(title)}</button></form>`);
  let id=null;
@@ -88,7 +97,14 @@ function familyForm(mode,i){
     id=id||crypto.randomUUID();
     await familyCall('assign',{group_id:familyGroupId,member_id:person.id,id,title:input,notes:$('familyNotes').value,kind:'reminder',due_at:due.toISOString(),time_zone:zone});
    }else if(mode==='create')await familyCall('create_group',{label:input});
-   else await familyCall('join',{token:input});
+   else {
+    const joined=await familyCall('join',{token:input});
+    if(!joined?.ok){
+     if(familyCurrent(epoch))familyMessage(joined?.reason==='try_later'?familyText('Too many tries. Try again in 15 minutes.','बहुत बार कोशिश हुई। 15 मिनट बाद फिर कोशिश करें।'):familyText('This invite code is invalid, expired, or already used.','यह कोड गलत, समाप्त या पहले से इस्तेमाल किया हुआ है।'));
+     btn.disabled=false;
+     return;
+    }
+   }
    if(familyCurrent(epoch))await familyHome();
   }catch(e){if(familyCurrent(epoch)){familyMessage(familyError(e));btn.disabled=false;}}
  };
@@ -114,6 +130,10 @@ async function handleFamilyButton(btn){
  try{
   if(act==='invite'){
    const inv=await familyCall('invite',{group_id:familyGroupId});
+   if(!inv?.ok||!inv.token){
+    if(familyCurrent(epoch))familyMessage(familyText('Could not create another invite. Try again later.','अभी नया निमंत्रण नहीं बन सका। बाद में फिर कोशिश करें।'));
+    return;
+   }
    if(familyCurrent(epoch)&&$('familyInvite'))$('familyInvite').innerHTML=`<label>${esc(familyText('Invite code · valid for 24 hours','निमंत्रण कोड · 24 घंटे तक मान्य'))}<input readonly dir="ltr" value="${esc(inv.token)}"></label>`;
   }else if(act==='allow'||act==='revoke'){
    await familyCall(act,{group_id:familyGroupId,member_id:familyPeople[i].id});

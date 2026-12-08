@@ -27,6 +27,7 @@ JS_ORDER = [
     "js/pages/tasks.js",
     "js/pages/events.js",
     "js/pages/speak.js",
+    "js/pages/quick-add.js",
     "js/features/sync.js",
     "js/features/todo.js",
     "js/features/calculator.js",

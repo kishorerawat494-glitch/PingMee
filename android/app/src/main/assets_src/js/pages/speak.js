@@ -19,10 +19,10 @@ function sheetHtml(title,inner){setSpeakFocus(false);if($('sheet').dataset.scree
 const langsAI=[['hi','Hindi'],['en','English'],['bn','Bengali'],['ta','Tamil'],['te','Telugu'],['mr','Marathi'],['ur','Urdu'],['es','Spanish'],['fr','French']];
 function sheetStart(){
  sheetHtml(tCopy('Quick Add'),LCopy`<div class="quick-tiles">
- <button class="quick-tile" data-mode="smart">${layoutIcon('wave')}<strong>Assistant</strong><span>Speak or type</span></button>
- <button class="quick-tile" data-mode="manual">${layoutIcon('clock')}<strong>New reminder</strong><span>Choose a date and time</span></button>
- <button class="quick-tile" data-mode="event">${layoutIcon('events')}<strong>New event</strong><span>Birthdays and occasions</span></button>
- <button class="quick-tile" data-native="batch">${layoutIcon('plan')}<strong>Batch add</strong><span>Add several scheduled tasks</span></button></div>`);
+ <button type="button" class="quick-tile" data-mode="smart">${layoutIcon('wave')}<strong>Assistant</strong><span>Speak or type</span></button>
+ <button type="button" class="quick-tile" data-mode="manual">${layoutIcon('clock')}<strong>New reminder</strong><span>Choose a date and time</span></button>
+ <button type="button" class="quick-tile" data-mode="event">${layoutIcon('events')}<strong>New event</strong><span>Birthdays and occasions</span></button>
+ <button type="button" class="quick-tile" data-mode="batch">${layoutIcon('plan')}<strong>Batch add</strong><span>Add several scheduled tasks</span></button></div>`);
 }
 function spokenReply(hi,en){
  if(!db.settings.voice)return;
@@ -190,7 +190,7 @@ function reviewSpokenReminder(d,date,time,spoken){
 function confirmSpokenReminder(){
  const d=pendingConfirmation;if(!d||d.rev!==plannerRevision)return;
  const btn=$('confirmSpokenReminder');if(btn)btn.disabled=true;
- const error=send('save',{title:d.title,notes:d.notes,date:d.date,time:d.time,repeat:'none',priority:'medium',category:'Personal',assistant:true,alarmMode:d.alarmMode===true});
+ const error=send('save',{title:d.title,notes:d.notes,date:d.date,time:d.time,repeat:'none',priority:'medium',category:'Personal',assistant:true,inputMethod:d.spoken?'voice':'typed',alarmMode:d.alarmMode===true});
  if(error){
   $('confirmationProblem').textContent=tCopy(error);if(btn)btn.disabled=false;
   if(spokenSession&&d.spoken){
@@ -294,7 +294,7 @@ function refHome(day,left){
  return `<div class="home-board">
  ${!db.notifications&&left.length?`<div class="home-alert-banner">${layoutIcon('bell')}<span>${esc(tCopy('Notifications are off'))}</span><button type="button" class="btn soft" data-native="notifications">${esc(tCopy('Enable'))}</button></div>`:''}
  <section class="art-panel home-today-panel"><button type="button" id="openBriefing" class="brief-link" aria-label="${esc(rcopy('Open today’s briefing','आज की जानकारी खोलें'))}"><span><strong>${esc(tCopy('Today'))}</strong><small>${esc(refDate())}</small></span>${layoutIcon(isRtl()?'back':'next')}</button>${briefingCounts()}</section>
- <div class="home-quick-actions"><button type="button" class="btn home-add-primary" id="manualBtn">${layoutIcon('plus')}<span>${esc(tCopy('Add task'))}</span></button><button type="button" class="btn soft" id="addEvent">${layoutIcon('events')}<span>${esc(tCopy('New event'))}</span></button>${authState().signedIn?`<button type="button" class="btn soft home-utilities-btn" data-open-tools>${layoutIcon('plan')}<span>${esc(rcopy('Utilities','टूल्स'))}</span></button>`:''}</div>
+ <div class="home-quick-actions"><button type="button" class="btn home-add-primary" id="manualBtn">${layoutIcon('plus')}<span>${esc(tCopy('Add task'))}</span></button><button type="button" class="btn soft" id="quickAddBtn">${layoutIcon('plan')}<span>${esc(tCopy('Quick Add'))}</span></button>${authState().signedIn?`<button type="button" class="btn soft home-utilities-btn" data-open-tools>${layoutIcon('plan')}<span>${esc(rcopy('Utilities','टूल्स'))}</span></button>`:''}</div>
  <div class="art-section-head"><h3>${esc(tCopy('Upcoming'))}</h3><button type="button" class="btn soft" id="refViewTasks">${esc(rcopy('View all','सभी देखें'))}</button></div>
  ${refTaskCards(up,'No upcoming tasks.')}</div>`;
 }

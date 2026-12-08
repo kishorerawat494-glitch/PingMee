@@ -33,3 +33,9 @@ Thumbs.db
 *.pem
 *.p12
 *.pfx
+
+# Local-only PingMee exports and private setup handoffs
+PingMee Supabase Tables*.xlsx
+PingMee-Release-Passwords.txt
+PingMee - Login Build Setup.txt
+PingMee - Ready to Paste GitHub Value.txt

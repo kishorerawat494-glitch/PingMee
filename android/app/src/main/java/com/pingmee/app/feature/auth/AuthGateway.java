@@ -25,11 +25,13 @@ public final class AuthGateway {
     private final Activity activity;
     private final SharedPreferences store;
     private final String base,key;
+    private final boolean loginQa;
     private String accessToken="";
     private boolean exchanging;
     private final java.util.concurrent.ExecutorService syncWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
 
     public AuthGateway(Context context){
+        this.loginQa="com.pingmee.app.qalogin".equals(context.getPackageName());
         this.activity=context instanceof Activity?(Activity)context:null;
         this.store=context.getSharedPreferences("remindai-account",Context.MODE_PRIVATE);
         String b="",k="";
@@ -53,7 +55,7 @@ public final class AuthGateway {
         try{local=new JSONObject(read("account","{}"));}catch(Exception ignored){}
         try{
             boolean signedIn=!base.isEmpty()&&base.equals(local.optString("project"))&&!local.optString("id").isEmpty()&&local.optLong("expires")>System.currentTimeMillis();
-            result.put("configured",!base.isEmpty()).put("signedIn",signedIn).put("email",signedIn?local.optString("email"):"");
+            result.put("configured",!base.isEmpty()).put("loginQa",loginQa).put("signedIn",signedIn).put("email",signedIn?local.optString("email"):"");
         }catch(org.json.JSONException ignored){}
         return result;
     }
@@ -162,22 +164,24 @@ public final class AuthGateway {
     }
     public boolean configured(){return !base.isEmpty();}
     public String assistantEndpoint(){return base+"/functions/v1/reminder-assistant-account";}
-    public String projectEndpoint(){return base;}
+    public String projectEndpoint(){return loginQa?"":base;}
+    public boolean loginQa(){return loginQa;}
     public String publishableKey(){return key;}
     public synchronized String assistantAccessToken() throws Exception{
-        if(!configured())return "";
+        if(loginQa||!configured())return "";
         refreshIfNeeded();
         JSONObject session=new JSONObject(read("account","{}"));
         if(!base.equals(session.optString("project"))||session.optLong("expires")<=System.currentTimeMillis())return "";
         return session.optString("access");
     }
     public boolean googleEnabled() throws Exception{
+        if(loginQa)return false;
         JSONObject external=request("/auth/v1/settings","GET","",null).optJSONObject("external");
         return external!=null&&external.optBoolean("google",false);
     }
 
     public String email(boolean create,String email,String password) throws Exception{
-        if(!configured()||email==null||email.length()>254||!email.matches("[^\\s@]+@[^\\s@]+[.][^\\s@]+")
+        if((loginQa&&create)||!configured()||email==null||email.length()>254||!email.matches("[^\\s@]+@[^\\s@]+[.][^\\s@]+")
            ||password==null||password.isEmpty()||password.length()>128||(create&&password.length()<8))
             throw new IOException("Invalid credentials");
         JSONObject body=new JSONObject().put("email",email).put("password",password);
@@ -193,19 +197,19 @@ public final class AuthGateway {
     }
 
     public void verifySignupCode(String email,String code) throws Exception{
-        if(!configured()||!validSignupEmail(email)||code==null||!code.matches("[0-9]{6}"))
+        if(loginQa||!configured()||!validSignupEmail(email)||code==null||!code.matches("[0-9]{6}"))
             throw new IllegalArgumentException("Invalid verification input");
         JSONObject body=new JSONObject().put("type","email").put("email",email).put("token",code);
         saveSession(request("/auth/v1/verify","POST","",body));
     }
 
     public void resendSignupCode(String email) throws Exception{
-        if(!configured()||!validSignupEmail(email))throw new IllegalArgumentException("Invalid verification email");
+        if(loginQa||!configured()||!validSignupEmail(email))throw new IllegalArgumentException("Invalid verification email");
         request("/auth/v1/resend","POST","",new JSONObject().put("type","signup").put("email",email));
     }
 
     public void forgotPassword(String email) throws Exception{
-        if(!configured()||!validSignupEmail(email))throw new IllegalArgumentException("Invalid email");
+        if(loginQa||!configured()||!validSignupEmail(email))throw new IllegalArgumentException("Invalid email");
         String redirect=URLEncoder.encode(REDIRECT,"UTF-8");
         request("/auth/v1/recover?redirect_to="+redirect,"POST","",new JSONObject().put("email",email));
     }
@@ -259,7 +263,7 @@ public final class AuthGateway {
     }
 
     public synchronized void start() throws Exception{
-        if(activity==null||base.isEmpty()||exchanging)throw new IOException("Sign-in not available");
+        if(loginQa||activity==null||base.isEmpty()||exchanging)throw new IOException("Sign-in not available");
         byte[] random=new byte[32];new SecureRandom().nextBytes(random);
         String verifier=url64(random);
         String challenge=pkceChallenge(verifier);
@@ -273,7 +277,7 @@ public final class AuthGateway {
     }
 
     public boolean accepts(Intent intent){
-        if(intent==null||!Intent.ACTION_VIEW.equals(intent.getAction()))return false;
+        if(loginQa||intent==null||!Intent.ACTION_VIEW.equals(intent.getAction()))return false;
         Uri u=intent.getData();
         return u!=null&&callbackUri(u.toString());
     }
@@ -354,6 +358,7 @@ public final class AuthGateway {
     }
     public record BackupSession(String owner,String token){}
     public synchronized String backupOwner(){
+        if(loginQa)return "";
         try { String k=profileRecord();return "profile-guest".equals(k)?"":k.substring(8); }
         catch(Exception e){return "";}
     }

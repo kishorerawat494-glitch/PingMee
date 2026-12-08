@@ -354,6 +354,9 @@ public final class MainActivity extends Activity {
         }catch(org.json.JSONException ignored){}
     }
     private void changeAuth(String action,String email,String password){
+        if(auth!=null&&auth.loginQa()&&!"signin".equals(action)&&!"logout".equals(action)){
+            authMessage("This build tests sign-in with an existing email account only.");return;
+        }
         if(closed||!foreground||auth==null||!auth.configured()||authBusy){authMessage("Please try again.");return;}
         authBusy=true;
         try{authWorker.execute(()->{

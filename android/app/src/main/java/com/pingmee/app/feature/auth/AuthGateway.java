@@ -63,12 +63,12 @@ public final class AuthGateway {
         String id=account.optString("id");
         return base.equals(account.optString("project"))&&id.matches("[0-9a-fA-F-]{36}")?"profile-"+id:"profile-guest";
     }
-    synchronized JSONObject profileDetails(JSONObject oldSettings) throws Exception {
+    public synchronized JSONObject profileDetails(JSONObject oldSettings) throws Exception {
         String key=profileRecord(), raw=read(key,"");
         if(!raw.isEmpty())return new JSONObject(raw);
         return "profile-guest".equals(key)?new JSONObject().put("name",oldSettings.optString("profileName")).put("country",oldSettings.optString("profileCountry")):new JSONObject();
     }
-    synchronized boolean saveProfileDetails(JSONObject data) throws Exception {
+    public synchronized boolean saveProfileDetails(JSONObject data) throws Exception {
         String record=profileRecord();
         if(!"profile-guest".equals(record))data.put("_pending",java.util.UUID.randomUUID().toString());
         return put(record,data.toString());
@@ -164,7 +164,7 @@ public final class AuthGateway {
     public String assistantEndpoint(){return base+"/functions/v1/reminder-assistant-account";}
     public String projectEndpoint(){return base;}
     public String publishableKey(){return key;}
-    synchronized String assistantAccessToken() throws Exception{
+    public synchronized String assistantAccessToken() throws Exception{
         if(!configured())return "";
         refreshIfNeeded();
         JSONObject session=new JSONObject(read("account","{}"));
@@ -210,7 +210,7 @@ public final class AuthGateway {
         request("/auth/v1/recover?redirect_to="+redirect,"POST","",new JSONObject().put("email",email));
     }
 
-    synchronized boolean refreshIfNeeded() throws Exception{
+    public synchronized boolean refreshIfNeeded() throws Exception{
         if(!configured())return false;
         JSONObject previous=new JSONObject(read("account","{}"));
         if(!base.equals(previous.optString("project"))||previous.optLong("expires")>System.currentTimeMillis()+120_000)return false;
@@ -258,7 +258,7 @@ public final class AuthGateway {
         }catch(Exception ignored){}
     }
 
-    synchronized void start() throws Exception{
+    public synchronized void start() throws Exception{
         if(activity==null||base.isEmpty()||exchanging)throw new IOException("Sign-in not available");
         byte[] random=new byte[32];new SecureRandom().nextBytes(random);
         String verifier=url64(random);
@@ -349,15 +349,15 @@ public final class AuthGateway {
     }
 
     public static final class Rejected extends IOException {
-        final int code;
+        public final int code;
         Rejected(int code){super("Request rejected");this.code=code;}
     }
     public record BackupSession(String owner,String token){}
-    synchronized String backupOwner(){
+    public synchronized String backupOwner(){
         try { String k=profileRecord();return "profile-guest".equals(k)?"":k.substring(8); }
         catch(Exception e){return "";}
     }
-    synchronized BackupSession backupSession() throws Exception{
+    public synchronized BackupSession backupSession() throws Exception{
         String token=assistantAccessToken(),owner=backupOwner();
         return token.isEmpty()||owner.isEmpty()?null:new BackupSession(owner,token);
     }

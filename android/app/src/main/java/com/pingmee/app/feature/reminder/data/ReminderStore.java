@@ -13,11 +13,15 @@ import java.util.List;
 public final class ReminderStore extends SQLiteOpenHelper {
     public static final class Reminder {
         public final long id, due, anchor; public final String title, state, repeat, zone, priority, category, eventType, notes; public final int rev, advanceDays;
-        Reminder(long id,String title,long due,int rev,String state,String repeat,long anchor,String zone,String priority,String category,String eventType,int advanceDays,String notes){
+        public Reminder(long id,String title,long due,int rev,String state,String repeat,long anchor,String zone,String priority,String category,String eventType,int advanceDays,String notes){
             this.id=id; this.title=title; this.due=due; this.rev=rev; this.state=state; this.repeat=repeat;
             this.anchor=anchor;this.zone=zone;this.priority=priority;this.category=category;this.eventType=eventType;this.advanceDays=advanceDays;this.notes=notes;
         }
-        long id(){return id;} String title(){return title;} long due(){return due;} int rev(){return rev;} String state(){return state;}
+        public long id(){return id;}
+        public String title(){return title;}
+        public long due(){return due;}
+        public int rev(){return rev;}
+        public String state(){return state;}
     }
     private final Context application;
     public ReminderStore(Context c) { super(c, "remindai.db", null, 7); application=c.getApplicationContext(); }

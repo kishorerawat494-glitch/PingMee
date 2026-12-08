@@ -8,12 +8,12 @@ import java.util.regex.*;
 /** Offline planner. No external service or transcript log. */
 public final class SmartPlanner {
     public static final class Result {
-        final String kind, title, question;
-        final LocalDate day;
-        final List<LocalTime> choices;
-        final LocalTime time;
-        final List<String> steps;
-        final boolean direct;
+        public final String kind, title, question;
+        public final LocalDate day;
+        public final List<LocalTime> choices;
+        public final LocalTime time;
+        public final List<String> steps;
+        public final boolean direct;
         Result(String k,String t,String q,LocalDate d,List<LocalTime> c,LocalTime l,List<String> s,boolean auto) {
             kind=k;title=t;question=q;day=d;choices=c;time=l;steps=s;direct=auto;
         }

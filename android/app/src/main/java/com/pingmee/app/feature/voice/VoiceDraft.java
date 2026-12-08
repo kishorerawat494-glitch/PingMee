@@ -6,12 +6,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class VoiceDraft {
-    final String title;
-    final long due;
+    public final String title;
+    public final long due;
     private VoiceDraft(String title,long due){this.title=title;this.due=due;}
     private static final Pattern IN=Pattern.compile("(?:\\bin\\s+(\\d{1,4})\\s+minutes?\\b|(\\d{1,4})\\s*मिनट\\s*(?:में|बाद))",Pattern.CASE_INSENSITIVE);
     private static final Pattern CLOCK=Pattern.compile("(?<!\\d)(\\d{1,2})(?::(\\d{2}))?\\s*(a\\.?\\s*m\\.?|p\\.?\\s*m\\.?)?(?!\\d)",Pattern.CASE_INSENSITIVE);
-    static VoiceDraft parse(String transcript, ZonedDateTime now){
+    public static VoiceDraft parse(String transcript, ZonedDateTime now){
         String normalized=transcript;
         for(char ch='०';ch<='९';ch++)normalized=normalized.replace(ch,(char)('0'+ch-'०'));
         String lower=normalized.toLowerCase(Locale.ROOT);

@@ -1,86 +1,62 @@
-name: PingMee QA APK
+name: PingMee APK
 
 on:
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: Build type
+        required: true
+        type: choice
+        default: qa
+        options:
+          - qa
+          - release
+  push:
+    branches:
+      - ci/pingmee-build-verification
 
 permissions:
   contents: read
 
 concurrency:
-  group: pingmee-qa-${{ github.ref }}
+  group: pingmee-apk-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  apk:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - name: Check out PingMee
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Gradle 8.11.1
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
           cache-disabled: true
-
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
-
-      - name: Build an isolated QA APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat > "$RUNNER_TEMP/pingmee-qa.init.gradle" <<'GRADLE'
-          beforeProject { p ->
-              p.pluginManager.withPlugin('com.android.application') {
-                  p.androidComponents.finalizeDsl { dsl ->
-                      dsl.buildTypes.getByName('debug').applicationIdSuffix = '.qa'
-                  }
-              }
-          }
-          GRADLE
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-
-          ns = "http://schemas.android.com/apk/res/android"
-          ET.register_namespace("android", ns)
-          path = Path("android/app/src/main/AndroidManifest.xml")
-          manifest = ET.parse(path)
-          manifest.getroot().find("application").set("{" + ns + "}label", "PingMee QA")
-          manifest.write(path, encoding="utf-8", xml_declaration=True)
-          PY
-          gradle -p android --init-script "$RUNNER_TEMP/pingmee-qa.init.gradle" --no-daemon :app:assembleDebug
-
-      - name: Verify APK and record checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          tools="$sdk/build-tools/35.0.0"
-          mapfile -t artifacts < <(find android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk')
-          test "${#artifacts[@]}" -eq 1
-          apk="${artifacts[0]}"
-          "$tools/apksigner" verify "$apk"
-          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/pingmee-badging.txt"
-          grep -F "package: name='com.pingmee.app.qa'" "$RUNNER_TEMP/pingmee-badging.txt"
-          mkdir -p artifacts
-          cp "$apk" "artifacts/PingMee-QA-${GITHUB_RUN_NUMBER}.apk"
-          (cd artifacts && sha256sum *.apk > SHA256SUMS.txt)
-
-      - name: Upload QA APK
+      - name: Build APK without release secrets
+        if: inputs.build_type != 'release'
+        run: bash scripts/ci-build-apk.sh
+      - name: Build signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'release'
+        env:
+          PINGMEE_KEYSTORE_B64: ${{ secrets.PINGMEE_KEYSTORE_B64 }}
+          PINGMEE_STORE_PASSWORD: ${{ secrets.PINGMEE_STORE_PASSWORD }}
+          PINGMEE_KEY_ALIAS: ${{ secrets.PINGMEE_KEY_ALIAS }}
+          PINGMEE_KEY_PASSWORD: ${{ secrets.PINGMEE_KEY_PASSWORD }}
+          PINGMEE_SUPABASE_CONFIG_B64: ${{ secrets.PINGMEE_SUPABASE_CONFIG_B64 }}
+          PINGMEE_FIREBASE_CONFIG_B64: ${{ secrets.PINGMEE_FIREBASE_CONFIG_B64 }}
+        run: bash scripts/ci-build-apk.sh release
+      - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: PingMee-QA-APK
-          path: artifacts/
+          name: PingMee-APK-${{ github.run_number }}
+          path: build/ci/apk/
           if-no-files-found: error
           retention-days: 7

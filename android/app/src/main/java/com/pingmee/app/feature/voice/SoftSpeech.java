@@ -52,7 +52,7 @@ public final class SoftSpeech {
         return 2;
     }
 
-    static Bundle configure(TextToSpeech tts, double preferredRate, boolean assistantReply) {
+    public static Bundle configure(TextToSpeech tts, double preferredRate, boolean assistantReply) {
         double rate = Double.isFinite(preferredRate) ? preferredRate : 0.95;
         tts.setSpeechRate((float) Math.max(0.75, Math.min(1.25, rate)));
         tts.setPitch(assistantReply ? 0.96f : 1f);

@@ -48,7 +48,7 @@ public final class AlarmVoice {
         }
         return id;
     }
-    static MediaPlayer preview(Context c){
+    public static MediaPlayer preview(Context c){
         String clip=clip(c);
         if(clip.isEmpty())return null;
         MediaPlayer player=new MediaPlayer();

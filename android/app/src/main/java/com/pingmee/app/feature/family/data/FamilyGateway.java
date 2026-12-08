@@ -37,7 +37,7 @@ public final class FamilyGateway {
             c.getResponseCode();
         }finally{c.disconnect();}
     }
-    Object call(String action, JSONObject args) throws Exception {
+    public Object call(String action, JSONObject args) throws Exception {
         if(!configured())throw new IOException("unavailable");
         String token=auth.assistantAccessToken();
         if(token.isEmpty())throw new IOException("unauthorized");

@@ -8,7 +8,7 @@ import java.util.Locale;
 public final class SpeechLocaleRules {
     private SpeechLocaleRules() {}
     public record Selection(String base, ArrayList<String> allowed) {
-        boolean canSwitch() {
+        public boolean canSwitch() {
             return allowed.stream().map(SpeechLocaleRules::language).distinct().limit(2).count()>1;
         }
     }

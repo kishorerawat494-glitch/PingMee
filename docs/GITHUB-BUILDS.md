@@ -22,3 +22,20 @@ Under **Settings → Secrets and variables → Actions**, add these repository s
 The AAB uses the Play **upload** key. An APK distributed outside Google Play can update an existing install only if its app-signing certificate matches that install.
 
 For a local build with JDK 17, Gradle 8.11.1 and the required Android SDK packages installed, run `bash scripts/ci-build-apk.sh` or `bash scripts/ci-build-aab.sh`. Outputs go to `build/ci/`.
+
+## Set up the six secrets from your own computer
+
+The helper `scripts/setup-pingmee-release.py` prompts privately for the existing keystore
+and publishes only the six values above to GitHub Actions Secrets. It never prints
+secret values, includes them in Git, or automatically launches a build.
+Use a current Python 3, JDK 17 (or Android Studio's bundled JDK) and a
+[GitHub CLI](https://cli.github.com/) session signed in as the repository owner.
+
+```powershell
+gh auth login
+py .\scripts\setup-pingmee-release.py
+```
+
+The helper accepts `--config-dir` for the folder containing both Android client configuration
+files. Use `--first-release` only if this is the first Play release and you need a new upload
+key; it will not overwrite an existing file. Back up the encrypted keystore separately.

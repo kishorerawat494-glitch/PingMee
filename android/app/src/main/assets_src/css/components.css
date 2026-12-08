@@ -333,8 +333,8 @@ pointer-events:none}
 #phone #brandHome{border:0;background:transparent;padding:0;min-height:44px;text-align:start;color:inherit}
 #phone .intro-progress[hidden]{display:none}
 #phone .journey-v2{max-width:460px;padding-inline:clamp(17px,5vw,28px);background:var(--art-card)}
-#phone[data-dark=false] #sheet[data-screen=intro]{background:#fcf9fd}
-#phone[data-dark=false] .journey-v2{background:#fcf9fd}
+#phone[data-dark=false] #sheet[data-screen=intro]{background:var(--canvas)}
+#phone[data-dark=false] .journey-v2{background:var(--canvas)}
 #phone .journey-v2 .intro-bar{justify-content:center;position:relative;min-height:40px;margin:0 0 8px}
 #phone .journey-v2 .intro-bar .profile-back{position:absolute;inset-inline-start:0;top:0}
 #phone .journey-v2 .intro-bar .intro-brand{margin-inline:auto;width:max-content;max-width:calc(100% - 92px)}
@@ -371,7 +371,7 @@ pointer-events:none}
 #phone .journey-v2 .journey-saved-card p{margin:4px 0 0}
 #phone .journey-v2 .journey-example{min-height:44px;margin:0}
 #phone .journey-v2 .account-actions .btn{background:transparent;color:var(--brand);border:0;box-shadow:none}
-#phone[data-dark=false][data-page=Home] .pbody{background:#fcf9fd}
+#phone[data-dark=false][data-page=Home] .pbody{background:var(--canvas)}
 #phone .home-board .brief-link strong{font-size:clamp(19px,5.3vw,26px);line-height:1.15}
 #phone .home-board .brief-link .art-tile-icon{display:none}
 #phone .home-board .brief-link{grid-template-columns:minmax(0,1fr) 24px}

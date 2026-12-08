@@ -1,9 +1,6 @@
 name: PingMee APK
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/pingmee-apk.yml']
   workflow_dispatch:
     inputs:
       build_type:
@@ -28,24 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - name: Verify release configuration
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_type == 'release')
-        env:
-          PINGMEE_KEYSTORE_B64: ${{ secrets.PINGMEE_KEYSTORE_B64 }}
-          PINGMEE_STORE_PASSWORD: ${{ secrets.PINGMEE_STORE_PASSWORD }}
-          PINGMEE_KEY_ALIAS: ${{ secrets.PINGMEE_KEY_ALIAS }}
-          PINGMEE_KEY_PASSWORD: ${{ secrets.PINGMEE_KEY_PASSWORD }}
-          PINGMEE_SUPABASE_CONFIG_B64: ${{ secrets.PINGMEE_SUPABASE_CONFIG_B64 }}
-          PINGMEE_FIREBASE_CONFIG_B64: ${{ secrets.PINGMEE_FIREBASE_CONFIG_B64 }}
-        run: |
-          missing=0
-          for name in PINGMEE_KEYSTORE_B64 PINGMEE_STORE_PASSWORD PINGMEE_KEY_ALIAS PINGMEE_KEY_PASSWORD PINGMEE_SUPABASE_CONFIG_B64 PINGMEE_FIREBASE_CONFIG_B64; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "Missing GitHub Actions secret: $name"
-              missing=1
-            fi
-          done
-          exit "$missing"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -71,7 +50,7 @@ jobs:
           PINGMEE_SUPABASE_CONFIG_B64: ${{ secrets.PINGMEE_SUPABASE_CONFIG_B64 }}
         run: bash scripts/ci-build-apk.sh qa-login
       - name: Build signed release APK
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_type == 'release')
+        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'release'
         env:
           PINGMEE_KEYSTORE_B64: ${{ secrets.PINGMEE_KEYSTORE_B64 }}
           PINGMEE_STORE_PASSWORD: ${{ secrets.PINGMEE_STORE_PASSWORD }}

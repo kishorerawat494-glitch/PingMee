@@ -10,12 +10,13 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'), fs
   await p.addInitScript(()=>{
    const q=new URL(location.href).searchParams, signed=q.has('signed'), googleEnabled=q.has('google');
    const state={tasks:[],events:[],checklists:[],notifications:true,exact:true,reminderBackupEnabled:!q.has('paused'),profileDetails:{name:'Aarav Sharma',country:'IN'},profileTimeZone:'Asia/Kolkata',settings:{uiLocale:q.get('lang')||'en',theme:q.get('theme')||'light',welcomeSeen:true,setupLanguageSeen:true}};
-   let familyFails=true;window.designCalls=[];
+   let familyFails=true;window.designCalls=[];window.familyCalls=[];window.familyTarget='';
    window.RemindNative={state:()=>JSON.stringify(state),accountInfo:()=>JSON.stringify({configured:true,signedIn:signed,email:signed?'aarav@example.test':'',googleEnabled}),
-    open(){},screen(){},speak(){},voices(){},reminderBackup(){},familyConfigured:()=>true,
-    familyCall(tag,action){
+    open(){},screen(){},speak(){},voices(){},reminderBackup(){},familyConfigured:()=>true,takeFamilyAlertTarget(){const key=familyTarget;familyTarget='';return key;},
+    familyCall(tag,action,json){
+     familyCalls.push([action,JSON.parse(json)]);
      const failed=familyFails && action==='list_groups'; if(failed)familyFails=false;
-     queueMicrotask(()=>window.familyResult(tag,{data:action==='list_groups'?[{id:'sample',label:'Our family',owner:true}]:[]},failed?'unavailable':null));
+     queueMicrotask(()=>window.familyResult(tag,{data:action==='list_groups'?[{id:'sample',label:'Our family',owner:true},{id:'other',label:'Joined family',owner:false}]:action==='invite'?{ok:true,token:'DEMO48R2'}:action==='list_tasks'?[{id:'test-task',task_key:'a'.repeat(64),direction:'received',status:'active',title:'Pick up groceries',due_at:'2099-12-09T10:00:00Z',time_zone:'Asia/Kolkata'}]:action==='task_info'?{set_by:'Rohit'}:[]},failed?'unavailable':null));
     },
     googleAccount(){window.designCalls.push('google')},
     write(action,payload){if(action==='settings'){state.settings={...state.settings,...JSON.parse(payload)};}return '';}
@@ -27,6 +28,7 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'), fs
    await p.locator('#settingsBtn').click();
    const h=p.locator('.profile-head'), manage=h.locator('#openEmailAccount');
    assert.equal(await manage.count(),1);
+   assert.ok((await manage.boundingBox()).height<=36);
    assert.equal(await p.locator('.profile-account-panel #openEmailAccount').count(),0);
    assert.equal(await p.locator('.profile-account-panel .profile-status-pill').count(),0);
    assert.equal(await p.locator('.profile-person .profile-data-row').count(),5);
@@ -43,7 +45,21 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'), fs
   await p.getByText('Family couldn’t load').waitFor();
   assert.equal(await p.getByText('Loading…',{exact:true}).count(),0);
   await p.getByRole('button',{name:'Try again'}).click();
-  await p.getByRole('button',{name:'Our family'}).waitFor();
+  const own=p.locator('.family-card').filter({hasText:'Our family'}), joined=p.locator('.family-card').filter({hasText:'Joined family'});
+  await own.getByRole('button',{name:'View members'}).waitFor();
+  assert.equal(await joined.getByRole('button',{name:'Add members'}).count(),0);
+  await own.getByRole('button',{name:'Add members'}).click();
+  const generate=p.getByRole('button',{name:'Generate invite code'});
+  await generate.waitFor();
+  assert.ok(await generate.evaluate(e=>document.activeElement===e));
+  assert.ok(!(await p.evaluate(()=>familyCalls.some(([action])=>action==='invite'))));
+  await generate.click();
+  await p.locator('#familyInvite input').waitFor();
+  assert.equal(await p.locator('#familyInvite input').inputValue(),'DEMO48R2');
+  assert.deepEqual(await p.evaluate(()=>familyCalls.find(([action])=>action==='invite')),['invite',{group_id:'sample'}]);
+  await p.evaluate(()=>{window.familyTarget='a'.repeat(64);window.refreshNative();});
+  await p.getByText('Set by Rohit',{exact:true}).waitFor();
+  assert.deepEqual(await p.evaluate(()=>familyCalls.find(([action])=>action==='task_info')),['task_info',{id:'test-task',task_key:'a'.repeat(64)}]);
   for(const available of [false,true]){
    await p.goto('https://pingmee.invalid/?guest'+(available?'&google':''));
    const skip=p.locator('.intro-actions [data-intro=skip]');

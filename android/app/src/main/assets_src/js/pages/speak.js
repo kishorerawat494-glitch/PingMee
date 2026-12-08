@@ -169,13 +169,13 @@ function speakScreen(view){
 }
 function reviewSpokenReminder(d,date,time,spoken){
  const box=$('chat');if(!box)return;
- pendingConfirmation={title:d.title,notes:d.notes||'',date,time,spoken,alarmMode:d.localAlarm===true,replyTag:d.replyTag||voiceReplyTag||'',rev:plannerRevision};
+ pendingConfirmation={title:d.title,notes:d.notes||'',date,time,spoken,alarmMode:true,replyTag:d.replyTag||voiceReplyTag||'',rev:plannerRevision};
  box.querySelectorAll('.assistant-result').forEach(el=>el.remove());
  const c=document.createElement('div');c.className='assistant-result is-latest';
  const relative=date===days(0)?tCopy('Today'):date===days(1)?tCopy('Tomorrow'):'';
  const day=relative?`${esc(relative)}<span class="date-detail">${esc(dateLabel(date))}</span>`:esc(dateLabel(date));
  c.innerHTML=`<h3 class="confirmation-title">${esc(tCopy('Task Confirmation'))}</h3><p class="confirmation-copy">${esc(rcopy('Not saved yet','अभी सेव नहीं हुआ'))}</p><div class="confirmation-body"><div class="result-main">${taskIcon({title:d.title,category:'Personal'})}<div><strong dir="auto">${esc(d.title)}</strong><span class="result-meta">${esc(rcopy('Not saved yet','अभी सेव नहीं हुआ'))}</span></div></div>
- <dl class="result-fields"><div>${layoutIcon('plan')}<dt>${esc(tCopy('Date'))}</dt><dd>${day}</dd></div><div>${layoutIcon('clock')}<dt>${esc(tCopy('Time'))}</dt><dd class="voice-due-value"><time datetime="${esc(date+'T'+time)}">${esc(timeLabel(time))}</time></dd></div><div>${layoutIcon('bell')}<dt>${esc(tCopy('Reminder'))}</dt><dd>${esc(d.localAlarm?rcopy('Alarm mode','अलार्म मोड'):tCopy(db.notifications?'At the scheduled time':'Alerts off'))}</dd></div>${d.notes?`<div>${layoutIcon('tasks')}<dt>${esc(tCopy('Notes'))}</dt><dd class="pilot-note" dir="auto">${esc(d.notes)}</dd></div>`:''}</dl></div>
+ <dl class="result-fields"><div>${layoutIcon('plan')}<dt>${esc(tCopy('Date'))}</dt><dd>${day}</dd></div><div>${layoutIcon('clock')}<dt>${esc(tCopy('Time'))}</dt><dd class="voice-due-value"><time datetime="${esc(date+'T'+time)}">${esc(timeLabel(time))}</time></dd></div><div>${layoutIcon('bell')}<dt>${esc(tCopy('Reminder'))}</dt><dd>${esc(db.notifications?rcopy('Alarm mode','अलार्म मोड'):tCopy('Alerts off'))}</dd></div>${d.notes?`<div>${layoutIcon('tasks')}<dt>${esc(tCopy('Notes'))}</dt><dd class="pilot-note" dir="auto">${esc(d.notes)}</dd></div>`:''}</dl></div>
  <div class="result-actions"><button class="btn soft detail-action" type="button" id="editSpokenReminder">${layoutIcon('edit')}${esc(tCopy('Edit'))}</button><button class="btn detail-action" type="button" id="confirmSpokenReminder">${layoutIcon('check')}${esc(tCopy('Confirm'))}</button></div><p id="confirmationProblem" class="message" role="alert"></p>`;
  if(!spoken||!spokenSession||d.requireReview)setSpeakFocus(false);
  box.appendChild(c);speakScreen('ready');box.scrollTop=box.scrollHeight;
@@ -211,7 +211,7 @@ function confirmSpokenReminder(){
  c.querySelector('.confirmation-copy')?.remove();
  c.querySelector('.confirmation-title').textContent=tCopy('Reminder saved.');
  const alert=savedAlert(), status=alertMessage(alert?.status);
- c.querySelector('.result-meta').textContent=status|| (isPreview?ui2(7):db.notifications?(db.exact?ui2(7):tCopy('Saved with approximate timing')):tCopy('Saved without an alert (notifications off)'));
+ c.querySelector('.result-meta').textContent=[status,alarmDisplayNote(alert)].filter(Boolean).join(' ')|| (isPreview?ui2(7):db.notifications?(db.exact?ui2(7):tCopy('Saved with approximate timing')):tCopy('Saved without an alert (notifications off)'));
  c.querySelector('.result-actions').innerHTML=`<button class="btn soft" type="button" id="undoSpoken">${esc(tCopy('Undo'))}</button><button class="btn" type="button" id="nextSpoken">${esc(tCopy('Done'))}</button>${alertSettingsButton(alert)}`;
  c.dataset.confirmedMotion='true';speakScreen('saved');
  if(d.spoken&&db.settings.voice&&reply){

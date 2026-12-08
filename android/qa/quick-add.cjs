@@ -9,7 +9,7 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'), fs
    const html=fs.readFileSync('app/src/main/assets/interface.html','utf8');
    await p.route('https://pingmee.invalid/**',r=>r.fulfill({contentType:'text/html',body:html}));
    await p.addInitScript(theme=>{
-    const state={tasks:[],events:[],checklists:[],notifications:true,exact:true,settings:{uiLocale:'en',theme,welcomeSeen:true,setupLanguageSeen:true}};
+    const state={tasks:[],events:[],checklists:[],notifications:true,exact:true,alarmModeSupported:true,alarmFullScreen:true,settings:{uiLocale:'en',theme,welcomeSeen:true,setupLanguageSeen:true}};
     window.calls=[];window.rejectBatch=false;
     window.RemindNative={
      state:()=>JSON.stringify(state),accountInfo:()=>JSON.stringify({configured:true,signedIn:true,email:'example@example.test'}),screen(){},speak(){},voices(){},
@@ -50,6 +50,8 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'), fs
    const form=p.locator('#manualBatchForm'),rows=form.locator('fieldset');
    await p.getByRole('button',{name:'Add row'}).click();assert.equal(await rows.count(),3);
    await rows.nth(2).getByRole('button',{name:'Remove'}).click();assert.equal(await rows.count(),2);
+   assert.deepEqual(await rows.locator('[name=alarmMode]').evaluateAll(els=>els.map(e=>e.checked)),[true,true]);
+   await rows.nth(1).locator('[name=alarmMode]').uncheck();
    for(const [i,title] of ['Batch one','Batch two'].entries()){
     await rows.nth(i).getByRole('textbox',{name:'Task name'}).fill(title);
     await rows.nth(i).locator('[name=date]').fill('2099-09-18');
@@ -60,6 +62,7 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'), fs
    assert.ok(!(await p.evaluate(()=>window.calls.some(x=>x.action==='saveManualBatch'))));
    await p.getByRole('button',{name:'Edit',exact:true}).click();
    assert.equal(await rows.nth(1).locator('[name=title]').inputValue(),'Batch two');
+   assert.equal(await rows.nth(1).locator('[name=alarmMode]').isChecked(),false);
    await form.getByRole('button',{name:'Review'}).click();
    await p.evaluate(()=>window.rejectBatch=true);await p.locator('#manualBatchSave').click();
    await p.getByText('A reminder time has passed. Nothing saved.',{exact:true}).waitFor();
@@ -67,6 +70,7 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'), fs
    await p.getByText('Batch one',{exact:true}).first().waitFor();
    await p.getByText('Batch two',{exact:true}).first().waitFor();
    assert.deepEqual((await p.evaluate(()=>window.calls)).filter(x=>x.action==='saveManualBatch').at(-1).data.rows.map(x=>x.title),['Batch one','Batch two']);
+   assert.deepEqual((await p.evaluate(()=>window.calls)).filter(x=>x.action==='saveManualBatch').at(-1).data.rows.map(x=>x.alarmMode),[true,false]);
    assert.deepEqual(errors,[]);
    console.log(width,theme,'Quick Add: voice entry, reminder, event, batch review, reject and retry');
    await p.close();

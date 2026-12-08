@@ -494,7 +494,7 @@ function nextVoiceBatch(){
   const q={title:['What should reminder '+(i+1)+' say?','रिमाइंडर '+(i+1)+' किस बात का है?'],date:['What date for '+row.title+'?','“'+row.title+'” किस दिन लगाऊँ?'],time:['What time for '+row.title+'?','“'+row.title+'” किस समय लगाऊँ?'],period:['Morning or evening for '+row.title+'?','“'+row.title+'” सुबह या शाम?'],future:['That time has passed. What day and time for '+row.title+'?','वह समय निकल गया। “'+row.title+'” किस दिन और किस समय लगाऊँ?']}[job.need];
   bubble(voiceReplyTag.startsWith('hi')?q[1]:q[0]);batchSay(...q);return;
  }
- const rows=job.rows.map(x=>({title:x.title,notes:x.notes,date:x.date,time:batchTime(x),alarmMode:x.alarmMode===true}));
+ const rows=job.rows.map(x=>({title:x.title,notes:x.notes,date:x.date,time:batchTime(x),alarmMode:true}));
  const reply=voiceReplyTag||db.settings.language||'en-IN';
  const error=send('saveVoiceBatch',{rows});
  $('retryVoiceBatch')?.remove();
@@ -522,9 +522,10 @@ function nextVoiceBatch(){
   : rows.length+' reminders saved.'+(!db.notifications?' Notifications are off.':!db.exact?' Alerts may arrive late.':'');
  bubble(status);
  const card=document.createElement('section');card.className='voice-batch-summary';
- card.innerHTML=`<ul>${rows.map((r,i)=>`<li><strong dir="auto">${esc(r.title)}</strong><div class="voice-due"><time datetime="${esc(r.date+'T'+r.time)}">${esc(timeLabel(r.time))}</time><span>${esc(dateLabel(r.date))}</span></div>${alertMessage(alerts[i]?.status)?`<small class="result-meta">${esc(alertMessage(alerts[i]?.status))}</small>`:''}</li>`).join('')}</ul><button class="btn soft" type="button" id="undoVoiceBatch">${esc(tCopy('Undo'))}</button>`;
+ card.innerHTML=`<ul>${rows.map((r,i)=>`<li><strong dir="auto">${esc(r.title)}</strong><div class="voice-due"><time datetime="${esc(r.date+'T'+r.time)}">${esc(timeLabel(r.time))}</time><span>${esc(dateLabel(r.date))}</span></div>${alerts[i]?`<small class="result-meta">${esc([alertMessage(alerts[i].status),alarmDisplayNote(alerts[i])].filter(Boolean).join(' '))}</small>`:''}</li>`).join('')}</ul><button class="btn soft" type="button" id="undoVoiceBatch">${esc(tCopy('Undo'))}</button>`;
  const blocked=alerts.find(a=>a.status==='blocked'), inexact=alerts.find(a=>a.status==='inexact');
- if(blocked||inexact)card.insertAdjacentHTML('beforeend',alertSettingsButton(blocked||inexact));
+ const display=alerts.find(a=>alarmDisplayNote(a));
+ if(blocked||inexact||display)card.insertAdjacentHTML('beforeend',alertSettingsButton(blocked||inexact||display));
  else if(!alerts.length&&(!db.notifications||!db.exact)){
   const alertButton=document.createElement('button');
   alertButton.type='button';alertButton.className='btn soft';alertButton.id='batchAlertSettings';
@@ -1167,7 +1168,7 @@ function openNotificationTarget(){
  }
  return true;
 }
-window.refreshNative=()=>{const before=todayKey,alerts=db.notifications,exact=db.exact;if(pull()&&before!==todayKey&&planDay===before&&weekOffset===0)planDay=todayKey;render();if(openNotificationTarget())return;if(introStep){if(introStep===4&&(alerts!==db.notifications||exact!==db.exact))paintIntro(false);return;}if(!refWelcome()&&isPreview&&!previewStartupTour)languageSetup();};
+window.refreshNative=()=>{const before=todayKey,alerts=db.notifications,exact=db.exact;if(pull()&&before!==todayKey&&planDay===before&&weekOffset===0)planDay=todayKey;render();if(openNotificationTarget())return;const familyKey=RemindNative.takeFamilyAlertTarget?.();if(familyKey){void familyHome(familyKey);return;}if(introStep){if(introStep===4&&(alerts!==db.notifications||exact!==db.exact))paintIntro(false);return;}if(!refWelcome()&&isPreview&&!previewStartupTour)languageSetup();};
 setInterval(()=>{if(days(0)!==todayKey&&!document.hidden)window.refreshNative();},60_000);
 window.remindBack=()=>{if(!$('sheet').hidden)closeSheet();else if(page==='Voice'||page==='Language')go(preferencesReturn);else if(page==='Notifications')go(notificationReturn);else if(page==='Profile')go(profileReturn);else if(page!=='Home')go('Home');else RemindNative.open('exit','');};
 

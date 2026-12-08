@@ -31,7 +31,7 @@ public final class AlarmVoice {
         String clip=clip(c);
         KeyguardManager keyguard=c.getSystemService(KeyguardManager.class);
         if(!clip.isEmpty() && AlarmCopyRules.medicine(reminder.title())
-            && (AlarmMode.speakTypeWhenLocked(c,reminder.id()) || (keyguard!=null&&!keyguard.isDeviceLocked()))){
+            && (AlarmMode.speakTypeWhenLocked(c,reminder.id()) || (keyguard!=null&&!keyguard.isKeyguardLocked()&&!keyguard.isDeviceLocked()))){
             String contextual=clip.replace("pingmee_voice_","pingmee_medicine_");
             if(c.getResources().getIdentifier(contextual,"raw",c.getPackageName())!=0)clip=contextual;
         }

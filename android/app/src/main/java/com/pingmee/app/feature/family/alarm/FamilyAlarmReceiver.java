@@ -3,6 +3,10 @@ package com.pingmee.app.feature.family.alarm;
 
 
 import com.pingmee.app.R;
+import com.pingmee.app.feature.auth.AuthGateway;
+import com.pingmee.app.feature.reminder.data.NativeCopy;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
 import com.pingmee.app.feature.family.data.FamilyGateway;
 import com.pingmee.app.feature.home.MainActivity;
 import android.app.AlarmManager;
@@ -25,7 +29,9 @@ import org.json.JSONObject;
 
 /** Separate from personal tasks so assignment data is never exported as personal backup. */
 public final class FamilyAlarmReceiver extends BroadcastReceiver {
-    private static final String FIRE="com.pingmee.app.FAMILY_FIRE",CHANNEL="pingmee_family_v1";
+    public static final String OPEN="com.pingmee.app.FAMILY_OPEN";
+    private static final String FIRE="com.pingmee.app.FAMILY_FIRE",CHANNEL="pingmee_family_due_v2",LEGACY_CHANNEL="pingmee_family_v1";
+    private static final String EXACT_PERMISSION_CHANGED="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED";
     private static final Object LOCK=new Object();
     private static SharedPreferences records(Context c){return c.getSharedPreferences("family-alarms-v1",Context.MODE_PRIVATE);}
     private static NotificationManager notificationManager(Context c){return c.getSystemService(NotificationManager.class);}
@@ -42,9 +48,30 @@ public final class FamilyAlarmReceiver extends BroadcastReceiver {
     public static void clear(Context c){
         synchronized(LOCK){for(String k:records(c).getAll().keySet())if(k.matches("[0-9a-f]{64}"))remove(c,k);}
     }
+    public static String target(Intent i){
+        Uri uri=i==null?null:i.getData();
+        if(uri==null||!OPEN.equals(i.getAction())||!"pingmee-family".equals(uri.getScheme())
+            ||!"task".equals(uri.getAuthority())||uri.getEncodedQuery()!=null||uri.getEncodedFragment()!=null)return "";
+        String key=uri.getLastPathSegment();
+        return key!=null&&key.matches("[0-9a-f]{64}")&&("/"+key).equals(uri.getEncodedPath())?key:"";
+    }
+    public static PendingIntent open(Context c,String key){
+        Intent i=new Intent(c,MainActivity.class).setAction(OPEN)
+            .setData(Uri.parse("pingmee-family://task/"+key))
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(c,0,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+    }
     private static boolean allowed(Context c){
         NotificationManager nm=notificationManager(c);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Family reminders",NotificationManager.IMPORTANCE_HIGH));
+        // Respect an explicit block on the old channel after upgrade.
+        NotificationChannel previous=nm.getNotificationChannel(LEGACY_CHANNEL);
+        if(previous!=null&&previous.getImportance()==NotificationManager.IMPORTANCE_NONE)return false;
+        NotificationChannel channel=new NotificationChannel(CHANNEL,NativeCopy.text(c,"Family reminders"),NotificationManager.IMPORTANCE_HIGH);
+        channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+            new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        channel.enableVibration(true);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        nm.createNotificationChannel(channel);
         return nm.areNotificationsEnabled()&&nm.getNotificationChannel(CHANNEL).getImportance()!=NotificationManager.IMPORTANCE_NONE;
     }
     private static boolean queue(Context c,String k,long due){
@@ -52,13 +79,17 @@ public final class FamilyAlarmReceiver extends BroadcastReceiver {
             AlarmManager manager=c.getSystemService(AlarmManager.class);
             PendingIntent intent=alarmIntent(c,k,PendingIntent.FLAG_UPDATE_CURRENT);
             if(Build.VERSION.SDK_INT<31||manager.canScheduleExactAlarms()){
-                try{manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,due,intent);return true;}
-                catch(SecurityException ignored){}
+                try{manager.setAlarmClock(new AlarmManager.AlarmClockInfo(due,open(c,k)),intent);return true;}
+                catch(SecurityException ignored){
+                    try{manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,due,intent);return true;}
+                    catch(SecurityException denied){}
+                }
             }
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,due,intent);return true;
         }catch(RuntimeException ignored){return false;}
     }
-    public static void sync(Context c,FamilyGateway gateway,JSONArray rows){
+    public static void sync(Context c,FamilyGateway gateway,JSONArray rows,String owner){
+        if(owner.isEmpty()||!owner.equals(new AuthGateway(c).backupOwner()))return;
         Set<String> present=new HashSet<>();
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.optJSONObject(i);
@@ -70,13 +101,14 @@ public final class FamilyAlarmReceiver extends BroadcastReceiver {
                 long due=Instant.parse(row.getString("due_at")).toEpochMilli();
                 String delivery;
                 synchronized(LOCK){
+                    if(!owner.equals(new AuthGateway(c).backupOwner()))return;
                     if(due<=System.currentTimeMillis()){
                         // Do not clear a notification already posted for this reminder.
                         delivery="scheduled".equals(row.optString("delivery"))?null:"overdue";
                     }else if(!allowed(c)){
                         remove(c,k);delivery="alerts_off";
                     }else{
-                        boolean stored=records(c).edit().putString(k,new JSONObject().put("due",due).put("title",row.getString("title")).toString()).commit();
+                        boolean stored=records(c).edit().putString(k,new JSONObject().put("due",due).put("title",row.getString("title")).put("owner",owner).toString()).commit();
                         delivery=stored&&queue(c,k,due)?"scheduled":null;
                     }
                 }
@@ -88,7 +120,10 @@ public final class FamilyAlarmReceiver extends BroadcastReceiver {
                 }
             }catch(Exception ignored){}
         }
-        synchronized(LOCK){for(String k:records(c).getAll().keySet())if(k.matches("[0-9a-f]{64}")&&!present.contains(k))remove(c,k);}
+        synchronized(LOCK){
+            if(owner.equals(new AuthGateway(c).backupOwner()))
+                for(String k:records(c).getAll().keySet())if(k.matches("[0-9a-f]{64}")&&!present.contains(k))remove(c,k);
+        }
     }
     @Override public void onReceive(Context c,Intent i){
         synchronized(LOCK){
@@ -98,23 +133,28 @@ public final class FamilyAlarmReceiver extends BroadcastReceiver {
                 try{
                     String saved=records(c).getString(k,"");if(saved.isEmpty()||!allowed(c))return;
                     JSONObject value=new JSONObject(saved);long due=value.getLong("due");
+                    String owner=value.optString("owner");
+                    if(owner.isEmpty()||!owner.equals(new AuthGateway(c).backupOwner())){remove(c,k);return;}
                     if(System.currentTimeMillis()+900L<due){queue(c,k,due);return;}
-                    Intent open=new Intent(c,MainActivity.class);
-                    PendingIntent tap=PendingIntent.getActivity(c,0,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+                    PendingIntent tap=open(c,k);
                     Notification redacted=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                      .setContentTitle("PingMee").setContentText("Family reminder").build();
+                      .setContentTitle("PingMee").setContentText(NativeCopy.text(c,"Family reminder")).build();
                     Notification alert=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                      .setContentTitle(value.getString("title")).setCategory(Notification.CATEGORY_REMINDER)
+                      .setContentTitle(value.getString("title")).setCategory(Notification.CATEGORY_ALARM)
                       .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(redacted)
                       .setContentIntent(tap).build();
                     notificationManager(c).notify(k,1,alert);
                 }catch(Exception ignored){}
-            }else if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())||Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())||Intent.ACTION_TIME_CHANGED.equals(i.getAction())||Intent.ACTION_TIMEZONE_CHANGED.equals(i.getAction())){
+            }else if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())||Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())||Intent.ACTION_TIME_CHANGED.equals(i.getAction())||Intent.ACTION_TIMEZONE_CHANGED.equals(i.getAction())||EXACT_PERMISSION_CHANGED.equals(i.getAction())){
                 if(!allowed(c))return;
+                String owner=new AuthGateway(c).backupOwner();
+                if(owner.isEmpty())return;
                 for(Map.Entry<String,?> e:records(c).getAll().entrySet()){
                     if(!e.getKey().matches("[0-9a-f]{64}"))continue;
                     try{
-                        long due=new JSONObject(e.getValue().toString()).getLong("due");
+                        JSONObject value=new JSONObject(e.getValue().toString());
+                        if(!owner.equals(value.optString("owner")))continue;
+                        long due=value.getLong("due");
                         if(due>System.currentTimeMillis())queue(c,e.getKey(),due);
                     }catch(Exception ignored){}
                 }

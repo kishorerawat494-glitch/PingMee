@@ -41,23 +41,30 @@ function familyTaskCard(row,i){
  return `<article class="pcard family-card"><strong dir="auto">${title}</strong><p class="small">${esc(familyDate(row))}</p>${notes}${badge}
  ${familyButton('info',familyText('Task info','टास्क की जानकारी'),i)}</article>`;
 }
-async function familyHome(){
+async function familyHome(target=''){
  const title=familyText('Family','परिवार');
  const epoch=familySheet(title,`<p class="small">${esc(familyText('Loading…','लोड हो रहा है…'))}</p>`);
  try{
   const [groups,rows]=await Promise.all([familyCall('list_groups'),familyCall('list_tasks')]);
   if(!familyCurrent(epoch))return;
   familyGroups=groups;familyRows=rows;
+  if(typeof target==='string'&&target){
+   const row=rows.find(r=>r.direction==='received'&&r.task_key===target);
+   if(row)return familyInfo(row);
+  }
   const incoming=rows.map((r,i)=>r.direction==='received'&&r.status==='active'?familyTaskCard(r,i):'').join('');
   const sent=rows.map((r,i)=>r.direction==='sent'?familyTaskCard(r,i):'').join('');
-  familySheet(title,`<div class="family-actions">${familyButton('create',familyText('Create family','परिवार बनाएँ'))}${familyButton('join',familyText('Join family','परिवार से जुड़ें'))}</div>
-  ${groups.map((g,i)=>familyButton('group',g.label,i)).join('')}
+  familySheet(title,`<section><h3>${esc(familyText('Your families','आपके परिवार'))}</h3>
+  ${groups.map((g,i)=>`<article class="pcard family-card"><strong dir="auto">${esc(g.label)}</strong>
+    <div class="family-actions">${g.owner?familyButton('add-members',familyText('Add members','सदस्य जोड़ें'),i,'primary'):''}
+    ${familyButton('group',familyText('View members','सदस्य देखें'),i)}</div></article>`).join('')||`<p class="small">${esc(familyText('Create a family to invite people, or join with an invite code.','लोगों को जोड़ने के लिए परिवार बनाएँ या कोड से जुड़ें।'))}</p>`}
+  <div class="family-actions">${familyButton('create',groups.length?familyText('Create another family','और परिवार बनाएँ'):familyText('Create family','परिवार बनाएँ'))}${familyButton('join',familyText('Join family','परिवार से जुड़ें'))}</div></section>
   <section><h3>${esc(familyText('Received','मिले हुए टास्क'))}</h3>${incoming||`<p class="small">${esc(familyText('No tasks assigned to you.','आपको कोई टास्क नहीं दिया गया है।'))}</p>`}</section>
   ${sent?`<section><h3>${esc(familyText('Sent','भेजे हुए टास्क'))}</h3>${sent}</section>`:''}
   ${familyButton('refresh',familyText('Refresh','रीफ़्रेश करें'))}`);
  }catch(e){if(familyCurrent(epoch))familyLoadError(title,e,familyHome);}
 }
-async function familyGroup(g){
+async function familyGroup(g,inviteFirst=false){
  if(!g)return;
  familyGroupId=g.id;
  const epoch=familySheet(g.label,familyButton('refresh',familyText('Back to Family','परिवार पर वापस')));
@@ -66,12 +73,15 @@ async function familyGroup(g){
   if(!familyCurrent(epoch))return;
   familyPeople=people;
   familySheet(g.label,`${familyButton('refresh',familyText('Back to Family','परिवार पर वापस'))}
-    ${g.owner?familyButton('invite',familyText('Create invite code','निमंत्रण कोड बनाएँ')):''}
-    <div id="familyInvite"></div>
+    ${g.owner?`<section id="familyAddMembers"><h3>${esc(familyText('Add members','सदस्य जोड़ें'))}</h3>
+      <p class="small">${esc(familyText('Generate an invite code, then share it with the person you want to add.','कोड बनाएँ और जिसे जोड़ना है उसे भेजें।'))}</p>
+      ${familyButton('invite',familyText('Generate invite code','निमंत्रण कोड बनाएँ'))}
+      <div id="familyInvite"></div></section>`:''}
     ${people.map((p,i)=>`<article class="pcard family-card"><strong dir="auto">${esc(p.display_name)}</strong><div class="family-actions">
       ${familyButton(p.can_assign_to_me?'revoke':'allow',p.can_assign_to_me?familyText('Stop assignments','असाइनमेंट रोकें'):familyText('Allow assignments','असाइन करने दें'),i)}
       ${p.i_can_assign?familyButton('compose',familyText('Assign a reminder','रिमाइंडर दें'),i,'primary'):''}</div></article>`).join('')}`);
- }catch(e){if(familyCurrent(epoch))familyLoadError(g.label,e,()=>familyGroup(g));}
+  if(inviteFirst)$('familyAddMembers')?.querySelector('button')?.focus();
+ }catch(e){if(familyCurrent(epoch))familyLoadError(g.label,e,()=>familyGroup(g,inviteFirst));}
 }
 function familyForm(mode,i){
  const person=familyPeople[i], title=mode==='compose'?familyText('Assign a reminder','रिमाइंडर दें'):mode==='create'?familyText('Create family','परिवार बनाएँ'):familyText('Join family','परिवार से जुड़ें');
@@ -123,7 +133,7 @@ async function handleFamilyButton(btn){
  const act=btn.dataset.familyAction,i=Number(btn.dataset.familyIndex),g=familyGroups.find(it=>it.id===familyGroupId);
  const epoch=familyScreen;
  if(act==='refresh')return familyHome();
- if(act==='group')return familyGroup(familyGroups[i]);
+ if(act==='group'||act==='add-members')return familyGroup(familyGroups[i],act==='add-members');
  if(['create','join','compose'].includes(act))return familyForm(act,i);
  if(act==='info')return familyInfo(familyRows[i]);
  btn.disabled=true;

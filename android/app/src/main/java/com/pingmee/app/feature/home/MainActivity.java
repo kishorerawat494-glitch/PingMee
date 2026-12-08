@@ -155,9 +155,15 @@ public final class MainActivity extends Activity {
             if(db.get(id)!=null)alertTarget.set(id);
         }catch(NumberFormatException ignored){}
     }
+    private final java.util.concurrent.atomic.AtomicReference<String> familyAlertTarget=new java.util.concurrent.atomic.AtomicReference<>("");
+    private void takeFamilyAlert(Intent intent){
+        String key=FamilyAlarmReceiver.target(intent);
+        if(!key.isEmpty())familyAlertTarget.set(key);
+    }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         takeAlertIntent(intent);
+        takeFamilyAlert(intent);
         handleLoginIntent(intent);
         render();
     }
@@ -219,8 +225,8 @@ public final class MainActivity extends Activity {
         }
         db=new ReminderStore(this);
         backup=new ReminderBackup(this,auth,db);
-        if(b==null)takeAlertIntent(getIntent());
-        else alertTarget.set(b.getLong("pendingAlertTarget",0));
+        if(b==null){takeAlertIntent(getIntent());takeFamilyAlert(getIntent());}
+        else{alertTarget.set(b.getLong("pendingAlertTarget",0));familyAlertTarget.set(b.getString("pendingFamilyTarget",""));}
         AlertEngine.channel(this);
         tts=new android.speech.tts.TextToSpeech(this,status->speakReady=status==android.speech.tts.TextToSpeech.SUCCESS);
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
@@ -312,8 +318,9 @@ public final class MainActivity extends Activity {
         try{authWorker.execute(()->{
             try{
                 FamilyGateway family=new FamilyGateway(auth);
+                String owner=auth.backupOwner();
                 Object payload=family.call("list_tasks",new JSONObject());
-                if(payload instanceof JSONArray rows)FamilyAlarmReceiver.sync(this,family,rows);
+                if(payload instanceof JSONArray rows)FamilyAlarmReceiver.sync(this,family,rows,owner);
             }catch(Exception ignored){}
         });}catch(java.util.concurrent.RejectedExecutionException ignored){}
     }
@@ -391,7 +398,7 @@ public final class MainActivity extends Activity {
             authMessage(result);
         });}catch(java.util.concurrent.RejectedExecutionException e){authBusy=false;authMessage("Please try again.");}
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putLong("pendingAlertTarget",alertTarget.get());}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putLong("pendingAlertTarget",alertTarget.get());b.putString("pendingFamilyTarget",familyAlertTarget.get());}
     @Override protected void onPause(){
         backupHandler.removeCallbacks(backupTick);
         if(taskRealtime!=null)taskRealtime.stop();
@@ -433,8 +440,12 @@ public final class MainActivity extends Activity {
     private volatile JSONArray lastSavedAlerts=new JSONArray();
     private void scheduleSaved(ReminderStore store,java.util.List<Long> ids) throws JSONException {
         JSONArray results=new JSONArray();
-        for(long id:ids)results.put(new JSONObject().put("id",Long.toString(id))
-            .put("status",AlertEngine.schedule(this,store.get(id))));
+        for(long id:ids){
+            var reminder=store.get(id);
+            results.put(new JSONObject().put("id",Long.toString(id))
+                .put("status",AlertEngine.schedule(this,reminder))
+                .put("display",AlertEngine.presentation(this,reminder)));
+        }
         lastSavedAlerts=results;
     }
     private org.json.JSONObject snapshot() throws JSONException{
@@ -488,10 +499,13 @@ public final class MainActivity extends Activity {
                 String result="null",error="null";
                 try{
                     FamilyGateway family=new FamilyGateway(auth);
+                    String owner=auth.backupOwner();
                     Object payload=family.call(action,new JSONObject(input));
-                    if("assign".equals(action)||"join".equals(action)||"create_group".equals(action)){
+                    if(!"list_tasks".equals(action)&&!owner.equals(auth.backupOwner()))throw new java.io.IOException("unauthorized");
+                    if("list_tasks".equals(action)&&payload instanceof JSONArray rows){
+                        if(!owner.equals(auth.backupOwner()))throw new java.io.IOException("unauthorized");
+                        FamilyAlarmReceiver.sync(MainActivity.this,family,rows,owner);
                     }
-                    if("list_tasks".equals(action)&&payload instanceof JSONArray rows)FamilyAlarmReceiver.sync(MainActivity.this,family,rows);
                     result=new JSONObject().put("data",payload).toString();
                 }catch(Exception problem){
                     String kind=problem.getMessage();
@@ -534,6 +548,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(()->changeAuth("resend_signup",email,""));
         }
 
+        @JavascriptInterface public String takeFamilyAlertTarget(){return familyAlertTarget.getAndSet("");}
         @JavascriptInterface public String takeAlertTarget(){
             long id=alertTarget.getAndSet(0);
             return id==0?"":Long.toString(id);
@@ -640,8 +655,8 @@ public final class MainActivity extends Activity {
                             if(!store.edit(r,title,when,anchor,repeat,recurrenceZone,priority,cat,kind,advanceDays,notes))return "This reminder changed. Reopen it and try again.";
                             id=r.id();AlertEngine.clear(MainActivity.this,id);
                         }
-                        if(!event&&data.has("alarmMode")){
-                            boolean alarm=data.optBoolean("alarmMode",false);
+                        if(!event&&(r==null||data.has("alarmMode"))){
+                            boolean alarm=data.optBoolean("alarmMode",true);
                             AlarmMode.select(MainActivity.this,id,alarm);
                             if(alarm&&data.has("alarmVoice"))
                                 AlarmMode.selectVoice(MainActivity.this,id,"voice".equals(data.optString("alarmVoice")));
@@ -922,6 +937,7 @@ public final class MainActivity extends Activity {
                     long now=System.currentTimeMillis();
                     if(times.stream().anyMatch(t->t<=now)){e.setError("A time has passed; update and review again.");return;}
                     java.util.List<Long> ids=db.addBatch(titles,times,z.getId());
+                    for(long id:ids)AlarmMode.select(this,id,true);
                     try { scheduleSaved(db,ids); } catch(JSONException ignored) {}
                     d.dismiss();render();
                     boolean failed=false, delayed=false;
@@ -1034,13 +1050,11 @@ public final class MainActivity extends Activity {
             if(due<=now)return "A reminder time has passed. Nothing saved.";
             if(!seen.add(due+"|"+title.toLowerCase(Locale.ROOT)))return "One of these reminders already exists. Nothing saved.";
             String note=row.optString("notes").trim();if(note.length()>1000)return "Notes can contain up to 1,000 characters.";
-            titles.add(title);notes.add(note);times.add(due);alarmModes.add(row.optBoolean("alarmMode",false));
+            titles.add(title);notes.add(note);times.add(due);alarmModes.add(row.optBoolean("alarmMode",true));
         }
         java.util.List<Long> saved=byVoice?store.addVoiceBatch(titles,times,notes,zone.getId()):store.addBatch(titles,times,zone.getId());
-        if(byVoice){
-            voiceBatchUndo=saved;
-            for(int i=0;i<saved.size();i++)if(alarmModes.get(i))AlarmMode.select(this,saved.get(i),true);
-        }
+        if(byVoice)voiceBatchUndo=saved;
+        for(int i=0;i<saved.size();i++)if(alarmModes.get(i))AlarmMode.select(this,saved.get(i),true);
         scheduleSaved(store,saved);
         confirmedFeedback(byVoice);
         return "";

@@ -1979,7 +1979,8 @@ pointer-events:none}
 /* Profile, Family and utility layout. */
 #phone .profile-refresh .profile-head {display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:6px}
 #phone .profile-refresh .profile-head h2{font-size:clamp(21px,6.45vw,28px);overflow-wrap:anywhere}
-#phone .profile-head #openEmailAccount{display:inline-flex;align-items:center;justify-content:center;max-width:110px;line-height:1.2;text-align:center;min-height:44px;margin:0;padding:0 10px;border-radius:20px;font-size:11px;font-weight:750}
+#phone .profile-head #openEmailAccount{position:relative;display:inline-flex;align-items:center;justify-content:center;max-width:110px;line-height:1.2;text-align:center;min-height:32px;margin:0;padding:0 8px;border-radius:16px;font-size:11px;font-weight:750}
+#phone .profile-head #openEmailAccount::after{content:"";position:absolute;inset:-6px 0;border-radius:inherit}
 #phone .profile-account-panel[data-signed-in=true]{grid-template-columns:56px minmax(0,1fr);padding:14px}
 #phone .profile-account-panel[data-signed-in=true] p{word-break:normal;overflow-wrap:anywhere}
 #phone .profile-person{padding:13px 14px}
@@ -2181,15 +2182,25 @@ function alertMessage(status){
   default:return '';
  }
 }
+function alarmDisplayNote(alert){
+ if(!['exact','alarm-clock','inexact'].includes(alert?.status))return '';
+ if(alert.display==='full-screen-permission'&&db.alarmFullScreen!==true)return rcopy('Full-screen access is off. This alarm will use a notification.','फुल-स्क्रीन की अनुमति बंद है। अलार्म नोटिफ़िकेशन में आएगा।');
+ if(alert.display==='alarm-channel-low')return rcopy('The alarm channel is set to low priority. A full-screen alarm needs high priority.','अलार्म चैनल की प्राथमिकता कम है। फुल-स्क्रीन अलार्म के लिए उच्च प्राथमिकता चाहिए।');
+ return '';
+}
 function saveNotice(base,alert=savedAlert()){
  const status=alertMessage(alert?.status);
- return status?tCopy(base)+' '+status:db.notifications?tCopy(base):tCopy('Saved. Turn on notifications for alerts.');
+ return status?[tCopy(base),status,alarmDisplayNote(alert)].filter(Boolean).join(' '):db.notifications?tCopy(base):tCopy('Saved. Turn on notifications for alerts.');
 }
 function alertSettingsButton(alert){
- if(!alert||!['blocked','inexact'].includes(alert.status))return '';
+ if(!alert)return '';
+ const note=alarmDisplayNote(alert);
+ const full=alert.display==='full-screen-permission';
+ const display=note?`<button class="btn soft" type="button" data-native="${full?'alarm-full-screen':'alert-channel'}" data-native-arg="${full?'':esc(String(alert.id||''))}">${esc(full?rcopy('Allow full-screen alarms','फुल-स्क्रीन अलार्म की अनुमति दें'):rcopy('Manage alarm channel','अलार्म चैनल सेटिंग्स'))}</button>`:'';
+ if(!['blocked','inexact'].includes(alert.status))return display;
  const blocked=alert.status==='blocked', channel=blocked&&db.notifications&&alert.id!=null;
  const action=blocked?(channel?'alert-channel':'notifications'):'alarms';
- return `<button class="btn soft" type="button" data-native="${action}" data-native-arg="${channel?esc(String(alert.id)):''}">${esc(blocked?rcopy('Manage alert notifications','अलर्ट नोटिफिकेशन सेटिंग्स'):rcopy('Enable on-time alerts','समय पर अलर्ट चालू करें'))}</button>`;
+ return `<button class="btn soft" type="button" data-native="${action}" data-native-arg="${channel?esc(String(alert.id)):''}">${esc(blocked?rcopy('Manage alert notifications','अलर्ट नोटिफिकेशन सेटिंग्स'):rcopy('Enable on-time alerts','समय पर अलर्ट चालू करें'))}</button>`+display;
 }
 let feedbackTimer;
 function send(action,data){
@@ -2624,23 +2635,30 @@ function familyTaskCard(row,i){
  return `<article class="pcard family-card"><strong dir="auto">${title}</strong><p class="small">${esc(familyDate(row))}</p>${notes}${badge}
  ${familyButton('info',familyText('Task info','टास्क की जानकारी'),i)}</article>`;
 }
-async function familyHome(){
+async function familyHome(target=''){
  const title=familyText('Family','परिवार');
  const epoch=familySheet(title,`<p class="small">${esc(familyText('Loading…','लोड हो रहा है…'))}</p>`);
  try{
   const [groups,rows]=await Promise.all([familyCall('list_groups'),familyCall('list_tasks')]);
   if(!familyCurrent(epoch))return;
   familyGroups=groups;familyRows=rows;
+  if(typeof target==='string'&&target){
+   const row=rows.find(r=>r.direction==='received'&&r.task_key===target);
+   if(row)return familyInfo(row);
+  }
   const incoming=rows.map((r,i)=>r.direction==='received'&&r.status==='active'?familyTaskCard(r,i):'').join('');
   const sent=rows.map((r,i)=>r.direction==='sent'?familyTaskCard(r,i):'').join('');
-  familySheet(title,`<div class="family-actions">${familyButton('create',familyText('Create family','परिवार बनाएँ'))}${familyButton('join',familyText('Join family','परिवार से जुड़ें'))}</div>
-  ${groups.map((g,i)=>familyButton('group',g.label,i)).join('')}
+  familySheet(title,`<section><h3>${esc(familyText('Your families','आपके परिवार'))}</h3>
+  ${groups.map((g,i)=>`<article class="pcard family-card"><strong dir="auto">${esc(g.label)}</strong>
+    <div class="family-actions">${g.owner?familyButton('add-members',familyText('Add members','सदस्य जोड़ें'),i,'primary'):''}
+    ${familyButton('group',familyText('View members','सदस्य देखें'),i)}</div></article>`).join('')||`<p class="small">${esc(familyText('Create a family to invite people, or join with an invite code.','लोगों को जोड़ने के लिए परिवार बनाएँ या कोड से जुड़ें।'))}</p>`}
+  <div class="family-actions">${familyButton('create',groups.length?familyText('Create another family','और परिवार बनाएँ'):familyText('Create family','परिवार बनाएँ'))}${familyButton('join',familyText('Join family','परिवार से जुड़ें'))}</div></section>
   <section><h3>${esc(familyText('Received','मिले हुए टास्क'))}</h3>${incoming||`<p class="small">${esc(familyText('No tasks assigned to you.','आपको कोई टास्क नहीं दिया गया है।'))}</p>`}</section>
   ${sent?`<section><h3>${esc(familyText('Sent','भेजे हुए टास्क'))}</h3>${sent}</section>`:''}
   ${familyButton('refresh',familyText('Refresh','रीफ़्रेश करें'))}`);
  }catch(e){if(familyCurrent(epoch))familyLoadError(title,e,familyHome);}
 }
-async function familyGroup(g){
+async function familyGroup(g,inviteFirst=false){
  if(!g)return;
  familyGroupId=g.id;
  const epoch=familySheet(g.label,familyButton('refresh',familyText('Back to Family','परिवार पर वापस')));
@@ -2649,12 +2667,15 @@ async function familyGroup(g){
   if(!familyCurrent(epoch))return;
   familyPeople=people;
   familySheet(g.label,`${familyButton('refresh',familyText('Back to Family','परिवार पर वापस'))}
-    ${g.owner?familyButton('invite',familyText('Create invite code','निमंत्रण कोड बनाएँ')):''}
-    <div id="familyInvite"></div>
+    ${g.owner?`<section id="familyAddMembers"><h3>${esc(familyText('Add members','सदस्य जोड़ें'))}</h3>
+      <p class="small">${esc(familyText('Generate an invite code, then share it with the person you want to add.','कोड बनाएँ और जिसे जोड़ना है उसे भेजें।'))}</p>
+      ${familyButton('invite',familyText('Generate invite code','निमंत्रण कोड बनाएँ'))}
+      <div id="familyInvite"></div></section>`:''}
     ${people.map((p,i)=>`<article class="pcard family-card"><strong dir="auto">${esc(p.display_name)}</strong><div class="family-actions">
       ${familyButton(p.can_assign_to_me?'revoke':'allow',p.can_assign_to_me?familyText('Stop assignments','असाइनमेंट रोकें'):familyText('Allow assignments','असाइन करने दें'),i)}
       ${p.i_can_assign?familyButton('compose',familyText('Assign a reminder','रिमाइंडर दें'),i,'primary'):''}</div></article>`).join('')}`);
- }catch(e){if(familyCurrent(epoch))familyLoadError(g.label,e,()=>familyGroup(g));}
+  if(inviteFirst)$('familyAddMembers')?.querySelector('button')?.focus();
+ }catch(e){if(familyCurrent(epoch))familyLoadError(g.label,e,()=>familyGroup(g,inviteFirst));}
 }
 function familyForm(mode,i){
  const person=familyPeople[i], title=mode==='compose'?familyText('Assign a reminder','रिमाइंडर दें'):mode==='create'?familyText('Create family','परिवार बनाएँ'):familyText('Join family','परिवार से जुड़ें');
@@ -2706,7 +2727,7 @@ async function handleFamilyButton(btn){
  const act=btn.dataset.familyAction,i=Number(btn.dataset.familyIndex),g=familyGroups.find(it=>it.id===familyGroupId);
  const epoch=familyScreen;
  if(act==='refresh')return familyHome();
- if(act==='group')return familyGroup(familyGroups[i]);
+ if(act==='group'||act==='add-members')return familyGroup(familyGroups[i],act==='add-members');
  if(['create','join','compose'].includes(act))return familyForm(act,i);
  if(act==='info')return familyInfo(familyRows[i]);
  btn.disabled=true;
@@ -3157,11 +3178,11 @@ function taskForm(t={}){
   sheetHtml(tCopy(t.done?'Schedule again':t.id?'Edit reminder':'New reminder'),LCopy`<form id="reviewForm" data-id="${esc(t.id||'')}" data-note-id="${esc(t.linkedNoteId||'')}">${t.id?'':artHero(rcopy('Add reminder','रिमाइंडर जोड़ें'),rcopy('Choose a name, date and time.','नाम, तारीख और समय चुनें।'),'','left','h3')}<label for="title">Task name</label><input id="title" name="title" dir="auto" maxlength="120" required value="${esc(t.title||'')}"><div class="form-two"><div><label for="date">Date</label><input type="date" id="date" name="date" required value="${esc(k)}"></div><div><label for="time">Time</label><input type="time" id="time" name="time" required value="${esc(clock||'')}"></div></div>
   <details class="task-options" ${more?'open':''}><summary>Repeat, priority and category</summary><label for="reminderNotes">Notes</label><textarea id="reminderNotes" name="notes" dir="auto" maxlength="1000">${esc(t.notes||'')}</textarea><div class="form-two"><div><label for="priority">Priority</label><select id="priority" name="priority">${['medium','low','high','urgent'].map(x=>`<option value="${x}" ${choice(x,t.priority||'medium')}>${tCopy(x)}</option>`).join('')}</select></div><div><label for="repeat">Repeat</label><select id="repeat" name="repeat">${['none','daily','weekly','monthly','yearly'].map(x=>`<option value="${x}" ${choice(x,t.repeat||'none')}>${tCopy(x)}</option>`).join('')}</select></div></div>
   <label for="category">Category</label><select id="category" name="category">${['Personal','Work','Health','Study','Bills','Other'].map(x=>`<option value="${x}" ${choice(x,t.category||'Personal')}>${tCopy(x)}</option>`).join('')}</select>
-  ${!isPreview&&db.alarmModeSupported?`<label class="alarm-mode-toggle"><input id="alarmMode" name="alarmMode" type="checkbox" ${t.alarmMode?'checked':''}><span><strong>${esc(rcopy('Alarm mode','अलार्म मोड'))}</strong><small>${esc(rcopy('Sound and vibration. Alerts repeat about every 5 minutes until Done or Snooze. Android may delay them.','आवाज़ और कंपन। Done या Snooze तक अलर्ट लगभग हर 5 मिनट में दोहरता है। Android इसे देर से भेज सकता है।'))}</small></span></label>
+  ${!isPreview&&db.alarmModeSupported?`<label class="alarm-mode-toggle"><input id="alarmMode" name="alarmMode" type="checkbox" ${(t.alarmMode??!t.id)?'checked':''}><span><strong>${esc(rcopy('Alarm mode','अलार्म मोड'))}</strong><small>${esc(rcopy('Sound and vibration. Alerts repeat about every 5 minutes until Done or Snooze. Android may delay them.','आवाज़ और कंपन। Done या Snooze तक अलर्ट लगभग हर 5 मिनट में दोहरता है। Android इसे देर से भेज सकता है।'))}</small></span></label>
   <div class="alarm-voice-options"><label for="alarmVoice">${esc(rcopy('Alarm sound','अलार्म की आवाज़','Звук будильника'))}</label><select id="alarmVoice" name="alarmVoice"><option value="ring" ${t.alarmVoice?'':'selected'}>${esc(rcopy('Ringtone','रिंगटोन','Мелодия'))}</option><option value="voice" ${t.alarmVoice?'selected':''}>${esc(rcopy('Voice only (3 announcements)','सिर्फ आवाज़ (3 बार)','Только голос (3 раза)'))}</option></select>
   <label class="alarm-mode-toggle alarm-spoken-type"><input id="alarmSpokenType" name="alarmSpokenType" type="checkbox" ${t.alarmSpokenType?'checked':''}><span><strong>${esc(rcopy('Say reminder type when locked','लॉक स्क्रीन पर रिमाइंडर का प्रकार बोलें','Называть тип напоминания при блокировке'))}</strong><small>${esc(rcopy('For example, “It’s time to take your medicine.” Anyone nearby may hear it.','जैसे, “दवाई लेने का वक्त हो गया है।” पास वाले भी सुन सकते हैं।','Например, «Пора принять лекарство». Люди рядом могут услышать.'))}</small></span></label>
   ${!db.alarmVoiceAvailable?`<p class="small">${esc(rcopy('No voice for this language yet. Voice only will vibrate without ringing.','इस भाषा की आवाज़ अभी उपलब्ध नहीं है। सिर्फ आवाज़ चुनने पर बिना रिंगटोन के कंपन होगा।','Для этого языка голос пока недоступен. Будет только вибрация, без мелодии.'))}</p>`:''}</div>
-  ${!db.alarmFullScreen?`<button class="btn soft" type="button" data-native="alarm-full-screen">${esc(rcopy('Allow full-screen alarms','फुल-स्क्रीन अलार्म की अनुमति दें'))}</button>`:''}`:''}
+  ${!db.alarmFullScreen?`<p class="small">${esc(rcopy('Without full-screen access, the alarm shows as a notification on the lock screen.','फुल-स्क्रीन की अनुमति के बिना अलार्म लॉक स्क्रीन पर नोटिफ़िकेशन की तरह दिखेगा।'))}</p><button class="btn soft" type="button" data-native="alarm-full-screen">${esc(rcopy('Allow full-screen alarms','फुल-स्क्रीन अलार्म की अनुमति दें'))}</button>`:''}`:''}
   </details>${linkedQuickNotesMarkup(t.cloudId)}<p id="validation" class="message" role="alert"></p>
   <div class="buttons"><button class="btn" type="submit">Save reminder</button>${t.id?LCopy`<button class="btn soft" type="button" data-delete-item="${esc(t.id)}">Delete</button>`:''}</div></form>`);
   bindLinkedQuickNotes();
@@ -3411,13 +3432,13 @@ function speakScreen(view){
 }
 function reviewSpokenReminder(d,date,time,spoken){
  const box=$('chat');if(!box)return;
- pendingConfirmation={title:d.title,notes:d.notes||'',date,time,spoken,alarmMode:d.localAlarm===true,replyTag:d.replyTag||voiceReplyTag||'',rev:plannerRevision};
+ pendingConfirmation={title:d.title,notes:d.notes||'',date,time,spoken,alarmMode:true,replyTag:d.replyTag||voiceReplyTag||'',rev:plannerRevision};
  box.querySelectorAll('.assistant-result').forEach(el=>el.remove());
  const c=document.createElement('div');c.className='assistant-result is-latest';
  const relative=date===days(0)?tCopy('Today'):date===days(1)?tCopy('Tomorrow'):'';
  const day=relative?`${esc(relative)}<span class="date-detail">${esc(dateLabel(date))}</span>`:esc(dateLabel(date));
  c.innerHTML=`<h3 class="confirmation-title">${esc(tCopy('Task Confirmation'))}</h3><p class="confirmation-copy">${esc(rcopy('Not saved yet','अभी सेव नहीं हुआ'))}</p><div class="confirmation-body"><div class="result-main">${taskIcon({title:d.title,category:'Personal'})}<div><strong dir="auto">${esc(d.title)}</strong><span class="result-meta">${esc(rcopy('Not saved yet','अभी सेव नहीं हुआ'))}</span></div></div>
- <dl class="result-fields"><div>${layoutIcon('plan')}<dt>${esc(tCopy('Date'))}</dt><dd>${day}</dd></div><div>${layoutIcon('clock')}<dt>${esc(tCopy('Time'))}</dt><dd class="voice-due-value"><time datetime="${esc(date+'T'+time)}">${esc(timeLabel(time))}</time></dd></div><div>${layoutIcon('bell')}<dt>${esc(tCopy('Reminder'))}</dt><dd>${esc(d.localAlarm?rcopy('Alarm mode','अलार्म मोड'):tCopy(db.notifications?'At the scheduled time':'Alerts off'))}</dd></div>${d.notes?`<div>${layoutIcon('tasks')}<dt>${esc(tCopy('Notes'))}</dt><dd class="pilot-note" dir="auto">${esc(d.notes)}</dd></div>`:''}</dl></div>
+ <dl class="result-fields"><div>${layoutIcon('plan')}<dt>${esc(tCopy('Date'))}</dt><dd>${day}</dd></div><div>${layoutIcon('clock')}<dt>${esc(tCopy('Time'))}</dt><dd class="voice-due-value"><time datetime="${esc(date+'T'+time)}">${esc(timeLabel(time))}</time></dd></div><div>${layoutIcon('bell')}<dt>${esc(tCopy('Reminder'))}</dt><dd>${esc(db.notifications?rcopy('Alarm mode','अलार्म मोड'):tCopy('Alerts off'))}</dd></div>${d.notes?`<div>${layoutIcon('tasks')}<dt>${esc(tCopy('Notes'))}</dt><dd class="pilot-note" dir="auto">${esc(d.notes)}</dd></div>`:''}</dl></div>
  <div class="result-actions"><button class="btn soft detail-action" type="button" id="editSpokenReminder">${layoutIcon('edit')}${esc(tCopy('Edit'))}</button><button class="btn detail-action" type="button" id="confirmSpokenReminder">${layoutIcon('check')}${esc(tCopy('Confirm'))}</button></div><p id="confirmationProblem" class="message" role="alert"></p>`;
  if(!spoken||!spokenSession||d.requireReview)setSpeakFocus(false);
  box.appendChild(c);speakScreen('ready');box.scrollTop=box.scrollHeight;
@@ -3453,7 +3474,7 @@ function confirmSpokenReminder(){
  c.querySelector('.confirmation-copy')?.remove();
  c.querySelector('.confirmation-title').textContent=tCopy('Reminder saved.');
  const alert=savedAlert(), status=alertMessage(alert?.status);
- c.querySelector('.result-meta').textContent=status|| (isPreview?ui2(7):db.notifications?(db.exact?ui2(7):tCopy('Saved with approximate timing')):tCopy('Saved without an alert (notifications off)'));
+ c.querySelector('.result-meta').textContent=[status,alarmDisplayNote(alert)].filter(Boolean).join(' ')|| (isPreview?ui2(7):db.notifications?(db.exact?ui2(7):tCopy('Saved with approximate timing')):tCopy('Saved without an alert (notifications off)'));
  c.querySelector('.result-actions').innerHTML=`<button class="btn soft" type="button" id="undoSpoken">${esc(tCopy('Undo'))}</button><button class="btn" type="button" id="nextSpoken">${esc(tCopy('Done'))}</button>${alertSettingsButton(alert)}`;
  c.dataset.confirmedMotion='true';speakScreen('saved');
  if(d.spoken&&db.settings.voice&&reply){
@@ -3674,6 +3695,7 @@ function manualBatch(initial=null) {
  const row=(r)=>`<fieldset class="manual-batch-row"><legend></legend>
  <label>${copy('Task name','टास्क का नाम')}<input name="title" required maxlength="120" dir="auto" value="${esc(r.title)}"></label>
  <div class="form-two"><label>${copy('Date','तारीख')}<input name="date" type="date" required value="${esc(r.date)}"></label><label>${copy('Time','समय')}<input name="time" type="time" required value="${esc(r.time)}"></label></div>
+ ${!isPreview&&db.alarmModeSupported?`<label class="alarm-mode-toggle"><input name="alarmMode" type="checkbox" ${r.alarmMode!==false?'checked':''}><span>${copy('Alarm mode','अलार्म मोड')}</span></label>`:''}
  <button type="button" class="btn soft" data-batch-remove>${copy('Remove','हटाएँ')}</button></fieldset>`;
  sheetHtml(title,`<form id="manualBatchForm"><p class="small">${copy('Add 2–20 reminders, then review them before saving.','2–20 रिमाइंडर जोड़ें, फिर सेव करने से पहले जाँचें।')}</p>
  <div id="manualBatchRows">${(initial||[empty(),empty()]).map(row).join('')}</div>
@@ -3690,7 +3712,7 @@ function manualBatch(initial=null) {
  list.onclick=e=>{const remove=e.target.closest('[data-batch-remove]');if(remove&&list.children.length>2){remove.closest('fieldset').remove();update();add.focus();}};
  form.onsubmit=e=>{
   e.preventDefault();status.textContent='';
-  const rows=Array.from(list.children,el=>Object.fromEntries(Array.from(el.querySelectorAll('input'),x=>[x.name,x.value.trim()])));
+  const rows=Array.from(list.children,el=>Object.fromEntries(Array.from(el.querySelectorAll('input'),x=>[x.name,x.type==='checkbox'?x.checked:x.value.trim()])));
   const now=Date.now(), seen=new Set();
   for(const [i,r] of rows.entries()){
    if(!r.title||!(new Date(r.date+'T'+r.time).getTime()>now)){
@@ -3700,7 +3722,7 @@ function manualBatch(initial=null) {
    if(seen.has(k)){status.textContent=rcopy('This batch contains a duplicate reminder.','इस बैच में एक रिमाइंडर दो बार है।');return;}seen.add(k);
   }
   sheetHtml(title,`<p class="small">${copy('Check the names and times before saving.','सेव करने से पहले नाम और समय जाँचें।')}</p>
-  <ol class="manual-batch-review">${rows.map(r=>`<li><strong dir="auto">${esc(r.title)}</strong><small>${esc(dateLabel(r.date))} · ${esc(timeLabel(r.time))}</small></li>`).join('')}</ol>
+  <ol class="manual-batch-review">${rows.map(r=>`<li><strong dir="auto">${esc(r.title)}</strong><small>${esc(dateLabel(r.date))} · ${esc(timeLabel(r.time))}${typeof r.alarmMode==='boolean'?' · '+(r.alarmMode?copy('Alarm mode','अलार्म मोड'):copy('Standard notification','सामान्य सूचना')):''}</small></li>`).join('')}</ol>
   <p id="manualBatchStatus" class="message" role="alert"></p>
   <div class="buttons"><button class="btn soft" type="button" id="manualBatchEdit">${copy('Edit','बदलें')}</button><button class="btn primary" type="button" id="manualBatchSave">${copy('Save all','सभी सेव करें')}</button></div>`);
   $('manualBatchEdit').onclick=()=>manualBatch(rows);
@@ -3711,7 +3733,7 @@ function manualBatch(initial=null) {
    if(error){$('manualBatchStatus').textContent=tCopy(error);save.disabled=false;return;}
    pull();hadSavedReminder=true;lastDone='';
    const alerts=Array.isArray(db.lastSavedAlerts)?db.lastSavedAlerts:[];
-   const problem=alerts.find(a=>['failed','blocked','inexact'].includes(a.status));
+   const problem=alerts.find(a=>['failed','blocked','inexact'].includes(a.status))||alerts.find(a=>alarmDisplayNote(a));
    notice=problem?saveNotice('Reminders saved.',problem):rcopy('Reminders saved.','रिमाइंडर सेव हो गए।');
    saveFeedbackAlert={message:notice,alert:problem};
    closeSheet();page='Tasks';filter='All';render();
@@ -4781,7 +4803,7 @@ function nextVoiceBatch(){
   const q={title:['What should reminder '+(i+1)+' say?','रिमाइंडर '+(i+1)+' किस बात का है?'],date:['What date for '+row.title+'?','“'+row.title+'” किस दिन लगाऊँ?'],time:['What time for '+row.title+'?','“'+row.title+'” किस समय लगाऊँ?'],period:['Morning or evening for '+row.title+'?','“'+row.title+'” सुबह या शाम?'],future:['That time has passed. What day and time for '+row.title+'?','वह समय निकल गया। “'+row.title+'” किस दिन और किस समय लगाऊँ?']}[job.need];
   bubble(voiceReplyTag.startsWith('hi')?q[1]:q[0]);batchSay(...q);return;
  }
- const rows=job.rows.map(x=>({title:x.title,notes:x.notes,date:x.date,time:batchTime(x),alarmMode:x.alarmMode===true}));
+ const rows=job.rows.map(x=>({title:x.title,notes:x.notes,date:x.date,time:batchTime(x),alarmMode:true}));
  const reply=voiceReplyTag||db.settings.language||'en-IN';
  const error=send('saveVoiceBatch',{rows});
  $('retryVoiceBatch')?.remove();
@@ -4809,9 +4831,10 @@ function nextVoiceBatch(){
   : rows.length+' reminders saved.'+(!db.notifications?' Notifications are off.':!db.exact?' Alerts may arrive late.':'');
  bubble(status);
  const card=document.createElement('section');card.className='voice-batch-summary';
- card.innerHTML=`<ul>${rows.map((r,i)=>`<li><strong dir="auto">${esc(r.title)}</strong><div class="voice-due"><time datetime="${esc(r.date+'T'+r.time)}">${esc(timeLabel(r.time))}</time><span>${esc(dateLabel(r.date))}</span></div>${alertMessage(alerts[i]?.status)?`<small class="result-meta">${esc(alertMessage(alerts[i]?.status))}</small>`:''}</li>`).join('')}</ul><button class="btn soft" type="button" id="undoVoiceBatch">${esc(tCopy('Undo'))}</button>`;
+ card.innerHTML=`<ul>${rows.map((r,i)=>`<li><strong dir="auto">${esc(r.title)}</strong><div class="voice-due"><time datetime="${esc(r.date+'T'+r.time)}">${esc(timeLabel(r.time))}</time><span>${esc(dateLabel(r.date))}</span></div>${alerts[i]?`<small class="result-meta">${esc([alertMessage(alerts[i].status),alarmDisplayNote(alerts[i])].filter(Boolean).join(' '))}</small>`:''}</li>`).join('')}</ul><button class="btn soft" type="button" id="undoVoiceBatch">${esc(tCopy('Undo'))}</button>`;
  const blocked=alerts.find(a=>a.status==='blocked'), inexact=alerts.find(a=>a.status==='inexact');
- if(blocked||inexact)card.insertAdjacentHTML('beforeend',alertSettingsButton(blocked||inexact));
+ const display=alerts.find(a=>alarmDisplayNote(a));
+ if(blocked||inexact||display)card.insertAdjacentHTML('beforeend',alertSettingsButton(blocked||inexact||display));
  else if(!alerts.length&&(!db.notifications||!db.exact)){
   const alertButton=document.createElement('button');
   alertButton.type='button';alertButton.className='btn soft';alertButton.id='batchAlertSettings';
@@ -5454,7 +5477,7 @@ function openNotificationTarget(){
  }
  return true;
 }
-window.refreshNative=()=>{const before=todayKey,alerts=db.notifications,exact=db.exact;if(pull()&&before!==todayKey&&planDay===before&&weekOffset===0)planDay=todayKey;render();if(openNotificationTarget())return;if(introStep){if(introStep===4&&(alerts!==db.notifications||exact!==db.exact))paintIntro(false);return;}if(!refWelcome()&&isPreview&&!previewStartupTour)languageSetup();};
+window.refreshNative=()=>{const before=todayKey,alerts=db.notifications,exact=db.exact;if(pull()&&before!==todayKey&&planDay===before&&weekOffset===0)planDay=todayKey;render();if(openNotificationTarget())return;const familyKey=RemindNative.takeFamilyAlertTarget?.();if(familyKey){void familyHome(familyKey);return;}if(introStep){if(introStep===4&&(alerts!==db.notifications||exact!==db.exact))paintIntro(false);return;}if(!refWelcome()&&isPreview&&!previewStartupTour)languageSetup();};
 setInterval(()=>{if(days(0)!==todayKey&&!document.hidden)window.refreshNative();},60_000);
 window.remindBack=()=>{if(!$('sheet').hidden)closeSheet();else if(page==='Voice'||page==='Language')go(preferencesReturn);else if(page==='Notifications')go(notificationReturn);else if(page==='Profile')go(profileReturn);else if(page!=='Home')go('Home');else RemindNative.open('exit','');};
 

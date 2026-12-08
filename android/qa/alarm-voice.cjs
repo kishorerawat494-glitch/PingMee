@@ -14,8 +14,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   await p.goto('https://remindai.invalid/');
   const open=()=>p.evaluate(()=>openSheet(()=>taskForm({title:'Test alarm',date:'2026-12-07',time:'09:00'})));
   await open();
-  assert.equal(await p.locator('#alarmMode').isChecked(),false);
+  assert.equal(await p.locator('#alarmMode').isChecked(),true);
   await p.locator('[data-native=alarm-full-screen]').click();assert.ok(await p.evaluate(()=>calls.includes('alarm-full-screen')));
+  await p.locator('#alarmMode').uncheck();
   assert.equal(await p.locator('#alarmVoice').isVisible(),false);
   await p.locator('#alarmMode').check();
   await p.locator('#alarmVoice').selectOption('voice');
@@ -27,6 +28,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   assert.equal(await p.evaluate(()=>writes.find(x=>x[0]==='save')[1].alarmSpokenType),true);
   await p.evaluate(()=>{fixture.alarmFullScreen=true;pull();});
   await open();assert.equal(await p.locator('[data-native=alarm-full-screen]').count(),0);
+  await p.locator('#alarmMode').uncheck();
   await p.locator('#reviewForm button[type=submit]').click();
   assert.equal(await p.evaluate(()=>writes.filter(x=>x[0]==='save').at(-1)[1].alarmMode),false);
   await p.evaluate(()=>{page='Profile';profileSettingsOpen=true;render();});

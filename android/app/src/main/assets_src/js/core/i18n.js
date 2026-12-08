@@ -83,15 +83,25 @@ function alertMessage(status){
   default:return '';
  }
 }
+function alarmDisplayNote(alert){
+ if(!['exact','alarm-clock','inexact'].includes(alert?.status))return '';
+ if(alert.display==='full-screen-permission'&&db.alarmFullScreen!==true)return rcopy('Full-screen access is off. This alarm will use a notification.','फुल-स्क्रीन की अनुमति बंद है। अलार्म नोटिफ़िकेशन में आएगा।');
+ if(alert.display==='alarm-channel-low')return rcopy('The alarm channel is set to low priority. A full-screen alarm needs high priority.','अलार्म चैनल की प्राथमिकता कम है। फुल-स्क्रीन अलार्म के लिए उच्च प्राथमिकता चाहिए।');
+ return '';
+}
 function saveNotice(base,alert=savedAlert()){
  const status=alertMessage(alert?.status);
- return status?tCopy(base)+' '+status:db.notifications?tCopy(base):tCopy('Saved. Turn on notifications for alerts.');
+ return status?[tCopy(base),status,alarmDisplayNote(alert)].filter(Boolean).join(' '):db.notifications?tCopy(base):tCopy('Saved. Turn on notifications for alerts.');
 }
 function alertSettingsButton(alert){
- if(!alert||!['blocked','inexact'].includes(alert.status))return '';
+ if(!alert)return '';
+ const note=alarmDisplayNote(alert);
+ const full=alert.display==='full-screen-permission';
+ const display=note?`<button class="btn soft" type="button" data-native="${full?'alarm-full-screen':'alert-channel'}" data-native-arg="${full?'':esc(String(alert.id||''))}">${esc(full?rcopy('Allow full-screen alarms','फुल-स्क्रीन अलार्म की अनुमति दें'):rcopy('Manage alarm channel','अलार्म चैनल सेटिंग्स'))}</button>`:'';
+ if(!['blocked','inexact'].includes(alert.status))return display;
  const blocked=alert.status==='blocked', channel=blocked&&db.notifications&&alert.id!=null;
  const action=blocked?(channel?'alert-channel':'notifications'):'alarms';
- return `<button class="btn soft" type="button" data-native="${action}" data-native-arg="${channel?esc(String(alert.id)):''}">${esc(blocked?rcopy('Manage alert notifications','अलर्ट नोटिफिकेशन सेटिंग्स'):rcopy('Enable on-time alerts','समय पर अलर्ट चालू करें'))}</button>`;
+ return `<button class="btn soft" type="button" data-native="${action}" data-native-arg="${channel?esc(String(alert.id)):''}">${esc(blocked?rcopy('Manage alert notifications','अलर्ट नोटिफिकेशन सेटिंग्स'):rcopy('Enable on-time alerts','समय पर अलर्ट चालू करें'))}</button>`+display;
 }
 let feedbackTimer;
 function send(action,data){

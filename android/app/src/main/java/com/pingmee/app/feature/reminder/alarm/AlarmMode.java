@@ -35,7 +35,7 @@ public final class AlarmMode {
     }
     public static void channel(Context c){
         NotificationChannel ch=new NotificationChannel(CHANNEL,NativeCopy.text(c,"Alarm mode"),NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Alarms you explicitly enable for individual reminders");
+        ch.setDescription("Alarms for reminders set to Alarm mode");
         ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
             new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
         ch.enableVibration(true);ch.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
@@ -53,7 +53,8 @@ public final class AlarmMode {
         return Build.VERSION.SDK_INT<34 || c.getSystemService(NotificationManager.class).canUseFullScreenIntent();
     }
     public static PendingIntent prompt(Context c,ReminderStore.Reminder r){
-        Intent i=new Intent(c,AlarmReminderActivity.class).setData(Uri.parse("remindai://alarm/"+r.id()))
+        Intent i=new Intent(c,AlarmReminderActivity.class).setData(Uri.parse("remindai://alarm/"+AlarmDeliveryPolicy.target(r.id(),r.rev(),true)))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("id",r.id()).putExtra("rev",r.rev());
         return PendingIntent.getActivity(c,0,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }

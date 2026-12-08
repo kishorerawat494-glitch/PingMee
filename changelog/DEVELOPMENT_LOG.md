@@ -2,6 +2,24 @@
 
 ---
 
+## v0.13.70 / Build 99 candidate
+- Includes Phase 1 personal alarm changes.
+- Phase 2, local delivery: synced Family reminders use the alarm channel and open the matching task. Background delivery gates remain in the release checklist.
+- No production database or Firebase changes in this build.
+
+## Unreleased: Phase 1 personal lock-screen alerts
+- Keep the alarm screen in a separate Android task and refresh it for each valid occurrence.
+- Show the notification fallback and appropriate settings link when full-screen access or channel priority is insufficient.
+- Bind Done and Snooze to one occurrence, cancel old reminder retries before the next occurrence, and protect reminder details on the locked screen.
+- [Real-device acceptance matrix](../docs/PHASE_1_ALARM_DEVICE_CHECK.md); Family delivery is unchanged.
+
+## Unreleased: Alarm defaults and Family/Profile UI
+- New personal reminders start in Alarm mode; existing selections and events are not migrated.
+- Explain the lock-screen notification fallback. Add members is visible to owners from the Family list; Manage account is visually smaller.
+- See [release checklist](../docs/RELEASE_CHECKLIST.md) for device tests and deployment gates.
+
+---
+
 ## 1. Auth, Account & Profile
 - **Changes Made:**
   - Added Forgot Password flow (`AuthGateway.forgotPassword()`, `UiBridge.forgotPassword()`, `#accountForgot`).

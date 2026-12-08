@@ -42,7 +42,8 @@ public final class AlertEngine {
     }
     public static PendingIntent intent(Context c,String action,long id,int rev,int flags) {
         Intent i=new Intent(c,ReminderReceiver.class).setAction(action)
-            .setData(Uri.parse("remindai://reminder/"+id)).putExtra("id",id).putExtra("rev",rev);
+            .setData(Uri.parse("remindai://reminder/"+AlarmDeliveryPolicy.target(id,rev,DONE.equals(action)||SNOOZE.equals(action))))
+            .putExtra("id",id).putExtra("rev",rev);
         return PendingIntent.getBroadcast(c,0,i,PendingIntent.FLAG_IMMUTABLE | flags);
     }
     private static SharedPreferences savedSchedules(Context c){
@@ -126,7 +127,7 @@ public final class AlertEngine {
     }
     public static boolean skipToRepeat(Context c,ReminderStore db,ReminderStore.Reminder r,long when){
         if(!db.setNext(r,r.title(),when,r.repeat,r.anchor,r.zone,r.priority))return false;
-        schedule(c,db.get(r.id()));return true;
+        clear(c,r.id());schedule(c,db.get(r.id()));return true;
     }
     public static boolean advance(Context c,ReminderStore db,ReminderStore.Reminder r) {
         boolean ok;
@@ -137,6 +138,13 @@ public final class AlertEngine {
         }
         if(ok){clear(c,r.id());if(!r.repeat.equals("Once"))schedule(c,db.get(r.id()));}
         return ok;
+    }
+    public static String presentation(Context c,ReminderStore.Reminder r) {
+        if(!AlarmMode.applies(c,r))return AlarmDeliveryPolicy.STANDARD;
+        NotificationChannel channel=c.getSystemService(NotificationManager.class)
+            .getNotificationChannel(AlarmMode.channelId(c,r));
+        return AlarmDeliveryPolicy.presentation(true,AlarmMode.fullScreenAllowed(c),
+            channel!=null&&channel.getImportance()>=NotificationManager.IMPORTANCE_HIGH);
     }
     public static void notify(Context c,ReminderStore.Reminder r) {
         boolean alarm=AlarmMode.applies(c,r);
@@ -159,10 +167,17 @@ public final class AlertEngine {
             .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicView)
             .setCategory(alarm?Notification.CATEGORY_ALARM:Notification.CATEGORY_REMINDER)
             .setAutoCancel(!alarm).setOngoing(alarm);
-        if(alarm&&AlarmMode.fullScreenAllowed(c))builder.setFullScreenIntent(open,true);
+        boolean fullScreen=AlarmDeliveryPolicy.FULL_SCREEN.equals(presentation(c,r));
+        if(fullScreen)builder.setFullScreenIntent(open,true);
         if(r.eventType.isEmpty())builder.addAction(new Notification.Action.Builder(0,NativeCopy.text(c,"Snooze 10 min"),intent(c,SNOOZE,r.id(),r.rev(),PendingIntent.FLAG_UPDATE_CURRENT)).build())
             .addAction(new Notification.Action.Builder(0,NativeCopy.text(c,"Done"),intent(c,DONE,r.id(),r.rev(),PendingIntent.FLAG_UPDATE_CURRENT)).build());
-        c.getSystemService(NotificationManager.class).notify("reminder-"+r.id(),1,builder.build());
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        try{manager.notify("reminder-"+r.id(),1,builder.build());}
+        catch(SecurityException ex){
+            // Access may change between the permission check and notification delivery.
+            if(!fullScreen)throw ex;
+            manager.notify("reminder-"+r.id(),1,builder.setFullScreenIntent(null,false).build());
+        }
         AlertDiagnostics.record(c,"posted",r.due());
         DueReminderScreen.delivered(c,r);
     }

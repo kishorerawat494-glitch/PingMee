@@ -29,7 +29,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
-        <activity android:name="com.pingmee.app.feature.reminder.alarm.AlarmReminderActivity" android:exported="false" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"/>
+        <activity android:name="com.pingmee.app.feature.reminder.alarm.AlarmReminderActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="${applicationId}.alarm" android:launchMode="singleTop" android:showWhenLocked="true" android:turnScreenOn="true"/>
         <service android:name="com.pingmee.app.feature.reminder.backup.ReminderBackupJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <receiver android:name="com.pingmee.app.feature.family.alarm.FamilyAlarmReceiver" android:exported="false">
             <intent-filter>
@@ -37,6 +37,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
                 <action android:name="android.intent.action.TIME_SET"/>
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
             </intent-filter>
         </receiver>
         <receiver android:name="com.pingmee.app.feature.reminder.alarm.ReminderReceiver" android:exported="false">

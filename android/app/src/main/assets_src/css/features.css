@@ -82,7 +82,8 @@
 /* Profile, Family and utility layout. */
 #phone .profile-refresh .profile-head {display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:6px}
 #phone .profile-refresh .profile-head h2{font-size:clamp(21px,6.45vw,28px);overflow-wrap:anywhere}
-#phone .profile-head #openEmailAccount{display:inline-flex;align-items:center;justify-content:center;max-width:110px;line-height:1.2;text-align:center;min-height:44px;margin:0;padding:0 10px;border-radius:20px;font-size:11px;font-weight:750}
+#phone .profile-head #openEmailAccount{position:relative;display:inline-flex;align-items:center;justify-content:center;max-width:110px;line-height:1.2;text-align:center;min-height:32px;margin:0;padding:0 8px;border-radius:16px;font-size:11px;font-weight:750}
+#phone .profile-head #openEmailAccount::after{content:"";position:absolute;inset:-6px 0;border-radius:inherit}
 #phone .profile-account-panel[data-signed-in=true]{grid-template-columns:56px minmax(0,1fr);padding:14px}
 #phone .profile-account-panel[data-signed-in=true] p{word-break:normal;overflow-wrap:anywhere}
 #phone .profile-person{padding:13px 14px}

@@ -1,6 +1,9 @@
 name: PingMee APK
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pingmee-apk.yml']
   workflow_dispatch:
     inputs:
       build_type:

@@ -1,9 +1,6 @@
 name: PingMee APK
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/pingmee-apk.yml']
   workflow_dispatch:
     inputs:
       build_type:
@@ -48,7 +45,7 @@ jobs:
         if: inputs.build_type == 'qa'
         run: bash scripts/ci-build-apk.sh
       - name: Build email login QA APK
-        if: github.event_name == 'push' || inputs.build_type == 'qa-login'
+        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'qa-login'
         env:
           PINGMEE_SUPABASE_CONFIG_B64: ${{ secrets.PINGMEE_SUPABASE_CONFIG_B64 }}
         run: bash scripts/ci-build-apk.sh qa-login

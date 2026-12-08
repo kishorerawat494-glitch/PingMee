@@ -1,0 +1,8 @@
+# Reminder delivery and Gemini have separate network requirements
+
+- Android schedules a saved reminder on the device using AlarmManager, its date/time and a local database record. The local receiver posts the notification. Neither path checks internet, calls Gemini, nor uses Firebase Cloud Messaging.
+- Notification and exact-alarm permissions govern delivery and precision, respectively. With notifications disabled, saving still works but alerts cannot be shown. Without exact-alarm access, Android may deliver later. Reminder and event titles, dates and times are structured; lock-screen public content remains redacted.
+- Voice capture uses the Android on-device recognizer. Default Send stays offline; enabling automatic help allows only unsupported reminder requests to be sent as text. In the private Gemini connection, the explicitly tapped Ask Gemini action sends sample text and timezone to the token-protected Supabase function. No microphone recording, contacts or reminder database are transmitted. The existing function returns a draft; review is required before saving. The Gemini API key remains a server secret. Connecting or testing uses a fixed non-personal sample.
+- Account-backed backup/restore is not shipped here. Email authentication needs internet; reminders and alerts do not. FCM, remote notification registration and sync are not enabled.
+
+- The separate Translate speech button requires an explicit microphone start, then finishes automatically after a pause. It sends the short sample to Gemini 4 Live Translate via Supabase; the ordinary Speak flow remains offline and sends no microphone audio. PingMee does not save the PCM clip on disk. Audio is played in a preset voice, not a clone.

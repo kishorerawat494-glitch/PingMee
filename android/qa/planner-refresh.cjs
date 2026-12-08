@@ -1,0 +1,36 @@
+const {chromium}=require('playwright'),a=require('node:assert/strict'),fs=require('node:fs');
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME,args:['--no-sandbox','--disable-gpu','--single-process','--no-zygote']});
+try{
+ const p=await b.newPage({viewport:{width:390,height:810},timezoneId:'Asia/Kolkata'}),errors=[];
+ p.setDefaultTimeout(3500);p.on('pageerror',e=>errors.push(e.message));
+ const html=fs.readFileSync('app/src/main/assets/interface.html','utf8');
+ await p.route('**/*',r=>r.request().url().startsWith('https://remindai.invalid/')?r.fulfill({contentType:'text/html',body:html}):r.abort());
+ await p.addInitScript(()=>{
+  window.fixture={settings:{welcomeSeen:true,uiLocale:'en'},weekStartsOn:1,tasks:[{id:'1',title:'Call Mum',date:'2026-12-06',time:'20:00',priority:'high',done:false}],events:[{id:'e1',title:'Riya’s birthday',date:'2026-12-06',time:'19:00',type:'Birthday',repeat:'once'}],checklists:[],notifications:true,exact:true,systemDark:true};
+  window.RemindNative={state:()=>JSON.stringify(fixture),screen:()=>{},open:()=>{},accountInfo:()=>JSON.stringify({configured:true,signedIn:true}),write:(action,data)=>{if(action==='settings')fixture.settings=JSON.parse(data);return '';}};
+ });
+ await p.clock.setFixedTime(new Date('2026-12-06T08:00:00Z'));await p.goto('https://remindai.invalid/');
+ const click=s=>p.locator(s).click();
+ a.equal(await p.locator('#phone').getAttribute('data-dark'),'false');
+ a.equal(await p.locator('#topTools button').count(),2);
+ const offsets=await p.locator('.brief-metric-value').evaluateAll(es=>es.map(el=>{const [a,b]=[el.firstElementChild.getBoundingClientRect(),el.lastElementChild.getBoundingClientRect()].sort((a,b)=>a.left-b.left),r=el.getBoundingClientRect();return Math.abs((a.left+b.right-r.left-r.right)/2)}));
+ a.ok(offsets.every(x=>x<=1.5));
+ if(process.env.KPI_SHOT)await p.screenshot({path:process.env.KPI_SHOT});
+ await click('#settingsBtn');await click('#profileSettingsToggle');await click('[data-theme=dark]');a.equal(await p.locator('#phone').getAttribute('data-dark'),'true');
+ await click('#profileSettingsToggle');a.equal(await p.locator('#phone').getAttribute('data-page'),'Profile');
+ await click('#nav [data-page=Plan]');
+ a.equal(await p.locator('.weekstrip button').count(),7);a.equal(await p.locator('.weekstrip button[aria-pressed=true]').getAttribute('data-plan-day'),'2026-12-06');
+ a.match(await p.locator('.planner-selected').innerText(),/Call Mum/);a.match(await p.locator('.planner-selected').innerText(),/Riya/);
+ const colors=await p.locator('.planner-week').evaluate(e=>[getComputedStyle(e).color,getComputedStyle(e).backgroundColor]);
+ const l=s=>s.match(/\d+/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((r,x,i)=>r+x*[.2126,.7152,.0722][i],0);
+ a.ok((l(colors[0])+.05)/(l(colors[1])+.05)>7);
+ if(process.env.PLAN_SHOT)await p.screenshot({path:process.env.PLAN_SHOT});
+ await click('[data-week-step="1"]');a.equal(await p.locator('.weekstrip button[aria-pressed=true]').getAttribute('data-plan-day'),'2026-12-07');
+ await click('#weekToday');a.equal(await p.locator('.weekstrip button[aria-pressed=true]').getAttribute('data-plan-day'),'2026-12-06');
+ await click('[data-planner-mode=month]');a.equal(await p.locator('.month-grid button').count(),42);
+ await click('[data-planner-mode=agenda]');a.match(await p.locator('.planner-refresh').innerText(),/Call Mum/);
+ await p.setViewportSize({width:320,height:650});await click('[data-planner-mode=week]');
+ a.ok(await p.locator('.planner-refresh').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ a.deepEqual(errors,[]);
+ console.log('Light default despite dark system, centered Home KPIs, Profile-only Settings, dark Planner contrast, week/month/agenda navigation and selected-day events.');
+}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1});

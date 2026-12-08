@@ -1,0 +1,35 @@
+# Secrets & private build configs
+config/private/
+android/app/google-services.json
+keystore.properties
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
+
+# Releases & build artifacts
+releases/
+*.apk
+*.aab
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
+# Dependencies & OS files
+node_modules/
+dist/
+build/
+*.log
+.DS_Store
+Thumbs.db
+
+# Sensitive files omitted from version control
+**/supabase.properties
+**/local.properties
+**/google-services.json
+**/client_secret*.json
+*.pem
+*.p12
+*.pfx

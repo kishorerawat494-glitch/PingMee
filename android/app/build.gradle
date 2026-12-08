@@ -1,0 +1,94 @@
+plugins {
+    id 'com.android.application' version '8.9.1'
+    id 'com.google.gms.google-services' version '4.6.0' apply false
+}
+
+def firebaseConfig = file('google-services.json')
+def privateFirebaseConfig = file('../../config/private/google-services.json')
+if (!firebaseConfig.isFile() && privateFirebaseConfig.isFile()) {
+    copy {
+        from privateFirebaseConfig
+        into projectDir
+    }
+}
+def hasFirebaseConfig = firebaseConfig.isFile()
+if (hasFirebaseConfig) {
+    def cfg = new groovy.json.JsonSlurper().parse(firebaseConfig)
+    if (cfg.project_info?.project_id != 'pingmee-d2876' ||
+            !cfg.client?.any { it.client_info?.android_client_info?.package_name == 'com.pingmee.app' }) {
+        throw new org.gradle.api.GradleException('Firebase config must be for PingMee Android (com.pingmee.app).')
+    }
+    apply plugin: 'com.google.gms.google-services'
+}
+def versionPropsFile = file('../version.properties')
+def versionProps = new Properties()
+if (versionPropsFile.isFile()) {
+    versionPropsFile.withInputStream { versionProps.load(it) }
+}
+def appVersionCode = (versionProps.getProperty('VERSION_CODE') ?: '96').toInteger()
+def appVersionName = (versionProps.getProperty('VERSION_NAME') ?: '0.13.67').toString().trim()
+
+android {
+    namespace 'com.pingmee.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.pingmee.app'
+        minSdk 26
+        targetSdk 36
+        versionCode appVersionCode
+        versionName appVersionName
+    }
+    buildFeatures {
+        buildConfig true
+    }
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            outputFileName = "PingMee_${variant.versionName}_build${variant.versionCode}_${variant.name}.apk"
+        }
+    }
+    sourceSets {
+        if (hasFirebaseConfig) {
+            main {
+                java.srcDirs += 'src/firebase/java'
+            }
+            if (file('src/firebase/AndroidManifest.xml').isFile()) {
+                debug.manifest.srcFile 'src/firebase/AndroidManifest.xml'
+                release.manifest.srcFile 'src/firebase/AndroidManifest.xml'
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation files("libs/Java-WebSocket-1.6.0.jar", "libs/slf4j-api-2.0.16.jar")
+    if (hasFirebaseConfig) {
+        implementation platform('com.google.firebase:firebase-bom:35.2.0')
+        implementation 'com.google.firebase:firebase-messaging'
+    }
+}
+
+tasks.register('bumpVersion') {
+    group = 'versioning'
+    description = 'Increments VERSION_CODE by 1 and patch of VERSION_NAME in android/version.properties'
+    doLast {
+        def propsFile = file('../version.properties')
+        def props = new Properties()
+        if (propsFile.isFile()) {
+            propsFile.withInputStream { props.load(it) }
+        }
+        int nextCode = (props.getProperty('VERSION_CODE') ?: '96').toInteger() + 1
+        def parts = (props.getProperty('VERSION_NAME') ?: '0.13.67').trim().tokenize('.')
+        int patch = parts.size() >= 3 ? parts[2].toInteger() + 1 : 1
+        String nextName = "${parts[0]}.${parts[1]}.${patch}"
+        propsFile.text = "VERSION_CODE=${nextCode}\nVERSION_NAME=${nextName}\n"
+        println "Bumped PingMee version to ${nextName} (build ${nextCode})"
+    }
+}

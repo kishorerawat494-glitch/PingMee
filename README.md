@@ -1,2 +1,27 @@
 # PingMee
+
 A personal reminder for any individual
+
+Voice-first reminder, planner, and personal productivity companion powered by Gemini Live.
+
+## Repository Architecture
+
+```text
+PingMee/
+├── backend/
+│   ├── gateway/        # Node.js Gemini Live WebSocket gateway (server.mjs, live.mjs, Dockerfile)
+│   └── supabase/       # Database migrations, Edge Functions, and setup scripts
+├── website/            # Public Play Store & OAuth verification pages (index, privacy, terms, delete-account)
+├── config/
+│   └── private/        # Sensitive signing/build configs (git-ignored, never commit)
+├── docs/               # Architecture, API, and operational documentation
+├── design/             # UI/UX assets and design references
+├── changelog/          # Development logs and deployment notes
+├── releases/           # Release artifacts and APK/AAB builds
+├── .gitignore
+└── README.md
+```
+
+## Versioning & Release Build
+- Version is managed in `android/version.properties` (`VERSION_CODE`, `VERSION_NAME`).
+- Bump version: `./gradlew bumpVersion` (in `android/`), then build release: `./gradlew assembleRelease` (outputs `PingMee_<VERSION_NAME>_build<VERSION_CODE>_release.apk`).

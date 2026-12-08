@@ -1,0 +1,7 @@
+These assets are synthetic generic reminders. No recording or user task text was used.
+English and Hindi: Kokoro-82M from hexgrad (Apache 2.0); rendered with sherpa-onnx.
+https://huggingface.co/hexgrad/Kokoro-82M
+Russian: rendered offline with Piper ru_RU-denis-medium. The model card lists CC0 for the OHF Russian voice dataset and for the rdh base voice.
+https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/denis/medium/MODEL_CARD
+https://github.com/OHF-Voice/voice-datasets
+The app bundles only the finished audio, not the speech models.

@@ -1,0 +1,80 @@
+/* Feature Hub, Todo, Calculator & Expense Tracker Styles */
+#phone #sheet:has(.tools-hub-grid,.tool-head-row) #panel{height:min(78dvh,620px)!important;min-height:min(78dvh,620px)!important;max-height:min(78dvh,620px)!important;display:flex;flex-direction:column;overflow-y:auto}
+#phone .home-quick-actions:has(.home-utilities-btn){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#phone .home-quick-actions:has(.home-utilities-btn) .btn{min-width:0;padding-inline:8px;font-size:12px;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#phone .tools-hub-grid{display:grid;gap:10px;margin:6px 0}
+#phone .tools-hub-card{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:12px;width:100%;padding:14px;border-radius:16px;border:1px solid var(--art-outline);background:var(--field);color:var(--ink);text-align:start;cursor:pointer}
+#phone .tools-hub-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--brand-soft);color:var(--brand)}
+#phone .tools-hub-icon svg{width:20px;height:20px}
+#phone .tools-hub-card strong{display:block;font-size:.95rem;font-weight:780}
+#phone .tools-hub-card small{display:block;font-size:.78rem;color:var(--muted);margin-top:2px}
+#phone .tool-head-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
+#phone .tool-badge{padding:4px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:780}
+#phone .tool-back-btn{min-height:36px!important;padding:5px 11px!important;font-size:12px!important}
+#phone .tool-add-row{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:8px;margin-bottom:12px}
+#phone .tool-add-row input,#phone .expense-form input,#phone .expense-form select{min-height:46px;padding:0 12px;border-radius:12px;border:1.5px solid var(--art-outline);background:var(--field);color:var(--ink);font:inherit;font-size:15px}
+#phone .tool-add-row .art-primary{min-height:46px;padding:0;display:grid;place-items:center;border-radius:12px}
+#phone .tool-list{display:grid;gap:8px;max-height:46dvh;overflow-y:auto}
+#phone .tool-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:13px;border:1px solid var(--border);background:var(--surface)}
+#phone .tool-item.is-done .tool-item-title{text-decoration:line-through;color:var(--muted)}
+#phone .tool-item-title{flex:1;min-width:0;font-size:14px;font-weight:650;overflow-wrap:anywhere}
+#phone .tool-check{width:26px;height:26px;border-radius:8px;border:1.5px solid var(--brand);background:transparent;color:var(--brand);display:grid;place-items:center;flex:none;padding:0}
+#phone .tool-item.is-done .tool-check{background:var(--brand);color:#fff}
+#phone .tool-check svg{width:15px;height:15px}
+#phone .tool-del{min-width:34px;min-height:34px;border:0;background:transparent;color:var(--muted);font-size:18px;border-radius:8px}
+#phone .tool-empty{text-align:center;color:var(--muted);font-size:13px;padding:18px 8px}
+#phone .calc-display{padding:14px;border-radius:16px;background:var(--field);border:1px solid var(--art-outline);text-align:end;margin-bottom:12px}
+#phone .calc-expr{font-size:1.45rem;font-weight:800;color:var(--ink);overflow-x:auto}
+#phone .calc-res{font-size:.95rem;font-weight:700;color:var(--brand);min-height:22px}
+#phone .calc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#phone .calc-key{min-height:48px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font:inherit;font-size:1.05rem;font-weight:750;cursor:pointer}
+#phone .calc-key.is-op{background:var(--brand-soft);color:var(--brand);border-color:transparent}
+#phone .calc-key.is-eq{background:var(--brand);color:#fff;border-color:transparent}
+#phone .tool-handoff-btn{width:100%;min-height:44px;margin-top:10px;border-radius:12px}
+#phone .expense-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+#phone .expense-summary>div{padding:12px;border-radius:14px;background:var(--field);border:1px solid var(--art-outline)}
+#phone .expense-summary small{display:block;font-size:11px;color:var(--muted);font-weight:700}
+#phone .expense-summary strong{display:block;font-size:1.25rem;font-weight:820;color:var(--ink);margin-top:2px}
+#phone .expense-form{display:grid;gap:8px;margin-bottom:12px}
+#phone .expense-inputs{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px}
+#phone .expense-submit-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#phone .exp-cat-pill{padding:3px 8px;border-radius:8px;background:var(--brand-soft);color:var(--brand);font-size:11px;font-weight:760;flex:none}
+#phone .exp-copy{flex:1;min-width:0}
+#phone .exp-copy strong{display:block;font-size:13px;overflow-wrap:anywhere}
+#phone .exp-copy small{display:block;font-size:11px;color:var(--muted)}
+#phone .exp-amt{font-weight:800;font-size:14px;color:var(--ink)}
+#phone .tool-seg{display:inline-grid;grid-template-columns:repeat(3,auto);gap:3px;padding:3px;border-radius:11px;background:var(--field);border:1px solid var(--art-outline)}
+#phone .tool-seg button{min-height:32px;padding:4px 10px;border:0;border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:12px;font-weight:740;cursor:pointer}
+#phone .tool-seg button[aria-selected=true]{background:var(--brand);color:#fff}
+#phone .calc-display.is-compact{padding:10px 12px;margin-bottom:8px}
+#phone .calc-grid.is-compact{gap:6px}
+#phone .calc-grid.is-compact .calc-key{min-height:42px;font-size:.98rem}
+#phone .conv-box{display:grid;gap:10px}
+#phone .conv-box select,#phone .conv-box input{min-height:46px;padding:0 12px;border-radius:12px;border:1.5px solid var(--art-outline);background:var(--field);color:var(--ink);font:inherit;font-size:15px}
+#phone .conv-result{padding:14px;border-radius:14px;background:var(--brand-soft);color:var(--brand);font-size:1.35rem;font-weight:820;text-align:center}
+#phone .exp-breakdown{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+#phone .exp-break-chip{padding:4px 9px;border-radius:999px;background:var(--field);border:1px solid var(--art-outline);font-size:11.5px;color:var(--ink)}
+#phone .expense-submit-row{grid-template-columns:minmax(0,1fr) auto auto}
+#phone .focus-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+#phone .focus-chip{min-height:38px;border-radius:10px;border:1px solid var(--art-outline);background:var(--field);color:var(--ink);font:inherit;font-size:13px;font-weight:750;cursor:pointer}
+#phone .focus-chip[aria-pressed=true]{background:var(--brand);color:#fff;border-color:transparent}
+#phone .habit-row{display:grid;gap:6px;padding:11px 12px;border-radius:13px;border:1px solid var(--border);background:var(--surface)}
+#phone .habit-top{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+#phone .habit-top span{color:var(--brand);font-weight:750}
+#phone .fx-row{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
+#phone .fx-swap{min-height:46px!important;min-width:46px;padding:0!important;font-size:1.1rem;border-radius:12px}
+#phone .fx-inputs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#phone .unit-cats{display:flex;flex-wrap:wrap;gap:6px}
+#phone .unit-cats button[aria-pressed=true],#phone .exp-break-chip[aria-pressed=true]{background:var(--brand);color:#fff;border-color:transparent}
+#phone .exp-budget-row{display:grid;gap:6px;margin-bottom:10px}
+#phone .exp-budget-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:750;color:var(--ink)}
+#phone .focus-cats{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-bottom:8px}
+#phone .focus-cats button[aria-pressed=true]{background:var(--brand);color:#fff;border-color:transparent}
+#phone .focus-ring-wrap{position:relative;width:168px;height:168px;margin:8px auto 14px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--brand) 10%,transparent) 55%,transparent 72%)}
+#phone .focus-ring-wrap.is-live{box-shadow:0 0 0 8px color-mix(in srgb,var(--brand) 10%,transparent)}
+#phone .focus-ring-svg{width:100%;height:100%;transform:rotate(-90deg)}
+#phone .focus-ring-bg{fill:none;stroke:var(--brand-soft);stroke-width:9}
+#phone .focus-ring-fg{fill:none;stroke:var(--brand);stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .4s ease}
+#phone .focus-ring-center{position:absolute;text-align:center}
+#phone .focus-ring-center strong{display:block;font-size:2rem;font-weight:840;letter-spacing:.03em;color:var(--ink);line-height:1.1}
+#phone .focus-ring-center span{display:block;font-size:.75rem;font-weight:750;color:var(--brand);margin-top:3px}

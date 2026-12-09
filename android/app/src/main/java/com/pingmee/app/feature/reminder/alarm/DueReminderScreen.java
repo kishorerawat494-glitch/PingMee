@@ -183,6 +183,9 @@ public final class DueReminderScreen {
     }
     private static void addAction(LinearLayout column,String label,int fill,int color,int top,Runnable click) {
         Context c=column.getContext();
+        column.addView(actionButton(c,label,fill,color,click),row(c,top));
+    }
+    private static Button actionButton(Context c,String label,int fill,int color,Runnable click) {
         Button button=new Button(c);
         button.setAllCaps(false);
         button.setText(label);
@@ -198,7 +201,7 @@ public final class DueReminderScreen {
         button.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(Color.argb(44,255,255,255)),background,null));
         button.setOnClickListener(v->{button.setEnabled(false);click.run();});
-        column.addView(button,row(c,top));
+        return button;
     }
     private static LinearLayout.LayoutParams row(Context context,int top) {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);

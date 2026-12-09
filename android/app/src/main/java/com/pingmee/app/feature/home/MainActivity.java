@@ -105,8 +105,16 @@ public final class MainActivity extends Activity {
     private android.content.SharedPreferences accountEnvelopePrefs;
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener accountEnvelopeListener=(prefs,key)->{
         if(!"account".equals(key)&&!"profile-binding".equals(key))return;
-        runOnUiThread(()->{if(!closed){invalidateVoiceContextIfChanged();closeDueReminder();closePersonalConflict();if(db!=null)AlertEngine.reconcile(this,db);render();}});
+        runOnUiThread(this::onAccountEnvelopeChanged);
     };
+    private void onAccountEnvelopeChanged(){
+        if(closed)return;
+        invalidateVoiceContextIfChanged();
+        closeDueReminder();
+        closePersonalConflict();
+        if(db!=null)AlertEngine.reconcile(this,db);
+        render();
+    }
     private void showPersonalArchive(String owner,String binding){
         if(closed||!foreground||!auth.localActionCurrent(owner,binding))return;
         java.util.function.BooleanSupplier current=()->!closed&&foreground&&auth.localActionCurrent(owner,binding);

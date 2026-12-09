@@ -54,20 +54,3 @@ function manualBatch(initial=null) {
  };
  update();
 }
-
-
-function reminderHealthModel(state,list,preview=false){
- const value=v=>typeof v==='boolean'?v:null;
- const counts={blocked:0,failed:0,inexact:0,missed:0};
- for(const t of list){if(t.done)continue;if(t.status==='missed')counts.missed++;else if(Object.hasOwn(counts,t.alarmSchedule))counts[t.alarmSchedule]++;}
- return {notifications:preview?null:value(state.appNotifications),standard:preview?null:value(state.notifications),exact:preview?null:value(state.exact),fullScreen:preview?null:value(state.alarmFullScreen),battery:preview?null:value(state.batterySaver),counts};
-}
-function openReminderHealth(){
- const h=reminderHealthModel(db,tasks,isPreview),copy=(en,hi)=>esc(rcopy(en,hi));
- const line=(name,ok,action='',invert=false)=>`<div class="tool-item" data-health-status="${ok===null?'unknown':ok?'on':'off'}"><div class="exp-copy"><strong>${name}</strong><small>${ok===null?copy('Not available','उपलब्ध नहीं'):ok!==invert?copy('Enabled','चालू'):copy('Disabled','बंद')}</small></div>${action&&ok!==null&&ok===false?`<button type="button" class="btn soft tool-back-btn" data-native="${action}">${copy('Settings','सेटिंग्स')}</button>`:''}</div>`;
- sheetHtml(copy('Reminder health','रिमाइंडर स्थिति'),`<div class="ws-health"><p class="small">${copy('Check Android permissions and last recorded scheduling results. These checks do not guarantee alarm delivery.','Android अनुमतियाँ और दर्ज शेड्यूल स्थिति देखें। ये अलार्म डिलीवरी की गारंटी नहीं हैं।')}</p>
- <div class="tool-list">${line(copy('App notifications','ऐप नोटिफिकेशन'),h.notifications,'notifications')}${line(copy('Standard alerts allowed','सामान्य अलर्ट की अनुमति'),h.standard,'notifications')}${line(copy('Exact alarms','समय पर अलार्म'),h.exact,'alarms')}${line(copy('Full-screen alarm permission','फुल-स्क्रीन अलार्म अनुमति'),h.fullScreen,'alarm-full-screen')}${line(copy('Battery saver active','बैटरी सेवर सक्रिय'),h.battery)}</div>
- <section class="pcard"><h4>${copy('Recorded reminder issues','दर्ज रिमाइंडर समस्याएँ')}</h4>${[['blocked','Blocked','ब्लॉक'],['failed','Failed','विफल'],['inexact','Approximate timing','अनुमानित समय'],['missed','Missed','छूटे']].map(([k,en,hi])=>`<div class="tool-item"><span class="exp-copy">${copy(en,hi)}</span><strong>${h.counts[k]}</strong></div>`).join('')}</section>
- <p class="small">${copy('Open detailed diagnostics for separate reminder and alarm channel status, volume and recent activity. Battery saver does not report all device restrictions.','अलग रिमाइंडर और अलार्म चैनल, आवाज़ और पिछली गतिविधि के लिए विस्तृत जाँच खोलें। बैटरी सेवर सभी डिवाइस प्रतिबंध नहीं बताता।')}</p><div class="ws-health-actions">${isPreview?'':`<button type="button" class="btn soft" data-native="alarm-diagnostics">${copy('Detailed alarm diagnostics','अलार्म की विस्तृत जाँच')}</button>`}<button type="button" class="btn soft" id="refreshReminderHealth">${copy('Refresh','रीफ्रेश')}</button></div><p id="wsHealthRefreshStatus" class="small" role="status"></p></div>`);
- $('refreshReminderHealth').onclick=()=>{if(pull())openReminderHealth();else $('wsHealthRefreshStatus').textContent=rcopy('Could not refresh device status. Try again.','डिवाइस की स्थिति रीफ्रेश नहीं हो सकी। फिर कोशिश करें।');};
-}

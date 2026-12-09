@@ -8,43 +8,46 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   await p.clock.setFixedTime(new Date('2026-12-06T08:00:00Z'));
   await p.addInitScript(()=>{
    window.calls=[];
-   const state={tasks:[],events:[],checklists:[],settings:{uiLocale:'en'},notifications:false,exact:false,offlineRelease:true,alarmModeSupported:true,alarmFullScreen:false,
+   const state={tasks:[],events:[],checklists:[],settings:{uiLocale:'en'},notifications:false,exact:false,offlineRelease:true,actionBinding:'offline-fixture',alarmModeSupported:true,alarmFullScreen:false,
     ...JSON.parse(localStorage.getItem('test-android-store')||'{}')};
    const persist=()=>localStorage.setItem('test-android-store',JSON.stringify(state));
    window.mockState=state;
-   window.RemindNative={state:()=>JSON.stringify(state),screen:()=>{},accountInfo:()=>'{"configured":false,"signedIn":false}',pilotEnabled:()=>false,open:a=>calls.push(a),
-    write:(a,p)=>{const d=JSON.parse(p);if(a==='settings')state.settings=d;
+   window.RemindNative={state:()=>JSON.stringify(state),screen:()=>{},accountInfo:()=>'{"configured":false,"signedIn":false}',pilotEnabled:()=>false,open:a=>calls.push(a),openBound:a=>calls.push(a),utilitySessionLeaseV3:()=> 'offline-fixture',
+    writeBound:(a,p)=>{const d=JSON.parse(p);if(a==='settings')state.settings=d;
      if(a==='save')state.tasks.push({...d,id:String(state.tasks.length+1),status:'pending',done:false});
      if(a==='done')state.tasks.find(t=>t.id===d.id).done=true;
      persist();return '';}};
   });
   await p.goto('https://pingmee-test.invalid/');
-  await p.locator('.intro-screen').waitFor();
+  await p.locator('.tour-review').waitFor();
   assert.equal(await p.locator('[data-auth-entry]').count(),0);
   await p.locator('[data-intro=skip]').click();
   assert.equal(await p.locator('#phone').getAttribute('data-page'),'Home');
-  assert.ok(await p.evaluate(()=>calls.includes('notifications-first')));
-  await p.reload();assert.equal(await p.locator('.intro-screen').count(),0);
+  assert.ok(!await p.evaluate(()=>calls.includes('notifications-first')));
+  await p.reload();assert.equal(await p.locator('.tour-review').count(),0);
   await p.evaluate(()=>go('Settings'));
   assert.equal(await p.locator('#testBackgroundAlert,[data-auth-entry],#geminiAuto').count(),0);
   assert.equal(await p.getByText('Gemini assistance',{exact:true}).count(),0);
   await p.evaluate(()=>openSheet(()=>taskForm({title:'Test reminder',date:'2026-12-07',time:'09:00'})));
-  assert.equal(await p.locator('#alarmMode').isChecked(),false);
+  assert.equal(await p.locator('#alarmMode').isChecked(),true);
   await p.locator('#alarmMode').check();await p.locator('#reviewForm button[type=submit]').click();
   assert.equal(await p.evaluate(()=>mockState.tasks[0].alarmMode),true);
-  await p.reload();assert.equal(await p.locator('.intro-screen').count(),0);
+  await p.reload();assert.equal(await p.locator('.tour-review').count(),0);
   assert.equal(await p.evaluate(()=>mockState.tasks.length),1);
   await p.evaluate(()=>localStorage.removeItem('test-android-store'));await p.reload();
-  await p.getByRole('heading',{name:'Welcome to PingMee'}).waitFor();
-  assert.match(await p.locator('.intro-progress').innerText(),/1 \/ 3/);
+  await p.getByRole('heading',{name:'Say it. We’ll remind you.'}).waitFor();
+  assert.equal(await p.getByRole('progressbar').getAttribute('aria-valuenow'),'1');
   await p.locator('[data-intro=next]').click();
-  await p.getByRole('heading',{name:'Your first reminder'}).waitFor();
-  assert.match(await p.locator('.intro-progress').innerText(),/2 \/ 3/);
+  await p.locator('[data-intro=tour-type]').click();
+  await p.getByRole('heading',{name:'Your words, one clear reminder'}).waitFor();
+  assert.equal(await p.getByRole('progressbar').getAttribute('aria-valuenow'),'3');
   await p.locator('#introTask').fill('Read a book');
+  await p.locator('#introReminderForm [name=date]').fill('2026-12-07');
+  await p.locator('#introReminderForm [name=time]').fill('18:00');
   await p.locator('[form=introReminderForm]').click();
-  assert.match(await p.locator('.intro-progress').innerText(),/3 \/ 3/);
-  assert.ok(await p.locator('#introNotifications').isVisible());
-  assert.ok(await p.evaluate(()=>calls.includes('notifications-first')));
+  assert.equal(await p.getByRole('progressbar').getAttribute('aria-valuenow'),'4');
+  assert.ok(await p.locator('[data-native=notifications]').last().isVisible());
+  assert.ok(!await p.evaluate(()=>calls.includes('notifications-first')));
   await p.locator('[data-intro=finish]').click();
   assert.equal(await p.locator('#phone').getAttribute('data-page'),'Home');
   assert.equal(await p.evaluate(()=>mockState.tasks[0].title),'Read a book');

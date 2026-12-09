@@ -868,7 +868,7 @@ function finishListening(){
  orbPhase('processing','Checking request…');(isPreview?RemindNative.open('voice-finish',''):RemindNative.openBound('voice-finish','',db.actionBinding));
 }
 window.plannerVoiceStatus=(status,phase)=>{
- if(introVoice&&introStep===3){$('introError').textContent=tCopy(status);if(!['waiting','listening','processing'].includes(phase))introVoice=false;return;}
+ if(tourNativeVoiceStatus(status,phase))return;
 
  if(!$('micStatus')||!voiceActive)return;
  if(phase==='paused'){
@@ -945,10 +945,7 @@ window.plannerVoiceSessionResult=(value,tag,detected)=>{
  if(!routeOnlineReminder(value,reply,text=>trySpokenBatch(text,reply),'batch'))trySpokenBatch(value,reply);
 };
 window.plannerVoiceResult=(value,tag,detected)=>{
- if(introVoice&&introStep===3&&typeof value==='string'){
-  introVoice=false;const field=$('introTask');if(field){field.value=cleanVoiceTranscript(value).slice(0,100);introReminder.title=field.value;field.focus();}
-  $('introError').textContent='';return;
- }
+ if(tourNativeVoiceResult(value,tag))return;
 
  if(!$('micStatus')||typeof value!=='string'||!value.trim()||!voiceActive||!voiceContextValid())return;
  voiceSilenceRetries=0;
@@ -1030,7 +1027,8 @@ $('phone').addEventListener('click',e=>{
  if(btn.id==='undoVoiceBatch'){const error=send('undoVoiceBatch',{lease:voiceContextLease});if(error){bubble(error);return;}btn.closest('.voice-batch-summary')?.remove();pull();render();bubble(rcopy('Reminders removed.','रिमाइंडर हटा दिए।'));return;}
  if(btn.id==='undoSpoken'){const error=send('undoAssistant',{lease:voiceContextLease});if(error){bubble(error);return;}plannerRevision++;$('chat').querySelector('.assistant-result.is-latest')?.remove();pull();render();bubble(tCopy('Reminder removed.'));}
  if(btn.id==='nextSpoken')closeSheet();
- if(btn.id==='toggleReminderBackup'){RemindNative.reminderBackupBound?.(db.actionBinding);return;}
+ if(btn.id==='reviewPersonalSync'){RemindNative.reviewPersonalSync?.(db.actionBinding);return;}
+ if(btn.id==='profileRecoverReminders'){if(authState().signedIn&&db.personalArchiveAvailable)RemindNative.reviewPersonalArchive?.(db.actionBinding);return;}
  if(btn.id==='editProfile'){openSheet(editProfile);return;}
  if(['profileName','profileCountry'].includes(btn.dataset.profileField)){openSheet(()=>{editProfile();$(btn.dataset.profileField)?.focus({preventScroll:true});});return;}
  if(btn.id==='backNotifications')go(notificationReturn);
@@ -1109,7 +1107,6 @@ $('phone').addEventListener('click',e=>{
   try{RemindNative.deleteAccount(binding);}catch{window.accountResult('Deletion status unknown. Try again later.');}return;
  }
  if(btn.id==='quickAddBtn'){openSheet();return;}
- if(btn.id==='reminderHealthBtn'){openSheet(openReminderHealth);return;}
  if(btn.id==='manualBtn'||btn.id==='firstReminder')openSheet(()=>taskForm({}));
  if(btn.id==='importantBtn'){filter='High';go('Tasks');}
  if(btn.dataset.doneTask){if(change('done',{id:btn.dataset.doneTask})){lastDone=btn.dataset.doneTask;notice='Marked done.';render();}}
@@ -1171,7 +1168,7 @@ $('phone').addEventListener('change',e=>{
  if(el.id==='liveReminderAudio'){setSetting('liveReminderAudio',el.checked,false);return;}
  if(el.id==='voiceStyle'&&['Auto','Male','Female'].includes(el.value))setSetting('style',el.value,false);
 });
-$('phone').addEventListener('input',e=>{if(introStep===3&&e.target.form?.id==='introReminderForm')introReminder=Object.fromEntries(new FormData(e.target.form));if(e.target.id==='voiceRate'){ $('voiceRateValue').textContent=Number(e.target.value).toFixed(2)+'×';e.target.style.setProperty('--rate-fill',voiceSpeedFill(e.target.value));}});
+$('phone').addEventListener('input',e=>{if(introStep===3&&e.target.form?.id==='introReminderForm')introReminder={...introReminder,...Object.fromEntries(new FormData(e.target.form))};if(e.target.id==='voiceRate'){ $('voiceRateValue').textContent=Number(e.target.value).toFixed(2)+'×';e.target.style.setProperty('--rate-fill',voiceSpeedFill(e.target.value));}});
 $('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))closeSheet()});
 document.addEventListener('keydown',e=>{
  if($('sheet').hidden)return;

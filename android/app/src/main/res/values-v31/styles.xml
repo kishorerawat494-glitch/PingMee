@@ -1,5 +1,5 @@
 <resources><style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-    <item name="android:fontFamily">sans</item>
+    <item name="android:fontFamily">@font/pingmee_ui</item>
     <item name="android:windowBackground">#FCF9FD</item>
     <item name="android:windowSplashScreenBackground">#FCF9FD</item>
     <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>

@@ -93,7 +93,7 @@
 #phone .manual-batch-review{padding-inline-start:24px}
 #phone .manual-batch-review li{overflow-wrap:anywhere}
 #phone .manual-batch-review small{display:block;color:var(--muted)}
-#phone .manual-batch-row .alarm-mode-toggle{display:flex;align-items:center;gap:8px} #phone .manual-batch-row input[type=checkbox]{width:auto;min-width:20px} #phone .reminder-health-entry{align-self:flex-start;margin:0 0 6px}
+#phone .manual-batch-row .alarm-mode-toggle{display:flex;align-items:center;gap:8px} #phone .manual-batch-row input[type=checkbox]{width:auto;min-width:20px}
 
 /* WS07 Batch A — presentation only. Append to assets_src/css/features.css. */
 #phone{--ws-surface:#fff;--ws-bg:#f7f5fb;--ws-text:#241b35;--ws-muted:#645a75;--ws-line:#e5dff0;--ws-violet:#6235c4;--ws-soft:#eee7fc;--ws-focus:#7048d4;--ws-r:18px;--ws-gap:12px}
@@ -112,7 +112,7 @@
 #phone .home-board .home-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
 #phone .home-board .home-quick-actions>button{min-height:48px;min-width:0;white-space:normal;padding:8px 10px;border-radius:12px}
 #phone .home-board .home-quick-actions .home-add-primary{background:#6235c4;color:#fff;border-color:transparent}
-#phone .home-board .home-quick-actions .soft,#phone .home-board .reminder-health-entry{background:var(--ws-surface);color:var(--ws-violet);border:1px solid var(--ws-line);min-height:44px}
+#phone .home-board .home-quick-actions .soft{background:var(--ws-surface);color:var(--ws-violet);border:1px solid var(--ws-line);min-height:44px}
 #phone .home-board .home-utilities-btn{grid-column:1/-1}
 #phone .home-board .art-section-head{margin:2px 0 0;gap:8px;align-items:center}
 #phone .home-board .art-section-head h3{font-size:17px;line-height:1.3;color:var(--ws-text);margin:0}
@@ -146,18 +146,18 @@
 @media(max-width:350px){#phone .home-board .brief-metrics>[data-brief-metric]{padding:8px}#phone .art-task .home-task-text{grid-template-columns:32px minmax(0,1fr)}#phone .art-task .priority-chip{grid-column:2;justify-self:start;max-width:100%;white-space:normal;overflow-wrap:anywhere}}
 @media(prefers-reduced-motion:reduce){#phone #orbStage *,#phone #orbStage *::before,#phone #orbStage *::after{animation:none!important;transition:none!important}}
 
-#phone .home-board :is(.art-section-head h3,.ws-next h3){font-family:inherit}
+#phone .home-board :is(.art-section-head h3,.ws-next h3){font-family:var(--pm-font-display)}
 #phone .home-board .ws-next .art-task{background:var(--ws-surface)}
 
-/* WS07 Batch B: planner, review cards, and reminder health presentation. */
+/* WS07 Batch B: planner and review cards. */
 #phone .planner-refresh{display:grid;gap:12px;min-width:0;color:var(--ws-text)}
-#phone .planner-refresh .planner-head h2{font-family:inherit;color:var(--ws-text);font-size:24px;line-height:1.25}
+#phone .planner-refresh .planner-head h2{font-family:var(--pm-font-display);color:var(--ws-text);font-size:24px;line-height:1.25}
 #phone .planner-refresh .planner-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--ws-soft);border-radius:12px;padding:4px;overflow:visible}
 #phone .planner-refresh .planner-modes button{min-height:44px;min-width:0;color:var(--ws-muted);border-radius:9px;white-space:normal}
 #phone .planner-refresh .planner-modes button[aria-pressed=true]{color:var(--ws-violet);background:var(--ws-surface);font-weight:750;box-shadow:none}
 #phone .planner-refresh :is(.week-panel,.month-panel,.planner-selected){background:var(--ws-surface);border:1px solid var(--ws-line);border-radius:var(--ws-r);padding:12px;margin:0;box-shadow:none;min-width:0}
 #phone .planner-refresh :is(.week-controls,.month-head){display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px;align-items:center;text-align:center}
-#phone .planner-refresh :is(.week-controls,.month-head) h3{font-size:15px;color:var(--ws-text);font-family:inherit;overflow-wrap:anywhere}
+#phone .planner-refresh :is(.week-controls,.month-head) h3{font-size:15px;color:var(--ws-text);font-family:var(--pm-font-display);overflow-wrap:anywhere}
 #phone .planner-refresh :is(.week-controls,.month-head) button{min-width:44px;min-height:44px;background:var(--ws-soft);color:var(--ws-violet);border-radius:10px}
 #phone .planner-refresh :is(.weekstrip,.month-grid){display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 #phone .planner-refresh :is(.weekstrip,.month-grid) button{min-height:44px;min-width:0;padding:4px 0;color:var(--ws-text);background:transparent;border-radius:8px;overflow:visible}
@@ -172,32 +172,19 @@
 #phone .planner-refresh :is(.planner-day-head,.art-section-head) button,#phone .planner-refresh .planner-review{min-height:44px}
 #phone .planner-refresh .planner-empty{background:var(--ws-bg);color:var(--ws-muted);border:1px dashed var(--ws-line);padding:14px;border-radius:12px}
 #phone #panel.deck-panel .swipe-card{background:var(--ws-surface);border:1px solid var(--ws-line);border-radius:var(--ws-r);color:var(--ws-text);box-shadow:none;min-height:180px;padding:18px;overflow-wrap:anywhere}
-#phone #panel.deck-panel .swipe-card h3{font-family:inherit;font-size:clamp(19px,5vw,26px);line-height:1.3;overflow-wrap:anywhere;white-space:normal}
+#phone #panel.deck-panel .swipe-card h3{font-family:var(--pm-font-display);font-size:clamp(19px,5vw,26px);line-height:1.3;overflow-wrap:anywhere;white-space:normal}
 #phone #panel.deck-panel .deck-actions{gap:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 #phone #panel.deck-panel :is(.deck-actions button,#undoCard){min-height:48px}
 #phone #panel.deck-panel .deck-footer{gap:8px;flex-wrap:wrap}
-#phone #panel .ws-health{display:grid;gap:12px;color:var(--ws-text)}
-#phone #panel .ws-health .tool-list{background:var(--ws-surface);border:1px solid var(--ws-line);border-radius:14px;padding:0 12px;min-width:0}
-#phone #panel .ws-health .tool-item{min-height:56px;gap:10px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--ws-line);padding:9px 0;min-width:0}
-#phone #panel .ws-health .tool-item:last-child{border-bottom:0}
-#phone #panel .ws-health .exp-copy{min-width:0;overflow-wrap:anywhere;flex:1}
-#phone #panel .ws-health .exp-copy small{font-size:12px;font-weight:650;display:block;margin-top:4px;color:var(--ws-muted)}
-#phone #panel .ws-health [data-health-status=on] .exp-copy small{color:var(--ws-violet)}
-#phone #panel .ws-health [data-health-status=off] .exp-copy small{color:var(--ws-text);font-weight:750}
-#phone #panel .ws-health .tool-back-btn{min-height:44px;white-space:normal;flex-shrink:0;color:var(--ws-violet);background:var(--ws-soft)}
-#phone #panel .ws-health .pcard{background:var(--ws-surface);border:1px solid var(--ws-line);padding:12px;border-radius:14px}
-#phone #panel .ws-health .pcard h4{margin:0;font:700 15px/1.4 inherit;color:var(--ws-text)}
-#phone #panel .ws-health .ws-health-actions{display:flex;gap:8px;flex-wrap:wrap}
-#phone #panel .ws-health .ws-health-actions button{min-height:44px;flex:1 1 130px;white-space:normal}
 @media(max-width:350px){#phone .planner-refresh :is(.week-panel,.month-panel){padding:8px}#phone .planner-refresh .month-grid button{min-height:40px}}
 
 #phone .planner-refresh .weekstrip button[aria-pressed=true] :is(span,strong){color:#fff}
-#phone .planner-refresh :is(.planner-day-head,.art-section-head) h3{font-family:inherit}
+#phone .planner-refresh :is(.planner-day-head,.art-section-head) h3{font-family:var(--pm-font-display)}
 #phone .planner-refresh :is(.planner-day-head,.art-section-head) .art-primary{background:#6235c4;color:#fff;box-shadow:none}
 
 /* WS07 Batch C: family permissions and expense dashboard. */
 #phone #panel .family-panel{gap:14px;min-width:0;color:var(--ws-text)}
-#phone #panel .family-panel h3{font-family:inherit;font-size:16px;margin:10px 0 6px;color:var(--ws-text)}
+#phone #panel .family-panel h3{font-family:var(--pm-font-display);font-size:16px;margin:10px 0 6px;color:var(--ws-text)}
 #phone #panel .family-panel .pcard{background:var(--ws-surface);border:1px solid var(--ws-line);border-radius:14px;padding:14px;margin:6px 0;box-shadow:none;min-width:0;overflow-wrap:anywhere}
 #phone #panel .family-panel .small{color:var(--ws-muted);line-height:1.45}
 #phone #panel .family-panel .family-actions{gap:8px;display:flex;flex-wrap:wrap}
@@ -212,7 +199,7 @@
 #phone #panel .expense-summary strong{font-size:clamp(15px,4.2vw,24px);overflow-wrap:anywhere;color:var(--ws-text);font-variant-numeric:tabular-nums}
 #phone #panel .expense-summary small{color:var(--ws-muted);font-size:12px}
 #phone #panel .ws-exp-analytics{border:1px solid var(--ws-line);border-radius:14px;padding:12px;display:grid;gap:10px;background:var(--ws-surface);margin:10px 0;min-width:0;color:var(--ws-text)}
-#phone #panel .ws-exp-analytics h3{font:700 15px/1.4 inherit;margin:0;font-family:inherit}
+#phone #panel .ws-exp-analytics h3{font-size:15px;font-weight:700;line-height:1.4;margin:0;font-family:var(--pm-font-display)}
 #phone #panel .ws-exp-analytics .ws-exp-bar{display:grid;gap:6px;min-height:44px;padding:6px 0;border:0;background:transparent;text-align:start;color:var(--ws-text);width:100%;min-width:0}
 #phone #panel .ws-exp-bar[aria-pressed=true]{outline:2px solid var(--ws-violet);outline-offset:2px;border-radius:5px}
 #phone #panel .ws-exp-bar>span:first-child{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;overflow-wrap:anywhere;font-size:13px}
@@ -226,11 +213,11 @@
 #phone #panel #featureExpenseList .exp-amt{grid-column:2;grid-row:1;color:var(--ws-text);font-size:14px;overflow-wrap:anywhere;max-width:140px;text-align:end}
 #phone #panel #featureExpenseList .exp-cat-pill{grid-column:1;justify-self:start;white-space:normal;overflow-wrap:anywhere;color:var(--ws-violet);background:var(--ws-soft)}
 #phone #panel #featureExpenseList button{min-height:44px;min-width:44px;justify-self:end}
-#phone #panel .expense-history-controls h3{font-family:inherit;color:var(--ws-text)}
+#phone #panel .expense-history-controls h3{font-family:var(--pm-font-display);color:var(--ws-text)}
 
 /* WS07 Batch D: events, profile, utilities and briefing. */
 #phone .art-events{min-width:0;display:grid;gap:12px;color:var(--ws-text)}
-#phone .art-events .event-page-head h2{font-family:inherit;font-size:clamp(20px,6vw,26px);line-height:1.25;color:var(--ws-text);overflow-wrap:anywhere}
+#phone .art-events .event-page-head h2{font-family:var(--pm-font-display);font-size:clamp(20px,6vw,26px);line-height:1.25;color:var(--ws-text);overflow-wrap:anywhere}
 #phone .art-events .event-filters{display:flex;flex-wrap:wrap;gap:4px;overflow:visible;min-width:0}
 #phone .art-events .event-filters button{min-height:44px;flex:1 1 auto;white-space:normal;padding:6px 10px;color:var(--ws-muted);background:var(--ws-surface);border:1px solid var(--ws-line);border-radius:10px;font-size:12px}
 #phone .art-events .event-filters button[aria-pressed=true]{background:#6235c4;color:#fff;border-color:#6235c4}
@@ -277,8 +264,6 @@
 #phone #panel :is(.exp-amt,.exp-cat-pill){max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #phone #panel :is(.expense-inputs,.expense-submit-row)>*{min-width:0;max-width:100%}
 #phone #panel :is(input,select,textarea){scroll-margin-block:16px;font-size:max(16px,1em)}
-#phone #panel .ws-health #wsHealthRefreshStatus:empty{display:none}
-#phone #panel .ws-health #wsHealthRefreshStatus{color:var(--ws-text);overflow-wrap:anywhere}
 #phone .art-brief-player #briefStatus{color:#fff!important}
 #phone :is(.art-events,.home-board,.profile-refresh,.planner-refresh) :is(h2,h3,strong,small){overflow-wrap:anywhere}
 @media(max-width:350px){#phone #panel .expense-inputs{grid-template-columns:minmax(0,1fr)}#phone #panel .expense-submit-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#phone #panel .expense-submit-row select{grid-column:1/-1}}
@@ -328,9 +313,7 @@
 #phone #sheet[data-screen=speak] #panel .mic-language-row select{max-width:100%;min-width:0;min-height:44px;height:auto;flex:1 1 130px}
 
 /* WS07 final: compact utility controls and readable status rows. */
-#phone .ws-health .tool-item{align-items:center;gap:10px;flex-wrap:wrap}
-#phone .ws-health .tool-item .exp-copy{min-width:10ch;overflow-wrap:anywhere}
-#phone .ws-health .tool-item .btn,#phone .tool-back-btn,#phone .tool-del,#phone .tool-check,#phone .focus-chip,#phone .tool-seg button{min-height:44px;min-width:44px}
+#phone .tool-back-btn,#phone .tool-del,#phone .tool-check,#phone .focus-chip,#phone .tool-seg button{min-height:44px;min-width:44px}
 #phone .tool-head-row{flex-wrap:wrap}
 #phone .expense-summary strong{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #phone .ws-exp-analytics .ws-exp-bar{min-height:44px}

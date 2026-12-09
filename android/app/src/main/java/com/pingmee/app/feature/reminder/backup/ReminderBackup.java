@@ -3,7 +3,6 @@ package com.pingmee.app.feature.reminder.backup;
 import com.pingmee.app.feature.auth.AuthGateway;
 import com.pingmee.app.feature.reminder.data.*;
 import android.content.Context;
-import android.content.SharedPreferences;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.util.*;
@@ -13,67 +12,36 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import org.json.*;
 
-/** WS01 integration candidate. Replaces device snapshots with owner-scoped per-record sync.
- * Deploy only after coordinated V4 backend tests. Explicit cloud-sync consent is retained. */
+/** Automatic, owner-scoped reminder sync for a configured signed-in account. */
 public final class ReminderBackup {
     private static final int MAX_ROWS=500,MAX_BYTES=950000;
-    public static final String PREFS="pingmee-reminder-backup";
     private static final ReentrantLock SERIAL=new ReentrantLock();
-    private static final Object CONSENT_LOCK=new Object();
     private final Context app;private final AuthGateway auth;private final ReminderStore store;
-    private final SharedPreferences prefs;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final AtomicBoolean busy=new AtomicBoolean();
     public ReminderBackup(Context context,AuthGateway auth,ReminderStore store){
-        app=context.getApplicationContext();this.auth=auth;this.store=store;prefs=app.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
+        app=context.getApplicationContext();this.auth=auth;this.store=store;
     }
-    private static boolean canonical(String owner){try{return owner!=null&&UUID.fromString(owner).toString().equals(owner);}catch(IllegalArgumentException ex){return false;}}
-    static boolean enabled(Context c,String owner){
-        if(!AuthGateway.STAGED_CLOUD_ENABLED)return false;
-        if(!canonical(owner))return false;SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
-        // Never borrow a previous account's consent. Preserve existing opt-in only for its explicit owner.
-        return p.contains("v4-enabled:"+owner)?p.getBoolean("v4-enabled:"+owner,false):owner.equals(p.getString("owner",""))&&p.getBoolean("enabled",false);
+    static boolean requested(AuthGateway auth){
+        return AuthGateway.STAGED_CLOUD_ENABLED&&auth.configured()&&PersonalSyncEligibility.sameAccount(auth.backupOwner(),auth.utilityOwner());
     }
-    public boolean enabled(){return enabled(app,auth.backupOwner());}
-    public boolean requested(){return enabled();}
-    public String status(){
-        String owner=auth.backupOwner();if(!canonical(owner))return "";
-        if(!AuthGateway.STAGED_CLOUD_ENABLED)return "Cloud backup awaiting backend acceptance";
-        if(!enabled(app,owner))return "Backup paused";
-        try{
-            int[] q=store.personalQueueCounts(owner);
-            if(q[1]>0)return "Reminder conflicts need review";
-            if(q[0]>0)return "Backup pending";
-        }catch(RuntimeException ex){return "Backup pending";}
-        return prefs.getString("v4-status:"+owner,"Backup pending");
-    }
-    public void pause(String owner,Runnable changed){
-        synchronized(CONSENT_LOCK){if(!canonical(owner)||!owner.equals(auth.backupOwner()))return;
-            if(!prefs.edit().putBoolean("v4-enabled:"+owner,false).putString("v4-status:"+owner,"Backup paused").commit())return;}
-        ReminderBackupJob.cancel(app);changed.run();
-    }
-    public void refresh(String consentOwner,Runnable changed,Runnable restored){
-        if(!AuthGateway.STAGED_CLOUD_ENABLED)return;
-        if(consentOwner!=null)synchronized(CONSENT_LOCK){
-            if(canonical(consentOwner)&&consentOwner.equals(auth.backupOwner())&&consentOwner.equals(store.currentOwner())){
-                if(!prefs.edit().putBoolean("v4-enabled:"+consentOwner,true).putString("v4-status:"+consentOwner,"Backup pending").commit())return;
-            }
-        }
+    public boolean enabled(){return requested(auth);}
+    public void refresh(Runnable changed,Runnable restored){
         if(!enabled())return;
         ReminderBackupJob.ensurePeriodic(app);
         if(!ReminderBackupJob.online(app)){ReminderBackupJob.enqueue(app);return;}
         if(!busy.compareAndSet(false,true))return;
         try{worker.execute(()->{
-            // Dedicated handles: Activity destruction must not close an active worker's database.
+            // Dedicated handles: Activity destruction must not close an active worker’s database.
             try(ReminderStore db=new ReminderStore(app)){
                 AuthGateway gateway=new AuthGateway(app);
                 try{ReminderBackup b=new ReminderBackup(app,gateway,db);
-                    try{if(b.sync(false,()->worker.isShutdown(),changed,restored))ReminderBackupJob.enqueue(app);}finally{b.close();}
+                    try{if(b.sync(()->worker.isShutdown(),changed,restored))ReminderBackupJob.enqueue(app);}finally{b.close();}
                 }finally{gateway.close();}
             }catch(Exception ex){ReminderBackupJob.enqueue(app);}finally{busy.set(false);}
         });}catch(RejectedExecutionException ex){busy.set(false);}
     }
-    public boolean sync(boolean job,BooleanSupplier cancelled,Runnable changed,Runnable restored){
+    public boolean sync(BooleanSupplier cancelled,Runnable changed,Runnable restored){
         if(cancelled.getAsBoolean()||!enabled())return false;
         if(!ReminderBackupJob.online(app))return true;
         if(!SERIAL.tryLock())return true;
@@ -81,7 +49,7 @@ public final class ReminderBackup {
             AuthGateway.PersonalSyncSession session=auth.personalSyncSessionV4();
             if(session==null)return enabled();
             String owner=session.owner();
-            BooleanSupplier current=()->!cancelled.getAsBoolean()&&enabled(app,owner)&&auth.personalSyncCurrentV4(session)&&owner.equals(store.currentOwner());
+            BooleanSupplier current=()->!cancelled.getAsBoolean()&&enabled()&&auth.personalSyncCurrentV4(session)&&PersonalSyncEligibility.sameAccount(owner,store.currentOwner());
             if(!current.getAsBoolean())return false;
             PersonalSyncCycle.Outcome result=PersonalSyncCycle.run(new PersonalSyncCycle.Port(){
                 public boolean current(){return current.getAsBoolean();}
@@ -96,8 +64,7 @@ public final class ReminderBackup {
                 }
             });
             if(result==PersonalSyncCycle.Outcome.CANCELLED||!current.getAsBoolean())return false;
-            String label=switch(result){case SYNCED->"Last sync completed";case CONFLICT->"Reminder conflicts need review";default->"Backup pending";};
-            if(prefs.edit().putString("v4-status:"+owner,label).commit()&&current.getAsBoolean())changed.run();
+            if(current.getAsBoolean())changed.run();
             return result==PersonalSyncCycle.Outcome.RETRY;
         }catch(Exception ex){return !cancelled.getAsBoolean()&&enabled();}finally{SERIAL.unlock();}
     }

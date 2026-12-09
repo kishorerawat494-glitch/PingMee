@@ -20,24 +20,26 @@ window.familyResult=(tag,res,error)=>{
  familyPending.delete(tag);clearTimeout(w.timer);
  error?w.reject(new Error(error)):w.resolve(res?.data);
 };
-function profileCompletionPill(){
+function profileSetupPrompt(){
  const d=ownDetails();
- const filled=[Boolean(d.name),Boolean(d.email),Boolean(d.phone),validCountry(d.country)].filter(Boolean).length;
- if(filled===4||(!d.name&&!validCountry(d.country)?false:false)){}
- const missing=!d.name?'profileName':!validCountry(d.country)?'profileCountry':!d.phone?'profilePhone':'';
+ const missing=!d.name?'profileName':!validCountry(d.country)?'profileCountry':'';
  if(!missing)return '';
- const pct=Math.round((filled/4)*100);
- const cta=missing==='profileName'?rcopy('Add name','नाम जोड़ें'):missing==='profileCountry'?rcopy('Select country','देश चुनें'):rcopy('Add phone','फ़ोन जोड़ें');
- return `<button type="button" class="profile-completion-pill" data-profile-field="${missing}" aria-label="${esc(rcopy('Complete your profile','अपनी प्रोफ़ाइल पूरी करें'))} (${pct}%)">
-  <span class="profile-completion-top"><span>${esc(rcopy('Profile completion','प्रोफ़ाइल पूर्णता'))} · ${pct}%</span><strong>${esc(cta)}</strong></span>
-  <span class="profile-completion-track" aria-hidden="true"><i style="width:${pct}%"></i></span>
+ const location=missing==='profileCountry';
+ const title=location?rcopy('Set your country','अपना देश चुनें'):rcopy('Add your name','अपना नाम जोड़ें');
+ const detail=location?rcopy('Use the right regional defaults.','अपने क्षेत्र के हिसाब से सेटिंग्स पाएँ।'):rcopy('Make your profile easier to recognise.','अपनी प्रोफ़ाइल को पहचानना आसान बनाएँ।');
+ return `<button type="button" class="profile-setup" data-profile-field="${missing}">
+  <span class="profile-row-icon" aria-hidden="true">${layoutIcon(location?'language':'user')}</span>
+  <span><strong>${esc(title)}</strong><small>${esc(detail)}</small></span>
+  <span class="profile-setup-arrow" aria-hidden="true">${layoutIcon(isRtl()?'back':'next')}</span>
  </button>`;
 }
+
 function profilePage(){
  const signedIn=authState().signedIn===true;
  const familyIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="2.6"/><path d="M3.8 18v-1.5c0-2.2 2.3-3.7 5.2-3.7s5.2 1.5 5.2 3.7V18M15.5 5.5a2.5 2.5 0 0 1 0 5m1.1 3.1c2.4.5 3.6 1.7 3.6 3.1V18"/></svg>`;
- return `<div class="profile-refresh"><div class="page-head profile-head">${profileBack('backProfile')}${heading(languageCode==='en'?'My Profile':ui2(0),'')}</div>
- ${accountCard()}${signedIn?profileCompletionPill():''}${signedIn&&typeof RemindNative.reminderBackupBound==='function'?`<section class="profile-card"><h3>${esc(rcopy('Reminder backup','रिमाइंडर बैकअप'))}</h3><p class="small" role="status">${esc(db.reminderBackupStatus||rcopy('Back up reminders for your next phone','अगले फ़ोन के लिए रिमाइंडर सहेजें'))}</p><button type="button" class="btn soft" id="toggleReminderBackup" ${db.stagedCloudEnabled===false?'disabled':''}>${esc(db.reminderBackupEnabled?rcopy('Pause backup','बैकअप रोकें'):rcopy('Enable backup','बैकअप चालू करें'))}</button></section>`:''}
+ return `<div class="profile-refresh profile-v2"><div class="page-head profile-head">${profileBack('backProfile')}${heading(languageCode==='en'?'My Profile':ui2(0),'')}${signedIn?authEntryButtons():''}</div>
+ ${accountCard(!signedIn)}${signedIn?profileSetupPrompt():''}
+ ${signedIn&&db.personalSyncNeedsReview?`<button type="button" class="profile-review-link" id="reviewPersonalSync">${esc(rcopy('Review reminder changes','रिमाइंडर में हुए बदलाव देखें'))}</button>`:''}
  <section class="profile-footer">
  ${familyAvailable()?`<button type="button" class="profile-link" id="openFamily">
  <span class="profile-row-icon" aria-hidden="true">${familyIcon}</span><span class="profile-row-label">${esc(familyText('Family','परिवार'))}<small class="profile-row-note">${esc(familyText('Share reminders','रिमाइंडर साझा करें'))}</small></span>
@@ -53,6 +55,7 @@ function profileSettingsPanel(){
   ${permissionStrip(true)||`<p class="small">${esc(rcopy('Alerts are on.','अलर्ट चालू हैं।'))}</p>`}
   ${tools?`<div class="settings-alert-actions">${tools}</div>`:''}</section>
   <section class="settings-preferences" aria-label="${esc(rcopy('Language and voice','भाषा और आवाज़'))}">${refSettingsLinks()}</section>
+  ${authState().signedIn&&db.personalArchiveAvailable?`<button type="button" class="profile-review-link" id="profileRecoverReminders">${esc(rcopy('Recover a previous reminder','पुराना रिमाइंडर वापस लाएँ'))}</button>`:''}
   ${feedbackSettingsCard()}</div>`;
 }
 function toggleProfileSettings(){

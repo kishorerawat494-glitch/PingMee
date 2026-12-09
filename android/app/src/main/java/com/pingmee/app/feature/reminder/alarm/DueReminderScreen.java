@@ -10,7 +10,7 @@ import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Typeface;
+import com.pingmee.app.R;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.view.Gravity;
@@ -178,7 +178,8 @@ public final class DueReminderScreen {
         view.setGravity(Gravity.CENTER);
         view.setTextColor(color);
         view.setTextSize(size);
-        if(bold)view.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        view.setTypeface(c.getResources().getFont(size >= 26 ? R.font.pingmee_fraunces_title :
+            bold ? R.font.pingmee_jakarta_bold : R.font.pingmee_jakarta_regular));
         column.addView(view, row(c,top));
     }
     private static void addAction(LinearLayout column,String label,int fill,int color,int top,Runnable click) {
@@ -187,6 +188,7 @@ public final class DueReminderScreen {
     }
     private static Button actionButton(Context c,String label,int fill,int color,Runnable click) {
         Button button=new Button(c);
+        button.setTypeface(c.getResources().getFont(R.font.pingmee_jakarta_bold));
         button.setAllCaps(false);
         button.setText(label);
         button.setTextColor(color);

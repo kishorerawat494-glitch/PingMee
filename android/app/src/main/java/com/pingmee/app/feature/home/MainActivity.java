@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
     private final android.os.Handler backupHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable backupTick=new Runnable(){public void run(){
         if(!foreground||closed)return;
-        refreshBackup(null);
+        refreshPersonalSync();
         updateTaskRealtime();
         if(taskRealtime!=null&&taskRealtimeStarted)taskRealtime.tick();
         if(auth!=null)auth.retryUtilityV2();
@@ -73,24 +73,9 @@ public final class MainActivity extends Activity {
         taskRealtimeStarted=enabled;
         if(enabled)taskRealtime.start();else taskRealtime.stop();
     }
-    private void refreshBackup(String consent){
-        if(!closed&&backup!=null)backup.refresh(consent,()->runOnUiThread(()->{if(!closed){updateTaskRealtime();render();}}),
+    private void refreshPersonalSync(){
+        if(!closed&&backup!=null)backup.refresh(()->runOnUiThread(()->{if(!closed){updateTaskRealtime();render();}}),
             ()->runOnUiThread(()->{if(!closed){AlertEngine.reconcile(this,db);render();}}));
-    }
-    private void confirmReminderBackup(){
-        if(closed||!foreground||backup==null||!auth.status().optBoolean("signedIn",false))return;
-        String owner=auth.backupOwner(),binding=auth.utilitySessionLeaseV3();
-        if(!auth.localActionCurrent(owner,binding))return;
-        if(!AuthGateway.STAGED_CLOUD_ENABLED){toast("Cloud backup awaits backend acceptance. Reminders remain on this device.");return;}
-        if(showLegacyReminderNotice())return;
-
-        if(backup.enabled()){
-            try{if(db.personalQueueCounts(owner)[1]>0){showPersonalConflicts(owner);return;}}catch(RuntimeException ex){return;}
-            backup.pause(owner,()->{updateTaskRealtime();render();});return;
-        }
-        new AlertDialog.Builder(this).setTitle("Back up reminders")
-            .setMessage("Sync personal reminders and events with your signed-in account. Local edits are kept until the cloud acknowledges them. You can pause synchronization at any time.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Back up",(dlg,which)->{if(auth.localActionCurrent(owner,binding))refreshBackup(owner);}).show();
     }
     private AlertDialog legacyNoticeDialog;
     private boolean showLegacyReminderNotice(){
@@ -131,7 +116,7 @@ public final class MainActivity extends Activity {
                      if(!current.getAsBoolean())return;
                      try(ReminderStore target=new ReminderStore(this,owner,binding)){
                        if(com.pingmee.app.feature.reminder.data.PersonalReminderConflict.recoverArchiveAsCopy(target,owner,entry,current)&&current.getAsBoolean()){
-                         AlertEngine.reconcile(this,target);refreshBackup(null);render();
+                         AlertEngine.reconcile(this,target);refreshPersonalSync();render();
                        }
                      }catch(RuntimeException ex){Toast.makeText(this,"Recovery not saved",Toast.LENGTH_SHORT).show();}
                   }).show();
@@ -181,7 +166,7 @@ public final class MainActivity extends Activity {
             final boolean success=resolved;
             runOnUiThread(()->{personalConflictBusy=false;if(closed||!foreground||!current.getAsBoolean())return;
                 Toast.makeText(this,success?"Reminder conflict resolved.":"Reminder changed or cloud unavailable. Nothing discarded.",Toast.LENGTH_LONG).show();
-                if(success){AlertEngine.reconcile(this,db);render();refreshBackup(null);}
+                if(success){AlertEngine.reconcile(this,db);render();refreshPersonalSync();}
             });
         });}catch(java.util.concurrent.RejectedExecutionException e){personalConflictBusy=false;}
     }
@@ -246,7 +231,7 @@ public final class MainActivity extends Activity {
     private void authMessage(String event){
         final String binding=auth==null?"":auth.sessionBinding();
         if("Signed in.".equals(event)&&(auth==null||!auth.status().optBoolean("signedIn")))return;
-        if("Signed in.".equals(event)){FamilyAlarmReceiver.pruneOtherOwners(this);refreshFamilyAlarms();FamilyPushSettings.refresh(this,auth);refreshCloudProfile();refreshBackup(null);}
+        if("Signed in.".equals(event)){FamilyAlarmReceiver.pruneOtherOwners(this);refreshFamilyAlarms();FamilyPushSettings.refresh(this,auth);refreshCloudProfile();refreshPersonalSync();}
         final boolean accountTransition="Signed in.".equals(event)||("Signed out.".equals(event)||event.startsWith("Signed out on this device."))||"Account deleted.".equals(event);
         runOnUiThread(()->{
             if(closed||auth==null)return;
@@ -256,7 +241,7 @@ public final class MainActivity extends Activity {
             if(db!=null&&("Signed in.".equals(event)||("Signed out.".equals(event)||event.startsWith("Signed out on this device."))||"Account deleted.".equals(event))){
                 closePersonalConflict();closeDueReminder();
                 com.pingmee.app.feature.reminder.backup.ReminderBackupJob.cancel(this);
-                AlertEngine.reconcile(this,db);render();refreshBackup(null);
+                AlertEngine.reconcile(this,db);render();refreshPersonalSync();
             }
             js("window.pingmeeUtilityOwnerChangedV2?.();window.familyOwnerChanged?.();window.voiceOwnerChanged?.("+accountTransition+");window.accountResult?.("+JSONObject.quote(event)+")");
         });
@@ -438,7 +423,7 @@ public final class MainActivity extends Activity {
         }
         db=new ReminderStore(this);
         backup=new ReminderBackup(this,auth,db);
-        taskRealtime=new TaskRealtime(auth,()->{if(foreground&&!closed&&backup.enabled())refreshBackup(null);});
+        taskRealtime=new TaskRealtime(auth,()->{if(foreground&&!closed&&backup.enabled())refreshPersonalSync();});
         accountEnvelopePrefs=getSharedPreferences("remindai-account",MODE_PRIVATE);
         accountEnvelopePrefs.registerOnSharedPreferenceChangeListener(accountEnvelopeListener);
         if(b==null){takeAlertIntent(getIntent());takeFamilyIntent(getIntent());}
@@ -577,7 +562,7 @@ public final class MainActivity extends Activity {
                     com.pingmee.app.feature.reminder.backup.ReminderBackupJob.cancel(this);
                     if(db!=null)AlertEngine.reconcile(this,db);
                     render();js("window.pingmeeUtilityOwnerChangedV2?.();window.familyOwnerChanged?.();window.voiceOwnerChanged?.(true);window.accountSessionChanged?.()");
-                    if(auth.status().optBoolean("signedIn")){refreshCloudProfile();refreshBackup(null);}
+                    if(auth.status().optBoolean("signedIn")){refreshCloudProfile();refreshPersonalSync();}
                 });
             }
             long now=android.os.SystemClock.elapsedRealtime();
@@ -751,7 +736,7 @@ public final class MainActivity extends Activity {
         }
         if(!verified||auth==null||!auth.localActionCurrent(snapshotOwner,actionBinding))return new JSONObject().put("error","Account unavailable or changed.");
         root.put("actionBinding",actionBinding);
-        JSONObject result=root.put("legacyReminderQuarantined",db.legacyQuarantineCount()>0).put("reminderBackupStatus",backup==null?"":backup.status()).put("reminderBackupEnabled",backup!=null&&backup.enabled()).put("lastSavedAlerts",actionBinding.equals(lastSavedAlertsBinding)?lastSavedAlerts:new JSONArray()).put("stagedCloudEnabled",AuthGateway.STAGED_CLOUD_ENABLED).put("offlineRelease",auth==null||!auth.configured()).put("alarmModeSupported",true).put("alarmVoiceAvailable",AlarmVoice.available(this)).put("alarmFullScreen",AlarmMode.fullScreenAllowed(this)).put("checklists",new JSONArray(getPreferences(0).getString(scopedPreference("smart_checklists",snapshotOwner),"[]"))).put("tasks",tasks).put("events",events).put("settings",settings).put("profileDetails",details).put("profileTimeZone",java.time.ZoneId.systemDefault().getId())
+        JSONObject result=root.put("legacyReminderQuarantined",db.legacyQuarantineCount()>0).put("personalSyncNeedsReview",personalSyncNeedsReview(snapshotOwner)).put("personalArchiveAvailable",personalArchiveAvailable(snapshotOwner,actionBinding)).put("lastSavedAlerts",actionBinding.equals(lastSavedAlertsBinding)?lastSavedAlerts:new JSONArray()).put("stagedCloudEnabled",AuthGateway.STAGED_CLOUD_ENABLED).put("offlineRelease",auth==null||!auth.configured()).put("alarmModeSupported",true).put("alarmVoiceAvailable",AlarmVoice.available(this)).put("alarmFullScreen",AlarmMode.fullScreenAllowed(this)).put("checklists",new JSONArray(getPreferences(0).getString(scopedPreference("smart_checklists",snapshotOwner),"[]"))).put("tasks",tasks).put("events",events).put("settings",settings).put("profileDetails",details).put("profileTimeZone",java.time.ZoneId.systemDefault().getId())
             .put("ws08FormatLocale",MarketDefaults.formattingLocale(getResources().getConfiguration().getLocales().get(0).toLanguageTag(),marketRegion)).put("marketRegion",marketRegion).put("marketLanguage",marketLanguage).put("marketNeedsChoice",marketNeedsChoice).put("weekStartsOn",weekStartsOn).put("clock24",android.text.format.DateFormat.is24HourFormat(this))
             .put("notifications",AlertEngine.allowed(this)).put("exact",AlertEngine.exact(this))
             .put("appNotifications",getSystemService(NotificationManager.class).areNotificationsEnabled())
@@ -759,12 +744,27 @@ public final class MainActivity extends Activity {
             .put("systemDark",(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES);
         return auth.localActionCurrent(snapshotOwner,actionBinding)?result:new JSONObject().put("error","Account changed.");
     }
+    private boolean personalArchiveAvailable(String owner,String binding){
+        if(auth==null||db==null||!auth.status().optBoolean("signedIn")||!owner.equals(auth.backupOwner()))return false;
+        try{
+            return com.pingmee.app.feature.reminder.data.PersonalReminderConflict.hasRecoverableArchive(db,owner,()->auth.localActionCurrent(owner,binding));
+        }catch(RuntimeException unavailable){return false;}
+    }
+    private boolean personalSyncNeedsReview(String owner){
+        if(auth==null||db==null||backup==null||!backup.enabled()||!owner.equals(auth.backupOwner()))return false;
+        try{return db.personalQueueCounts(owner)[1]>0;}catch(RuntimeException unavailable){return false;}
+    }
     private volatile String lastAssistantSave="";
     private volatile String lastAssistantOwner="";
     private final Map<Long,ReminderStore.Reminder[]> swipeUndo = new LinkedHashMap<>();
     private final class UiBridge {
-        @JavascriptInterface public void reminderBackup(){} // Legacy unbound call: fail closed.
-        @JavascriptInterface public void reminderBackupBound(String binding){if(auth==null)return;String owner=auth.utilityOwner();runOnUiThread(()->{if(auth.localActionCurrent(owner,binding))confirmReminderBackup();});}
+        @JavascriptInterface public void reviewPersonalSync(String binding){
+            if(auth==null)return;
+            String owner=auth.backupOwner();
+            runOnUiThread(()->{
+                if(!closed&&foreground&&auth.localActionCurrent(owner,binding)&&personalSyncNeedsReview(owner))showPersonalConflicts(owner);
+            });
+        }
         @JavascriptInterface public void reviewPersonalArchive(String binding){if(auth==null)return;String owner=auth.utilityOwner();runOnUiThread(()->showPersonalArchive(owner,binding));}
         @JavascriptInterface public void refreshTaskIcons(){runOnUiThread(()->{
             if(closed||auth==null||!auth.configured())return;
@@ -1128,7 +1128,7 @@ public final class MainActivity extends Activity {
                     default -> {return "Unsupported action.";}
                 }
                 if(!auth.localActionCurrent(owner,binding))return "Account changed. Check the original account before retrying.";
-                if(!"settings".equals(action))runOnUiThread(()->refreshBackup(null));
+                if(!"settings".equals(action))runOnUiThread(()->refreshPersonalSync());
                 return "";
             }catch(DateTimeException e){return "Enter a valid date and time.";}
             catch(IllegalArgumentException e){return "Choose valid reminder values.";}

@@ -16,7 +16,7 @@ public final class ReminderBackupJob extends JobService {
     private final HashMap<Integer,Run> runs=new HashMap<>();
     private static final class Run {final JobParameters params;final AtomicBoolean stopped=new AtomicBoolean();Run(JobParameters p){params=p;}}
     public static boolean online(Context c){try{ConnectivityManager m=c.getSystemService(ConnectivityManager.class);Network n=m==null?null:m.getActiveNetwork();NetworkCapabilities caps=n==null?null:m.getNetworkCapabilities(n);return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);}catch(RuntimeException ex){return false;}}
-    private static boolean requested(Context c){AuthGateway a=new AuthGateway(c.getApplicationContext());try{return ReminderBackup.enabled(c,a.backupOwner());}finally{a.close();}}
+    private static boolean requested(Context c){AuthGateway a=new AuthGateway(c.getApplicationContext());try{return ReminderBackup.requested(a);}finally{a.close();}}
     public static void enqueueChange(Context c){enqueue(c);}
     public static void enqueue(Context c){schedule(c,JOB_ID,false);}
     public static void ensurePeriodic(Context c){schedule(c,PERIODIC_ID,true);}
@@ -37,7 +37,7 @@ public final class ReminderBackupJob extends JobService {
             boolean retry=true;AuthGateway auth=new AuthGateway(getApplicationContext());
             try(ReminderStore db=new ReminderStore(getApplicationContext())){
                 ReminderBackup backup=new ReminderBackup(getApplicationContext(),auth,db);
-                try{retry=backup.sync(true,run.stopped::get,()->{},()->AlertEngine.reconcile(getApplicationContext(),db));}finally{backup.close();}
+                try{retry=backup.sync(run.stopped::get,()->{},()->AlertEngine.reconcile(getApplicationContext(),db));}finally{backup.close();}
             }catch(Exception ignored){}finally{auth.close();}
             final boolean again=retry;
             new Handler(getMainLooper()).post(()->{

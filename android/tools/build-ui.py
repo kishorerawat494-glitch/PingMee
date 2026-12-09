@@ -17,6 +17,7 @@ CSS_ORDER = [
     "css/pages.css",
     "css/features.css",
     "css/dock.css",
+    "css/onboarding.css",
 ]
 
 JS_ORDER = [

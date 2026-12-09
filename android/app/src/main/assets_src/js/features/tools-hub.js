@@ -27,9 +27,19 @@ function openToolsHub(){
    <span class="tools-hub-icon">${noteIcon}</span>
    <div><strong>${esc(rcopy('Quick Notes','त्वरित नोट्स'))}</strong><small>${noteCount} ${esc(rcopy('saved notes','सेव नोट्स'))}</small></div>
   </button>
-  <button class="tools-hub-card" id="hubSmart"><strong>Smart rescheduling</strong></button><button class="tools-hub-card" id="hubTimeline"><strong>Life Timeline</strong></button><button class="tools-hub-card" id="hubLocale"><strong>Locale &amp; currency</strong></button>
- </div>${!isPreview&&isUtilityCloudId(owner)?`<button type="button" class="btn soft" id="hubArchivedConflicts">${esc(rcopy("Archived reminder conflicts","पुराने रिमाइंडर विवाद"))}</button>`:""}`);
- if($("hubArchivedConflicts"))$("hubArchivedConflicts").onclick=()=>{if(utilityGuard(owner,lease))RemindNative.reviewPersonalArchive?.(lease);};
+  <button type="button" class="tools-hub-card" id="hubSmart">
+   <span class="tools-hub-icon" aria-hidden="true">${layoutIcon('clock')}</span>
+   <div><strong>${esc(rcopy('Smart rescheduling','स्मार्ट रीशेड्यूलिंग'))}</strong><small>${esc(rcopy('Find a better time for reminders','रिमाइंडर के लिए बेहतर समय खोजें'))}</small></div>
+  </button>
+  <button type="button" class="tools-hub-card" id="hubTimeline">
+   <span class="tools-hub-icon" aria-hidden="true">${layoutIcon('plan')}</span>
+   <div><strong>${esc(rcopy('Life Timeline','जीवन टाइमलाइन'))}</strong><small>${esc(rcopy('See reminders and events by date','तारीख़ के हिसाब से रिमाइंडर और इवेंट देखें'))}</small></div>
+  </button>
+  <button type="button" class="tools-hub-card" id="hubLocale">
+   <span class="tools-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18m0-18a15 15 0 0 0 0 18"/></svg></span>
+   <div><strong>${esc(rcopy('Locale & currency','क्षेत्र और मुद्रा'))}</strong><small>${esc(rcopy('Choose your date, time and currency formats','तारीख़, समय और मुद्रा का फ़ॉर्मैट चुनें'))}</small></div>
+  </button>
+ </div>`);
  const boundOpen=fn=>()=>{if(utilityGuard(owner,lease))fn();};
  $('hubSmart').onclick=boundOpen(openSmartRescheduleTool);$('hubTimeline').onclick=boundOpen(openLifeTimelineTool);$('hubLocale').onclick=boundOpen(openLocaleTool);
  $('hubOpenCalc').onclick=boundOpen(openCalculatorTool);

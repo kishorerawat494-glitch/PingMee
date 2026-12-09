@@ -3,7 +3,7 @@ name: PingMee APK
 on:
   push:
     branches: [main]
-    paths: ['android/app/src/main/java/com/pingmee/app/feature/home/MainActivity.java']
+    paths: ['android/version.properties']
   workflow_dispatch:
     inputs:
       build_type:
@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.repository == 'kishorerawat494-glitch/PingMee' && github.event.head_commit.message == 'Release PingMee Build 100 after Java fixes')
+    if: github.event_name == 'workflow_dispatch' || (github.repository == 'kishorerawat494-glitch/PingMee' && github.event.head_commit.message == 'Release PingMee Build 101')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -35,8 +35,10 @@ jobs:
       - name: Verify approved release version
         if: github.event_name == 'push'
         run: |
-          grep -Fx 'VERSION_CODE=100' android/version.properties
-          grep -Fx 'VERSION_NAME=0.13.71' android/version.properties
+          grep -Fx 'VERSION_CODE=101' android/version.properties
+          grep -Fx 'VERSION_NAME=0.13.72' android/version.properties
+      - name: Verify the Android UI bundle
+        run: python3 android/tools/build-ui.py --check
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

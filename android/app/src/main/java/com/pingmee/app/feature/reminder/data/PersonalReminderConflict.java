@@ -81,6 +81,12 @@ public final class PersonalReminderConflict {
     static final String ARCHIVE_COPY="INSERT INTO reminders(owner,cloud_id,title,due,state,repeat_rule,anchor,zone,priority,category,event_type,advance_days,notes,alarm_mode,alarm_voice,alarm_spoken_type,alarm_full_screen,alarm_followup_at,snoozed_until) SELECT owner,?,title,due,CASE WHEN state='done' THEN 'done' WHEN due<=? THEN 'missed' ELSE 'pending' END,repeat_rule,anchor,zone,priority,category,event_type,advance_days,notes,alarm_mode,alarm_voice,alarm_spoken_type,alarm_full_screen,0,0 FROM personal_reminder_conflict_archive a WHERE owner=? AND resolution_id=? AND NOT EXISTS(SELECT 1 FROM personal_reminder_archive_recovery r WHERE r.owner=a.owner AND r.resolution_id=a.resolution_id) ORDER BY seq DESC LIMIT 1";
     static final String MARK_RECOVERED="INSERT INTO personal_reminder_archive_recovery(owner,resolution_id,copy_cloud_id,recovered_at) VALUES(?,?,?,?)";
     public record Archived(String resolution,String title,String operation,long resolvedAt){}
+    public static boolean hasRecoverableArchive(ReminderStore store,String owner,BooleanSupplier current){
+        if(!canonical(owner)||!current.getAsBoolean()||!owner.equals(store.currentOwner()))return false;
+        try(Cursor c=store.getReadableDatabase().rawQuery("SELECT EXISTS("+ARCHIVE_LIST+")",new String[]{owner})){
+            return c.moveToFirst()&&c.getInt(0)==1&&current.getAsBoolean()&&owner.equals(store.currentOwner());
+        }
+    }
     public static List<Archived> archived(ReminderStore store,String owner,BooleanSupplier current){
         List<Archived> result=new ArrayList<>();
         if(!canonical(owner)||!current.getAsBoolean()||!owner.equals(store.currentOwner()))return result;

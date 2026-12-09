@@ -57,19 +57,7 @@
 #phone #panel .journey-v2[data-stage="1"] .welcome-signin-row .journey-link{min-height:44px;margin:0;padding:4px 6px;border:0;background:none;color:var(--brand);font-weight:800;text-decoration:underline;text-underline-offset:3px;box-shadow:none}
 @media(max-height:580px){#phone .journey-v2[data-stage="1"] .intro-main .journey-bell{width:70px}#phone .journey-v2[data-stage="1"] .welcome-demo{padding-block:7px}}
 /* One app canvas per theme. Cards, artwork and controls remain separate surfaces. */
-#phone{
- --canvas:#f1ebf6;
- --surface:#f9f5fc;--art-card:#f9f5fc;--ref-card:#f9f5fc;
- --field:#f5eff9;
- --border:#ded3e8;--art-outline:#ded3e8;--ref-stroke:#ded3e8;--mock-line:#ded3e8;
-}
-#phone[data-dark] #themeToggle{
- background:transparent;border:0;box-shadow:none;border-radius:50%;color:var(--brand);
- min-width:44px;min-height:44px;-webkit-tap-highlight-color:transparent;
-}
-#phone[data-dark] #themeToggle svg{width:22px;height:22px}
-#phone[data-dark] #themeToggle:active svg{transform:scale(.93)}
-#phone[data-dark] #themeToggle:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
+#phone{--canvas:#fcf9fd}
 #phone[data-dark=true]{--canvas:#282235}
 #phone[data-dark]{--paper:var(--canvas);--app-bg:var(--canvas);--art-base:var(--canvas);--ref-base:var(--canvas);background:var(--canvas)}
 #phone[data-dark][data-page] .pbody,

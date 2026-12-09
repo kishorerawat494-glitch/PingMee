@@ -23,6 +23,13 @@ public final class MarketDefaults {
     public static String region(String network,String device){
         String n=validRegion(network);return n.isEmpty()?validRegion(device):n;
     }
+    /** Keep formatting language independent of translated UI and use the detected region for auto currency. */
+    public static String formattingLocale(String deviceTag,String region){
+        Locale device=Locale.forLanguageTag(deviceTag==null?"":deviceTag.replace('_','-'));
+        String country=validRegion(region);if(country.isEmpty())country=validRegion(device.getCountry());
+        try {Locale.Builder builder=new Locale.Builder().setLocale(device);if(!country.isEmpty())builder.setRegion(country);return builder.build().toLanguageTag();}
+        catch(java.util.IllformedLocaleException ignored){return country.isEmpty()?"en":"en-"+country;}
+    }
     public static String validRegion(String value){
         String v=value==null?"":value.trim().toUpperCase(Locale.ROOT);return ISO.contains(v)?v:"";
     }

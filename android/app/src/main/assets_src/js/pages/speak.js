@@ -14,15 +14,15 @@ function closeSheet(){
  deck=null;gesture=null;swipeBusy=false;pendingConfirmation=null;delete $('sheet').dataset.screen;delete $('panel').dataset.view;$('panel').setAttribute('aria-modal','true');$('addBtn')?.removeAttribute('data-speaking');$('panel').classList.remove('deck-panel','assistant-panel');$('sheet').hidden=true;for(const id of ['nav','screen','topTools','brandHome'])$(id).inert=false;
  if(lastFocus&&lastFocus.isConnected)lastFocus.focus();else $('addBtn')?.focus();
 }
-function sheetHtml(title,inner){setSpeakFocus(false);if($('sheet').dataset.screen==='speak'){delete $('sheet').dataset.screen;delete $('panel').dataset.view;$('panel').setAttribute('aria-modal','true');$('addBtn')?.removeAttribute('data-speaking');for(const id of ['nav','screen','topTools','brandHome'])$(id).inert=true;}if($('liveStart'))RemindNative.liveStop?.();if($('micStatus')){endSpokenSession();stopVoice();RemindNative.open('voice-stop','');}voiceActive=false;$('panel').classList.remove('assistant-panel');$('panel').innerHTML=LCopy`<div class="sheethead"><h3>${title}</h3><button class="iconbtn" data-close aria-label="Close">×</button></div>${inner}`;$('panel').querySelector('[data-close]').focus();}
+function sheetHtml(title,inner){setSpeakFocus(false);if($('sheet').dataset.screen==='speak'){delete $('sheet').dataset.screen;delete $('panel').dataset.view;$('panel').setAttribute('aria-modal','true');$('addBtn')?.removeAttribute('data-speaking');for(const id of ['nav','screen','topTools','brandHome'])$(id).inert=true;}if($('liveStart'))RemindNative.liveStop?.();if($('micStatus')){endSpokenSession();stopVoice();RemindNative.open('voice-stop','');}voiceActive=false;$('panel').classList.remove('assistant-panel');$('panel').innerHTML=LCopy`<div class="sheethead"><h3 id="ws07SheetTitle">${title}</h3><button class="iconbtn" data-close aria-label="${esc(tCopy('Close'))}">×</button></div>${inner}`;$('panel').setAttribute('aria-labelledby','ws07SheetTitle');$('panel').removeAttribute('aria-label');$('panel').querySelector('[data-close]').focus();}
 
 const langsAI=[['hi','Hindi'],['en','English'],['bn','Bengali'],['ta','Tamil'],['te','Telugu'],['mr','Marathi'],['ur','Urdu'],['es','Spanish'],['fr','French']];
 function sheetStart(){
  sheetHtml(tCopy('Quick Add'),LCopy`<div class="quick-tiles">
- <button type="button" class="quick-tile" data-mode="smart">${layoutIcon('wave')}<strong>Assistant</strong><span>Speak or type</span></button>
- <button type="button" class="quick-tile" data-mode="manual">${layoutIcon('clock')}<strong>New reminder</strong><span>Choose a date and time</span></button>
- <button type="button" class="quick-tile" data-mode="event">${layoutIcon('events')}<strong>New event</strong><span>Birthdays and occasions</span></button>
- <button type="button" class="quick-tile" data-mode="batch">${layoutIcon('plan')}<strong>Batch add</strong><span>Add several scheduled tasks</span></button></div>`);
+ <button class="quick-tile" data-mode="smart">${layoutIcon('wave')}<strong>Assistant</strong><span>Speak or type</span></button>
+ <button class="quick-tile" data-mode="manual">${layoutIcon('clock')}<strong>New reminder</strong><span>Choose a date and time</span></button>
+ <button class="quick-tile" data-mode="event">${layoutIcon('events')}<strong>New event</strong><span>Birthdays and occasions</span></button>
+ <button class="quick-tile" data-mode="batch">${layoutIcon('plan')}<strong>Batch add</strong><span>Add several scheduled tasks</span></button></div>`);
 }
 function spokenReply(hi,en){
  if(!db.settings.voice)return;
@@ -41,6 +41,7 @@ function setSpeakFocus(active){
 }
 function focusedSpeak(){return $('sheet').dataset.screen==='speak'&&$('panel').dataset.voiceFocus==='true';}
 function voiceQuestion(text){const q=$('speakQuestion');if(q)q.textContent=text;}
+function ws07ShowTranscript(value){const el=$('ws07Transcript');if(!el)return;const text=String(value||'');el.textContent=text;el.hidden=!text.trim();}
 function showSpeakTyping(focus=true){
  const imp=$('commandInput');if(!imp)return;
  if(focusedSpeak()){
@@ -52,7 +53,7 @@ function showSpeakTyping(focus=true){
 }
 function assistant(startListening=false){
 
- pendingPeriod=null;assistantDraft=null;pendingConfirmation=null;regionalDraft=null;
+ pendingPeriod=null;assistantDraft=null;pendingConfirmation=null;regionalDraft=null;voiceContextOwner=voiceOwnerKey();voiceContextLease=voiceLeaseKey();
  modal(tCopy('Assistant'),LCopy`<div class="assistant-box voice-panel">
   <div class="assistant-scroll">
   <div class="voice-main"><div class="voice-listen" id="orbStage" data-phase="idle">
@@ -65,7 +66,7 @@ function assistant(startListening=false){
    </div>
    <p id="micStatus" role="status">Tap to speak</p><p id="voiceLanguageStatus" class="small voice-language-status" role="status" hidden></p>
    <p id="speakResumeHint" class="small" role="status" hidden></p>
-   <p id="speakQuestion" class="speak-question" role="status" dir="auto"></p>
+   <p id="speakQuestion" class="speak-question" role="status" dir="auto"></p><p id="ws07Transcript" class="ws07-transcript" dir="auto" aria-label="${esc(rcopy('Live transcript','बोली गई बात'))}" hidden></p>
    <div class="assistant-record-actions"><button class="btn" type="button" id="voiceCancel" data-action="finish-listen" hidden>${esc(languageCode==='en'?'Finish':ui2(12))}</button><button class="btn soft" type="button" id="cancelRecording" hidden>${esc(ui2(13))}</button></div>
    <div id="speakPeriodOptions" class="speak-period-options" hidden>
     <button class="btn soft" type="button" data-speak-period="am">AM</button>
@@ -126,7 +127,7 @@ function assistant(startListening=false){
  $('tryEnglish').onclick=()=>listen('en-IN');
  $('inputSettings').onclick=()=>{closeSheet();preferencesReturn=page;go('Voice');$('voiceInput')?.focus();};
  if($('cloudTalk'))$('cloudTalk').onclick=()=>{endSpokenSession();stopVoice();RemindNative.open('voice-stop','');cloudVoice();};
- if(startListening)listen();
+ if(startListening)listen();else back.focus();
 }
 function liveGeminiAvailable(){try{return RemindNative.liveEnabled?.()===true;}catch{return false;}}
 function cloudVoice(){
@@ -151,7 +152,7 @@ function cloudVoice(){
   $('liveText').hidden=true;$('liveHeard').textContent='';$('liveReply').textContent='';
   $('liveStart').hidden=true;$('liveStop').hidden=false;$('liveStatus').textContent=rcopy('Connecting…','कनेक्ट हो रहा है…');
   $('liveLanguage').disabled=true;
-  RemindNative.liveStart(target?'interpret':'talk',target);
+  if(isPreview)RemindNative.liveStart(target?'interpret':'talk',target);else RemindNative.liveStartBound?.(target?'interpret':'talk',target,db.actionBinding);
  };
  $('liveStop').onclick=()=>{RemindNative.liveStop();reset(rcopy('Microphone off','माइक बंद है'));};
  window.nativeLiveReset=reset;
@@ -169,18 +170,18 @@ function speakScreen(view){
 }
 function reviewSpokenReminder(d,date,time,spoken){
  const box=$('chat');if(!box)return;
- pendingConfirmation={title:d.title,notes:d.notes||'',date,time,spoken,alarmMode:true,replyTag:d.replyTag||voiceReplyTag||'',rev:plannerRevision};
+ pendingConfirmation={title:d.title,notes:d.notes||'',date,time,spoken,repeat:d.repeat||'none',priority:d.priority||'medium',alarmMode:d.alarmMode!==false,replyTag:d.replyTag||voiceReplyTag||'',rev:plannerRevision,owner:voiceOwnerKey(),lease:voiceLeaseKey()};
  box.querySelectorAll('.assistant-result').forEach(el=>el.remove());
  const c=document.createElement('div');c.className='assistant-result is-latest';
  const relative=date===days(0)?tCopy('Today'):date===days(1)?tCopy('Tomorrow'):'';
  const day=relative?`${esc(relative)}<span class="date-detail">${esc(dateLabel(date))}</span>`:esc(dateLabel(date));
  c.innerHTML=`<h3 class="confirmation-title">${esc(tCopy('Task Confirmation'))}</h3><p class="confirmation-copy">${esc(rcopy('Not saved yet','अभी सेव नहीं हुआ'))}</p><div class="confirmation-body"><div class="result-main">${taskIcon({title:d.title,category:'Personal'})}<div><strong dir="auto">${esc(d.title)}</strong><span class="result-meta">${esc(rcopy('Not saved yet','अभी सेव नहीं हुआ'))}</span></div></div>
- <dl class="result-fields"><div>${layoutIcon('plan')}<dt>${esc(tCopy('Date'))}</dt><dd>${day}</dd></div><div>${layoutIcon('clock')}<dt>${esc(tCopy('Time'))}</dt><dd class="voice-due-value"><time datetime="${esc(date+'T'+time)}">${esc(timeLabel(time))}</time></dd></div><div>${layoutIcon('bell')}<dt>${esc(tCopy('Reminder'))}</dt><dd>${esc(db.notifications?rcopy('Alarm mode','अलार्म मोड'):tCopy('Alerts off'))}</dd></div>${d.notes?`<div>${layoutIcon('tasks')}<dt>${esc(tCopy('Notes'))}</dt><dd class="pilot-note" dir="auto">${esc(d.notes)}</dd></div>`:''}</dl></div>
+ <dl class="result-fields"><div>${layoutIcon('plan')}<dt>${esc(tCopy('Date'))}</dt><dd>${day}</dd></div><div>${layoutIcon('clock')}<dt>${esc(tCopy('Time'))}</dt><dd class="voice-due-value"><time datetime="${esc(date+'T'+time)}">${esc(timeLabel(time))}</time></dd></div><div>${layoutIcon('bell')}<dt>${esc(tCopy('Reminder'))}</dt><dd>${esc(pendingConfirmation.alarmMode?rcopy('Alarm mode','अलार्म मोड'):tCopy(db.notifications?'At the scheduled time':'Alerts off'))}</dd></div>${d.repeat&&d.repeat!=='none'?`<div><dt>${esc(rcopy('Repeat','दोहराव'))}</dt><dd>${esc(tCopy(d.repeat))}</dd></div>`:''}${d.priority&&d.priority!=='medium'?`<div><dt>${esc(rcopy('Priority','प्राथमिकता'))}</dt><dd>${esc(tCopy(d.priority))}</dd></div>`:''}${d.notes?`<div>${layoutIcon('tasks')}<dt>${esc(tCopy('Notes'))}</dt><dd class="pilot-note" dir="auto">${esc(d.notes)}</dd></div>`:''}</dl></div>
  <div class="result-actions"><button class="btn soft detail-action" type="button" id="editSpokenReminder">${layoutIcon('edit')}${esc(tCopy('Edit'))}</button><button class="btn detail-action" type="button" id="confirmSpokenReminder">${layoutIcon('check')}${esc(tCopy('Confirm'))}</button></div><p id="confirmationProblem" class="message" role="alert"></p>`;
  if(!spoken||!spokenSession||d.requireReview)setSpeakFocus(false);
  box.appendChild(c);speakScreen('ready');box.scrollTop=box.scrollHeight;
- if(spokenSession&&spoken&&!d.requireReview){confirmSpokenReminder();return;}
- if(spokenSession&&spoken&&d.requireReview){
+ // Voice requests always require explicit confirmation; no silent reminder creation.
+ if(spokenSession&&spoken){
   const reply=voiceReplyTag||'en-IN';
   const ask=reply.startsWith('hi')?'समय और नाम देख लें। सेव करने के लिए “सेव करो” बोलें।':'Check the details, then say “save it” to set the reminder.';
   bubble(ask);voiceFollowup(ask,reply);return;
@@ -188,9 +189,12 @@ function reviewSpokenReminder(d,date,time,spoken){
  if(spoken&&db.settings.voice&&d.replyTag&&d.reviewCopy)RemindNative.speak(d.reviewCopy,d.replyTag);else if(spoken)spokenReply('रिमाइंडर की जानकारी देख लें।','Review the reminder before saving.');
 }
 function confirmSpokenReminder(){
- const d=pendingConfirmation;if(!d||d.rev!==plannerRevision)return;
+ const d=pendingConfirmation;if(!d||d.rev!==plannerRevision||d.saving)return;
+ if(d.owner===null||d.owner!==voiceOwnerKey()||d.lease===null||d.lease!==voiceLeaseKey()){pendingConfirmation=null;endSpokenSession();return;}
+ d.saving=true;
  const btn=$('confirmSpokenReminder');if(btn)btn.disabled=true;
- const error=send('save',{title:d.title,notes:d.notes,date:d.date,time:d.time,repeat:'none',priority:'medium',category:'Personal',assistant:true,inputMethod:d.spoken?'voice':'typed',alarmMode:d.alarmMode===true});
+ let error;try{error=send('save',{title:d.title,notes:d.notes,date:d.date,time:d.time,repeat:d.repeat,priority:d.priority,category:'Personal',assistant:true,owner:d.owner,lease:d.lease,alarmMode:d.alarmMode!==false});}catch{pendingConfirmation=null;endSpokenSession();bubble(rcopy('Could not verify save. Check Tasks before trying again.','सेव की पुष्टि नहीं हुई। फिर कोशिश से पहले टास्क देखें।'));return;}finally{d.saving=false;}
+ if(error==='Could not save the change.'||error==='Could not save the change. Try again.'){pendingConfirmation=null;endSpokenSession();bubble(rcopy('Save status unknown. Check Tasks before retrying.','सेव की स्थिति स्पष्ट नहीं है। पहले टास्क देखें।'));return;}
  if(error){
   $('confirmationProblem').textContent=tCopy(error);if(btn)btn.disabled=false;
   if(spokenSession&&d.spoken){
@@ -198,7 +202,7 @@ function confirmSpokenReminder(){
    const timing=/already exists|another reminder|future date and time|when the clock changes/i.test(error);
    if(timing){
     pendingConfirmation=null;
-    assistantDraft={title:d.title,notes:d.notes,date:/future date/i.test(error)?null:d.date,hour:null,minute:0,period:null,localAlarm:d.alarmMode,awaiting:'time'};
+    assistantDraft={title:d.title,notes:d.notes,date:/future date/i.test(error)?null:d.date,hour:null,minute:0,period:null,alarmMode:d.alarmMode,repeat:d.repeat,priority:d.priority,awaiting:'time'};
    }
    const message=timing?rcopy('That time can’t be used. What time should I set instead?','उस समय रिमाइंडर नहीं लगा। कौन सा नया समय रखूँ?'):
     rcopy('Reminder not saved. Say “try again” or “cancel”.','रिमाइंडर सेव नहीं हुआ। “फिर से सेव करो” या “रद्द करो” बोलें।');
@@ -211,7 +215,7 @@ function confirmSpokenReminder(){
  c.querySelector('.confirmation-copy')?.remove();
  c.querySelector('.confirmation-title').textContent=tCopy('Reminder saved.');
  const alert=savedAlert(), status=alertMessage(alert?.status);
- c.querySelector('.result-meta').textContent=[status,alarmDisplayNote(alert)].filter(Boolean).join(' ')|| (isPreview?ui2(7):db.notifications?(db.exact?ui2(7):tCopy('Saved with approximate timing')):tCopy('Saved without an alert (notifications off)'));
+ c.querySelector('.result-meta').textContent=status|| (isPreview?ui2(7):db.notifications?(db.exact?ui2(7):tCopy('Saved with approximate timing')):tCopy('Saved without an alert (notifications off)'));
  c.querySelector('.result-actions').innerHTML=`<button class="btn soft" type="button" id="undoSpoken">${esc(tCopy('Undo'))}</button><button class="btn" type="button" id="nextSpoken">${esc(tCopy('Done'))}</button>${alertSettingsButton(alert)}`;
  c.dataset.confirmedMotion='true';speakScreen('saved');
  if(d.spoken&&db.settings.voice&&reply){
@@ -275,9 +279,28 @@ function refTasksPage(){
  <div class="tasks-collection"><div id="refSearchResults" aria-live="polite">${refTasksList()}</div>
  <div class="tasks-secondary"><button type="button" class="btn soft" data-native="batch">${layoutIcon('tasks')}${esc(tCopy('Add multiple'))}</button></div></div></section>`;
 }
+function briefingModel(day,taskRows,eventRows){
+ const titleOk=r=>r&&typeof r.title==='string'&&r.title.trim().length>0;
+ const clockOk=t=>typeof t==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
+ const todayTasks=(Array.isArray(taskRows)?taskRows:[]).filter(t=>titleOk(t)&&t.date===day&&clockOk(t.time));
+ const pending=todayTasks.filter(t=>!t.done);
+ const validDay=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(new Date(x+'T12:00:00').getTime())&&key(new Date(x+'T12:00:00'))===x;
+ const todaysEvents=(Array.isArray(eventRows)?eventRows:[]).filter(e=>{try{return titleOk(e)&&!e.done&&validDay(e.date)&&(!e.time||clockOk(e.time))&&eventDate(e)===day;}catch{return false;}});
+ const entries=[...pending.map(t=>({title:t.title,time:t.time})),...todaysEvents.map(e=>({title:e.title,time:e.time||''}))].sort((a,b)=>a.time.localeCompare(b.time));
+ return {todayTasks,pending,todaysEvents,entries};
+}
+function briefingSpeech(model,max=2800){
+ const total=model.entries.length;
+ if(!total)return rcopy('Nothing due today.','आज कोई काम नहीं है।');
+ const heading=rcopy(`${total} scheduled items today.`, `आज ${total} निर्धारित काम हैं।`);
+ let text=heading,read=0;
+ for(const row of model.entries){const line=(row.time?timeLabel(row.time)+': ':'')+row.title.trim();
+  if(text.length+line.length+100>max)break;text+=' · '+line;read++;}
+ return text+(read<total?' · '+rcopy(`${total-read} more. Open your daily plan to review them.`,`${total-read} और हैं। अपनी आज की योजना देखें।`):'');
+}
 function briefingCounts(){
- const today=days(0), pending=tasks.filter(t=>t.date===today&&!t.done);
- const todaysEvents=events.filter(e=>eventDate(e)===today);
+ if(!briefingOwnerVerified(voiceOwnerKey()))return `<p role="status" class="small">${esc(rcopy('Account reminders are not verified.','खाते के रिमाइंडर सत्यापित नहीं हैं।'))}</p>`;
+ const {pending,todaysEvents}=briefingModel(days(0),tasks,events);
  const birthdays=todaysEvents.filter(e=>e.type==='Birthday');
  const items=[
   ['tasks',pending.length,'Tasks','tasks'],
@@ -289,19 +312,33 @@ function briefingCounts(){
  return `<div class="art-metrics brief-metrics">${items.map(([key,count,label,icon])=>`<div data-brief-metric="${key}"><div class="brief-metric-value"><strong>${formatter.format(count)}</strong>${artTile(icon)}</div><small>${esc(tCopy(label))}</small></div>`).join('')}</div>`;
 }
 function refDate(){return fmt(new Date(),{weekday:'short',day:'numeric',month:'short',year:'numeric'});}
+function ws07ScheduleVerified(){return briefingOwnerVerified(voiceOwnerKey());}
+function ws07ScheduleUnavailable(){return `<p class="small" role="status">${esc(rcopy('Schedule is not verified for this account. Refresh or reopen the app.','Schedule not verified'))}</p>`;}
 function refHome(day,left){
- const up=sorted(tasks.filter(x=>!x.done&&new Date(x.date+'T'+x.time)>=new Date())).slice(0,3);
+ if(!ws07ScheduleVerified())return `<div class="home-board"><section class="art-panel"><h3>${esc(tCopy('Today'))}</h3>${ws07ScheduleUnavailable()}</section><button type="button" class="btn soft reminder-health-entry" id="reminderHealthBtn">${layoutIcon('bell')}${esc(rcopy('Reminder health','रिमाइंडर स्थिति'))}</button></div>`;
+ const upcoming=sorted(tasks.filter(x=>!x.done&&new Date(x.date+'T'+x.time)>=new Date()));
+ const next=upcoming[0],up=upcoming.slice(1).filter(x=>x.date!==days(0)).slice(0,3);
+ const todayPending=sorted(left).filter(x=>x.id!==next?.id);
  return `<div class="home-board">
  ${!db.notifications&&left.length?`<div class="home-alert-banner">${layoutIcon('bell')}<span>${esc(tCopy('Notifications are off'))}</span><button type="button" class="btn soft" data-native="notifications">${esc(tCopy('Enable'))}</button></div>`:''}
  <section class="art-panel home-today-panel"><button type="button" id="openBriefing" class="brief-link" aria-label="${esc(rcopy('Open today’s briefing','आज की जानकारी खोलें'))}"><span><strong>${esc(tCopy('Today'))}</strong><small>${esc(refDate())}</small></span>${layoutIcon(isRtl()?'back':'next')}</button>${briefingCounts()}</section>
  <div class="home-quick-actions"><button type="button" class="btn home-add-primary" id="manualBtn">${layoutIcon('plus')}<span>${esc(tCopy('Add task'))}</span></button><button type="button" class="btn soft" id="quickAddBtn">${layoutIcon('plan')}<span>${esc(tCopy('Quick Add'))}</span></button>${authState().signedIn?`<button type="button" class="btn soft home-utilities-btn" data-open-tools>${layoutIcon('plan')}<span>${esc(rcopy('Utilities','टूल्स'))}</span></button>`:''}</div>
+ <button type="button" class="btn soft reminder-health-entry" id="reminderHealthBtn">${layoutIcon('bell')}${esc(rcopy('Reminder health','रिमाइंडर स्थिति'))}</button>
+ ${next?`<section class="ws-next" aria-labelledby="ws-next-title"><h3 id="ws-next-title">${esc(rcopy('Next reminder','अगला रिमाइंडर'))}</h3>${refTaskCards([next])}</section>`:''}
+ <div class="art-section-head"><h3>${esc(rcopy('Today’s schedule','आज की योजना'))}</h3></div>
+ ${refTaskCards(todayPending,next?.date===days(0)?rcopy('No other pending tasks','कोई अन्य लंबित काम नहीं है।'):'No pending tasks')}
  <div class="art-section-head"><h3>${esc(tCopy('Upcoming'))}</h3><button type="button" class="btn soft" id="refViewTasks">${esc(rcopy('View all','सभी देखें'))}</button></div>
  ${refTaskCards(up,'No upcoming tasks.')}</div>`;
 }
+function ws07BriefingText(){
+ if(!briefingOwnerVerified(voiceOwnerKey()))return "";
+ return briefingSpeech(briefingModel(days(0),tasks,events));
+}
 function refBriefingPage(){
- const today=days(0), list=tasks.filter(x=>x.date===today), pending=list.filter(x=>!x.done), occurred=events.map((e,i)=>({e,i})).filter(x=>eventDate(x.e)===today);
+ if(!briefingOwnerVerified(voiceOwnerKey()))return `<div class="page-head profile-head">${profileBack('backBriefing')}${heading(esc(rcopy('Your Daily Briefing','आज की जानकारी')),'')}</div><p role="status">${esc(rcopy('Your reminders are not yet verified for this account. Briefing is unavailable.','इस खाते के रिमाइंडर अभी सत्यापित नहीं हैं। आज की जानकारी उपलब्ध नहीं है।'))}</p>`;
+ const today=days(0),model=briefingModel(today,tasks,events),list=model.todayTasks,pending=model.pending,occurred=events.map((e,i)=>({e,i})).filter(x=>model.todaysEvents.includes(x.e));
  return `<div class="page-head profile-head">${profileBack('backBriefing')}${heading(esc(rcopy('Your Daily Briefing','आज की जानकारी')),'')}</div>
- <div class="art-brief-player"><button type="button" id="briefBtn" aria-label="${esc(tCopy('Read today’s tasks'))}">${layoutIcon('play')}</button><div><strong>${esc(rcopy('Daily Briefing','आज की जानकारी'))}</strong><span class="small" id="briefStatus" role="status">${esc(refDate())}</span></div><button type="button" id="briefStop" aria-label="${esc(tCopy('Stop'))}" hidden>${layoutIcon('stop')}</button></div>
+ <div class="art-brief-player" role="group" aria-label="${esc(rcopy('Briefing playback','जानकारी सुनें'))}"><button type="button" id="briefBtn" aria-label="${esc(rcopy('Read today’s schedule','आज की योजना सुनें'))}">${layoutIcon('play')}</button><div><strong>${esc(rcopy('Daily Briefing','आज की जानकारी'))}</strong><span class="small" id="briefStatus" role="status">${esc(refDate())}</span></div><button type="button" id="briefStop" aria-label="${esc(tCopy('Stop'))}" hidden>${layoutIcon('stop')}</button></div>
  <section class="art-panel">${briefingCounts()}</section>
  <div class="art-section-head"><h3>${esc(rcopy('Today’s plan','आज की योजना'))}</h3>${pending.length?`<button type="button" class="btn soft" data-day="${today}">${esc(tCopy('Review'))}</button>`:''}</div>
  ${refTaskCards(list,'No tasks today.')}
@@ -318,7 +355,9 @@ function refPreferencePage(kind){
  const language=kind==='Language';
  const title=language?rcopy('Choose Your Language','भाषा चुनें'):tCopy('Voice settings');
  return `<div class="page-head profile-head ${language?'':'voice-page-heading'}">${profileBack('backPreferences')}${heading(esc(title),'')}</div>${language?`<section class="preferences-card">${languageCard()}</section>`: `<section class="voice-preference">${voiceCard()}
- ${(!isPreview&&typeof RemindNative.onlineReminderTurn==='function'&&liveGeminiAvailable())?`<section class="pcard"><label><input type="checkbox" id="onlineReminderHelp" ${db.settings.onlineReminderHelp?'checked':''} ${authState().signedIn?'':'disabled'}> ${esc(rcopy('Online help for spoken tasks','बोले गए काम समझने के लिए ऑनलाइन मदद'))}</label><p class="small">${esc(authState().signedIn?rcopy('Sends only the words the phone recognized, not a recording. Reminders still work offline.','फ़ोन ने जो शब्द पहचाने, सिर्फ़ वही भेजे जाते हैं, रिकॉर्डिंग नहीं। रिमाइंडर ऑफ़लाइन भी काम करते हैं।'):rcopy('Sign in to enable.','चालू करने के लिए साइन इन करें।'))}</p></section>`:''}
+ ${!isPreview&&liveGeminiAvailable()?`<label class="voice-field"><input type="checkbox" id="liveReminderAudio" ${db.settings.liveReminderAudio?'checked':''}>${esc(rcopy('Use online Live audio for voice reminders','वॉइस रिमाइंडर के लिए ऑनलाइन लाइव ऑडियो'))}<small>${esc(rcopy('Streams microphone audio to Gemini when you start speaking. Off uses device recognition.','बोलना शुरू करने पर माइक ऑडियो Gemini को भेजता है। बंद होने पर फ़ोन की पहचान इस्तेमाल होगी।'))}</small></label>`:''}
+ <div class="voice-field"><label for="voiceStyle">${esc(rcopy('Voice preference','आवाज़ की पसंद'))}</label><select id="voiceStyle">${[['Auto','Automatic','स्वचालित'],['Male','Male','पुरुष'],['Female','Female','महिला']].map(([k,en,hi])=>`<option value="${k}" ${choice(k,db.settings.style||'Auto')}>${esc(rcopy(en,hi))}</option>`).join('')}</select><small>${esc(rcopy('Uses an installed matching voice when available; otherwise the same-language default.','उपलब्ध होने पर चुनी हुई आवाज़, वरना उसी भाषा की डिफ़ॉल्ट आवाज़।'))}</small></div>
+ ${(!isPreview&&typeof RemindNative.onlineReminderTurnBound==='function'&&liveGeminiAvailable())?`<section class="pcard"><label><input type="checkbox" id="onlineReminderHelp" ${db.settings.onlineReminderHelp?'checked':''} ${authState().signedIn?'':'disabled'}> ${esc(rcopy('Online help for spoken tasks','बोले गए काम समझने के लिए ऑनलाइन मदद'))}</label><p class="small">${esc(authState().signedIn?rcopy('Sends only the words the phone recognized, not a recording. Reminders still work offline.','फ़ोन ने जो शब्द पहचाने, सिर्फ़ वही भेजे जाते हैं, रिकॉर्डिंग नहीं। रिमाइंडर ऑफ़लाइन भी काम करते हैं।'):rcopy('Sign in to enable.','चालू करने के लिए साइन इन करें।'))}</p></section>`:''}
  </section>`}`;
 }
 let plannerMode='week', monthOffset=0, monthSelected='';

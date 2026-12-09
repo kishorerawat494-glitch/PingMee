@@ -1,21 +1,26 @@
 function emailAccountContent(lang){
  const t=(en,hi)=>authLabel(en,hi,lang), account=authState(), signup=authMode==='signup', forgot=authMode==='forgot';
+ if(account.reauthRequired&&!account.signedIn){
+  return `<section class="account-body"><div class="account-card"><p class="intro-desc">${esc(t('Your saved session has expired. Reconnect to refresh it, or sign out before using another account.','आपके सत्र की समय-सीमा खत्म हो गई है। दोबारा इंटरनेट से जुड़ें या दूसरा खाता इस्तेमाल करने से पहले साइन आउट करें।'))}</p><p class="message" id="accountFeedback" role="status">${esc(tCopy(authFeedback))}</p><button class="btn soft" type="button" id="accountEnd" data-auth-binding="${esc(account.accountActionBinding||'')}" ${authPending||!account.accountActionBinding?'disabled':''}>${esc(t('Sign out','साइन आउट करें'))}</button></div></section>`;
+ }
  if(account.signedIn){
-  const email=account.email||'', d=ownDetails(), initial=((d.name||email).trim()[0]||'P').toUpperCase();
+  const email=account.email||'', profileBound=Boolean(account.profileBinding)&&db.profileDetails?._binding===account.profileBinding, d=profileBound?ownDetails():{name:'',phone:'',country:'',zone:''}, initial=((d.name||email).trim()[0]||'P').toUpperCase();
   return `<section class="account-body"><div class="account-card">
-   <div class="account-signed-card"><span class="account-signed-badge" aria-hidden="true">${esc(initial)}</span><div class="account-signed-meta"><strong dir="auto">${esc(d.name||email)}</strong><span>${esc(email)} · ${esc((db.profileDetails?._pending?t('Sync pending','सिंक बाकी है'):db.profileDetails?._revision!=null&&!db.profileDetails?._localPhone?t('Synced','सिंक है'):t('Not synced yet','अभी सिंक नहीं हुआ')))}</span></div></div>
-   <form id="manageAccountForm" class="account-manage-form">
+   <div class="account-signed-card"><span class="account-signed-badge" aria-hidden="true">${esc(initial)}</span><div class="account-signed-meta"><strong dir="auto">${esc(d.name||email)}</strong><span>${esc(email)} · ${esc((!profileBound?t('Loading profile','प्रोफ़ाइल लोड हो रही है'):db.profileDetails?._pending?t('Sync pending','सिंक बाकी है'):db.profileDetails?._revision!=null&&!db.profileDetails?._localPhone?t('Synced','सिंक है'):t('Not synced yet','अभी सिंक नहीं हुआ')))}</span></div></div>
+   <form id="manageAccountForm" class="account-manage-form"><input type="hidden" name="profileBinding" value="${esc(db.profileDetails?._binding||'')}">
     <div class="intro-select"><label for="manageName">${esc(profileFullName())}</label><input id="manageName" name="name" dir="auto" maxlength="60" autocomplete="name" placeholder="${esc(rcopy('Your full name','आपका पूरा नाम'))}" value="${esc(d.name)}"></div>
     <div class="intro-select"><label for="manageEmail">${esc(tCopy('Email address'))}</label><input id="manageEmail" type="email" value="${esc(email)}" readonly></div>
     <div class="intro-select"><label for="managePhone">${esc(rcopy('Phone number (optional)','फ़ोन नंबर (वैकल्पिक)'))}</label><input id="managePhone" name="phone" type="tel" dir="ltr" maxlength="30" autocomplete="tel" placeholder="+91 98765 43210" value="${esc(d.phone)}"></div>
     <div class="intro-select"><label for="manageCountry">${esc(regionText(lang,1))}</label><select id="manageCountry" name="country" autocomplete="country">${countryOptions(lang,d.country)}</select></div>
     <div class="intro-select"><label for="manageZone">${esc(profileZoneLabel())}</label><input id="manageZone" type="text" value="${esc(d.zone||'—')}" readonly></div>
-    <button class="btn art-primary" type="submit" ${authPending?'disabled':''}>${esc(t('Save details','जानकारी सेव करें'))}</button>
+    <button class="btn art-primary" type="submit" ${authPending||!profileBound?'disabled':''}>${esc(t('Save details','जानकारी सेव करें'))}</button>
    </form>
    <p class="message" id="accountFeedback" role="status">${esc(tCopy(authFeedback))}</p>
+   ${account.deletionStatus?`<p class="message" role="status">${esc(account.deletionStatus==='in_review'?t('Last known deletion status: under review.','अंतिम स्थिति: अनुरोध की समीक्षा जारी है।'):t('Last known deletion status: pending. Deletion is not confirmed.','अंतिम स्थिति: अनुरोध लंबित है। खाता हटाने की पुष्टि नहीं हुई है।'))}</p>`:''}
    <div class="account-actions">
-    <button class="btn soft" type="button" id="accountEnd" ${authPending?'disabled':''}>${esc(t('Sign out','साइन आउट करें'))}</button>
-    <button class="btn account-delete-btn" type="button" id="accountDelete" ${authPending?'disabled':''}>${esc(t('Delete account','खाता हटाएँ'))}</button>
+    <button class="btn soft" type="button" id="accountEnd" data-auth-binding="${esc(account.accountActionBinding||'')}" ${authPending||!account.accountActionBinding?'disabled':''}>${esc(t('Sign out','साइन आउट करें'))}</button>
+    <button class="btn soft" type="button" id="accountDeletionStatus" data-auth-binding="${esc(account.accountActionBinding||'')}" ${authPending||!account.accountActionBinding?'disabled':''}>${esc(t('Check deletion status','खाता हटाने की स्थिति देखें'))}</button>
+    <button class="btn account-delete-btn" type="button" id="accountDelete" data-auth-binding="${esc(account.accountActionBinding||'')}" ${authPending||!account.accountActionBinding?'disabled':''}>${esc(t('Request account deletion','खाता हटाने का अनुरोध'))}</button>
    </div>
   </div></section>`;
  }
@@ -32,7 +37,7 @@ function emailAccountContent(lang){
    <p class="message" id="accountFeedback" role="status">${esc(msg?t(...msg):tCopy(authFeedback))}</p></div>
    <div class="account-alternate"><button class="btn journey-link" type="button" id="otpBack" ${authPending?'disabled':''}>${esc(t('Back to log in','लॉग इन पर लौटें'))}</button></div></section>`;
  }
- if(authEntryChoice){
+ if(authEntryChoice&&account.googleEnabled===true){
   const googleReady=isPreview||account.googleEnabled===true;
   return `<section class="auth-choice" aria-label="${esc(t('Sign-in options','लॉग इन विकल्प'))}">
    <p class="auth-choice-copy">${esc(t('Choose how to sign in.','लॉग इन का तरीका चुनें।'))}</p>
@@ -57,7 +62,7 @@ function emailAccountContent(lang){
   <button type="button" role="tab" class="account-tab" data-auth-tab="signin" aria-selected="${!signup&&!forgot}" ${authPending?'disabled':''}>${esc(login)}</button>
   <button type="button" role="tab" class="account-tab" data-auth-tab="signup" aria-selected="${signup}" ${authPending?'disabled':''}>${esc(create)}</button>
  </div>`}
- ${forgot?'':`<div data-account-google><button class="btn account-google" id="continueGoogle" type="button" ${authPending||(!isPreview&&account.googleEnabled!==true)?'disabled':''}>${googleG}${esc(t('Continue with Google','Google से जारी रखें'))}</button><div class="account-divider">${esc(t('or','या'))}</div></div>`}
+ ${forgot?'':`<div data-account-google><button class="btn account-google" id="continueGoogle" type="button" ${authPending?'disabled':''}>${googleG}${esc(t('Continue with Google','Google से जारी रखें'))}</button><div class="account-divider">${esc(t('or','या'))}</div></div>`}
  ${authVerify?`<div class="account-confirm"><h3>${esc(t('Confirm your email','अपना ईमेल सत्यापित करें'))}</h3><p class="intro-desc">${esc(t('Look for the confirmation link at','इस ईमेल पते पर पुष्टि लिंक देखें:'))} <b dir="ltr">${esc(authEmail)}</b>. ${esc(t('Then return here to log in.','फिर यहाँ वापस आकर लॉग इन करें।'))}</p></div>`:''}
  ${isPreview?`<p class="intro-desc">${esc(t('Preview only. Use the Android app to create an account or log in.','यह केवल पूर्वावलोकन है। खाता बनाने या लॉग इन करने के लिए Android ऐप खोलें।'))}</p>`:''}
  <form id="emailAccountForm">
@@ -71,7 +76,7 @@ function emailAccountContent(lang){
  <div class="account-alternate"><span>${esc(forgot?t('Remembered your password?','पासवर्ड याद आ गया?'):signup?t('Already have an account?','पहले से खाता है?'):t('New to PingMee?','PingMee पर नए हैं?'))}</span><button class="btn journey-link" type="button" id="accountSwitch" ${authPending?'disabled':''}>${esc(signup||forgot?login:create)}</button></div>
  </section>`;
 }
-function accountTitle(lang){return authState().signedIn?tIn('Account',lang):authVerify&&signupOtpEnabled()?authLabel('Verify email','ईमेल सत्यापित करें',lang):authEntryChoice?authLabel('Sign in','लॉग इन करें',lang):authMode==='forgot'?authLabel('Reset password','पासवर्ड रीसेट करें',lang):authMode==='signup'?authLabel('Create account','खाता बनाएँ',lang):authLabel('Log in','लॉग इन करें',lang);}
+function accountTitle(lang){return (authState().signedIn||authState().reauthRequired)?tIn('Account',lang):authVerify&&signupOtpEnabled()?authLabel('Verify email','ईमेल सत्यापित करें',lang):authEntryChoice&&authState().googleEnabled===true?authLabel('Sign in','लॉग इन करें',lang):authMode==='forgot'?authLabel('Reset password','पासवर्ड रीसेट करें',lang):authMode==='signup'?authLabel('Create account','खाता बनाएँ',lang):authLabel('Log in','लॉग इन करें',lang);}
 function paintEmailAccount(){
  if(introAccount){paintIntro();return;}
  $('sheet').dataset.screen='account';
@@ -80,24 +85,27 @@ function paintEmailAccount(){
  if(back){back.innerHTML=layoutIcon(isRtl()?'next':'back');back.setAttribute('aria-label',tCopy('Back'));}
 }
 function beginEmailAccount(mode='signin'){
+ if(authPending)return;
  if(!authState().configured&&!isPreview)return;
- authEntryChoice=mode==='signin'&&!authState().signedIn;authVerify=false;authMode=mode==='signup'?'signup':mode==='forgot'?'forgot':'signin';authFeedback='';authEmail='';authPending=false;
+ authEntryChoice=false;authVerify=false;authMode=mode==='signup'?'signup':'signin';authFeedback='';authEmail='';authPending=false;
  if(introStep){introDirectAccount=introStep===1;introAccount=true;introStep=6;paintIntro();}
  else openSheet(paintEmailAccount);
 }
+window.accountSessionChanged=()=>{
+ if(authPending)return;
+ if(introAccount||$('emailAccountScreen')){pull();paintEmailAccount();}
+};
 window.accountProvidersChanged=()=>{
  if(isPreview||!$('continueGoogle'))return;
- const allowed=authState().googleEnabled===true;
- $('continueGoogle').disabled=authPending||!allowed;
- const hint=$('googleUnavailable');if(hint)hint.hidden=allowed;
+ $('continueGoogle').disabled=authPending||authState().googleEnabled!==true;
 };
 window.accountResult=message=>{
  const active=introAccount||Boolean($('emailAccountScreen'));
  authPending=false;authFeedback=message;
  if(message==='Check your email to confirm, then sign in.'){authMode='signin';authVerify=true;if(signupOtpEnabled())otpResendAfter=Date.now()+60_000;}else if(authState().signedIn){authVerify=false;}
- if(introStep&&!active&&authState().signedIn){finishIntro(false);return;}
- if(active&&introAccount&&authState().signedIn){introAccount=false;if(introDirectAccount){introDirectAccount=false;finishIntro(false);return;}introStep=3;paintIntro();return;}
- if(active&&authState().signedIn){pull();closeSheet();notice=tCopy(message);go('Home');return;}
+ if(introStep&&!active&&authState().signedIn&&message==='Signed in.'){finishIntro(false);return;}
+ if(active&&introAccount&&authState().signedIn&&message==='Signed in.'){introAccount=false;if(introDirectAccount){introDirectAccount=false;finishIntro(false);return;}introStep=3;paintIntro();return;}
+ if(active&&authState().signedIn&&message==='Signed in.'){pull();closeSheet();notice=tCopy(message);go('Home');return;}
  if(active){pull();render();paintEmailAccount();return;}
  if(!introStep){notice=tCopy(message);pull();render();}
 };
@@ -264,9 +272,13 @@ function markNotifications(rows,refresh=true){
  setSetting('seenAlerts',seen,refresh);
 }
 function ownDetails(){
- const account=authState(),v=db.profileDetails||{};
- return {name:String(v.name??(!account.signedIn?db.settings.profileName:'')??'').trim(),
-  phone:String(v.phone||''),country:String(v.country??(!account.signedIn?db.settings.profileCountry:'')??''),email:account.signedIn?String(account.email||''):'',zone:String(db.profileTimeZone||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'),configured:account.configured};
+ const account=authState(),snapshot=db.profileDetails||{};
+ const bound=!account.reauthRequired&&Boolean(account.profileBinding)&&snapshot._binding===account.profileBinding;
+ const previewGuest=isPreview&&!account.signedIn&&!account.reauthRequired;
+ const v=bound||previewGuest?snapshot:{};
+ const legacyGuest=!account.signedIn&&(bound||previewGuest);
+ return {name:String(v.name??(legacyGuest?db.settings.profileName:'')??'').trim(),
+  phone:String(v.phone||''),country:String(v.country??(legacyGuest?db.settings.profileCountry:'')??''),email:account.signedIn?String(account.email||''):'',zone:String(db.profileTimeZone||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'),configured:account.configured};
 }
 function countryDisplay(id){
  try{return new Intl.DisplayNames([languageCode],{type:'region'}).of(id)||id;}catch{return id;}

@@ -18,7 +18,7 @@ function eventsPage(){
 function eventForm(e={},idx=-1){
  const voiceDraft=e.voiceDraft===true;
  const options=(values,k)=>values.map(v=>`<option value="${esc(v)}" ${v===k?'selected':''}>${esc(tCopy(v))}</option>`).join('');
- sheetHtml(tCopy(idx<0?'Add event':'Edit event'),LCopy`<form id="eventForm" data-id="${esc(e.id||'')}">${voiceDraft?`<p class="small event-review-caption" id="eventDraftHelp">${esc(languageCode==='hi'?'सेव करने से पहले नाम, तारीख और रिमाइंडर का समय जाँचें।':'Check the name, date and reminder time before saving.')}</p>`:''}<div class="event-fields"><label for="eventTitle">Name</label><input id="eventTitle" name="title" dir="auto" maxlength="100" value="${esc(e.title||'')}" required>
+ sheetHtml(tCopy(idx<0?'Add event':'Edit event'),LCopy`<form id="eventForm" data-action-binding="${esc(db.actionBinding||'')}" data-id="${esc(e.id||'')}">${voiceDraft?`<p class="small event-review-caption" id="eventDraftHelp">${esc(languageCode==='hi'?'सेव करने से पहले नाम, तारीख और रिमाइंडर का समय जाँचें।':'Check the name, date and reminder time before saving.')}</p>`:''}<div class="event-fields"><label for="eventTitle">Name</label><input id="eventTitle" name="title" dir="auto" maxlength="100" value="${esc(e.title||'')}" required>
  <label for="eventType">Occasion</label><select id="eventType" name="type">${options(['Birthday','Anniversary','Other'],e.type)}</select>
  <div class="event-date-time"><div><label for="eventDate">Event date</label><input id="eventDate" name="date" type="date" value="${esc(voiceDraft?(e.date||''):(e.date||days(1)))}" required>
  </div><div><label for="eventTime">Reminder time</label><input id="eventTime" name="time" type="time" value="${esc(voiceDraft?(e.time||''):(e.time||'09:00'))}" required>
@@ -53,7 +53,7 @@ function commitEvent(form){
  if(!data.title){$('eventPreview').textContent=tCopy('Enter an event name.');$('eventTitle').focus();return;}
  if(!due||due<=new Date())return;
  const advanceDays={'On the day':0,'1 day before':1,'3 days before':3,'1 week before':7}[data.advance];
- const error=send('save',{id:form.dataset.id,...data,repeat:data.repeat==='Yearly'?'yearly':'none',event:true,advanceDays});
+ const error=send('save',{id:form.dataset.id,...data,repeat:data.repeat==='Yearly'?'yearly':'none',event:true,advanceDays},form.dataset.actionBinding);
  if(error){$('eventPreview').textContent=tCopy(error);return;}
  pull();hadSavedReminder=true;lastDone='';notice=saveNotice('Event saved.');saveFeedbackAlert={message:notice,alert:savedAlert()};page='Events';eventFilter='All';render();closeSheet();$('screen').scrollTop=0;
 }

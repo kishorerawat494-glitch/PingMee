@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:background="@android:color/white">
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="PingMee" android:textColor="#252039" android:textStyle="bold" android:textSize="18sp"/>
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Upcoming reminders" android:textColor="#444444"/>
+<TextView android:id="@+id/ws08_upcoming" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="40dp" android:textColor="#252039" android:textSize="18sp"/>
+<TextView android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Today's tasks" android:textColor="#444444"/>
+<TextView android:id="@+id/ws08_today" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="40dp" android:textColor="#252039" android:textSize="18sp"/>
+<Button android:id="@+id/ws08_add" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Add reminder"/>
+</LinearLayout>

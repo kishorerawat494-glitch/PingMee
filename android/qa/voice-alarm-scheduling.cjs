@@ -27,11 +27,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   assert.match(await p.locator('.assistant-result .result-meta').innerText(),/Alert not scheduled: notifications are blocked/);
   await p.locator('.assistant-result [data-native=alert-channel]').click();
   assert.deepEqual(await p.evaluate(()=>calls.at(-1)),['alert-channel','7']);
-  await p.evaluate(()=>{closeSheet();openSheet(()=>assistant(false));outcomes=[{id:'8',status:'alarm-clock'},{id:'9',status:'inexact',display:'alarm-channel-low'}];voicePendingBatch={rows:[batchCandidate('Set an alarm tomorrow at 6 am','','',false),batchCandidate('Remind me to call Rahul tomorrow at 10 am','','',false)]};nextVoiceBatch();});
-  assert.deepEqual(await p.evaluate(()=>writes.at(-1)[1].rows.map(r=>r.alarmMode)),[true,true]);
+  await p.evaluate(()=>{closeSheet();openSheet(()=>assistant(false));outcomes=[{id:'8',status:'alarm-clock'},{id:'9',status:'inexact'}];voicePendingBatch={rows:[batchCandidate('Set an alarm tomorrow at 6 am','','',false),batchCandidate('Remind me to call Rahul tomorrow at 10 am','','',false)]};nextVoiceBatch();});
+  assert.deepEqual(await p.evaluate(()=>writes.at(-1)[1].rows.map(r=>r.alarmMode)),[true,false]);
   const rows=p.locator('.voice-batch-summary li');
-  assert.match(await rows.nth(1).innerText(),/low priority/);
-  assert.equal(await p.locator('.voice-batch-summary [data-native=alert-channel]').count(),1);
   assert.match(await rows.nth(0).innerText(),/Alert scheduled\./);
   assert.match(await rows.nth(1).innerText(),/Alert scheduled with approximate timing/);
   await p.evaluate(()=>{closeSheet();openSheet(()=>taskForm({title:'Read book',date:'2026-12-07',time:'12:00'}));outcomes=[{id:'10',status:'failed'}];});

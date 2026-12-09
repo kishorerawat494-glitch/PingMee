@@ -37,6 +37,18 @@ public final class AlertDiagnostics {
             .append(state(c,AlertEngine.exact(c))).append('\n');
         body.append(copy(c,"Notifications: ","नोटिफिकेशन: ","Уведомления: "))
             .append(state(c,c.getSystemService(NotificationManager.class).areNotificationsEnabled())).append('\n');
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        AlertEngine.channel(c);AlarmMode.channel(c);
+        body.append(copy(c,"Reminder channel: ","रिमाइंडर चैनल: ","Канал напоминаний: "))
+            .append(channelState(c,manager.getNotificationChannel(AlertEngine.CHANNEL),false)).append('\n');
+        body.append(copy(c,"Alarm tone channel: ","अलार्म टोन चैनल: ","Канал будильника: "))
+            .append(channelState(c,manager.getNotificationChannel(AlarmMode.CHANNEL),true)).append('\n');
+        body.append(copy(c,"Full-screen alarms: ","फुल-स्क्रीन अलार्म: ","Полноэкранный будильник: "))
+            .append(state(c,AlarmMode.fullScreenAllowed(c))).append('\n');
+        android.media.AudioManager audio=c.getSystemService(android.media.AudioManager.class);
+        if(audio!=null)body.append(copy(c,"Alarm volume: ","अलार्म आवाज़: ","Громкость будильника: "))
+            .append(audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM)).append('/')
+            .append(audio.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM)).append('\n');
         body.append(copy(c,"Battery Saver: ","बैटरी सेवर: ","Экономия заряда: "))
             .append(state(c,p!=null&&p.isPowerSaveMode())).append("\n\n");
         JSONArray rows=read(c);
@@ -47,7 +59,22 @@ public final class AlertDiagnostics {
             body.append(" (").append(copy(c,"due ","समय ","срок ")).append(time(c,r.optLong("due"))).append(")\n");
         }
         new AlertDialog.Builder(activity).setTitle(copy(c,"Alarm diagnostics","अलार्म की जाँच","Диагностика будильника"))
-            .setMessage(body.toString().trim()).setPositiveButton(android.R.string.ok,null).show();
+            .setMessage(body.toString().trim())
+            .setNeutralButton(copy(c,"Alarm sound settings","अलार्म ध्वनि सेटिंग्स","Настройки звука"),(dialog,which)->{
+                try{activity.startActivity(new android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,c.getPackageName())
+                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,AlarmMode.CHANNEL));}
+                catch(RuntimeException ignored){}
+            }).setPositiveButton(android.R.string.ok,null).show();
+    }
+    private static String channelState(Context c,NotificationChannel channel,boolean tone){
+        if(channel==null||channel.getImportance()==NotificationManager.IMPORTANCE_NONE)
+            return copy(c,"Blocked","बंद","Заблокирован");
+        if(tone&&channel.getSound()==null)
+            return copy(c,"Silent tone; check channel settings","टोन बंद; चैनल सेटिंग जाँचें","Без звука; проверьте настройки");
+        if(channel.getImportance()<NotificationManager.IMPORTANCE_HIGH)
+            return copy(c,"Low importance","कम प्राथमिकता","Низкая важность");
+        return copy(c,"Enabled","चालू","Включен");
     }
     private static String time(Context c,long at){return DateFormat.getTimeFormat(c).format(new java.util.Date(at));}
     private static String state(Context c,boolean on){return on?copy(c,"On","चालू","Вкл."):copy(c,"Off","बंद","Выкл.");}

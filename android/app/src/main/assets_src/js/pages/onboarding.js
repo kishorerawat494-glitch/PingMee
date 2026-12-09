@@ -127,10 +127,10 @@ function introAction(action){
   paintIntro(false);$('introTask').focus();return;
  }
  if(action==='mic'&&introStep===3&&!isPreview){
-  if(introVoice){RemindNative.open('voice-finish','');return;}
+  if(introVoice){(isPreview?RemindNative.open('voice-finish',''):RemindNative.openBound('voice-finish','',db.actionBinding));return;}
   introVoice=true;
   $('introError').textContent=tCopy('Listening…');
-  const q=db.settings;RemindNative.open('voice',q.inputAuto?'auto:'+q.input:q.input);
+  const q=db.settings;(isPreview?RemindNative.open('voice',q.inputAuto?'auto:'+q.input:q.input):RemindNative.openBound('voice',q.inputAuto?'auto:'+q.input:q.input,db.actionBinding));
  }
 }
 function commitIntroReminder(form){

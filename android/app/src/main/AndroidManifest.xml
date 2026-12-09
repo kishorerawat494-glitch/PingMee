@@ -31,6 +31,8 @@
         </activity-alias>
         <activity android:name="com.pingmee.app.feature.reminder.alarm.AlarmReminderActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="${applicationId}.alarm" android:launchMode="singleTop" android:showWhenLocked="true" android:turnScreenOn="true"/>
         <service android:name="com.pingmee.app.feature.reminder.backup.ReminderBackupJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <activity android:name="com.pingmee.app.feature.family.alarm.FamilyAlarmActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="${applicationId}.familyalarm" android:launchMode="singleTop" android:showWhenLocked="true" android:turnScreenOn="true"/>
+        <service android:name="com.pingmee.app.feature.family.alarm.FamilyRefreshJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <receiver android:name="com.pingmee.app.feature.family.alarm.FamilyAlarmReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
@@ -49,5 +51,17 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
             </intent-filter>
         </receiver>
+    <receiver android:name="com.pingmee.app.feature.widget.ProductivityWidget" android:exported="false" android:label="PingMee Overview">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/ws08_productivity_widget_info"/>
+</receiver>
+<receiver android:name="com.pingmee.app.feature.widget.UpcomingRemindersWidget" android:exported="false" android:label="PingMee Upcoming">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/ws08_upcoming_widget_info"/>
+</receiver>
+<receiver android:name="com.pingmee.app.feature.widget.TodayTasksWidget" android:exported="false" android:label="PingMee Today">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/ws08_today_widget_info"/>
+</receiver>
     </application>
 </manifest>

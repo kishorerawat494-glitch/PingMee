@@ -3,6 +3,7 @@ package com.pingmee.app.feature.reminder.alarm;
 
 import com.pingmee.app.feature.reminder.data.NativeCopy;
 import com.pingmee.app.feature.reminder.data.ReminderStore;
+import com.pingmee.app.feature.reminder.data.PersonalAlarmMetadata;
 import android.app.*;
 import android.content.*;
 import android.media.AudioAttributes;
@@ -14,24 +15,25 @@ public final class AlarmMode {
     public static final String REMIND_AGAIN="com.pingmee.app.ALARM_FOLLOWUP";
     public static final String CHANNEL="selected-alarms-v1";
     public static final long INTERVAL=300_000L;
-    private static SharedPreferences prefs(Context c){return c.getSharedPreferences("alarm-mode",Context.MODE_PRIVATE);}
-    private static String mode(long id){return "mode:"+id;}
-    private static String voice(long id){return "voice:"+id;}
-    public static boolean voiceEnabled(Context c,long id){return prefs(c).getBoolean(voice(id),false);}
-    public static void selectVoice(Context c,long id,boolean voiceOnly){prefs(c).edit().putBoolean(voice(id),voiceOnly).apply();}
-    private static String spokenType(long id){return "spoken-type:"+id;}
-    public static boolean speakTypeWhenLocked(Context c,long id){return prefs(c).getBoolean(spokenType(id),false);}
-    public static void selectSpokenType(Context c,long id,boolean enabled){prefs(c).edit().putBoolean(spokenType(id),enabled).apply();}
-    private static String revision(long id){return "rev:"+id;}
-    private static String next(long id){return "next:"+id;}
-    public static boolean enabled(Context c,long id){return prefs(c).getBoolean(mode(id),false);}
-    public static boolean applies(Context c,ReminderStore.Reminder r){return r!=null&&r.eventType.isEmpty()&&enabled(c,r.id());}
+    private static PersonalAlarmMetadata meta(Context c,long id){
+        try(ReminderStore db=new ReminderStore(c)){var r=db.get(id);return r==null?PersonalAlarmMetadata.defaults():r.alarm;}catch(RuntimeException ex){return PersonalAlarmMetadata.defaults();}
+    }
+    public static boolean voiceEnabled(Context c,long id){return meta(c,id).voice();}
+    public static void selectVoice(Context c,long id,boolean voiceOnly){
+        try(ReminderStore db=new ReminderStore(c)){db.updateAlarm(id,a->new PersonalAlarmMetadata(a.alarm(),a.alarm()&&voiceOnly,a.spokenType(),a.fullScreen(),a.followupAt(),a.snoozedUntil()));}
+    }
+    public static boolean speakTypeWhenLocked(Context c,long id){return meta(c,id).spokenType();}
+    public static void selectSpokenType(Context c,long id,boolean enabled){
+        try(ReminderStore db=new ReminderStore(c)){db.updateAlarm(id,a->new PersonalAlarmMetadata(a.alarm(),a.voice(),a.alarm()&&enabled,a.fullScreen(),a.followupAt(),a.snoozedUntil()));}
+    }
+    public static boolean enabled(Context c,long id){return meta(c,id).alarm();}
+    public static boolean applies(Context c,ReminderStore.Reminder r){return r!=null&&r.eventType.isEmpty()&&r.alarm.alarm();}
     public static void select(Context c,long id,boolean enabled){
-        if(enabled)prefs(c).edit().putBoolean(mode(id),true).apply();
-        else {stop(c,id);prefs(c).edit().remove(mode(id)).remove(voice(id)).remove(spokenType(id)).apply();}
+        try(ReminderStore db=new ReminderStore(c)){db.updateAlarm(id,a->new PersonalAlarmMetadata(enabled,enabled&&a.voice(),enabled&&a.spokenType(),a.fullScreen(),enabled?a.followupAt():0,a.snoozedUntil()));}
+        if(!enabled)suspend(c,id);
     }
     public static boolean awaiting(Context c,ReminderStore.Reminder r){
-        return applies(c,r)&&"notified".equals(r.state())&&prefs(c).getInt(revision(r.id()),0)==r.rev();
+        return applies(c,r)&&r.alarm.shouldRearm(r.state(),System.currentTimeMillis());
     }
     public static void channel(Context c){
         NotificationChannel ch=new NotificationChannel(CHANNEL,NativeCopy.text(c,"Alarm mode"),NotificationManager.IMPORTANCE_HIGH);
@@ -61,17 +63,18 @@ public final class AlarmMode {
     public static void markDelivered(Context c,ReminderStore.Reminder r){
         if(!applies(c,r))return;
         long at=System.currentTimeMillis()+INTERVAL;
-        prefs(c).edit().putInt(revision(r.id()),r.rev()).putLong(next(r.id()),at).commit();
-        try{arm(c,r,at);}catch(RuntimeException ignored){}
+        try(ReminderStore db=new ReminderStore(c)){
+            var active=db.get(r.id());if(active==null||active.rev()!=r.rev()||!active.owner.equals(r.owner)||!"notified".equals(active.state()))return;
+            if(!db.updateAlarm(r.id(),a->new PersonalAlarmMetadata(a.alarm(),a.voice(),a.spokenType(),a.fullScreen(),at,0)))return;
+            var latest=db.get(r.id());if(latest!=null&&latest.rev()==r.rev()&&latest.owner.equals(r.owner))arm(c,latest,at);
+        }catch(RuntimeException ignored){}
     }
     public static void rearm(Context c,ReminderStore.Reminder r,long now){
         if(!awaiting(c,r))return;
-        long when=prefs(c).getLong(next(r.id()),0L);
-        if(when>0)try{arm(c,r,Math.max(now+250L,when));}catch(RuntimeException ignored){}
+        // Re-arm only a notified occurrence owned by the active account; late follow-ups may fire promptly.
+        long when=r.alarm.followupAt();if(when>0)try{arm(c,r,Math.max(now+250L,when));}catch(RuntimeException ignored){}
     }
-    public static boolean isEarly(Context c,ReminderStore.Reminder r,long now){
-        return now+1000L<prefs(c).getLong(next(r.id()),0L);
-    }
+    public static boolean isEarly(Context c,ReminderStore.Reminder r,long now){return now+1000L<r.alarm.followupAt();}
     private static void arm(Context c,ReminderStore.Reminder r,long when){
         if(!AlertEngine.allowedFor(c,r))return;
         AlarmManager manager=c.getSystemService(AlarmManager.class);
@@ -83,7 +86,11 @@ public final class AlarmMode {
         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,pending);
     }
     public static void stop(Context c,long id){
-        prefs(c).edit().remove(revision(id)).remove(next(id)).commit();
+        // Follow-up and snooze state is updated transactionally by ReminderStore, not by OS cancellation.
+        suspend(c,id);
+    }
+    /** Cancel OS delivery without erasing this reminder’s saved follow-up state. */
+    public static void suspend(Context c,long id){
         PendingIntent pending=AlertEngine.intent(c,REMIND_AGAIN,id,0,PendingIntent.FLAG_NO_CREATE);
         if(pending!=null){c.getSystemService(AlarmManager.class).cancel(pending);pending.cancel();}
     }

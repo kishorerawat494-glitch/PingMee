@@ -7,6 +7,16 @@ import java.util.regex.*;
 
 /** Offline planner. No external service or transcript log. */
 public final class SmartPlanner {
+    /** Order-independent fingerprint of the exact schedule read by the UI. No private titles or transcript are included. */
+    public static String scheduleVersion(Collection<String> rows){
+        List<String> sorted=new ArrayList<>(rows);Collections.sort(sorted);
+        try{
+            java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+            for(String row:sorted){byte[] bytes=row.getBytes(java.nio.charset.StandardCharsets.UTF_8);digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());digest.update(bytes);}
+            StringBuilder result=new StringBuilder(64);for(byte v:digest.digest())result.append(String.format(Locale.ROOT,"%02x",v&255));return result.toString();
+        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+    public static boolean sameSchedule(String expected,String actual){return expected!=null&&expected.matches("[0-9a-f]{64}")&&expected.equals(actual);}
     public static final class Result {
         public final String kind, title, question;
         public final LocalDate day;

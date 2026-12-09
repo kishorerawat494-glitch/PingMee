@@ -23,7 +23,7 @@ public final class TaskRealtime {
     private final AtomicInteger refs=new AtomicInteger();
     private final AtomicBoolean ticking=new AtomicBoolean();
     private volatile WebSocketClient ws;
-    private volatile String owner="",lastToken="";
+    private volatile String owner="",lastToken="",sessionBinding="";
     private volatile boolean stopped=true;
     private volatile long connectAt=0;
     private volatile int epoch=0;
@@ -31,7 +31,7 @@ public final class TaskRealtime {
     public void start(){stopped=false;tick();}
     public void stop(){
         stopped=true;epoch++;ui.removeCallbacks(pull);
-        WebSocketClient old=ws;ws=null;owner="";lastToken="";
+        WebSocketClient old=ws;ws=null;owner="";lastToken="";sessionBinding="";
         if(old!=null)old.close();
     }
     public void close(){stop();executor.shutdownNow();}
@@ -41,14 +41,16 @@ public final class TaskRealtime {
         try{executor.execute(()->{
             try{
                 if(stopped||life!=epoch)return;
-                String acct=auth.backupOwner();
-                if(!acct.matches("[0-9a-f-]{36}")){closeSocket();return;}
+                var session=auth.personalSyncSessionV4();
+                if(session==null){closeSocket();return;}
+                String acct=session.owner(),binding=auth.sessionBinding();
+                if(binding.isEmpty()||!auth.personalSyncCurrentV4(session)){closeSocket();return;}
                 URI backend=URI.create(auth.projectEndpoint());
                 if(!"https".equals(backend.getScheme())||!"jqaxymcmurmrfxzcezfv.supabase.co".equals(backend.getHost()))return;
-                String token=auth.assistantAccessToken();
-                if(token.isEmpty()||stopped||life!=epoch||!acct.equals(auth.backupOwner()))return;
+                String token=session.token();
+                if(token.isEmpty()||stopped||life!=epoch||!binding.equals(auth.sessionBinding())||!acct.equals(auth.backupOwner()))return;
                 WebSocketClient current=ws;
-                if(current!=null&&acct.equals(owner)&&current.isOpen()){
+                if(current!=null&&acct.equals(owner)&&binding.equals(sessionBinding)&&current.isOpen()){
                     send(current,"phoenix","heartbeat",new JSONObject());
                     if(!token.equals(lastToken)){
                         send(current,"realtime:pingmee.tasks."+acct,"access_token",new JSONObject().put("access_token",token));
@@ -56,7 +58,7 @@ public final class TaskRealtime {
                     }
                     return;
                 }
-                if(current!=null&&acct.equals(owner)&&System.currentTimeMillis()-connectAt<20_000L&&!current.isClosed())return;
+                if(current!=null&&acct.equals(owner)&&binding.equals(sessionBinding)&&System.currentTimeMillis()-connectAt<20_000L&&!current.isClosed())return;
                 closeSocket();
                 connectAt=System.currentTimeMillis();
                 String key=URLEncoder.encode(auth.publishableKey(),StandardCharsets.UTF_8.name());
@@ -65,7 +67,7 @@ public final class TaskRealtime {
                 WebSocketClient client=new WebSocketClient(uri){
                     @Override protected void onSetSSLParameters(SSLParameters p){p.setEndpointIdentificationAlgorithm("HTTPS");}
                     @Override public void onOpen(ServerHandshake handshake){
-                        if(stopped||life!=epoch||ws!=this){close();return;}
+                        if(stopped||life!=epoch||ws!=this||!binding.equals(auth.sessionBinding())){close();return;}
                         try{
                             JSONObject watched=new JSONObject().put("event","*").put("schema","public")
                                 .put("table","pingmee_realtime_task_signal").put("filter","account_id=eq."+acct);
@@ -75,7 +77,7 @@ public final class TaskRealtime {
                         }catch(Exception error){close();}
                     }
                     @Override public void onMessage(String text){
-                        if(stopped||life!=epoch||ws!=this||text.length()>16_384)return;
+                        if(stopped||life!=epoch||ws!=this||!binding.equals(auth.sessionBinding())||text.length()>16_384)return;
                         try{
                             JSONObject frame=new JSONObject(text);
                             if(!topic.equals(frame.optString("topic")))return;
@@ -92,13 +94,13 @@ public final class TaskRealtime {
                     @Override public void onError(Exception e){}
                 };
                 if(stopped||life!=epoch)return;
-                owner=acct;lastToken=token;ws=client;client.connect();
+                owner=acct;lastToken=token;sessionBinding=binding;ws=client;client.connect();
             }catch(Exception ignored){/* periodic pull still catches up */}
             finally{ticking.set(false);}
         });}catch(java.util.concurrent.RejectedExecutionException ignored){ticking.set(false);}
     }
     private void closeSocket(){
-        WebSocketClient old=ws;ws=null;owner="";lastToken="";
+        WebSocketClient old=ws;ws=null;owner="";lastToken="";sessionBinding="";
         if(old!=null)old.close();
     }
     private void send(WebSocketClient client,String topic,String event,JSONObject payload)throws Exception{

@@ -9,7 +9,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         try(ReminderStore db=new ReminderStore(c)) {
             if(Intent.ACTION_BOOT_COMPLETED.equals(action)||Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 ||Intent.ACTION_TIME_CHANGED.equals(action)||Intent.ACTION_TIMEZONE_CHANGED.equals(action)
-                ||"android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED".equals(action)) { AlertEngine.reconcile(c,db); return; }
+                ||"android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED".equals(action)) { AlertEngine.reconcile(c,db); com.pingmee.app.feature.widget.WidgetLifecycle.invalidate(c); final PendingResult result=goAsync();com.pingmee.app.feature.widget.WidgetLifecycle.refreshFromStore(c,()->{if(result!=null)result.finish();});return; }
             ReminderStore.Reminder r=db.get(i.getLongExtra("id",-1));
             if(r==null||r.rev()!=i.getIntExtra("rev",-1)||r.state().equals("done"))return;
             if(AlarmMode.REMIND_AGAIN.equals(action)){
@@ -40,18 +40,19 @@ public final class ReminderReceiver extends BroadcastReceiver {
                         }
                     }
                     catch(SecurityException ignored){
-                        ReminderStore.Reminder failed=db.get(r.id());
-                        if(failed!=null&&failed.rev()==r.rev())db.transition(failed,"missed");
+                        AlertEngine.deliveryFailed(c,db,r);
                     }
                 }else {
                     AlertDiagnostics.record(c,"blocked",r.due());
-                    if(r.repeat.equals("Once"))db.transition(r,"missed");
-                    else AlertEngine.advance(c,db,r);
+                    if(r.repeat.equals("Once")){
+                        if(db.transition(r,"missed"))AlertEngine.clear(c,r.id());
+                    }else AlertEngine.advance(c,db,r);
                 }
             }else if(r.state().equals("notified")&&AlertEngine.DONE.equals(action)){
-                AlertEngine.advance(c,db,r);
+                long now=System.currentTimeMillis();long next="Once".equals(r.repeat)?r.due():AlertEngine.nextAfter(r,Math.max(r.due(),now));
+                if(db.completeExplicit(r,i.getStringExtra("ws08_binding"),next,now)){AlertEngine.clear(c,r.id());if(!"Once".equals(r.repeat))AlertEngine.schedule(c,db.get(r.id()));}
             }else if(r.state().equals("notified")&&AlertEngine.SNOOZE.equals(action)){
-                if(db.setNext(r,r.title(),System.currentTimeMillis()+AlertEngine.SNOOZE_MS,r.repeat,r.anchor,r.zone,r.priority)){
+                if(db.snooze(r,System.currentTimeMillis()+AlertEngine.SNOOZE_MS)){
                     AlertEngine.clear(c,r.id());AlertEngine.schedule(c,db.get(r.id()));
                 }
             }

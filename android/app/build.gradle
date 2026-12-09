@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
 plugins {
     id 'com.android.application' version '8.9.1'
     id 'com.google.gms.google-services' version '4.6.0' apply false
@@ -12,6 +15,9 @@ if (!firebaseConfig.isFile() && privateFirebaseConfig.isFile()) {
     }
 }
 def hasFirebaseConfig = firebaseConfig.isFile()
+if (providers.gradleProperty('requireFirebase').orNull == 'true' && !hasFirebaseConfig) {
+    throw new org.gradle.api.GradleException('Firebase-enabled verification requires the private PingMee google-services.json.')
+}
 if (hasFirebaseConfig) {
     def cfg = new groovy.json.JsonSlurper().parse(firebaseConfig)
     if (cfg.project_info?.project_id != 'pingmee-d2876' ||
@@ -21,12 +27,27 @@ if (hasFirebaseConfig) {
     apply plugin: 'com.google.gms.google-services'
 }
 def versionPropsFile = file('../version.properties')
-def versionProps = new Properties()
-if (versionPropsFile.isFile()) {
-    versionPropsFile.withInputStream { versionProps.load(it) }
+def readAppVersion = {
+    if (!versionPropsFile.isFile()) {
+        throw new org.gradle.api.GradleException(
+                "Missing ${versionPropsFile}. Restore android/version.properties from the master source.")
+    }
+
+    // Match the canonical two-key format used by tools/verify-package.py.
+    def raw = versionPropsFile.getText('UTF-8').replace('\r\n', '\n')
+    def matcher = raw =~ /\AVERSION_CODE=([1-9][0-9]{0,9})\nVERSION_NAME=([0-9]+\.[0-9]+\.[0-9]+)\n?\z/
+    if (!matcher.matches()) {
+        throw new org.gradle.api.GradleException('Invalid canonical version.properties format.')
+    }
+    def code = matcher.group(1)
+    def name = matcher.group(2)
+    if (!code.isInteger() || code.toLong() > 2100000000L || !name.tokenize('.').last().isInteger()) {
+        throw new org.gradle.api.GradleException('Canonical version is outside the supported range.')
+    }
+
+    [code: code.toInteger(), name: name]
 }
-def appVersionCode = (versionProps.getProperty('VERSION_CODE') ?: '96').toInteger()
-def appVersionName = (versionProps.getProperty('VERSION_NAME') ?: '0.13.67').toString().trim()
+def appVersion = readAppVersion()
 
 android {
     namespace 'com.pingmee.app'
@@ -35,8 +56,8 @@ android {
         applicationId 'com.pingmee.app'
         minSdk 26
         targetSdk 36
-        versionCode appVersionCode
-        versionName appVersionName
+        versionCode appVersion.code
+        versionName appVersion.name
     }
     buildFeatures {
         buildConfig true
@@ -79,16 +100,31 @@ tasks.register('bumpVersion') {
     group = 'versioning'
     description = 'Increments VERSION_CODE by 1 and patch of VERSION_NAME in android/version.properties'
     doLast {
-        def propsFile = file('../version.properties')
-        def props = new Properties()
-        if (propsFile.isFile()) {
-            propsFile.withInputStream { props.load(it) }
+        def current = readAppVersion()
+        def parts = current.name.tokenize('.')
+        int currentPatch = parts[2].toInteger()
+        if (current.code >= 2100000000 || currentPatch == Integer.MAX_VALUE) {
+            throw new org.gradle.api.GradleException(
+                    "Version increment exceeds the integer range in ${versionPropsFile}.")
         }
-        int nextCode = (props.getProperty('VERSION_CODE') ?: '96').toInteger() + 1
-        def parts = (props.getProperty('VERSION_NAME') ?: '0.13.67').trim().tokenize('.')
-        int patch = parts.size() >= 3 ? parts[2].toInteger() + 1 : 1
-        String nextName = "${parts[0]}.${parts[1]}.${patch}"
-        propsFile.text = "VERSION_CODE=${nextCode}\nVERSION_NAME=${nextName}\n"
+        int nextCode = current.code + 1
+        int patch = currentPatch + 1
+        def nextName = "${parts[0]}.${parts[1]}.${patch}"
+        def tmp = Files.createTempFile(versionPropsFile.parentFile.toPath(), '.version-', '.tmp')
+        try {
+            tmp.toFile().setText("VERSION_CODE=${nextCode}\nVERSION_NAME=${nextName}\n", 'UTF-8')
+            Files.move(tmp, versionPropsFile.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(tmp)
+        }
         println "Bumped PingMee version to ${nextName} (build ${nextCode})"
+    }
+}
+
+// The configured variant version is captured before task execution; do not build
+// an APK in the same invocation as a version bump.
+gradle.taskGraph.whenReady { graph ->
+    if (graph.hasTask(':app:bumpVersion') && graph.allTasks.size() != 1) {
+        throw new org.gradle.api.GradleException('Run :app:bumpVersion alone, then invoke the build separately.')
     }
 }

@@ -31,5 +31,5 @@ function planPage(){
 
 function showDay(day){
  const list=sorted(tasks.filter(x=>x.date===day&&!x.done));
- openSheet(()=>{deck={day,list,history:[]};renderDeck()});
+ openSheet(()=>{deck={day,list,history:[],binding:db.actionBinding};renderDeck()});
 }

@@ -26,12 +26,21 @@ public final class GeminiReminderTurn {
         JSONObject call=list.getJSONObject(0);
         if(!"submit_reminder_turn".equals(call.optString("name")))throw new IllegalArgumentException();
         JSONObject args=call.getJSONObject("args");
+        if((args.has("instruction")&&!(args.opt("instruction") instanceof String))||(args.has("question")&&!(args.opt("question") instanceof String)))throw new IllegalArgumentException();
         String instruction=args.optString("instruction").strip(),question=args.optString("question").strip();
         if(instruction.isEmpty()==question.isEmpty()||instruction.length()>1800||question.length()>170)throw new IllegalArgumentException();
         return instruction.isEmpty()?new JSONObject().put("question",question):new JSONObject().put("instruction",instruction);
     }
     public static JSONObject run(AuthGateway auth,String text) throws Exception {
-        GeminiSession session=GeminiSession.open(auth,"reminder","");
+        return run(auth,text,auth==null?"":auth.familyOwner());
+    }
+    public static JSONObject run(AuthGateway auth,String text,String owner) throws Exception {
+        return run(auth,text,owner,()->true);
+    }
+    public static JSONObject run(AuthGateway auth,String text,String owner,java.util.function.BooleanSupplier consent) throws Exception {
+        if(!consent.getAsBoolean()||!GeminiSession.sameOwner(auth,owner))return null;
+        GeminiSession session=GeminiSession.open(auth,"reminder","",owner);
+        if(!consent.getAsBoolean()||!GeminiSession.sameOwner(auth,owner))return null;
         URI url=URI.create(GeminiSession.WS+"?access_token="+URLEncoder.encode(session.token,StandardCharsets.UTF_8.name()));
         CountDownLatch done=new CountDownLatch(1);
         AtomicReference<JSONObject> answer=new AtomicReference<>();
@@ -40,12 +49,13 @@ public final class GeminiReminderTurn {
         String sendText=new JSONObject().put("realtimeInput",new JSONObject().put("text",text)).toString();
         WebSocketClient client=new WebSocketClient(url){
             @Override protected void onSetSSLParameters(SSLParameters params){params.setEndpointIdentificationAlgorithm("HTTPS");}
-            @Override public void onOpen(ServerHandshake handshake){send(setup);}
+            @Override public void onOpen(ServerHandshake handshake){if(consent.getAsBoolean()&&GeminiSession.sameOwner(auth,owner))send(setup);else close();}
             @Override public void onMessage(String raw){
-                if(raw.length()>512_000){done.countDown();return;}
+                if(!consent.getAsBoolean()||!GeminiSession.sameOwner(auth,owner)||raw.length()>512_000){done.countDown();return;}
                 try{
                     JSONObject f=new JSONObject(raw);
-                    if(f.has("setupComplete")&&submitted.compareAndSet(false,true)){send(sendText);return;}
+                    if(f.has("setupComplete")&&submitted.compareAndSet(false,true)){synchronized(auth){GeminiSession.requireOwner(auth,owner);if(!consent.getAsBoolean()){done.countDown();return;}send(sendText);}return;}
+                    if(!submitted.get())return;
                     JSONObject value=parseToolFrame(f);
                     if(value!=null){answer.compareAndSet(null,value);done.countDown();return;}
                     JSONObject body=f.optJSONObject("serverContent");
@@ -62,7 +72,7 @@ public final class GeminiReminderTurn {
         try{
             client.connect();
             done.await(10,TimeUnit.SECONDS);
-            return answer.get();
+            return consent.getAsBoolean()&&GeminiSession.sameOwner(auth,owner)?answer.get():null;
         }finally{client.close();}
     }
 }

@@ -1,37 +1,35 @@
 package com.pingmee.app.feature.family.push;
 
-import android.util.Log;
+import com.pingmee.app.feature.auth.AuthGateway;
+import com.pingmee.app.feature.family.alarm.FamilyPushSettings;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
-import com.pingmee.app.feature.family.alarm.FamilyAlarmReceiver;
+import com.pingmee.app.feature.family.alarm.FamilyRefreshJob;
+import com.pingmee.app.feature.family.alarm.FamilyDeliveryPolicy;
 
 /**
  * Handles background FCM data messages for Family assignments when the app is closed or killed.
  * Registered only in the conditional `firebase` sourceSet when google-services.json is present.
  */
 public final class FamilyMessagingService extends FirebaseMessagingService {
-    private static final String TAG = "PingMeeFamilyPush";
+    private boolean optedIn(){if(!AuthGateway.STAGED_CLOUD_ENABLED)return false;try(AuthClose ignored=new AuthClose(this)){return FamilyPushSettings.consent(this,ignored.auth.familyOwner())!=null;}}
+    private static final class AuthClose implements AutoCloseable {
+        final AuthGateway auth;AuthClose(android.content.Context c){auth=new AuthGateway(c);}
+        public void close(){auth.close();}
+    }
 
     @Override
     public void onNewToken(String token) {
         super.onNewToken(token);
-        if (token == null || token.isEmpty()) return;
-        // Opt-in is enforced via firebase_messaging_auto_init_enabled=false;
-        // token refresh only fires after the user explicitly enables Family messaging.
-        Log.d(TAG, "FCM token refreshed for opted-in Family user");
+        if (!AuthGateway.STAGED_CLOUD_ENABLED || token == null || token.isEmpty()) return;
+        try(AuthClose account=new AuthClose(this)){FamilyPushSettings.tokenChanged(this,account.auth.familyOwner());}
     }
 
     @Override
     public void onMessageReceived(RemoteMessage message) {
         super.onMessageReceived(message);
-        if (message == null || message.getData().isEmpty()) return;
-        // Trigger FamilyAlarmReceiver reconcile/sync on background thread
-        try {
-            android.content.Intent syncIntent = new android.content.Intent(this, FamilyAlarmReceiver.class)
-                    .setAction(android.content.Intent.ACTION_TIME_CHANGED);
-            sendBroadcast(syncIntent);
-        } catch (Exception e) {
-            Log.w(TAG, "Failed to dispatch family background alarm sync", e);
-        }
+        // Data-only message is a wake-up signal, never a source of task content or permissions.
+        if(optedIn()&&message!=null&&FamilyDeliveryPolicy.signal(message.getData()))FamilyRefreshJob.enqueue(this);
     }
+    @Override public void onDeletedMessages(){if(optedIn())FamilyRefreshJob.enqueue(this);}
 }

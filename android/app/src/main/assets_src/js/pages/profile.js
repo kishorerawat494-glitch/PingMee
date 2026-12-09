@@ -23,6 +23,7 @@ window.familyResult=(tag,res,error)=>{
 function profileCompletionPill(){
  const d=ownDetails();
  const filled=[Boolean(d.name),Boolean(d.email),Boolean(d.phone),validCountry(d.country)].filter(Boolean).length;
+ if(filled===4||(!d.name&&!validCountry(d.country)?false:false)){}
  const missing=!d.name?'profileName':!validCountry(d.country)?'profileCountry':!d.phone?'profilePhone':'';
  if(!missing)return '';
  const pct=Math.round((filled/4)*100);
@@ -35,8 +36,8 @@ function profileCompletionPill(){
 function profilePage(){
  const signedIn=authState().signedIn===true;
  const familyIcon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="2.6"/><path d="M3.8 18v-1.5c0-2.2 2.3-3.7 5.2-3.7s5.2 1.5 5.2 3.7V18M15.5 5.5a2.5 2.5 0 0 1 0 5m1.1 3.1c2.4.5 3.6 1.7 3.6 3.1V18"/></svg>`;
- return `<div class="profile-refresh"><div class="page-head profile-head">${profileBack('backProfile')}${heading(languageCode==='en'?'My Profile':ui2(0),'')}${signedIn?authEntryButtons():''}</div>
- ${accountCard()}${signedIn?profileCompletionPill():''}${signedIn?profileInfoCard():''}
+ return `<div class="profile-refresh"><div class="page-head profile-head">${profileBack('backProfile')}${heading(languageCode==='en'?'My Profile':ui2(0),'')}</div>
+ ${accountCard()}${signedIn?profileCompletionPill():''}${signedIn&&typeof RemindNative.reminderBackupBound==='function'?`<section class="profile-card"><h3>${esc(rcopy('Reminder backup','रिमाइंडर बैकअप'))}</h3><p class="small" role="status">${esc(db.reminderBackupStatus||rcopy('Back up reminders for your next phone','अगले फ़ोन के लिए रिमाइंडर सहेजें'))}</p><button type="button" class="btn soft" id="toggleReminderBackup" ${db.stagedCloudEnabled===false?'disabled':''}>${esc(db.reminderBackupEnabled?rcopy('Pause backup','बैकअप रोकें'):rcopy('Enable backup','बैकअप चालू करें'))}</button></section>`:''}
  <section class="profile-footer">
  ${familyAvailable()?`<button type="button" class="profile-link" id="openFamily">
  <span class="profile-row-icon" aria-hidden="true">${familyIcon}</span><span class="profile-row-label">${esc(familyText('Family','परिवार'))}<small class="profile-row-note">${esc(familyText('Share reminders','रिमाइंडर साझा करें'))}</small></span>
@@ -51,9 +52,6 @@ function profileSettingsPanel(){
   <section class="settings-alerts pcard" aria-labelledby="settingsAlertsHeading"><h3 id="settingsAlertsHeading">${esc(ui2(1))}</h3>
   ${permissionStrip(true)||`<p class="small">${esc(rcopy('Alerts are on.','अलर्ट चालू हैं।'))}</p>`}
   ${tools?`<div class="settings-alert-actions">${tools}</div>`:''}</section>
-  ${authState().signedIn&&db.reminderBackupEnabled===false&&typeof RemindNative.reminderBackup==='function'?`<section class="pcard">
-   <p class="small">${esc(rcopy('Task sync is paused.','टास्क सिंक रुका हुआ है।'))}</p>
-   <button type="button" class="btn soft" id="toggleReminderBackup">${esc(rcopy('Resume sync','सिंक चालू करें'))}</button></section>`:''}
   <section class="settings-preferences" aria-label="${esc(rcopy('Language and voice','भाषा और आवाज़'))}">${refSettingsLinks()}</section>
   ${feedbackSettingsCard()}</div>`;
 }
@@ -74,9 +72,10 @@ function appGuideSheet(){
  sheetHtml(rcopy('How to use PingMee','PingMee कैसे इस्तेमाल करें'),`<div class="guide-list">${steps.map(([ic,title,desc])=>`<article class="guide-step"><span class="guide-step-icon" aria-hidden="true">${layoutIcon(ic)}</span><div><h4>${esc(title)}</h4><p>${esc(desc)}</p></div></article>`).join('')}</div><div class="buttons"><button type="button" class="btn art-primary" id="guideTrySpeak">${layoutIcon('mic')}${esc(rcopy('Try Speak Orb','स्पीक ऑर्ब आज़माएँ'))}</button><button type="button" class="btn soft" id="replayAppTour">${esc(introText(23))}</button></div>`);
 }
 function editProfile(){
+ const a=authState();if(!isPreview&&(!a.profileBinding||db.profileDetails?._binding!==a.profileBinding)){notify(tCopy('Account changed. Reopen your profile.'));return;}
  const d=ownDetails();
  const field=(id,label,control)=>`<div class="profile-edit-field"><label for="${id}">${esc(label)}</label>${control}</div>`;
- sheetHtml(ui2(2),`<form id="profileForm">
+ sheetHtml(ui2(2),`<form id="profileForm"><input type="hidden" name="profileBinding" value="${esc(authState().profileBinding||'')}">
  ${field('profileName',profileFullName(),`<input id="profileName" name="name" dir="auto" maxlength="60" autocomplete="name" value="${esc(d.name)}">`)}
  ${d.email?field('profileEmail',tCopy('Email address'),`<input id="profileEmail" type="email" value="${esc(d.email)}" readonly>`):''}
  ${field('profilePhone',rcopy('Phone number (optional)','फ़ोन नंबर (वैकल्पिक)'),`<input id="profilePhone" name="phone" type="tel" dir="ltr" maxlength="30" autocomplete="tel" value="${esc(d.phone)}">`)}

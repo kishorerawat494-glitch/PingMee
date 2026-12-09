@@ -14,8 +14,11 @@ public final class SoftSpeech {
     private SoftSpeech() {}
 
     public static boolean selectVoice(TextToSpeech tts, Locale locale, String preferred) {
+        return selectVoice(tts,locale,preferred,"Auto");
+    }
+    public static boolean selectVoice(TextToSpeech tts, Locale locale, String preferred, String style) {
         Set<Voice> voices = tts.getVoices();
-        if (voices == null) return false;
+        if (voices == null || locale == null) return false;
 
         ArrayList<Voice> eligible = new ArrayList<>();
         for (Voice voice : voices) {
@@ -30,14 +33,16 @@ public final class SoftSpeech {
         // Never silently substitute a cloud voice or a different language. Preserve
         // the chosen voice when it supports this language; then prefer the accent.
         eligible.sort(Comparator
-                .comparingInt((Voice voice) -> voice.getName().equals(preferred) ? 0 : 1)
+                .comparingInt((Voice voice) -> VoicePreferenceRules.matchesStyle(voice.getName(),style) ? 0 : 1)
+                .thenComparingInt(voice -> voice.getName().equals(preferred) ? 0 : 1)
                 .thenComparingInt(voice -> localeRank(locale, voice.getLocale()))
                 .thenComparing(Comparator.comparingInt(Voice::getQuality).reversed())
                 .thenComparingInt(Voice::getLatency)
                 .thenComparing(Voice::getName));
 
         for (Voice voice : eligible) {
-            if (tts.setVoice(voice) == TextToSpeech.SUCCESS) return true;
+            try { if (tts.setVoice(voice) == TextToSpeech.SUCCESS) return true; }
+            catch (RuntimeException unavailable) { /* Try the next installed same-language voice. */ }
         }
         return false;
     }
@@ -53,8 +58,7 @@ public final class SoftSpeech {
     }
 
     public static Bundle configure(TextToSpeech tts, double preferredRate, boolean assistantReply) {
-        double rate = Double.isFinite(preferredRate) ? preferredRate : 0.95;
-        tts.setSpeechRate((float) Math.max(0.75, Math.min(1.25, rate)));
+        tts.setSpeechRate(VoicePreferenceRules.rate(preferredRate));
         tts.setPitch(assistantReply ? 0.96f : 1f);
         if (!assistantReply) return null;
 

@@ -1,98 +1,53 @@
 package com.pingmee.app.feature.reminder.backup;
-
-
 import com.pingmee.app.feature.auth.AuthGateway;
 import com.pingmee.app.feature.reminder.alarm.AlertEngine;
 import com.pingmee.app.feature.reminder.data.ReminderStore;
-import android.app.job.JobInfo;
-import android.app.job.JobParameters;
-import android.app.job.JobScheduler;
-import android.app.job.JobService;
-import android.content.ComponentName;
-import android.content.Context;
-import android.content.SharedPreferences;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
-import java.util.UUID;
+import android.app.job.*;
+import android.content.*;
+import android.net.*;
+import android.os.*;
+import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** A single persistent background retry. No foreground service, notification, or exact alarm. */
+/** Reuses existing registered JobService; periodic catch-up plus immediate durable retry. */
 public final class ReminderBackupJob extends JobService {
-    private static final int JOB_ID=0x504d5359;
+    private static final int JOB_ID=0x504d5359, PERIODIC_ID=0x504d535a;
     private static final Object SCHEDULE_LOCK=new Object();
-    private Run current;
-    private static final class Run {
-        final JobParameters params;
-        final String generation;
-        final AtomicBoolean stopped=new AtomicBoolean();
-        Run(JobParameters params,String generation){this.params=params;this.generation=generation;}
-    }
-    private static SharedPreferences prefs(Context context){return context.getSharedPreferences(ReminderBackup.PREFS,Context.MODE_PRIVATE);}
-    public static boolean online(Context context){
-        try{
-            ConnectivityManager manager=context.getSystemService(ConnectivityManager.class);
-            Network network=manager==null?null:manager.getActiveNetwork();
-            NetworkCapabilities caps=network==null?null:manager.getNetworkCapabilities(network);
-            return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-        }catch(RuntimeException ignored){return false;}
-    }
-    public static void enqueueChange(Context context){
-        try{
-            SharedPreferences p=prefs(context);
-            if(!p.getBoolean("enabled",false)&&p.getString("consent","").isEmpty())return;
-            p.edit().putString("generation",UUID.randomUUID().toString()).apply();
-            enqueue(context);
-        }catch(RuntimeException ignored){}
-    }
-    public static void enqueue(Context context){
+    private final HashMap<Integer,Run> runs=new HashMap<>();
+    private static final class Run {final JobParameters params;final AtomicBoolean stopped=new AtomicBoolean();Run(JobParameters p){params=p;}}
+    public static boolean online(Context c){try{ConnectivityManager m=c.getSystemService(ConnectivityManager.class);Network n=m==null?null:m.getActiveNetwork();NetworkCapabilities caps=n==null?null:m.getNetworkCapabilities(n);return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);}catch(RuntimeException ex){return false;}}
+    private static boolean requested(Context c){AuthGateway a=new AuthGateway(c.getApplicationContext());try{return ReminderBackup.enabled(c,a.backupOwner());}finally{a.close();}}
+    public static void enqueueChange(Context c){enqueue(c);}
+    public static void enqueue(Context c){schedule(c,JOB_ID,false);}
+    public static void ensurePeriodic(Context c){schedule(c,PERIODIC_ID,true);}
+    private static void schedule(Context c,int id,boolean periodic){
         try{synchronized(SCHEDULE_LOCK){
-            SharedPreferences p=prefs(context);
-            if((!p.getBoolean("enabled",false)&&p.getString("consent","").isEmpty())||p.getBoolean("conflict",false))return;
-            if(p.getString("consent","").isEmpty()&&p.contains("saved_generation")&&p.getString("generation","").equals(p.getString("saved_generation","-")))return;
-            JobScheduler scheduler=context.getSystemService(JobScheduler.class);
-            if(scheduler==null||scheduler.getPendingJob(JOB_ID)!=null)return;
-            scheduler.schedule(new JobInfo.Builder(JOB_ID,new ComponentName(context,ReminderBackupJob.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
-                .setBackoffCriteria(30000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build());
+            if(!requested(c))return;
+            JobScheduler scheduler=c.getSystemService(JobScheduler.class);if(scheduler==null||scheduler.getPendingJob(id)!=null)return;
+            JobInfo.Builder b=new JobInfo.Builder(id,new ComponentName(c,ReminderBackupJob.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true);
+            if(periodic)b.setPeriodic(15*60*1000L);else b.setBackoffCriteria(30000,JobInfo.BACKOFF_POLICY_EXPONENTIAL);
+            scheduler.schedule(b.build());
         }}catch(RuntimeException ignored){}
     }
-    public static void cancel(Context context){
-        try{
-            JobScheduler scheduler=context.getSystemService(JobScheduler.class);
-            if(scheduler!=null)scheduler.cancel(JOB_ID);
-        }catch(RuntimeException ignored){}
-    }
+    public static void cancel(Context c){try{synchronized(SCHEDULE_LOCK){JobScheduler s=c.getSystemService(JobScheduler.class);if(s!=null){s.cancel(JOB_ID);s.cancel(PERIODIC_ID);}}}catch(RuntimeException ignored){}}
     @Override public boolean onStartJob(JobParameters params){
-        Run run=new Run(params,prefs(this).getString("generation",""));current=run;
+        if(!requested(this))return false;
+        Run run=new Run(params);Run previous=runs.put(params.getJobId(),run);if(previous!=null)previous.stopped.set(true);
         new Thread(()->{
-            boolean retry=true;
-            AuthGateway auth=new AuthGateway(getApplicationContext());
-            try(ReminderStore store=new ReminderStore(getApplicationContext())){
-                ReminderBackup backup=new ReminderBackup(getApplicationContext(),auth,store);
-                try{
-                    retry=backup.sync(true,run.stopped::get,()->{},()->AlertEngine.reconcile(getApplicationContext(),store));
-                }finally{backup.close();}
+            boolean retry=true;AuthGateway auth=new AuthGateway(getApplicationContext());
+            try(ReminderStore db=new ReminderStore(getApplicationContext())){
+                ReminderBackup backup=new ReminderBackup(getApplicationContext(),auth,db);
+                try{retry=backup.sync(true,run.stopped::get,()->{},()->AlertEngine.reconcile(getApplicationContext(),db));}finally{backup.close();}
             }catch(Exception ignored){}finally{auth.close();}
-            final boolean needsRetry=retry;
-            new android.os.Handler(getMainLooper()).post(()->{
-                if(current!=run||run.stopped.get())return;
-                current=null;
-                jobFinished(run.params,needsRetry);
-                SharedPreferences p=prefs(this);
-                if(!needsRetry&&!p.getBoolean("conflict",false)&&p.getBoolean("enabled",false)
-                    &&!run.generation.equals(p.getString("generation",""))){
-                    // A local write may have raced with completion of this job.
-                    enqueue(this);
-                }
+            final boolean again=retry;
+            new Handler(getMainLooper()).post(()->{
+                if(runs.get(params.getJobId())!=run||run.stopped.get())return;
+                runs.remove(params.getJobId());boolean active=requested(this);
+                jobFinished(params,again&&active&&params.getJobId()==JOB_ID);
+                if(active&&params.getJobId()==PERIODIC_ID&&again)enqueue(this);
             });
-        },"PingMee backup job").start();
-        return true;
+        },"PingMee personal sync").start();return true;
     }
-    @Override public boolean onStopJob(JobParameters params){
-        Run run=current;
-        if(run!=null&&run.params.getJobId()==params.getJobId()){run.stopped.set(true);current=null;}
-        SharedPreferences p=prefs(this);
-        return !p.getBoolean("conflict",false)&&(p.getBoolean("enabled",false)||!p.getString("consent","").isEmpty());
-    }
+    @Override public boolean onStopJob(JobParameters params){Run run=runs.get(params.getJobId());if(run!=null){runs.remove(params.getJobId());run.stopped.set(true);}return params.getJobId()==JOB_ID&&requested(this);}
+    @Override public void onDestroy(){for(Run r:runs.values())r.stopped.set(true);runs.clear();super.onDestroy();}
 }

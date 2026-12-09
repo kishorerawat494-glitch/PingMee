@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <service android:name="com.pingmee.app.feature.family.push.FamilyTokenJob"
+            android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service
             android:name="com.pingmee.app.feature.family.push.FamilyMessagingService"
             android:exported="false">

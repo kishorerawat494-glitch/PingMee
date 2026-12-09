@@ -15,6 +15,13 @@ final class AlarmDeliveryPolicy {
         return highImportance ? FULL_SCREEN : CHANNEL_TOO_QUIET;
     }
 
+    // Fail closed when lock state is unavailable. A dedicated alarm window may
+    // stay visible across a relock, so its content is always private.
+    static boolean redactTitle(boolean privateWindow, boolean keyguardAvailable,
+                               boolean keyguardLocked, boolean deviceLocked) {
+        return privateWindow || !keyguardAvailable || keyguardLocked || deviceLocked;
+    }
+
     // User actions must remain attached to the occurrence that offered them.
     // Scheduler PendingIntents deliberately keep a stable identity for cancel/re-arm.
     static String target(long id, int revision, boolean userAction) {

@@ -1,6 +1,9 @@
 name: PingMee APK
 
 on:
+  push:
+    branches: [main]
+    paths: ['android/version.properties']
   workflow_dispatch:
     inputs:
       build_type:
@@ -22,12 +25,18 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || (github.repository == 'kishorerawat494-glitch/PingMee' && github.event.head_commit.message == 'Release PingMee Build 100 (approved)')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify approved release version
+        if: github.event_name == 'push'
+        run: |
+          grep -Fx 'VERSION_CODE=100' android/version.properties
+          grep -Fx 'VERSION_NAME=0.13.71' android/version.properties
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -50,7 +59,7 @@ jobs:
           PINGMEE_SUPABASE_CONFIG_B64: ${{ secrets.PINGMEE_SUPABASE_CONFIG_B64 }}
         run: bash scripts/ci-build-apk.sh qa-login
       - name: Build signed release APK
-        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'release'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_type == 'release')
         env:
           PINGMEE_KEYSTORE_B64: ${{ secrets.PINGMEE_KEYSTORE_B64 }}
           PINGMEE_STORE_PASSWORD: ${{ secrets.PINGMEE_STORE_PASSWORD }}

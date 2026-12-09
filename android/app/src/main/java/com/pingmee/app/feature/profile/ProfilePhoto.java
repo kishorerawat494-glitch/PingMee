@@ -3,14 +3,20 @@ package com.pingmee.app.feature.profile;
 import android.content.ContentResolver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorSpace;
 import android.graphics.ImageDecoder;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Base64;
 import com.pingmee.app.feature.auth.AuthGateway;
 import java.io.*;
 import java.net.URL;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONArray;
@@ -18,7 +24,7 @@ import org.json.JSONObject;
 
 public final class ProfilePhoto {
     private static final String BUCKET="pingmee-profile-photos";
-    private static final int MAX_UPLOAD=262144, MAX_SOURCE=5*1024*1024;
+    private static final int MAX_UPLOAD=262144;
     private ProfilePhoto(){}
     private static byte[] read(InputStream input,int limit) throws IOException{
         if(input==null)throw new IOException("empty");
@@ -28,32 +34,96 @@ public final class ProfilePhoto {
             return out.toByteArray();
         }
     }
-    public static byte[] jpeg(ContentResolver resolver,Uri uri)throws Exception{
-        if(uri==null||!"content".equals(uri.getScheme()))throw new IOException("invalid");
-        String mime=resolver.getType(uri);
-        if(mime!=null&&!mime.matches("image/(jpeg|png|webp)"))throw new IOException("invalid");
-        byte[] source=read(resolver.openInputStream(uri),MAX_SOURCE);
-        Bitmap bitmap;
-        if(Build.VERSION.SDK_INT>=28){
-            bitmap=ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(source)),(decoder,info,src)->{
-                int w=info.getSize().getWidth(),h=info.getSize().getHeight();
-                if(w<=0||h<=0||w>30000||h>30000)throw new IllegalArgumentException("image");
-                int edge=Math.max(w,h);
-                if(edge>512)decoder.setTargetSize(Math.max(1,w*512/edge),Math.max(1,h*512/edge));
-                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-            });
-        }else{
-            BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
-            BitmapFactory.decodeByteArray(source,0,source.length,bounds);
-            int edge=Math.max(bounds.outWidth,bounds.outHeight);
-            if(bounds.outWidth<=0||bounds.outHeight<=0||edge>30000)throw new IOException("invalid");
-            BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=1;while(edge/opts.inSampleSize>512)opts.inSampleSize*=2;
-            bitmap=BitmapFactory.decodeByteArray(source,0,source.length,opts);
+    public static final class PreparationError extends IOException {
+        private final String code;
+        private PreparationError(String code, Exception cause) { super(code, cause); this.code = code; }
+        public String code() { return code; }
+    }
+    public static byte[] jpeg(ContentResolver resolver, Uri uri, File cacheDir) throws PreparationError {
+        File source = null;
+        Bitmap bitmap = null;
+        try {
+            if (uri == null || !"content".equals(uri.getScheme())) throw new IOException("Invalid photo URI");
+            source = File.createTempFile("profile-photo-", ".tmp", cacheDir);
+            try (InputStream in = resolver.openInputStream(uri); OutputStream out = new FileOutputStream(source)) {
+                if (in == null) throw new IOException("Unreadable photo");
+                ProfilePhotoSizing.copySource(in, out);
+            }
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(source.getPath(), bounds);
+            String mime = bounds.outMimeType;
+            if (mime == null || !mime.matches("image/(jpeg|png|webp)")
+                    || !ProfilePhotoSizing.allowedDimensions(bounds.outWidth, bounds.outHeight)) {
+                throw new IOException("Unsupported photo");
+            }
+            bitmap = Build.VERSION.SDK_INT >= 28 ? decodeModern(source) : decodeLegacy(source, bounds);
+            if (bitmap == null) throw new IOException("Unreadable photo");
+            return compactJpeg(bitmap);
+        } catch (ProfilePhotoSizing.SourceTooLarge error) {
+            throw new PreparationError("photo_too_large", error);
+        } catch (IOException | RuntimeException error) {
+            throw new PreparationError("invalid_photo", error);
+        } finally {
+            if (bitmap != null) bitmap.recycle();
+            if (source != null) source.delete();
         }
-        if(bitmap==null)throw new IOException("invalid");
-        ByteArrayOutputStream out=new ByteArrayOutputStream();
-        try{if(!bitmap.compress(Bitmap.CompressFormat.JPEG,86,out)||out.size()>MAX_UPLOAD)throw new IOException("size");return out.toByteArray();}
-        finally{bitmap.recycle();}
+    }
+    private static Bitmap decodeModern(File source) throws IOException {
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(source), (decoder, info, unused) -> {
+            int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+            int longest = Math.max(w, h), limit = ProfilePhotoSizing.MAX_EDGE;
+            decoder.setTargetSize(ProfilePhotoSizing.fit(w, longest, limit), ProfilePhotoSizing.fit(h, longest, limit));
+            decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+            decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));
+        });
+    }
+    private static Bitmap decodeLegacy(File source, BitmapFactory.Options bounds) {
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = ProfilePhotoSizing.sampleSize(Math.max(bounds.outWidth, bounds.outHeight));
+        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        Bitmap decoded = BitmapFactory.decodeFile(source.getPath(), opts);
+        if (decoded == null || !"image/jpeg".equals(bounds.outMimeType)) return decoded;
+        int orientation;
+        try {
+            orientation = new ExifInterface(source.getPath()).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        } catch (IOException | RuntimeException ignored) { return decoded; }
+        Matrix transform = new Matrix();
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_ROTATE_90: transform.setRotate(90); break;
+            case ExifInterface.ORIENTATION_ROTATE_180: transform.setRotate(180); break;
+            case ExifInterface.ORIENTATION_ROTATE_270: transform.setRotate(270); break;
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: transform.setScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL: transform.setScale(1, -1); break;
+            case ExifInterface.ORIENTATION_TRANSPOSE: transform.setRotate(90); transform.postScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_TRANSVERSE: transform.setRotate(270); transform.postScale(-1, 1); break;
+            default: return decoded;
+        }
+        Bitmap oriented = Bitmap.createBitmap(decoded, 0, 0, decoded.getWidth(), decoded.getHeight(), transform, true);
+        if (oriented != decoded) decoded.recycle();
+        return oriented;
+    }
+    private static byte[] compactJpeg(Bitmap bitmap) throws IOException {
+        int longest = Math.max(bitmap.getWidth(), bitmap.getHeight());
+        ByteArrayOutputStream encoded = new ByteArrayOutputStream(32 * 1024);
+        Paint filter = new Paint(Paint.FILTER_BITMAP_FLAG);
+        for (int edge : new int[]{ProfilePhotoSizing.MAX_EDGE, 384, 288, 216}) {
+            int w = ProfilePhotoSizing.fit(bitmap.getWidth(), longest, edge);
+            int h = ProfilePhotoSizing.fit(bitmap.getHeight(), longest, edge);
+            Bitmap normalized = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            try {
+                Canvas canvas = new Canvas(normalized);
+                canvas.drawColor(Color.rgb(243, 245, 248));
+                canvas.drawBitmap(bitmap, null, new Rect(0, 0, w, h), filter);
+                for (int quality : new int[]{86, 76, 66}) {
+                    encoded.reset();
+                    if (!normalized.compress(Bitmap.CompressFormat.JPEG, quality, encoded)) break;
+                    if (encoded.size() <= ProfilePhotoSizing.UPLOAD_TARGET) return encoded.toByteArray();
+                }
+            } finally { normalized.recycle(); }
+        }
+        throw new IOException("Failed to compact photo");
     }
     public static String run(AuthGateway auth,String owner,String binding,String action,byte[] image)throws Exception{
         if(!"https://jqaxymcmurmrfxzcezfv.supabase.co".equals(auth.projectEndpoint())||!owner.matches("[0-9a-f-]{36}")||!binding.equals(auth.sessionBinding())||!owner.equals(auth.familyOwner()))throw new IOException("account");

@@ -110,3 +110,30 @@ The additive migration 005 is required before releasing this build. It does not 
 
 - Include the responsive Family styles in the Android bundle, not just the browser preview. The Family screen is full-height with a compact refresh action, width-aware group cards, Received/Sent tabs, and collapsible notifications.
 - Distinguish same-name families while displaying each real group only once. Existing invite codes, members, and the backend contract are unchanged.
+
+## Integration checkpoint: artwork, alarm layout, Utilities
+
+- Fix a missing Utilities card binding that prevented the remaining tool actions from being wired. Use existing per-currency expense totals.
+- Add decorative page artwork without changing dynamic task icons or bridge callbacks.
+- Restyle reminder alarm actions while preserving the runtime scheduling and private lock-screen paths.
+- Pending: cross-workstream native/backend reconciliation and signed Android CI. No version bump or deployed change in this checkpoint.
+
+### Family alarm and SDK validation checkpoint
+
+- Restyled Family's native lock-screen surface and localized its generic copy. Private task text remains hidden and actions stay tied to the displayed occurrence.
+- Family HTTPS boundary and alarm lifecycle passed desktop fixtures (17 and 46 respectively). Android SDK 36 AAPT2 resources, Java 17 type-check and D8 dex generation passed for the main source, without Firebase/signing. Full Gradle target and cross-workstream acceptance remain open.
+
+### Profile photo layout
+- Keep uploaded photos cropped inside the existing avatar in Account, Profile, and the header, regardless of the photo's dimensions.
+- Use consistent Change/Remove photo controls, wrap long email addresses, and keep edits on the form when a photo operation finishes.
+- Preserve the native owner/session checks and Storage path; no database change.
+
+### Optimize profile-photo uploads
+- Prepare JPG, PNG and WebP on the phone: accept source images up to 20 MiB, preserve the aspect ratio, and resize to a maximum 512 px on the long side without upscaling.
+- Compress the normalized image to at most 128 KiB of JPEG; upload only that copy, with no original EXIF metadata. Preserve older stored photos and the existing authenticated Storage path.
+- Distinguish oversized or unreadable inputs from network failures; keep the existing avatar and unsaved account edits when a replacement fails.
+- Sizing and stream-limit checks, bundled UI regression, Android SDK compilation and local Gradle debug assembly passed. Device picker/codec and live upload require phone verification.
+
+### Account view on re-login
+- Preserve edits during normal refresh but clear private voice input and close stale Notes/To-do and other utility views after a login-session change, even when the same account signs in again.
+- Signed-in status is not presented as proof of synchronization.

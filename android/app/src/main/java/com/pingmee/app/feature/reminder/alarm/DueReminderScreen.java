@@ -54,7 +54,8 @@ public final class DueReminderScreen {
         int violet = 0xffc9aaff, white = 0xfffbf8ff, muted = 0xffd5c8e4;
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xff211633);
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xff3d2c63, 0xff251a3d, 0xff191329}));
         LinearLayout column = new LinearLayout(activity);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER);
@@ -111,7 +112,7 @@ public final class DueReminderScreen {
         LinearLayout.LayoutParams iconRow = new LinearLayout.LayoutParams(dp(activity,iconSize),dp(activity,iconSize));
         iconRow.topMargin = dp(activity,shortScreen ? 12 : 28);
         column.addView(bell, iconRow);
-        addText(column, locked?NativeCopy.text(activity,"Alarm"):reminder.title(), 27, white, true, shortScreen ? 12 : 24);
+        addText(column, locked?NativeCopy.text(activity,"Your reminder is due"):reminder.title(), 27, white, true, shortScreen ? 12 : 24);
         addText(column, schedule.date(), 16, muted, false, 6);
         // Recurrence is user information; never expose it in a redacted window.
         if (!locked) {
@@ -120,26 +121,11 @@ public final class DueReminderScreen {
         }
 
         if (!event) {
-            boolean compact = widthDp < 350 || activity.getResources().getConfiguration().fontScale > 1.15f;
-            if (compact) {
-                addAction(column, NativeCopy.text(activity,"Done"), 0xffdac7ff, 0xff271340, 28,
-                    () -> act(activity, dialog, reminder, AlertEngine.DONE, actionDispatched));
-                addAction(column, NativeCopy.text(activity,"Snooze 10 min"), 0xff44335b, white, 10,
-                    () -> act(activity, dialog, reminder, AlertEngine.SNOOZE, actionDispatched));
-            } else {
-                LinearLayout actions = new LinearLayout(activity);
-                actions.setOrientation(LinearLayout.HORIZONTAL);
-                actions.setGravity(Gravity.CENTER);
-                Button snooze = actionButton(activity, NativeCopy.text(activity,"Snooze 10 min"), 0xff44335b, white,
-                    () -> act(activity, dialog, reminder, AlertEngine.SNOOZE, actionDispatched));
-                Button done = actionButton(activity, NativeCopy.text(activity,"Done"), 0xffdac7ff, 0xff271340,
-                    () -> act(activity, dialog, reminder, AlertEngine.DONE, actionDispatched));
-                LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                left.setMarginEnd(dp(activity,10));
-                actions.addView(snooze,left);
-                actions.addView(done,new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,1f));
-                column.addView(actions,row(activity,32));
-            }
+            addAction(column, NativeCopy.text(activity, "Done"), 0xffe5d1ff, 0xff2a1746,
+                shortScreen ? 16 : 24,
+                () -> act(activity, dialog, reminder, AlertEngine.DONE, actionDispatched));
+            addAction(column, NativeCopy.text(activity, "Snooze 10 min"), 0xff44335b, white, 8,
+                () -> act(activity, dialog, reminder, AlertEngine.SNOOZE, actionDispatched));
         }
         if(event||!AlarmMode.applies(activity,reminder))addAction(column, NativeCopy.text(activity,"Dismiss"), 0xff352648, white, event?26:8, () -> {
             if (dialog.isShowing() && actionDispatched.compareAndSet(false, true)) dialog.dismiss();
@@ -199,7 +185,7 @@ public final class DueReminderScreen {
         button.setPadding(dp(c,12),dp(c,10),dp(c,12),dp(c,10));
         GradientDrawable background=new GradientDrawable();
         background.setColor(fill);
-        background.setCornerRadius(dp(c,24));
+        background.setCornerRadius(dp(c,14));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(Color.argb(44,255,255,255)),background,null));
         button.setOnClickListener(v->{button.setEnabled(false);click.run();});

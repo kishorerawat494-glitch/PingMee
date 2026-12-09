@@ -1276,11 +1276,32 @@ function openNotificationTarget(){
 let ws08RenderedOwner='';
 window.pingmeeResetPersonalView=()=>{
  try{endSpokenSession();stopVoice();}catch{}
+ clearPrivateVoiceComposer();
  assistantDraft=null;regionalDraft=null;pendingPeriod=null;pendingConfirmation=null;voicePendingBatch=null;saveFeedbackAlert=null;plannerRevision++;
  deck=null;gesture=null;swipeBusy=false;
  try{if(!$('sheet').hidden&&!introStep){$('sheet').hidden=true;delete $('sheet').dataset.screen;delete $('panel').dataset.view;$('panel').replaceChildren();for(const id of ['nav','screen','topTools','brandHome'])$(id).inert=false;}}catch{}
 };
-window.refreshNative=()=>{const owner=JSON.stringify([utilityOwner(),utilitySessionLease()]);if(ws08RenderedOwner&&owner!==ws08RenderedOwner){clearInterval(wsFocusTicker);wsFocusPreset=25;wsFocusCategory='Work';calcExpr='0';calcResult='';fxLeft='100';fxRight='';if(!$('sheet').hidden&&['wsHabitForm','wsLocaleForm','wsTLRows','wsRescheduleRows','focusClock','featureExpenseForm','fxLeft'].some(id=>$(id)))closeSheet();}ws08RenderedOwner=owner;const before=todayKey,alerts=db.notifications,exact=db.exact;if(pull()&&before!==todayKey&&planDay===before&&weekOffset===0)planDay=todayKey;render();if(openNotificationTarget())return;if(introStep){if(introStep===4&&(alerts!==db.notifications||exact!==db.exact))paintIntro(false);return;}if(!refWelcome()&&isPreview&&!previewStartupTour)languageSetup();};
+function clearPrivateVoiceComposer(){
+ ws07ShowTranscript('');
+ const command=$('commandInput');if(command)command.value='';
+ $('chat')?.replaceChildren();
+}
+window.refreshNative=()=>{
+ const owner=JSON.stringify([utilityOwner(),utilitySessionLease()]);
+ if(ws08RenderedOwner&&owner!==ws08RenderedOwner){
+  resetUtilityFocus();
+  calcExpr='0';calcResult='';fxLeft='100';fxRight='';
+  clearPrivateVoiceComposer();
+  if(!$('sheet').hidden&&['wsHabitForm','wsLocaleForm','wsTLRows','wsRescheduleRows','focusClock','featureExpenseForm','featureNoteForm','featureTodoForm','fxLeft','utilityHabitsView','hubOpenNotes'].some(id=>$(id)))closeSheet();
+ }
+ ws08RenderedOwner=owner;
+ const before=todayKey,alerts=db.notifications,exact=db.exact;
+ if(pull()&&before!==todayKey&&planDay===before&&weekOffset===0)planDay=todayKey;
+ render();
+ if(openNotificationTarget())return;
+ if(introStep){if(introStep===4&&(alerts!==db.notifications||exact!==db.exact))paintIntro(false);return;}
+ if(!refWelcome()&&isPreview&&!previewStartupTour)languageSetup();
+};
 setInterval(()=>{if(days(0)!==todayKey&&!document.hidden)window.refreshNative();},60_000);
 window.remindBack=()=>{if(!$('sheet').hidden)closeSheet();else if(page==='Voice'||page==='Language')go(preferencesReturn);else if(page==='Notifications')go(notificationReturn);else if(page==='Profile')go(profileReturn);else if(page!=='Home')go('Home');else RemindNative.open('exit','');};
 

@@ -1,7 +1,7 @@
 /* Tools Hub launcher for Calculator, Expense Calculator, Quick Notes, Focus Mode & Habit Tracker */
 function openToolsHub(){
  const owner=utilityOwner(),lease=utilitySessionLease();
- const expToday=loadExpenses().filter(x=>x.date===days(0)).length;
+ const expToday=wsExpenseTotals(loadExpenses().filter(x=>x.date===days(0)));
  const noteCount=loadFeatureNotes().length;
  const calcIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2"/></svg>';
  const expIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/><path d="M16 12h4M7 9h5"/></svg>';
@@ -13,7 +13,7 @@ function openToolsHub(){
   </button>
   <button type="button" class="tools-hub-card" id="hubOpenExpense">
    <span class="tools-hub-icon">${expIcon}</span>
-   <div><strong>${esc(rcopy('Expense Calculator','खर्च कैलकुलेटर'))}</strong><small>${esc(tCopy('Today'))}: ${expToday} ${esc(rcopy('transactions','लेनदेन'))}</small></div>
+   <div><strong>${esc(rcopy('Expense Calculator','खर्च कैलकुलेटर'))}</strong><small>${esc(tCopy('Today'))}: ${esc(expToday)}</small></div>
   </button>
   <button type="button" class="tools-hub-card" id="hubOpenHabits">
    <span class="tools-hub-icon">${layoutIcon('plan')}</span>
@@ -37,7 +37,7 @@ function openToolsHub(){
   </button>
  </div>`);
  const boundOpen=fn=>()=>{if(utilityGuard(owner,lease))fn();};
- $('hubSmart').onclick=boundOpen(openSmartRescheduleTool);$('hubTimeline').onclick=boundOpen(openLifeTimelineTool);$('hubLocale').onclick=boundOpen(openLocaleTool);
+ $('hubSmart').onclick=boundOpen(openSmartRescheduleTool);$('hubTimeline').onclick=boundOpen(openLifeTimelineTool);
  $('hubOpenCalc').onclick=boundOpen(openCalculatorTool);
  $('hubOpenExpense').onclick=boundOpen(openExpenseTool);
  $('hubOpenHabits').onclick=boundOpen(openHabitsTool);

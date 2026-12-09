@@ -93,3 +93,85 @@
 #phone #panel :is(.auth-inline-link,.auth-outline-cta):disabled{opacity:.55;cursor:not-allowed}
 #phone #panel .auth-verify-redesign #accountFeedback:empty{display:none}
 #phone #panel .auth-verify-redesign #accountFeedback:not(:empty){padding:9px 11px;font-size:.82rem;line-height:1.4;overflow-wrap:anywhere}
+
+/* The image's original dimensions must never size the account or header avatar. */
+#phone .has-profile-photo {
+  position:relative;
+  overflow:hidden;
+  min-inline-size:0;
+  min-block-size:0;
+  flex-shrink:0;
+}
+#phone .has-profile-photo > .profile-photo-image {
+  position:absolute;
+  inset:0;
+  display:block;
+  inline-size:100%;
+  block-size:100%;
+  max-inline-size:100%;
+  max-block-size:100%;
+  margin:0;
+  object-fit:cover;
+  object-position:center;
+  border-radius:inherit;
+}
+#phone .account-signed-meta span {
+  max-inline-size:100%;
+  overflow-wrap:anywhere;
+}
+#phone .account-photo {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:9px;
+  padding:12px;
+  margin:0 0 14px;
+  border:1px solid var(--art-outline,var(--border));
+  border-radius:14px;
+  background:var(--field);
+}
+#phone .account-photo h3 {
+  margin:0;
+  color:var(--ink);
+  font-size:1rem;
+  line-height:1.3;
+}
+#phone .account-photo p {
+  margin:3px 0 0;
+  color:var(--muted);
+  font-size:.77rem;
+  line-height:1.4;
+}
+#phone .account-photo-actions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 9px;
+}
+#phone .account-photo-actions :is(.btn,.account-text-action) {
+  margin:0;
+  min-block-size:44px;
+  max-inline-size:100%;
+  line-height:1.2;
+}
+#phone .account-photo-actions .account-text-action {
+  border:1px solid transparent;
+  border-radius:10px;
+  padding:6px 10px;
+  background:transparent;
+  color:var(--brand);
+  font:inherit;
+  font-size:.82rem;
+  font-weight:700;
+  cursor:pointer;
+}
+#phone .account-photo-actions .account-text-action:focus-visible {
+  outline:2px solid var(--brand);
+  outline-offset:2px;
+}
+#phone #profilePhotoStatus:empty {display:none}
+/* The header's initials are auto-sized; its photo needs a definite crop box. */
+#phone[data-dark] #topTools #settingsBtn .top-avatar.has-profile-photo {
+  inline-size:35px;
+  block-size:35px;
+  border-radius:50%;
+}

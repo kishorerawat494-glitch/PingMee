@@ -19,6 +19,7 @@ CSS_ORDER = [
     "css/features.css",
     "css/dock.css",
     "css/onboarding.css",
+    "css/page-art.css",
 ]
 
 JS_ORDER = [
@@ -50,6 +51,7 @@ JS_ORDER = [
     "js/features/habits.js",
     "js/features/tools-hub.js",
     "js/core/events.js",
+    "js/pages/page-art.js",
 ]
 
 def validate_inventory():

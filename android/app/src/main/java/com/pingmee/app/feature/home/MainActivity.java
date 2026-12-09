@@ -1,6 +1,7 @@
 package com.pingmee.app.feature.home;
 
 
+import com.pingmee.app.feature.profile.ProfilePhoto;
 import com.pingmee.app.feature.auth.AuthGateway;
 import com.pingmee.app.feature.auth.AuthPolicy;
 import com.pingmee.app.feature.family.alarm.FamilyAlarmReceiver;
@@ -671,11 +672,12 @@ public final class MainActivity extends Activity {
         try{authWorker.execute(()->{
             if(!photoBinding(owner,binding))return;
             try{
-                byte[] encoded=input==null?null:com.pingmee.app.feature.profile.ProfilePhoto.jpeg(getContentResolver(),input);
+                byte[] encoded=input==null?null:ProfilePhoto.jpeg(getContentResolver(),input,getCacheDir());
                 if(!photoBinding(owner,binding))return;
-                String image=com.pingmee.app.feature.profile.ProfilePhoto.run(auth,owner,binding,operation,encoded);
+                String image=ProfilePhoto.run(auth,owner,binding,operation,encoded);
                 sendProfilePhoto(tag,owner,binding,image,null);
-            }catch(Exception error){sendProfilePhoto(tag,owner,binding,null,"unavailable");}
+            }catch(ProfilePhoto.PreparationError error){sendProfilePhoto(tag,owner,binding,null,error.code());}
+            catch(Exception error){sendProfilePhoto(tag,owner,binding,null,"unavailable");}
         });}catch(java.util.concurrent.RejectedExecutionException ignored){}
     }
     @Override public void onDestroy(){

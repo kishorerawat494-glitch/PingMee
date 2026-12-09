@@ -40,6 +40,9 @@ public final class NativeCopy {
             case "PingMee reminder" -> hi?"PingMee रिमाइंडर":"Напоминание PingMee";
             case "Your reminder is due" -> hi?"रिमाइंडर का समय हो गया":"Время напоминания";
             case "Snooze 10 min" -> hi?"10 मिनट बाद":"Отложить на 10 мин";
+            case "Family reminder due" -> hi?"परिवार के रिमाइंडर का समय हो गया":"Время семейного напоминания";
+            case "Unlock and open PingMee for reminder details." -> hi?"रिमाइंडर देखने के लिए फ़ोन अनलॉक करें और PingMee खोलें।":"Разблокируйте экран и откройте PingMee, чтобы посмотреть детали.";
+            case "Could not save action. Try again." -> hi?"बदलाव सेव नहीं हुआ। फिर कोशिश करें।":"Не удалось сохранить действие. Попробуйте ещё раз.";
             case "Done" -> hi?"पूरा":"Готово";
             case "No device voice is ready." -> hi?"आवाज़ उपलब्ध नहीं है।":"Голос недоступен.";
             case "Install an offline text-to-speech voice in Android Settings." -> hi?"Android सेटिंग्स में ऑफ़लाइन आवाज़ इंस्टॉल करें।":"Установите офлайн-голос в настройках Android.";

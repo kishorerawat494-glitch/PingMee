@@ -7,7 +7,7 @@ function profileInfoCard(){
  <dl>${detail(profileFullName(),d.name,rcopy('Add name','नाम जोड़ें'),'profileName')}${db.offlineRelease?'':detail(tCopy('Email address'),d.email,'—')}${detail(profilePhoneLabel(),d.phone,rcopy('Optional','वैकल्पिक'))}${detail(regionText(languageCode,1),validCountry(d.country)?countryDisplay(d.country):'',rcopy('Select country','देश चुनें'),'profileCountry')}${detail(profileZoneLabel(),d.zone,'—')}</dl></section>`;
 }
 function profileAvatar(cls){
- const photo=activeProfilePhoto();if(photo)return `<span aria-hidden="true" class="${cls} has-profile-photo"><img src="${esc(photo)}" alt=""></span>`;
+ const photo=activeProfilePhoto();if(photo)return `<span aria-hidden="true" class="${cls} has-profile-photo"><img class="profile-photo-image" src="${esc(photo)}" width="48" height="48" decoding="async" alt=""></span>`;
  const name=ownDetails().name;
  const first=word=>typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(word)[Symbol.iterator]().next().value.segment:Array.from(word)[0];
  const initials=name?name.split(/\s+/u).slice(0,2).map(first).map(x=>x.toLocaleUpperCase()).join(''):'';

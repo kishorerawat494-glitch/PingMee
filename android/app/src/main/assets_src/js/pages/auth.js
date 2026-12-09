@@ -16,7 +16,7 @@ function profilePhotoRequest(action){
   const status=$('profilePhotoStatus');if(status)status.textContent=rcopy('Working…','कृपया प्रतीक्षा करें…');
  }
  try{RemindNative.profilePhoto(tag,action,identity.owner,identity.binding);}
- catch{profilePhotoPending=null;}
+ catch{window.profilePhotoResult(tag,identity.owner,identity.binding,null,'unavailable');}
 }
 function refreshProfilePhotoOwner(){
  const identity=profilePhotoIdentity();
@@ -28,7 +28,9 @@ window.profilePhotoResult=(tag,owner,binding,data,error)=>{
  const request=profilePhotoPending;
  if(request?.tag!==tag||request.owner!==owner||request.binding!==binding||profilePhotoIdentity()?.key!==request.key)return;
  profilePhotoPending=null;
- if(!error&&typeof data==='string'&&(!data||/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,349528}$/.test(data)))profilePhotoValue=data;
+ const valid=typeof data==='string'&&(!data||/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,349528}$/.test(data));
+ if(!error&&!valid)error='invalid_preview';
+ if(!error)profilePhotoValue=data;
  const inAccount=!!$('profilePhotoStatus'),scroll=$('panel').scrollTop;
  const draft=['manageName','managePhone','manageCountry'].map(id=>[id,$(id)?.value]);
  render();if(!inAccount)return;
@@ -36,11 +38,11 @@ window.profilePhotoResult=(tag,owner,binding,data,error)=>{
  for(const [id,value] of draft)if($(id)&&value!=null)$(id).value=value;
  $('panel').scrollTop=scroll;
  const status=$('profilePhotoStatus');
- if(status&&request.action!=='load')status.textContent=error==='cancelled'?'':error?rcopy('Photo could not be saved. Try again online.','फ़ोटो सेव नहीं हुई। इंटरनेट से जुड़कर फिर कोशिश करें।'):request.action==='remove'?rcopy('Photo removed.','फ़ोटो हटा दी गई।'):rcopy('Photo saved.','फ़ोटो सेव हो गई।');
+ if(status&&request.action!=='load')status.textContent=error==='cancelled'?'':error==='photo_too_large'?rcopy('Choose a photo under 20 MB.','20 MB से छोटी फ़ोटो चुनें।'):error==='invalid_photo'?rcopy('Could not read this photo. Try another JPG, PNG or WebP.','यह फ़ोटो नहीं खुली। कोई दूसरी JPG, PNG या WebP फ़ोटो चुनें।'):error==='invalid_preview'?rcopy('Photo preview is unavailable. Try opening Account again.','फ़ोटो का प्रीव्यू उपलब्ध नहीं है। खाता फिर से खोलें।'):error?rcopy('Photo could not be saved. Try again online.','फ़ोटो सेव नहीं हुई। इंटरनेट से जुड़कर फिर कोशिश करें।'):request.action==='remove'?rcopy('Photo removed.','फ़ोटो हटा दी गई।'):rcopy('Photo saved.','फ़ोटो सेव हो गई।');
  if(request.action!=='load')$('chooseProfilePhoto')?.focus({preventScroll:true});
 };
 function profilePhotoContent(t){
- return '<section class="account-photo"><div><h3>'+esc(t('Profile photo','प्रोफ़ाइल फ़ोटो'))+'</h3><p>'+esc(t('JPG, PNG or WebP · up to 5 MB','JPG, PNG या WebP · 5 MB तक'))+'</p></div><div class="account-photo-actions"><button id="chooseProfilePhoto" class="btn soft" type="button">'+esc(activeProfilePhoto()?t('Change photo','फ़ोटो बदलें'):t('Upload photo','फ़ोटो अपलोड करें'))+'</button>'+
+ return '<section class="account-photo"><div><h3>'+esc(t('Profile photo','प्रोफ़ाइल फ़ोटो'))+'</h3><p>'+esc(t('JPG, PNG or WebP · up to 20 MB · resizes automatically','JPG, PNG या WebP · 20 MB तक · साइज़ अपने आप बदलेगा'))+'</p></div><div class="account-photo-actions"><button id="chooseProfilePhoto" class="btn soft" type="button">'+esc(activeProfilePhoto()?t('Change photo','फ़ोटो बदलें'):t('Upload photo','फ़ोटो अपलोड करें'))+'</button>'+
  (activeProfilePhoto()?'<button id="removeProfilePhoto" class="account-text-action" type="button">'+esc(t('Remove photo','फ़ोटो हटाएँ'))+'</button>':'')+'</div><p id="profilePhotoStatus" role="status"></p></section>';
 }
 let accountFeedbackChannel='email';

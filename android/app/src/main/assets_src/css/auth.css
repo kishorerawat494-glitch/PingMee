@@ -65,3 +65,31 @@
 #phone .journey-v2[data-stage="6"] .intro-actions:empty,#phone .journey-v2[data-stage="6"] #introError:empty{display:none}
 @media(max-height:640px){#phone .journey-v2[data-stage="1"] .intro-actions{padding-bottom:8px}}
 @media(max-height:550px){#phone .journey-v2[data-stage="6"] .intro-bar{min-height:40px}#phone .account-body .account-caption{margin-bottom:11px}}
+
+
+/* Auth secondary actions shared by onboarding and profile. */
+#phone #panel :is(.auth-inline-link,.auth-outline-cta){appearance:none;-webkit-appearance:none;box-sizing:border-box;font-family:inherit;cursor:pointer;text-align:center;margin:0;min-height:44px;line-height:1.25}
+#phone #panel .auth-inline-link{border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--brand);font-size:.87rem;font-weight:750;padding:6px 8px;text-decoration:underline;text-underline-offset:3px}
+#phone #panel .auth-code-entry{display:flex;align-items:center;justify-content:center;gap:0 5px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:5px;margin-top:10px;text-align:center}
+#phone #panel :is(.auth-code-entry,.auth-alt-redesign,.auth-verify-resend)>span{font-size:.82rem;color:var(--muted)}
+#phone #panel .auth-alt-redesign{display:grid;text-align:center;gap:5px;margin:12px 0 0;justify-items:center}
+#phone #panel .auth-outline-cta{width:100%;max-width:100%;display:grid;grid-template-columns:minmax(16px,1fr) minmax(0,auto) minmax(16px,1fr);align-items:center;gap:8px;border:1.5px solid var(--art-outline);border-radius:12px;padding:8px 13px;background:var(--surface);color:var(--brand);box-shadow:none;font-size:.93rem;font-weight:800}
+#phone #panel .auth-outline-cta span:first-child{grid-column:2;overflow-wrap:anywhere}
+#phone #panel .auth-outline-cta span:last-child{grid-column:3;justify-self:end;display:grid;place-items:center}
+#phone #panel .auth-outline-cta svg{width:16px;height:16px}
+#phone #panel :is(.auth-inline-link,.auth-outline-cta):focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#phone #panel :is(.auth-inline-link,.auth-outline-cta):active{background:var(--brand-soft)}
+#phone #panel .auth-verify-context{display:grid;justify-items:center;gap:6px;text-align:center;margin:2px 0 11px}
+#phone #panel .auth-verify-context p{color:var(--muted);font-size:.86rem;margin:0;line-height:1.45}
+#phone #panel .auth-verify-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--brand-soft);color:var(--brand)}
+#phone #panel .auth-verify-icon svg{width:18px;height:18px}
+#phone #panel #signupCodeForm #otpCode{font-family:ui-monospace,monospace;font-weight:750;text-align:center;letter-spacing:.34em;font-size:1.3rem;min-height:52px}
+#phone #panel .auth-otp-hint{font-size:.73rem;margin:5px 0 0;color:var(--muted);line-height:1.4}
+#phone #panel .auth-verify-resend{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 3px;margin-top:7px;text-align:center}
+#phone #panel .auth-verify-resend:not(.auth-back-line){border-top:1px solid var(--border);padding-top:3px}
+#phone #panel .auth-back-line{margin-top:3px}
+#phone[data-dark=true] #panel #signupCodeForm .auth-verify-submit{background:#d3baff!important;color:#2c1545!important}
+@media(max-width:360px){#phone #panel .auth-code-entry{row-gap:0}#phone #panel .auth-code-entry span{margin-block:4px 0}#phone #panel .auth-outline-cta{padding-inline:9px}}
+#phone #panel :is(.auth-inline-link,.auth-outline-cta):disabled{opacity:.55;cursor:not-allowed}
+#phone #panel .auth-verify-redesign #accountFeedback:empty{display:none}
+#phone #panel .auth-verify-redesign #accountFeedback:not(:empty){padding:9px 11px;font-size:.82rem;line-height:1.4;overflow-wrap:anywhere}

@@ -1194,6 +1194,7 @@ function submitSignupCode(action,code){
  if(authPending)return;
  authPending=true;
  for(const b of $('signupCodeForm').querySelectorAll('button'))b.disabled=true;
+ $('otpResend').disabled=true;
  $('otpBack').disabled=true;
  $('accountFeedback').textContent=authLabel('Please wait…','एक पल…');
  try{RemindNative.signupCode(action,authEmail,code);}catch{window.accountResult('Could not connect. Check your internet and try again.');}

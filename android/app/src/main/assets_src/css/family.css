@@ -1,0 +1,76 @@
+/* Family layouts from approved responsive review. */
+#phone #panel .family-panel .family-hub{display:grid;gap:16px;min-width:0}
+#phone #panel .family-panel .family-section{min-width:0}
+#phone #panel .family-panel .family-section-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
+#phone #panel .family-panel .family-section-head h3{margin:0}
+#phone #panel .family-panel .family-section-head p{margin:3px 0 0}
+#phone #panel .family-panel .family-group-list{display:grid;gap:8px;margin:8px 0}
+#phone #panel .family-panel .family-group-row{display:grid;grid-template-columns:36px minmax(0,1fr) 20px;align-items:center;gap:9px;width:100%;min-height:58px;padding:8px 10px;text-align:start;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--ink)}
+#phone #panel .family-panel .family-group-copy{display:grid;gap:2px;min-width:0}
+#phone #panel .family-panel .family-group-copy strong{font-size:.91rem;font-weight:760;overflow-wrap:anywhere}
+#phone #panel .family-panel .family-group-copy small{font-size:.73rem;color:var(--muted)}
+#phone #panel .family-panel .family-group-icon{display:grid;place-items:center;width:34px;aspect-ratio:1;border-radius:9px;background:var(--brand-soft,var(--field));color:var(--brand)}
+#phone #panel .family-panel .family-group-icon svg,#phone #panel .family-panel .family-group-arrow svg{width:17px;height:17px}
+#phone #panel .family-panel .family-group-arrow{color:var(--brand)}
+#phone #panel .family-panel .family-group-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#phone #panel .family-panel .family-text-button{background:transparent;color:var(--brand);box-shadow:none;border:0;padding:4px 6px;font-weight:720;font-size:.79rem;white-space:normal}
+#phone #panel .family-panel .family-empty{padding:10px 12px;border-radius:12px;background:var(--field);color:var(--muted);font-size:.82rem;line-height:1.4}
+#phone #panel .family-panel .family-alerts{border-block-start:1px solid var(--border);padding-top:4px}
+#phone #panel .family-panel .family-alerts summary{display:flex;align-items:center;gap:7px;min-height:44px;color:var(--muted);font-weight:720;font-size:.81rem;cursor:pointer}
+#phone #panel .family-panel .family-alerts summary::after{content:"+";margin-inline-start:auto;font-size:1.15em}
+#phone #panel .family-panel .family-alerts[open] summary::after{content:"−"}
+#phone #panel .family-panel .family-alerts summary svg{width:17px;height:17px}
+#phone #sheet[data-screen=family-page]{inset:0;padding:0;background:var(--paper);align-items:stretch}
+#phone #sheet[data-screen=family-page] #panel{position:relative;overflow-y:auto;overscroll-behavior:contain;max-width:none;max-height:none;width:100%;height:100%;margin:0;padding:0 0 max(16px,env(safe-area-inset-bottom));border:0;border-radius:0;background:var(--paper);box-shadow:none}
+#phone #sheet[data-screen=family-page] #panel::before{display:none}
+#phone #sheet[data-screen=family-page] .family-page-header{position:sticky;top:0;display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:10px;z-index:1;margin:0;padding:10px clamp(13px,4.5vw,24px);border-bottom:1px solid var(--border);background:var(--paper)}
+#phone #sheet[data-screen=family-page] .family-page-header h3{margin:0;font-size:clamp(23px,6.8vw,31px);letter-spacing:-.045em;overflow-wrap:anywhere;min-width:0}
+#phone #sheet[data-screen=family-page] .family-page-header button{min-width:44px;min-height:44px;flex:none;background:transparent;box-shadow:none;color:var(--brand)}
+#phone #sheet[data-screen=family-page] .family-page-header button:focus:not(:focus-visible){outline:none}
+#phone #sheet[data-screen=family-page] .family-panel{padding:14px clamp(14px,4.5vw,26px);max-width:620px;margin-inline:auto;color:var(--ink)}
+#phone #sheet[data-screen=family-page] .family-panel>.btn[data-family-action=refresh]{display:none}
+#phone #sheet[data-screen=family-page] .family-section-head h3,#phone #sheet[data-screen=family-page] .family-inbox h3{font-size:1.2rem;margin:0}
+#phone #sheet[data-screen=family-page] .family-section-head p{margin-top:5px;color:var(--muted)}
+#phone #sheet[data-screen=family-page] .family-group-row{min-height:65px}
+#phone #sheet[data-screen=family-page] .family-group-links button{width:100%;margin:0}
+#phone #sheet[data-screen=family-page] .family-inbox{padding-top:8px;border-block-start:1px solid var(--border)}
+#phone #sheet[data-screen=family-page] .family-inbox-switch{display:flex;gap:4px;border-radius:11px;background:var(--field);border:1px solid var(--border);padding:3px;margin:8px 0}
+#phone #sheet[data-screen=family-page] .family-inbox-switch button{flex:1;min-width:0;border:1px solid transparent;border-radius:8px;padding:4px 6px;background:transparent;color:var(--muted);font-weight:750;font-size:.84rem}
+#phone #sheet[data-screen=family-page] .family-inbox-switch button[aria-pressed=true]{background:var(--surface);border-color:var(--border);color:var(--brand)}
+#phone .family-invite-card .btn{justify-self:start}
+#phone .family-invite-card:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#phone .family-invite-card #familyInvite:empty{display:none}
+#phone .family-code-info{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px;margin-block:10px}
+#phone .family-code-info label{display:block;margin:0;color:var(--ink);font-size:.82rem;font-weight:750}
+#phone .family-code-badge{background:var(--brand-soft);color:var(--ink);font-size:.71rem;padding:4px 8px;border-radius:999px}
+#phone .family-code-info input{width:100%;text-align:center;letter-spacing:.18em;font-size:1.28rem;font-family:ui-monospace,monospace;font-weight:800;margin:0}
+#phone .family-code-card #familyCodeStatus:empty{display:none}
+/* Family: one mobile page; explicit button styles avoid Android WebView defaults. */
+#phone #sheet[data-screen="family-page"] .family-mobile-hub{display:grid;gap:16px}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-section{min-inline-size:0}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-section-head{margin:0 0 9px;gap:8px}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-section-head p{margin:4px 0 0;line-height:1.35;font-size:.82rem}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub button{appearance:none;-webkit-appearance:none;box-sizing:border-box;font-family:inherit}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-refresh-icon{display:grid;place-items:center;width:44px;height:44px;min-width:44px;padding:0;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--brand);box-shadow:none}
+#phone #sheet[data-screen="family-page"] .family-refresh-icon svg{width:19px;height:19px}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-group-row{width:100%;min-height:68px;gap:10px;padding:10px 11px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:none}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-group-copy{gap:5px;min-width:0}
+#phone #sheet[data-screen="family-page"] .family-group-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px}
+#phone #sheet[data-screen="family-page"] .family-group-meta .family-role{padding:2px 7px;background:var(--field);border:1px solid var(--border);border-radius:99px;color:var(--ink);font-size:.68rem;font-weight:750}
+#phone #sheet[data-screen="family-page"] .family-group-meta .family-role[data-family-role="owner"]{background:var(--brand-soft)}
+#phone #sheet[data-screen="family-page"] .family-group-meta .family-discriminator{font-size:.71rem;color:var(--muted)}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-group-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-group-cta{display:flex;justify-content:center;align-items:center;gap:5px;min-width:0;min-height:46px;padding:7px 5px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--brand);font-size:.84rem;line-height:1.2;font-weight:750;box-shadow:none}
+#phone #sheet[data-screen="family-page"] .family-group-cta svg{width:15px;height:15px;flex:none}
+#phone #sheet[data-screen="family-page"] .family-group-cta span{overflow-wrap:anywhere}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-group-links[data-has-groups="false"] .family-group-cta:first-child{background:var(--brand-soft);border-color:var(--brand);color:var(--ink)}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-inbox-switch button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px}
+#phone #sheet[data-screen="family-page"] .family-inbox-count{padding:1px 5px;min-width:18px;font-size:.69rem;border-radius:50px;background:var(--brand-soft);color:var(--ink);text-align:center}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-inbox-content{display:grid;gap:7px;min-width:0}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-empty{display:flex;align-items:center;gap:9px;margin:0;padding:11px;border:1px solid var(--border);border-radius:13px;background:var(--surface);min-width:0}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-empty strong{color:var(--ink);font-size:.84rem}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-empty p{margin:2px 0 0;font-size:.75rem;color:var(--muted)}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-empty svg{width:18px;height:18px;color:var(--brand)}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-alerts{border:1px solid var(--border);border-radius:12px;padding:0 10px;background:var(--surface)}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-alerts summary{min-height:45px;color:var(--ink)}

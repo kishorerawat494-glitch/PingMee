@@ -75,19 +75,21 @@ function familyGroupCards(groups){
  return groups.map((g,i)=>{
   const ids=same.get(familyNameKey(g.label)),rank=ids.indexOf(g.id)+1;
   const role=g.owner?familyText('Owner','समूह के मालिक'):familyText('Member','सदस्य');
-  const suffix=ids.length>1?' · '+familyText(`Group ${rank} of ${ids.length}`,`समूह ${rank} / ${ids.length}`):'';
+  const suffix=ids.length>1?familyText(`Group ${rank} of ${ids.length}`,`समूह ${rank} / ${ids.length}`):'';
+  const groupIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.6"/><path d="M3.5 18v-1.7c0-2.2 2.5-3.5 5.5-3.5s5.5 1.3 5.5 3.5V18m1.5-12.5a2.5 2.5 0 0 1 0 5m.6 2.5c2.1.4 3.9 1.6 3.9 3.3V18"/></svg>';
   return `<button type="button" class="family-group-row" data-family-action="group" data-family-index="${i}">
-  <span class="family-group-icon" aria-hidden="true">${layoutIcon('user')}</span>
-  <span class="family-group-copy"><strong dir="auto">${esc(g.label||familyText('Unnamed family','बेनाम परिवार'))}</strong><small>${esc(role+suffix)}</small></span>
+  <span class="family-group-icon" aria-hidden="true">${groupIcon}</span>
+  <span class="family-group-copy"><strong dir="auto">${esc(g.label||familyText('Unnamed family','बेनाम परिवार'))}</strong><span class="family-group-meta"><small class="family-role" data-family-role="${g.owner?'owner':'member'}">${esc(role)}</small>${suffix?`<small class="family-discriminator">${esc(suffix)}</small>`:''}</span></span>
   <span class="family-group-arrow" aria-hidden="true">${layoutIcon(isRtl()?'back':'next')}</span></button>`;
  }).join('');
 }
 let familyInboxMode='received';
 function familyInboxMarkup(){
  const tabs=[['received',familyText('Received','मिले हुए')],['sent',familyText('Sent','भेजे हुए')]];
- const filtered=familyRows.map((r,i)=>r.direction===familyInboxMode&&(familyInboxMode==='sent'||r.status==='active')?familyTaskCard(r,i):'').join('');
+ const eligible=(row,mode)=>row.direction===mode&&(mode==='sent'||row.status==='active');
+ const filtered=familyRows.map((r,i)=>eligible(r,familyInboxMode)?familyTaskCard(r,i):'').join('');
  const empty=familyInboxMode==='sent'?familyText('Reminders you assign will appear here.','आपके दिए रिमाइंडर यहाँ दिखेंगे।'):familyText('Reminders assigned to you will appear here.','आपको दिए गए रिमाइंडर यहाँ दिखेंगे।');
- return `<div class="family-inbox-switch" role="group" aria-label="${esc(familyText('Filter family reminders','परिवार के रिमाइंडर छाँटें'))}">${tabs.map(([id,label])=>`<button type="button" data-family-action="inbox-${id}" aria-pressed="${id===familyInboxMode}">${esc(label)}</button>`).join('')}</div><div aria-live="polite">${filtered||`<p class="family-empty">${esc(empty)}</p>`}</div>`;
+ return `<div class="family-inbox-switch" role="group" aria-label="${esc(familyText('Filter family reminders','परिवार के रिमाइंडर छाँटें'))}">${tabs.map(([id,label])=>`<button type="button" data-family-action="inbox-${id}" aria-pressed="${id===familyInboxMode}"><span>${esc(label)}</span><small class="family-inbox-count">${familyRows.filter(r=>eligible(r,id)).length}</small></button>`).join('')}</div><div class="family-inbox-content" aria-live="polite">${filtered||`<div class="family-empty"><span aria-hidden="true">${layoutIcon('bell')}</span><div><strong>${esc(familyInboxMode==='sent'?familyText('No reminders sent','कोई रिमाइंडर नहीं भेजा'):familyText('No reminders received','कोई रिमाइंडर नहीं मिला'))}</strong><p>${esc(empty)}</p></div></div>`}</div>`;
 }
 async function familyHome(){
  const owner=utilityOwner(); familyGroups=[];familyRows=[];familyPeople=[];familyRowsOwner='';familyGroupId='';
@@ -97,12 +99,16 @@ async function familyHome(){
   const [groups,rows]=await Promise.all([familyCall('list_groups'),familyCall('list_tasks')]);
   if(!familyCurrent(epoch)||!utilitySameOwner(owner))return;
   familyGroups=familyUniqueGroups(groups);familyRows=Array.isArray(rows)?rows:[];familyRowsOwner=owner;
-  familySheet(title,`<div class="family-hub">
-   <section class="family-section"><div class="family-section-head"><div><h3>${esc(familyText('Your groups','आपके परिवार'))}</h3><p class="small">${esc(familyText('Share reminders with people you trust.','अपने भरोसेमंद लोगों के साथ रिमाइंडर साझा करें।'))}</p></div>${familyButton('refresh',familyText('Refresh','रीफ़्रेश करें'),'','family-text-button')}</div>
-    <div class="family-group-list">${familyGroupCards(familyGroups)||`<p class="family-empty">${esc(familyText('Create a group or join using a family invite code.','परिवार बनाएँ या निमंत्रण कोड से जुड़ें।'))}</p>`}</div>
-    <div class="family-actions family-group-links">${familyButton('create',familyText('Create family','परिवार बनाएँ'),'',familyGroups.length?'soft':'primary')}${familyButton('join',familyText('Join with code','कोड से जुड़ें'))}</div></section>
-   <section class="family-section family-inbox"><h3>${esc(familyText('Reminders','रिमाइंडर'))}</h3><div id="familyInboxSlot">${familyInboxMarkup()}</div></section>
-   <details class="family-alerts"><summary>${layoutIcon('bell')}${esc(familyText('Family notifications','परिवार नोटिफ़िकेशन'))}</summary><div id="familyPushSlot">${familyPushControl()}</div></details>
+  familySheet(title,`<div class="family-hub family-mobile-hub">
+   <section class="family-section family-group-section" aria-labelledby="familyGroupsHeading">
+    <div class="family-section-head"><div><h3 id="familyGroupsHeading">${esc(familyText('Your families','आपके परिवार'))}</h3><p class="small">${esc(familyText('Open a family to see members and its code.','सदस्य और कोड देखने के लिए परिवार खोलें।'))}</p></div>
+     <button type="button" data-family-action="refresh" class="family-refresh-icon" aria-label="${esc(familyText('Refresh families','परिवार रीफ़्रेश करें'))}" title="${esc(familyText('Refresh families','परिवार रीफ़्रेश करें'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8m0-5v5h-5"/></svg></button></div>
+    <div class="family-group-list">${familyGroupCards(familyGroups)||`<p class="family-empty">${esc(familyText('Create a family or join with a code.','परिवार बनाएँ या कोड से जुड़ें।'))}</p>`}</div>
+    <div class="family-group-links" data-has-groups="${familyGroups.length>0}">
+     <button type="button" data-family-action="create" class="family-group-cta">${layoutIcon('plus')}<span>${esc(familyText('Create family','परिवार बनाएँ'))}</span></button>
+     <button type="button" data-family-action="join" class="family-group-cta">${layoutIcon(isRtl()?'back':'next')}<span>${esc(familyText('Join with code','कोड से जुड़ें'))}</span></button></div></section>
+   <section class="family-section family-inbox" aria-labelledby="familyInboxHeading"><h3 id="familyInboxHeading">${esc(familyText('Reminders','रिमाइंडर'))}</h3><div id="familyInboxSlot">${familyInboxMarkup()}</div></section>
+   <details class="family-alerts"><summary>${layoutIcon('bell')}<span>${esc(familyText('Family notifications','परिवार नोटिफ़िकेशन'))}</span></summary><div id="familyPushSlot">${familyPushControl()}</div></details>
    </div>`,true);
  }catch(e){if(familyCurrent(epoch))familySheet(title,`<div class="pcard preview-family-error"><h3>Family couldn’t load</h3><p class="small">${esc(familyError(e))}</p>${familyButton('refresh','Try again','','primary')}</div>`,true);}
 }

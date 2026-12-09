@@ -74,16 +74,19 @@ function emailAccountContent(lang){
  }
  if(authVerify&&signupOtpEnabled()){
   const msg=otpCopyKeys[authFeedback];
-  return `<section class="account-body" data-mode="verify">
+  return `<section class="account-body auth-verify-redesign" data-mode="verify">
+   <div class="auth-verify-context"><span class="auth-verify-icon" aria-hidden="true"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></span>
+   <p>${esc(t('Enter the 6-digit code from your PingMee email.','PingMee के ईमेल में दिया 6 अंकों का कोड डालें।'))}</p></div>
    <div class="account-card">
-   <p class="intro-desc">${esc(t('Enter the 6-digit code from your PingMee email.','PingMee के ईमेल में दिया 6 अंकों का कोड डालें।'))}</p>
-   <form id="signupCodeForm">
-   <div class="intro-select"><label for="otpEmail">${esc(t('Email address','ईमेल पता'))}</label><input id="otpEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" value="${esc(authEmail)}" required></div>
-   <div class="intro-select"><label for="otpCode">${esc(t('Verification code','सत्यापन कोड'))}</label><input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" dir="ltr" minlength="6" maxlength="6" pattern="[0-9]{6}" required></div>
-   <button class="btn art-primary" type="submit" ${authPending?'disabled':''}>${esc(t('Verify email','ईमेल सत्यापित करें'))}</button>
-   <button class="btn soft" type="button" id="otpResend" ${authPending?'disabled':''}>${esc(t('Resend code','कोड फिर भेजें'))}</button></form>
-   <p class="message" id="accountFeedback" role="status">${esc(msg?t(...msg):tCopy(authFeedback))}</p></div>
-   <div class="account-alternate"><button class="btn journey-link" type="button" id="otpBack" ${authPending?'disabled':''}>${esc(t('Back to log in','लॉग इन पर लौटें'))}</button></div></section>`;
+    <form id="signupCodeForm">
+     <div class="intro-select"><label for="otpEmail">${esc(t('Email address','ईमेल पता'))}</label><input id="otpEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" value="${esc(authEmail)}" required></div>
+     <div class="intro-select"><label for="otpCode">${esc(t('Verification code','सत्यापन कोड'))}</label><input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" dir="ltr" minlength="6" maxlength="6" pattern="[0-9]{6}" aria-describedby="otpHint" required><p id="otpHint" class="auth-otp-hint">${esc(t('Use the latest code in your inbox.','अपने इनबॉक्स में आया सबसे नया कोड डालें।'))}</p></div>
+     <button class="btn art-primary auth-verify-submit" type="submit" ${authPending?'disabled':''}>${esc(t('Verify email','ईमेल सत्यापित करें'))}</button>
+    </form>
+    <p class="message" id="accountFeedback" role="status">${esc(msg?t(...msg):tCopy(authFeedback))}</p>
+    <div class="auth-verify-resend"><span>${esc(t('Didn’t get an email?','ईमेल नहीं मिला?'))}</span><button class="auth-inline-link" type="button" id="otpResend" ${authPending?'disabled':''}>${esc(t('Resend code','कोड फिर भेजें'))}</button></div>
+   </div>
+   <div class="auth-verify-resend auth-back-line"><button class="auth-inline-link" id="otpBack" type="button" ${authPending?'disabled':''}>${esc(t('Back to log in','लॉग इन पर लौटें'))}</button></div></section>`;
  }
  if(authEntryChoice&&(isPreview||account.googleEnabled===true)){
   const googleReady=isPreview||account.googleEnabled===true;
@@ -113,9 +116,9 @@ function emailAccountContent(lang){
  ${forgot?'':`<div class="intro-select"><label for="accountPassword">${esc(t('Password','पासवर्ड'))}</label><div class="account-password"><input id="accountPassword" dir="ltr" type="password" autocomplete="${signup?'new-password':'current-password'}" placeholder="••••••••" maxlength="128" minlength="${signup?8:1}" ${signup?'aria-describedby="accountPasswordHelp"':''} ${isPreview?'disabled':''} required><button type="button" id="accountPasswordToggle" aria-controls="accountPassword" data-show="${esc(show)}" data-hide="${esc(hide)}" ${isPreview?'disabled':''}>${esc(show)}</button></div>${signup?`<span class="account-help" id="accountPasswordHelp">${esc(t('Use at least 8 characters.','कम से कम 8 अक्षर इस्तेमाल करें।'))}</span>`:`<div class="account-forgot-row"><button type="button" id="accountForgot" class="account-text-action account-forgot" ${authPending?'disabled':''}>${esc(t('Forgot password?','पासवर्ड भूल गए?'))}</button></div>`}</div>`}
  <button type="submit" class="btn art-primary" ${authPending||isPreview?'disabled':''}>${esc(submitLabel)}</button></form>
  <p class="account-status" id="accountFeedback" role="status" ${emailAccountFeedback()?'':'hidden'}>${esc(tCopy(emailAccountFeedback()))}</p>
- ${!signup&&!forgot&&signupOtpEnabled()?`<div class="account-alternate"><button id="otpOpen" class="account-text-action" type="button" ${authPending?'disabled':''}>${esc(t('Enter verification code','सत्यापन कोड डालें'))}</button></div>`:''}
+ ${!signup&&!forgot&&signupOtpEnabled()?`<div class="auth-code-entry"><span>${esc(t('Already have a code?','कोड मिल गया?'))}</span><button id="otpOpen" class="auth-inline-link" type="button" ${authPending?'disabled':''}>${esc(t('Enter verification code','सत्यापन कोड डालें'))}</button></div>`:''}
  </div>
- <div class="account-alternate auth-flow-alternate">${!signup&&!forgot?`<span>${esc(t('New to PingMee?','PingMee पर नए हैं?'))}</span>`:''}<button class="account-text-action" type="button" id="accountSwitch" ${authPending?'disabled':''}>${esc(signup||forgot?t('Back to log in','लॉग इन पर लौटें'):create)}</button></div>
+ <div class="auth-alt-redesign">${!signup&&!forgot?`<span>${esc(t('New to PingMee?','PingMee पर नए हैं?'))}</span><button class="auth-outline-cta" type="button" id="accountSwitch" ${authPending?'disabled':''}><span>${esc(create)}</span><span aria-hidden="true">${layoutIcon(isRtl()?'back':'next')}</span></button>`:`<button class="auth-inline-link" type="button" id="accountSwitch" ${authPending?'disabled':''}>${esc(t('Back to log in','लॉग इन पर लौटें'))}</button>`}</div>
  ${isPreview?`<p class="auth-flow-note">${esc(t('Design preview. Sign-in is disabled here.','डिज़ाइन प्रीव्यू। यहाँ लॉग इन बंद है।'))}</p>`:''}
  </section>`;
 }

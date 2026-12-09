@@ -103,3 +103,10 @@
 - Fit cards and their actions to the available screen width without side overflow.
 
 The additive migration 005 is required before releasing this build. It does not need an application-server secret or publish a photo bucket. Do not replace the signed Build 101 with the unsigned compile-check output.
+
+## 0.13.74 / Build 103 candidate
+
+- Match the reviewed mobile login, account creation and verification-code layouts. Real authentication is unchanged; demo sign-in stays in the standalone HTML.
+
+- Include the responsive Family styles in the Android bundle, not just the browser preview. The Family screen is full-height with a compact refresh action, width-aware group cards, Received/Sent tabs, and collapsible notifications.
+- Distinguish same-name families while displaying each real group only once. Existing invite codes, members, and the backend contract are unchanged.

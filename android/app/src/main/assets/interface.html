@@ -1153,6 +1153,34 @@ pointer-events:none}
 #phone .journey-v2[data-stage="6"] .intro-actions:empty,#phone .journey-v2[data-stage="6"] #introError:empty{display:none}
 @media(max-height:640px){#phone .journey-v2[data-stage="1"] .intro-actions{padding-bottom:8px}}
 @media(max-height:550px){#phone .journey-v2[data-stage="6"] .intro-bar{min-height:40px}#phone .account-body .account-caption{margin-bottom:11px}}
+
+
+/* Auth secondary actions shared by onboarding and profile. */
+#phone #panel :is(.auth-inline-link,.auth-outline-cta){appearance:none;-webkit-appearance:none;box-sizing:border-box;font-family:inherit;cursor:pointer;text-align:center;margin:0;min-height:44px;line-height:1.25}
+#phone #panel .auth-inline-link{border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--brand);font-size:.87rem;font-weight:750;padding:6px 8px;text-decoration:underline;text-underline-offset:3px}
+#phone #panel .auth-code-entry{display:flex;align-items:center;justify-content:center;gap:0 5px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:5px;margin-top:10px;text-align:center}
+#phone #panel :is(.auth-code-entry,.auth-alt-redesign,.auth-verify-resend)>span{font-size:.82rem;color:var(--muted)}
+#phone #panel .auth-alt-redesign{display:grid;text-align:center;gap:5px;margin:12px 0 0;justify-items:center}
+#phone #panel .auth-outline-cta{width:100%;max-width:100%;display:grid;grid-template-columns:minmax(16px,1fr) minmax(0,auto) minmax(16px,1fr);align-items:center;gap:8px;border:1.5px solid var(--art-outline);border-radius:12px;padding:8px 13px;background:var(--surface);color:var(--brand);box-shadow:none;font-size:.93rem;font-weight:800}
+#phone #panel .auth-outline-cta span:first-child{grid-column:2;overflow-wrap:anywhere}
+#phone #panel .auth-outline-cta span:last-child{grid-column:3;justify-self:end;display:grid;place-items:center}
+#phone #panel .auth-outline-cta svg{width:16px;height:16px}
+#phone #panel :is(.auth-inline-link,.auth-outline-cta):focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#phone #panel :is(.auth-inline-link,.auth-outline-cta):active{background:var(--brand-soft)}
+#phone #panel .auth-verify-context{display:grid;justify-items:center;gap:6px;text-align:center;margin:2px 0 11px}
+#phone #panel .auth-verify-context p{color:var(--muted);font-size:.86rem;margin:0;line-height:1.45}
+#phone #panel .auth-verify-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--brand-soft);color:var(--brand)}
+#phone #panel .auth-verify-icon svg{width:18px;height:18px}
+#phone #panel #signupCodeForm #otpCode{font-family:ui-monospace,monospace;font-weight:750;text-align:center;letter-spacing:.34em;font-size:1.3rem;min-height:52px}
+#phone #panel .auth-otp-hint{font-size:.73rem;margin:5px 0 0;color:var(--muted);line-height:1.4}
+#phone #panel .auth-verify-resend{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 3px;margin-top:7px;text-align:center}
+#phone #panel .auth-verify-resend:not(.auth-back-line){border-top:1px solid var(--border);padding-top:3px}
+#phone #panel .auth-back-line{margin-top:3px}
+#phone[data-dark=true] #panel #signupCodeForm .auth-verify-submit{background:#d3baff!important;color:#2c1545!important}
+@media(max-width:360px){#phone #panel .auth-code-entry{row-gap:0}#phone #panel .auth-code-entry span{margin-block:4px 0}#phone #panel .auth-outline-cta{padding-inline:9px}}
+#phone #panel :is(.auth-inline-link,.auth-outline-cta):disabled{opacity:.55;cursor:not-allowed}
+#phone #panel .auth-verify-redesign #accountFeedback:empty{display:none}
+#phone #panel .auth-verify-redesign #accountFeedback:not(:empty){padding:9px 11px;font-size:.82rem;line-height:1.4;overflow-wrap:anywhere}
 /* Tasks: compact controls, steady list, calm empty state. */
 #phone .tasks-page{display:grid;align-content:start;gap:14px;min-width:0;padding:12px 0 4px}
 #phone .task-page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
@@ -1942,6 +1970,82 @@ pointer-events:none}
  #phone .profile-v2 .profile-head #openEmailAccount{max-inline-size:100%;white-space:normal}
  #phone .res-card .res-compare{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+/* Family layouts from approved responsive review. */
+#phone #panel .family-panel .family-hub{display:grid;gap:16px;min-width:0}
+#phone #panel .family-panel .family-section{min-width:0}
+#phone #panel .family-panel .family-section-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
+#phone #panel .family-panel .family-section-head h3{margin:0}
+#phone #panel .family-panel .family-section-head p{margin:3px 0 0}
+#phone #panel .family-panel .family-group-list{display:grid;gap:8px;margin:8px 0}
+#phone #panel .family-panel .family-group-row{display:grid;grid-template-columns:36px minmax(0,1fr) 20px;align-items:center;gap:9px;width:100%;min-height:58px;padding:8px 10px;text-align:start;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--ink)}
+#phone #panel .family-panel .family-group-copy{display:grid;gap:2px;min-width:0}
+#phone #panel .family-panel .family-group-copy strong{font-size:.91rem;font-weight:760;overflow-wrap:anywhere}
+#phone #panel .family-panel .family-group-copy small{font-size:.73rem;color:var(--muted)}
+#phone #panel .family-panel .family-group-icon{display:grid;place-items:center;width:34px;aspect-ratio:1;border-radius:9px;background:var(--brand-soft,var(--field));color:var(--brand)}
+#phone #panel .family-panel .family-group-icon svg,#phone #panel .family-panel .family-group-arrow svg{width:17px;height:17px}
+#phone #panel .family-panel .family-group-arrow{color:var(--brand)}
+#phone #panel .family-panel .family-group-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#phone #panel .family-panel .family-text-button{background:transparent;color:var(--brand);box-shadow:none;border:0;padding:4px 6px;font-weight:720;font-size:.79rem;white-space:normal}
+#phone #panel .family-panel .family-empty{padding:10px 12px;border-radius:12px;background:var(--field);color:var(--muted);font-size:.82rem;line-height:1.4}
+#phone #panel .family-panel .family-alerts{border-block-start:1px solid var(--border);padding-top:4px}
+#phone #panel .family-panel .family-alerts summary{display:flex;align-items:center;gap:7px;min-height:44px;color:var(--muted);font-weight:720;font-size:.81rem;cursor:pointer}
+#phone #panel .family-panel .family-alerts summary::after{content:"+";margin-inline-start:auto;font-size:1.15em}
+#phone #panel .family-panel .family-alerts[open] summary::after{content:"−"}
+#phone #panel .family-panel .family-alerts summary svg{width:17px;height:17px}
+#phone #sheet[data-screen=family-page]{inset:0;padding:0;background:var(--paper);align-items:stretch}
+#phone #sheet[data-screen=family-page] #panel{position:relative;overflow-y:auto;overscroll-behavior:contain;max-width:none;max-height:none;width:100%;height:100%;margin:0;padding:0 0 max(16px,env(safe-area-inset-bottom));border:0;border-radius:0;background:var(--paper);box-shadow:none}
+#phone #sheet[data-screen=family-page] #panel::before{display:none}
+#phone #sheet[data-screen=family-page] .family-page-header{position:sticky;top:0;display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:10px;z-index:1;margin:0;padding:10px clamp(13px,4.5vw,24px);border-bottom:1px solid var(--border);background:var(--paper)}
+#phone #sheet[data-screen=family-page] .family-page-header h3{margin:0;font-size:clamp(23px,6.8vw,31px);letter-spacing:-.045em;overflow-wrap:anywhere;min-width:0}
+#phone #sheet[data-screen=family-page] .family-page-header button{min-width:44px;min-height:44px;flex:none;background:transparent;box-shadow:none;color:var(--brand)}
+#phone #sheet[data-screen=family-page] .family-page-header button:focus:not(:focus-visible){outline:none}
+#phone #sheet[data-screen=family-page] .family-panel{padding:14px clamp(14px,4.5vw,26px);max-width:620px;margin-inline:auto;color:var(--ink)}
+#phone #sheet[data-screen=family-page] .family-panel>.btn[data-family-action=refresh]{display:none}
+#phone #sheet[data-screen=family-page] .family-section-head h3,#phone #sheet[data-screen=family-page] .family-inbox h3{font-size:1.2rem;margin:0}
+#phone #sheet[data-screen=family-page] .family-section-head p{margin-top:5px;color:var(--muted)}
+#phone #sheet[data-screen=family-page] .family-group-row{min-height:65px}
+#phone #sheet[data-screen=family-page] .family-group-links button{width:100%;margin:0}
+#phone #sheet[data-screen=family-page] .family-inbox{padding-top:8px;border-block-start:1px solid var(--border)}
+#phone #sheet[data-screen=family-page] .family-inbox-switch{display:flex;gap:4px;border-radius:11px;background:var(--field);border:1px solid var(--border);padding:3px;margin:8px 0}
+#phone #sheet[data-screen=family-page] .family-inbox-switch button{flex:1;min-width:0;border:1px solid transparent;border-radius:8px;padding:4px 6px;background:transparent;color:var(--muted);font-weight:750;font-size:.84rem}
+#phone #sheet[data-screen=family-page] .family-inbox-switch button[aria-pressed=true]{background:var(--surface);border-color:var(--border);color:var(--brand)}
+#phone .family-invite-card .btn{justify-self:start}
+#phone .family-invite-card:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#phone .family-invite-card #familyInvite:empty{display:none}
+#phone .family-code-info{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px;margin-block:10px}
+#phone .family-code-info label{display:block;margin:0;color:var(--ink);font-size:.82rem;font-weight:750}
+#phone .family-code-badge{background:var(--brand-soft);color:var(--ink);font-size:.71rem;padding:4px 8px;border-radius:999px}
+#phone .family-code-info input{width:100%;text-align:center;letter-spacing:.18em;font-size:1.28rem;font-family:ui-monospace,monospace;font-weight:800;margin:0}
+#phone .family-code-card #familyCodeStatus:empty{display:none}
+/* Family: one mobile page; explicit button styles avoid Android WebView defaults. */
+#phone #sheet[data-screen="family-page"] .family-mobile-hub{display:grid;gap:16px}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-section{min-inline-size:0}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-section-head{margin:0 0 9px;gap:8px}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-section-head p{margin:4px 0 0;line-height:1.35;font-size:.82rem}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub button{appearance:none;-webkit-appearance:none;box-sizing:border-box;font-family:inherit}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-refresh-icon{display:grid;place-items:center;width:44px;height:44px;min-width:44px;padding:0;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--brand);box-shadow:none}
+#phone #sheet[data-screen="family-page"] .family-refresh-icon svg{width:19px;height:19px}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-group-row{width:100%;min-height:68px;gap:10px;padding:10px 11px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:none}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-group-copy{gap:5px;min-width:0}
+#phone #sheet[data-screen="family-page"] .family-group-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px}
+#phone #sheet[data-screen="family-page"] .family-group-meta .family-role{padding:2px 7px;background:var(--field);border:1px solid var(--border);border-radius:99px;color:var(--ink);font-size:.68rem;font-weight:750}
+#phone #sheet[data-screen="family-page"] .family-group-meta .family-role[data-family-role="owner"]{background:var(--brand-soft)}
+#phone #sheet[data-screen="family-page"] .family-group-meta .family-discriminator{font-size:.71rem;color:var(--muted)}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-group-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-group-cta{display:flex;justify-content:center;align-items:center;gap:5px;min-width:0;min-height:46px;padding:7px 5px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--brand);font-size:.84rem;line-height:1.2;font-weight:750;box-shadow:none}
+#phone #sheet[data-screen="family-page"] .family-group-cta svg{width:15px;height:15px;flex:none}
+#phone #sheet[data-screen="family-page"] .family-group-cta span{overflow-wrap:anywhere}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-group-links[data-has-groups="false"] .family-group-cta:first-child{background:var(--brand-soft);border-color:var(--brand);color:var(--ink)}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-inbox-switch button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px}
+#phone #sheet[data-screen="family-page"] .family-inbox-count{padding:1px 5px;min-width:18px;font-size:.69rem;border-radius:50px;background:var(--brand-soft);color:var(--ink);text-align:center}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-inbox-content{display:grid;gap:7px;min-width:0}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-empty{display:flex;align-items:center;gap:9px;margin:0;padding:11px;border:1px solid var(--border);border-radius:13px;background:var(--surface);min-width:0}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-empty strong{color:var(--ink);font-size:.84rem}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-empty p{margin:2px 0 0;font-size:.75rem;color:var(--muted)}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-empty svg{width:18px;height:18px;color:var(--brand)}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-alerts{border:1px solid var(--border);border-radius:12px;padding:0 10px;background:var(--surface)}
+#phone #sheet[data-screen="family-page"] .family-mobile-hub .family-alerts summary{min-height:45px;color:var(--ink)}
 /* Feature Hub, Todo, Calculator & Expense Tracker Styles */
 #phone #sheet:has(.tools-hub-grid,.tool-head-row) #panel{height:min(78dvh,620px)!important;min-height:min(78dvh,620px)!important;max-height:min(78dvh,620px)!important;display:flex;flex-direction:column;overflow-y:auto}
 #phone .home-quick-actions:has(.home-utilities-btn){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -2688,16 +2792,19 @@ function emailAccountContent(lang){
  }
  if(authVerify&&signupOtpEnabled()){
   const msg=otpCopyKeys[authFeedback];
-  return `<section class="account-body" data-mode="verify">
+  return `<section class="account-body auth-verify-redesign" data-mode="verify">
+   <div class="auth-verify-context"><span class="auth-verify-icon" aria-hidden="true"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></span>
+   <p>${esc(t('Enter the 6-digit code from your PingMee email.','PingMee के ईमेल में दिया 6 अंकों का कोड डालें।'))}</p></div>
    <div class="account-card">
-   <p class="intro-desc">${esc(t('Enter the 6-digit code from your PingMee email.','PingMee के ईमेल में दिया 6 अंकों का कोड डालें।'))}</p>
-   <form id="signupCodeForm">
-   <div class="intro-select"><label for="otpEmail">${esc(t('Email address','ईमेल पता'))}</label><input id="otpEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" value="${esc(authEmail)}" required></div>
-   <div class="intro-select"><label for="otpCode">${esc(t('Verification code','सत्यापन कोड'))}</label><input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" dir="ltr" minlength="6" maxlength="6" pattern="[0-9]{6}" required></div>
-   <button class="btn art-primary" type="submit" ${authPending?'disabled':''}>${esc(t('Verify email','ईमेल सत्यापित करें'))}</button>
-   <button class="btn soft" type="button" id="otpResend" ${authPending?'disabled':''}>${esc(t('Resend code','कोड फिर भेजें'))}</button></form>
-   <p class="message" id="accountFeedback" role="status">${esc(msg?t(...msg):tCopy(authFeedback))}</p></div>
-   <div class="account-alternate"><button class="btn journey-link" type="button" id="otpBack" ${authPending?'disabled':''}>${esc(t('Back to log in','लॉग इन पर लौटें'))}</button></div></section>`;
+    <form id="signupCodeForm">
+     <div class="intro-select"><label for="otpEmail">${esc(t('Email address','ईमेल पता'))}</label><input id="otpEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" value="${esc(authEmail)}" required></div>
+     <div class="intro-select"><label for="otpCode">${esc(t('Verification code','सत्यापन कोड'))}</label><input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" dir="ltr" minlength="6" maxlength="6" pattern="[0-9]{6}" aria-describedby="otpHint" required><p id="otpHint" class="auth-otp-hint">${esc(t('Use the latest code in your inbox.','अपने इनबॉक्स में आया सबसे नया कोड डालें।'))}</p></div>
+     <button class="btn art-primary auth-verify-submit" type="submit" ${authPending?'disabled':''}>${esc(t('Verify email','ईमेल सत्यापित करें'))}</button>
+    </form>
+    <p class="message" id="accountFeedback" role="status">${esc(msg?t(...msg):tCopy(authFeedback))}</p>
+    <div class="auth-verify-resend"><span>${esc(t('Didn’t get an email?','ईमेल नहीं मिला?'))}</span><button class="auth-inline-link" type="button" id="otpResend" ${authPending?'disabled':''}>${esc(t('Resend code','कोड फिर भेजें'))}</button></div>
+   </div>
+   <div class="auth-verify-resend auth-back-line"><button class="auth-inline-link" id="otpBack" type="button" ${authPending?'disabled':''}>${esc(t('Back to log in','लॉग इन पर लौटें'))}</button></div></section>`;
  }
  if(authEntryChoice&&(isPreview||account.googleEnabled===true)){
   const googleReady=isPreview||account.googleEnabled===true;
@@ -2727,9 +2834,9 @@ function emailAccountContent(lang){
  ${forgot?'':`<div class="intro-select"><label for="accountPassword">${esc(t('Password','पासवर्ड'))}</label><div class="account-password"><input id="accountPassword" dir="ltr" type="password" autocomplete="${signup?'new-password':'current-password'}" placeholder="••••••••" maxlength="128" minlength="${signup?8:1}" ${signup?'aria-describedby="accountPasswordHelp"':''} ${isPreview?'disabled':''} required><button type="button" id="accountPasswordToggle" aria-controls="accountPassword" data-show="${esc(show)}" data-hide="${esc(hide)}" ${isPreview?'disabled':''}>${esc(show)}</button></div>${signup?`<span class="account-help" id="accountPasswordHelp">${esc(t('Use at least 8 characters.','कम से कम 8 अक्षर इस्तेमाल करें।'))}</span>`:`<div class="account-forgot-row"><button type="button" id="accountForgot" class="account-text-action account-forgot" ${authPending?'disabled':''}>${esc(t('Forgot password?','पासवर्ड भूल गए?'))}</button></div>`}</div>`}
  <button type="submit" class="btn art-primary" ${authPending||isPreview?'disabled':''}>${esc(submitLabel)}</button></form>
  <p class="account-status" id="accountFeedback" role="status" ${emailAccountFeedback()?'':'hidden'}>${esc(tCopy(emailAccountFeedback()))}</p>
- ${!signup&&!forgot&&signupOtpEnabled()?`<div class="account-alternate"><button id="otpOpen" class="account-text-action" type="button" ${authPending?'disabled':''}>${esc(t('Enter verification code','सत्यापन कोड डालें'))}</button></div>`:''}
+ ${!signup&&!forgot&&signupOtpEnabled()?`<div class="auth-code-entry"><span>${esc(t('Already have a code?','कोड मिल गया?'))}</span><button id="otpOpen" class="auth-inline-link" type="button" ${authPending?'disabled':''}>${esc(t('Enter verification code','सत्यापन कोड डालें'))}</button></div>`:''}
  </div>
- <div class="account-alternate auth-flow-alternate">${!signup&&!forgot?`<span>${esc(t('New to PingMee?','PingMee पर नए हैं?'))}</span>`:''}<button class="account-text-action" type="button" id="accountSwitch" ${authPending?'disabled':''}>${esc(signup||forgot?t('Back to log in','लॉग इन पर लौटें'):create)}</button></div>
+ <div class="auth-alt-redesign">${!signup&&!forgot?`<span>${esc(t('New to PingMee?','PingMee पर नए हैं?'))}</span><button class="auth-outline-cta" type="button" id="accountSwitch" ${authPending?'disabled':''}><span>${esc(create)}</span><span aria-hidden="true">${layoutIcon(isRtl()?'back':'next')}</span></button>`:`<button class="auth-inline-link" type="button" id="accountSwitch" ${authPending?'disabled':''}>${esc(t('Back to log in','लॉग इन पर लौटें'))}</button>`}</div>
  ${isPreview?`<p class="auth-flow-note">${esc(t('Design preview. Sign-in is disabled here.','डिज़ाइन प्रीव्यू। यहाँ लॉग इन बंद है।'))}</p>`:''}
  </section>`;
 }
@@ -3022,19 +3129,21 @@ function familyGroupCards(groups){
  return groups.map((g,i)=>{
   const ids=same.get(familyNameKey(g.label)),rank=ids.indexOf(g.id)+1;
   const role=g.owner?familyText('Owner','समूह के मालिक'):familyText('Member','सदस्य');
-  const suffix=ids.length>1?' · '+familyText(`Group ${rank} of ${ids.length}`,`समूह ${rank} / ${ids.length}`):'';
+  const suffix=ids.length>1?familyText(`Group ${rank} of ${ids.length}`,`समूह ${rank} / ${ids.length}`):'';
+  const groupIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.6"/><path d="M3.5 18v-1.7c0-2.2 2.5-3.5 5.5-3.5s5.5 1.3 5.5 3.5V18m1.5-12.5a2.5 2.5 0 0 1 0 5m.6 2.5c2.1.4 3.9 1.6 3.9 3.3V18"/></svg>';
   return `<button type="button" class="family-group-row" data-family-action="group" data-family-index="${i}">
-  <span class="family-group-icon" aria-hidden="true">${layoutIcon('user')}</span>
-  <span class="family-group-copy"><strong dir="auto">${esc(g.label||familyText('Unnamed family','बेनाम परिवार'))}</strong><small>${esc(role+suffix)}</small></span>
+  <span class="family-group-icon" aria-hidden="true">${groupIcon}</span>
+  <span class="family-group-copy"><strong dir="auto">${esc(g.label||familyText('Unnamed family','बेनाम परिवार'))}</strong><span class="family-group-meta"><small class="family-role" data-family-role="${g.owner?'owner':'member'}">${esc(role)}</small>${suffix?`<small class="family-discriminator">${esc(suffix)}</small>`:''}</span></span>
   <span class="family-group-arrow" aria-hidden="true">${layoutIcon(isRtl()?'back':'next')}</span></button>`;
  }).join('');
 }
 let familyInboxMode='received';
 function familyInboxMarkup(){
  const tabs=[['received',familyText('Received','मिले हुए')],['sent',familyText('Sent','भेजे हुए')]];
- const filtered=familyRows.map((r,i)=>r.direction===familyInboxMode&&(familyInboxMode==='sent'||r.status==='active')?familyTaskCard(r,i):'').join('');
+ const eligible=(row,mode)=>row.direction===mode&&(mode==='sent'||row.status==='active');
+ const filtered=familyRows.map((r,i)=>eligible(r,familyInboxMode)?familyTaskCard(r,i):'').join('');
  const empty=familyInboxMode==='sent'?familyText('Reminders you assign will appear here.','आपके दिए रिमाइंडर यहाँ दिखेंगे।'):familyText('Reminders assigned to you will appear here.','आपको दिए गए रिमाइंडर यहाँ दिखेंगे।');
- return `<div class="family-inbox-switch" role="group" aria-label="${esc(familyText('Filter family reminders','परिवार के रिमाइंडर छाँटें'))}">${tabs.map(([id,label])=>`<button type="button" data-family-action="inbox-${id}" aria-pressed="${id===familyInboxMode}">${esc(label)}</button>`).join('')}</div><div aria-live="polite">${filtered||`<p class="family-empty">${esc(empty)}</p>`}</div>`;
+ return `<div class="family-inbox-switch" role="group" aria-label="${esc(familyText('Filter family reminders','परिवार के रिमाइंडर छाँटें'))}">${tabs.map(([id,label])=>`<button type="button" data-family-action="inbox-${id}" aria-pressed="${id===familyInboxMode}"><span>${esc(label)}</span><small class="family-inbox-count">${familyRows.filter(r=>eligible(r,id)).length}</small></button>`).join('')}</div><div class="family-inbox-content" aria-live="polite">${filtered||`<div class="family-empty"><span aria-hidden="true">${layoutIcon('bell')}</span><div><strong>${esc(familyInboxMode==='sent'?familyText('No reminders sent','कोई रिमाइंडर नहीं भेजा'):familyText('No reminders received','कोई रिमाइंडर नहीं मिला'))}</strong><p>${esc(empty)}</p></div></div>`}</div>`;
 }
 async function familyHome(){
  const owner=utilityOwner(); familyGroups=[];familyRows=[];familyPeople=[];familyRowsOwner='';familyGroupId='';
@@ -3044,12 +3153,16 @@ async function familyHome(){
   const [groups,rows]=await Promise.all([familyCall('list_groups'),familyCall('list_tasks')]);
   if(!familyCurrent(epoch)||!utilitySameOwner(owner))return;
   familyGroups=familyUniqueGroups(groups);familyRows=Array.isArray(rows)?rows:[];familyRowsOwner=owner;
-  familySheet(title,`<div class="family-hub">
-   <section class="family-section"><div class="family-section-head"><div><h3>${esc(familyText('Your groups','आपके परिवार'))}</h3><p class="small">${esc(familyText('Share reminders with people you trust.','अपने भरोसेमंद लोगों के साथ रिमाइंडर साझा करें।'))}</p></div>${familyButton('refresh',familyText('Refresh','रीफ़्रेश करें'),'','family-text-button')}</div>
-    <div class="family-group-list">${familyGroupCards(familyGroups)||`<p class="family-empty">${esc(familyText('Create a group or join using a family invite code.','परिवार बनाएँ या निमंत्रण कोड से जुड़ें।'))}</p>`}</div>
-    <div class="family-actions family-group-links">${familyButton('create',familyText('Create family','परिवार बनाएँ'),'',familyGroups.length?'soft':'primary')}${familyButton('join',familyText('Join with code','कोड से जुड़ें'))}</div></section>
-   <section class="family-section family-inbox"><h3>${esc(familyText('Reminders','रिमाइंडर'))}</h3><div id="familyInboxSlot">${familyInboxMarkup()}</div></section>
-   <details class="family-alerts"><summary>${layoutIcon('bell')}${esc(familyText('Family notifications','परिवार नोटिफ़िकेशन'))}</summary><div id="familyPushSlot">${familyPushControl()}</div></details>
+  familySheet(title,`<div class="family-hub family-mobile-hub">
+   <section class="family-section family-group-section" aria-labelledby="familyGroupsHeading">
+    <div class="family-section-head"><div><h3 id="familyGroupsHeading">${esc(familyText('Your families','आपके परिवार'))}</h3><p class="small">${esc(familyText('Open a family to see members and its code.','सदस्य और कोड देखने के लिए परिवार खोलें।'))}</p></div>
+     <button type="button" data-family-action="refresh" class="family-refresh-icon" aria-label="${esc(familyText('Refresh families','परिवार रीफ़्रेश करें'))}" title="${esc(familyText('Refresh families','परिवार रीफ़्रेश करें'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8m0-5v5h-5"/></svg></button></div>
+    <div class="family-group-list">${familyGroupCards(familyGroups)||`<p class="family-empty">${esc(familyText('Create a family or join with a code.','परिवार बनाएँ या कोड से जुड़ें।'))}</p>`}</div>
+    <div class="family-group-links" data-has-groups="${familyGroups.length>0}">
+     <button type="button" data-family-action="create" class="family-group-cta">${layoutIcon('plus')}<span>${esc(familyText('Create family','परिवार बनाएँ'))}</span></button>
+     <button type="button" data-family-action="join" class="family-group-cta">${layoutIcon(isRtl()?'back':'next')}<span>${esc(familyText('Join with code','कोड से जुड़ें'))}</span></button></div></section>
+   <section class="family-section family-inbox" aria-labelledby="familyInboxHeading"><h3 id="familyInboxHeading">${esc(familyText('Reminders','रिमाइंडर'))}</h3><div id="familyInboxSlot">${familyInboxMarkup()}</div></section>
+   <details class="family-alerts"><summary>${layoutIcon('bell')}<span>${esc(familyText('Family notifications','परिवार नोटिफ़िकेशन'))}</span></summary><div id="familyPushSlot">${familyPushControl()}</div></details>
    </div>`,true);
  }catch(e){if(familyCurrent(epoch))familySheet(title,`<div class="pcard preview-family-error"><h3>Family couldn’t load</h3><p class="small">${esc(familyError(e))}</p>${familyButton('refresh','Try again','','primary')}</div>`,true);}
 }
@@ -6402,6 +6515,7 @@ function submitSignupCode(action,code){
  if(authPending)return;
  authPending=true;
  for(const b of $('signupCodeForm').querySelectorAll('button'))b.disabled=true;
+ $('otpResend').disabled=true;
  $('otpBack').disabled=true;
  $('accountFeedback').textContent=authLabel('Please wait…','एक पल…');
  try{RemindNative.signupCode(action,authEmail,code);}catch{window.accountResult('Could not connect. Check your internet and try again.');}

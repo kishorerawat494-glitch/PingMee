@@ -15,6 +15,7 @@ CSS_ORDER = [
     "css/components.css",
     "css/auth.css",
     "css/pages.css",
+    "css/family.css",
     "css/features.css",
     "css/dock.css",
     "css/onboarding.css",

@@ -672,7 +672,8 @@
 #phone #sheet[data-screen=speak] #panel[data-voice-focus=true] .voice-panel #micStatus{
  position:absolute;width:1px;height:1px;padding:0;margin:-1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap
 }
-#phone #sheet[data-screen=speak] #panel[data-voice-focus=true] :is(#chat,.voice-shortcuts,.mic-language-row,#cloudTalk),
+#phone #sheet[data-screen=speak] #panel[data-voice-focus=true] :is(.voice-shortcuts,.mic-language-row,#cloudTalk),
+#phone #sheet[data-screen=speak] #panel[data-voice-focus=true]:not([data-view=ready]) #chat,
 #phone #sheet[data-screen=speak] #panel[data-voice-focus=true]:not([data-voice-typing=true]):not([data-preview-orb=true]) #commandForm{display:none}
 #phone #sheet[data-screen=speak] #panel[data-voice-focus=true] .voice-panel .assistant-scroll{
  justify-content:safe center;min-height:0;align-items:stretch

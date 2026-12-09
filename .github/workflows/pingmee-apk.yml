@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.repository == 'kishorerawat494-glitch/PingMee' && github.event.head_commit.message == 'Release PingMee Build 103')
+    if: github.event_name == 'workflow_dispatch' || (github.repository == 'kishorerawat494-glitch/PingMee' && github.event.head_commit.message == 'Release PingMee Build 104')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -35,8 +35,8 @@ jobs:
       - name: Verify approved release version
         if: github.event_name == 'push'
         run: |
-          grep -Fx 'VERSION_CODE=103' android/version.properties
-          grep -Fx 'VERSION_NAME=0.13.74' android/version.properties
+          grep -Fx 'VERSION_CODE=104' android/version.properties
+          grep -Fx 'VERSION_NAME=0.13.75' android/version.properties
       - name: Verify the Android UI bundle
         run: python3 android/tools/build-ui.py --check
       - uses: actions/setup-java@v4

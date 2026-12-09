@@ -1937,7 +1937,8 @@ pointer-events:none}
 #phone #sheet[data-screen=speak] #panel[data-voice-focus=true] .voice-panel #micStatus{
  position:absolute;width:1px;height:1px;padding:0;margin:-1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap
 }
-#phone #sheet[data-screen=speak] #panel[data-voice-focus=true] :is(#chat,.voice-shortcuts,.mic-language-row,#cloudTalk),
+#phone #sheet[data-screen=speak] #panel[data-voice-focus=true] :is(.voice-shortcuts,.mic-language-row,#cloudTalk),
+#phone #sheet[data-screen=speak] #panel[data-voice-focus=true]:not([data-view=ready]) #chat,
 #phone #sheet[data-screen=speak] #panel[data-voice-focus=true]:not([data-voice-typing=true]):not([data-preview-orb=true]) #commandForm{display:none}
 #phone #sheet[data-screen=speak] #panel[data-voice-focus=true] .voice-panel .assistant-scroll{
  justify-content:safe center;min-height:0;align-items:stretch
@@ -4175,7 +4176,7 @@ function reviewSpokenReminder(d,date,time,spoken){
  // Voice requests always require explicit confirmation; no silent reminder creation.
  if(spokenSession&&spoken){
   const reply=voiceReplyTag||'en-IN';
-  const ask=reply.startsWith('hi')?'समय और नाम देख लें। सेव करने के लिए “सेव करो” बोलें।':'Check the details, then say “save it” to set the reminder.';
+  const ask=reply.startsWith('hi')?'समय देख लें। “सेव करो” बोलें या Confirm दबाएँ।':'Check the time, then say “save it” or tap Confirm.';
   bubble(ask);voiceFollowup(ask,reply);return;
  }
  if(spoken&&db.settings.voice&&d.replyTag&&d.reviewCopy)RemindNative.speak(d.reviewCopy,d.replyTag);else if(spoken)spokenReply('रिमाइंडर की जानकारी देख लें।','Review the reminder before saving.');
@@ -5658,7 +5659,9 @@ function asAdvance(d,spoken){
  if(!d.date){say('Which day should I set the reminder for?','रिमाइंडर किस दिन लगाऊँ?','date');return;}
  if(!d.period&&!d.explicit24){
   const options=remainingPeriodsToday(d.date,d.hour,d.minute);
-  if(options?.length===0){
+  if(options?.length===1){
+   d.period=options[0];
+  }else if(options?.length===0){
    d.hour=null;d.date=null;
    say('Both times have passed today. What day and time should I use?','आज दोनों समय निकल चुके हैं। किस दिन और किस समय लगाऊँ?','newTime');return;
   }else{say('Morning or evening?','सुबह या शाम?','period');return;}
@@ -5846,6 +5849,7 @@ function handleRegional(input,spoken,tag){
  return true;
 }
 
+const voiceSaveReply=/^(?:yes(?: please| save(?: it)?)?|confirm|save(?: it)?|set it|try again|retry|(?:haan|han|ha)(?: (?:save|set|kar do|karo)(?: (?:karo|kar do))?)?|save kar(?:o| do)|set kar(?:o| do)|(?:हाँ|हां)(?: (?:सेव|सेट|कर दो|करो)(?: (?:करो|कर दो))?)?|(?:सेव|सेट) (?:करो|कर दो)|फिर से सेव करो)$/iu;
 function command(input,spoken=false,tag=''){
  if(!voiceContextValid())return;
  const interpreted=spoken?cleanVoiceTranscript(input):String(input);
@@ -5856,8 +5860,13 @@ function command(input,spoken=false,tag=''){
   setSpeakFocus(false);endSpokenSession();assistantDraft=null;regionalDraft=null;pendingPeriod=null;pendingConfirmation=null;plannerRevision++;
   $('chat')?.querySelector('.assistant-result.is-latest')?.remove();bubble(q,'user');asConfirm('Okay, nothing saved.','ठीक है, कुछ सेव नहीं किया।',spoken);return;
  }
- if(pendingConfirmation&&(spoken||spokenSession)&&/^(?:save(?: it)?|confirm|set it|try again|retry|haan(?: save karo)?|save karo|सेव करो|फिर से सेव करो|हाँ(?: सेव करो)?|हां)$/iu.test(q)){
-  bubble(q,'user');confirmSpokenReminder();return;
+ if(pendingConfirmation&&(spoken||spokenSession)){
+  if(voiceSaveReply.test(q)){
+   bubble(q,'user');confirmSpokenReminder();return;
+  }
+  bubble(q,'user');
+  asConfirm('Nothing saved yet. Say “save it” or tap Confirm. To change details, tap Edit.','अभी सेव नहीं हुआ। “सेव करो” बोलें या Confirm दबाएँ। बदलाव के लिए Edit दबाएँ।',spoken||spokenSession);
+  return;
  }
 
  if(handleRegional(q,spoken,tag))return;
@@ -6005,13 +6014,15 @@ function nextVoiceBatch(){
  const keyOf=r=>r.date+'T'+r.time+'|'+r.title.trim().toLowerCase().replace(/\s+/g,' ');const keys=rows.map(keyOf);const existing=new Set(tasks.filter(r=>!r.done).map(keyOf));if(new Set(keys).size!==keys.length||keys.some(k=>existing.has(k))){voicePendingBatch=null;endSpokenSession();bubble(rcopy('Duplicate reminders detected. Nothing saved.','एक जैसे रिमाइंडर मिले। कुछ सेव नहीं हुआ।'));return;}
  const signature=JSON.stringify(rows);
  if(job.confirmed!==signature){
-  job.need='confirm';job.reviewSignature=signature;setSpeakFocus(false);
+  job.need='confirm';job.reviewSignature=signature;if(!spokenSession)setSpeakFocus(false);
   const box=$('chat');if(!box)return;
   $('voiceBatchReview')?.remove();const review=document.createElement('section');review.id='voiceBatchReview';review.className='voice-batch-summary';
   const list=document.createElement('ul');for(const [index,row] of rows.entries()){const li=document.createElement('li');for(const [field,type] of [['title','text'],['date','date'],['time','time']]){const input=document.createElement('input');input.type=type;input.value=row[field];input.setAttribute('aria-label',field+' '+(index+1));input.addEventListener('input',()=>{job.confirmed=null;job.reviewSignature=null;});li.append(input);}for(const [field,choices] of [['repeat',['none','daily','weekly','monthly','yearly']],['priority',['medium','low','high','urgent']]]){const sel=document.createElement('select');sel.setAttribute('aria-label',field+' '+(index+1));for(const value of choices){const opt=document.createElement('option');opt.value=value;opt.textContent=tCopy(value);sel.append(opt);}sel.value=row[field];sel.addEventListener('change',()=>{job.confirmed=null;job.reviewSignature=null;});li.append(sel);}list.append(li);}review.append(list);
   const confirm=document.createElement('button');confirm.type='button';confirm.className='btn';confirm.textContent=tCopy('Confirm');confirm.onclick=()=>{if(voicePendingBatch!==job)return;const edited=[...list.children].map(li=>[...li.querySelectorAll('input,select')].map(x=>x.value));if(edited.some(([title,date,time])=>!title.trim()||!date||!/^\d{2}:\d{2}$/.test(time))){bubble(rcopy('Complete all fields.','सभी जानकारी भरें।'));return;}const changed=edited.some(([title,date,time,repeat,priority],i)=>title!==rows[i].title||date!==rows[i].date||time!==rows[i].time||repeat!==rows[i].repeat||priority!==rows[i].priority);if(changed){edited.forEach(([title,date,time,repeat,priority],i)=>{const [hour,minute]=time.split(':').map(Number);Object.assign(job.rows[i],{title:title.trim(),date,hour,minute,repeat,priority,period:null,explicit24:true,invalidDate:false,invalidTime:false});});job.confirmed=null;}else job.confirmed=signature;review.remove();pauseSpokenCapture();nextVoiceBatch();};review.append(confirm);
   const cancel=document.createElement('button');cancel.type='button';cancel.className='btn soft';cancel.textContent=tCopy('Cancel');cancel.onclick=()=>{if(voicePendingBatch!==job)return;review.remove();voicePendingBatch=null;endSpokenSession();bubble(rcopy('Nothing saved.','कुछ सेव नहीं किया।'));};review.append(cancel);box.append(review);
-  bubble(rcopy('Review every reminder, then confirm or cancel.','सभी रिमाइंडर जाँचें, फिर पुष्टि करें या रद्द करें।'));return;
+  speakScreen('ready');
+  const en='Check the reminders. Say “save it” or tap Confirm.',hi='रिमाइंडर देख लें। “सेव करो” बोलें या Confirm दबाएँ।';
+  bubble(voiceReplyTag.startsWith('hi')?hi:en);if(spokenSession)batchSay(en,hi);return;
  }
  if(job.saving)return;job.saving=true;
  const reply=voiceReplyTag||db.settings.language||'en-IN';
@@ -6062,7 +6073,7 @@ function answerVoiceBatch(answer){
   $('retryVoiceBatch')?.remove();setSpeakFocus(false);voicePendingBatch=null;endSpokenSession();bubble(rcopy('Nothing saved.','कुछ सेव नहीं किया।'));return true;
  }
  if(job.need==='confirm'){
-  if(job.reviewSignature&&/^(?:confirm|save(?: it)?|save karo|सेव करो|हाँ)$/iu.test(q)){job.confirmed=job.reviewSignature;$('voiceBatchReview')?.remove();nextVoiceBatch();return true;}
+  if(job.reviewSignature&&voiceSaveReply.test(q)){job.confirmed=job.reviewSignature;$('voiceBatchReview')?.remove();nextVoiceBatch();return true;}
   bubble(rcopy('Confirm or cancel the reviewed reminders.','रिमाइंडर की पुष्टि करें या रद्द करें।'));return true;
  }
  if(job.need==='retry'){
@@ -6232,7 +6243,7 @@ function orbPhase(phase,text){
  }
  if(finish)finish.hidden=phase!=='listening';
  if($('cancelRecording'))$('cancelRecording').hidden=!['waiting','listening','processing','reply','paused','language'].includes(phase);
- if(status&&phase==='listening'){status.textContent=ui2(11);speakScreen('live');}else if(phase==='idle'||phase==='language'){if(!['ready','saved'].includes($('panel').dataset.view))speakScreen($('chat')?.childElementCount?'conversation':'idle');}
+ if(status&&phase==='listening'){status.textContent=ui2(11);speakScreen(pendingConfirmation||voicePendingBatch?.need==='confirm'?'ready':'live');}else if(phase==='idle'||phase==='language'){if(!['ready','saved'].includes($('panel').dataset.view))speakScreen($('chat')?.childElementCount?'conversation':'idle');}
 }
 function voiceIdle(text){
  voiceActive=false;orbPhase('idle',text||'Tap to speak');
@@ -6424,7 +6435,7 @@ window.plannerVoiceResult=(value,tag,detected)=>{
    const el=$('voiceLanguageStatus');if(el){el.hidden=false;el.textContent=rcopy('Reply language: ','जवाब की भाषा: ')+voiceLanguageName(activeTag);}
   }
  }
- if(routeOnlineReminder(value,activeTag,text=>applyVoiceTranscript(text,activeTag)))return;
+ if(!hasSpokenDraft()&&routeOnlineReminder(value,activeTag,text=>applyVoiceTranscript(text,activeTag)))return;
  applyVoiceTranscript(value,activeTag);
 };
 function applyVoiceTranscript(value,activeTag){

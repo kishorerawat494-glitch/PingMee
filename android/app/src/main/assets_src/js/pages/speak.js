@@ -183,7 +183,7 @@ function reviewSpokenReminder(d,date,time,spoken){
  // Voice requests always require explicit confirmation; no silent reminder creation.
  if(spokenSession&&spoken){
   const reply=voiceReplyTag||'en-IN';
-  const ask=reply.startsWith('hi')?'समय और नाम देख लें। सेव करने के लिए “सेव करो” बोलें।':'Check the details, then say “save it” to set the reminder.';
+  const ask=reply.startsWith('hi')?'समय देख लें। “सेव करो” बोलें या Confirm दबाएँ।':'Check the time, then say “save it” or tap Confirm.';
   bubble(ask);voiceFollowup(ask,reply);return;
  }
  if(spoken&&db.settings.voice&&d.replyTag&&d.reviewCopy)RemindNative.speak(d.reviewCopy,d.replyTag);else if(spoken)spokenReply('रिमाइंडर की जानकारी देख लें।','Review the reminder before saving.');

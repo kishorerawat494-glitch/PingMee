@@ -35,10 +35,6 @@ function openToolsHub(){
    <span class="tools-hub-icon" aria-hidden="true">${layoutIcon('plan')}</span>
    <div><strong>${esc(rcopy('Life Timeline','जीवन टाइमलाइन'))}</strong><small>${esc(rcopy('See reminders and events by date','तारीख़ के हिसाब से रिमाइंडर और इवेंट देखें'))}</small></div>
   </button>
-  <button type="button" class="tools-hub-card" id="hubLocale">
-   <span class="tools-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18m0-18a15 15 0 0 0 0 18"/></svg></span>
-   <div><strong>${esc(rcopy('Locale & currency','क्षेत्र और मुद्रा'))}</strong><small>${esc(rcopy('Choose your date, time and currency formats','तारीख़, समय और मुद्रा का फ़ॉर्मैट चुनें'))}</small></div>
-  </button>
  </div>`);
  const boundOpen=fn=>()=>{if(utilityGuard(owner,lease))fn();};
  $('hubSmart').onclick=boundOpen(openSmartRescheduleTool);$('hubTimeline').onclick=boundOpen(openLifeTimelineTool);$('hubLocale').onclick=boundOpen(openLocaleTool);

@@ -7,6 +7,7 @@ function profileInfoCard(){
  <dl>${detail(profileFullName(),d.name,rcopy('Add name','नाम जोड़ें'),'profileName')}${db.offlineRelease?'':detail(tCopy('Email address'),d.email,'—')}${detail(profilePhoneLabel(),d.phone,rcopy('Optional','वैकल्पिक'))}${detail(regionText(languageCode,1),validCountry(d.country)?countryDisplay(d.country):'',rcopy('Select country','देश चुनें'),'profileCountry')}${detail(profileZoneLabel(),d.zone,'—')}</dl></section>`;
 }
 function profileAvatar(cls){
+ const photo=activeProfilePhoto();if(photo)return `<span aria-hidden="true" class="${cls} has-profile-photo"><img src="${esc(photo)}" alt=""></span>`;
  const name=ownDetails().name;
  const first=word=>typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(word)[Symbol.iterator]().next().value.segment:Array.from(word)[0];
  const initials=name?name.split(/\s+/u).slice(0,2).map(first).map(x=>x.toLocaleUpperCase()).join(''):'';
@@ -42,9 +43,9 @@ function profilePage(){
  ${signedIn&&db.personalSyncNeedsReview?`<button type="button" class="profile-review-link" id="reviewPersonalSync">${esc(rcopy('Review reminder changes','रिमाइंडर में हुए बदलाव देखें'))}</button>`:''}
  <section class="profile-footer">
  ${familyAvailable()?`<button type="button" class="profile-link" id="openFamily">
- <span class="profile-row-icon" aria-hidden="true">${familyIcon}</span><span class="profile-row-label">${esc(familyText('Family','परिवार'))}<small class="profile-row-note">${esc(familyText('Share reminders','रिमाइंडर साझा करें'))}</small></span>
+ <span class="profile-row-icon" aria-hidden="true">${familyIcon}</span><span class="profile-row-label">${esc(familyText('Family','परिवार'))}</span>
  <span class="profile-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${isRtl()?'m14 6-6 6 6 6':'m10 6 6 6-6 6'}"/></svg></span></button>`:''}
- <button type="button" class="profile-link" id="openAppGuide"><span class="profile-row-icon" aria-hidden="true">${layoutIcon('plan')}</span><span class="profile-row-label">${esc(rcopy('How to use PingMee','PingMee कैसे इस्तेमाल करें'))}<small class="profile-row-note">${esc(rcopy('Quick guide: Speak Orb, Tasks & Alerts','बोलकर रिमाइंडर, काम और अलर्ट की जानकारी'))}</small></span><span class="profile-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${isRtl()?'m14 6-6 6 6 6':'m10 6 6 6-6 6'}"/></svg></span></button>
+ <button type="button" class="profile-link" id="openAppGuide"><span class="profile-row-icon" aria-hidden="true">${layoutIcon('plan')}</span><span class="profile-row-label">${esc(rcopy('How to use PingMee','PingMee कैसे इस्तेमाल करें'))}</span><span class="profile-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${isRtl()?'m14 6-6 6 6 6':'m10 6 6 6-6 6'}"/></svg></span></button>
  <button type="button" class="profile-link" id="profileSettingsToggle" aria-expanded="${profileSettingsOpen}" aria-controls="profileSettingsPanel"><span class="profile-row-icon" aria-hidden="true">${layoutIcon('profileSettings')}</span><span class="profile-row-label">${esc(ui2(10))}</span><span class="profile-settings-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 9 6 6 6-6"/></svg></span></button>
  ${profileSettingsPanel()}</section></div>`;
 }
@@ -56,6 +57,7 @@ function profileSettingsPanel(){
   ${tools?`<div class="settings-alert-actions">${tools}</div>`:''}</section>
   <section class="settings-preferences" aria-label="${esc(rcopy('Language and voice','भाषा और आवाज़'))}">${refSettingsLinks()}</section>
   ${authState().signedIn&&db.personalArchiveAvailable?`<button type="button" class="profile-review-link" id="profileRecoverReminders">${esc(rcopy('Recover a previous reminder','पुराना रिमाइंडर वापस लाएँ'))}</button>`:''}
+  ${`<button type="button" class="profile-link region-link" id="openRegionalSettings"><span class="profile-row-icon" aria-hidden="true">${layoutIcon('language')}</span><span class="profile-row-label">${esc(rcopy('Locale & currency','क्षेत्र और मुद्रा'))}<small>${esc(rcopy('Regional formats and default currency','क्षेत्रीय फ़ॉर्मैट और डिफ़ॉल्ट मुद्रा'))}</small></span><span aria-hidden="true">${layoutIcon(isRtl()?'back':'next')}</span></button>`}
   ${feedbackSettingsCard()}</div>`;
 }
 function toggleProfileSettings(){

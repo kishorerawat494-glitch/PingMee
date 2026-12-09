@@ -44,7 +44,7 @@ function eventAlertPreview(data,now=new Date()){
 }
 function eventTiming(form){
  const data=Object.fromEntries(new FormData(form)),due=eventAlertPreview(data);
- $('eventPreview').textContent=!data.date||!data.time?'':!due?tCopy('Choose a valid date and time.'):due<=new Date()?tCopy('That alert time has passed.'):tCopy('Alert')+': '+fmt(due,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',...(typeof db.clock24==='boolean'?{hour12:!db.clock24}:{})});
+ $('eventPreview').textContent=!data.date||!data.time?'':!due?tCopy('Choose a valid date and time.'):due<=new Date()?tCopy('That alert time has passed.'):tCopy('Alert')+': '+fmt(due,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',...clockDisplayOptions()});
  return due;
 }
 function commitEvent(form){

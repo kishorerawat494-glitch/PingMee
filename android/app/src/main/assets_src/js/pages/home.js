@@ -1,4 +1,5 @@
 function render(){
+ refreshProfilePhotoOwner();
  const day=tasks.filter(x=>x.date===days(0)), left=day.filter(x=>!x.done), week=tasks.filter(x=>x.date>=days(0)&&x.date<=days(6)), high=tasks.filter(x=>['high','urgent'].includes(x.priority)&&!x.done);
  $('nav').innerHTML=[['Home','home'],['Tasks','tasks'],['Add','mic'],['Plan','plan'],['Events','events']].map(([k,ic])=>k==='Add'
  ?LCopy`<button class="add" id="addBtn" data-speaking="${$('sheet').dataset.screen==='speak'}" aria-label="Voice assistant"><strong>${I(ic)}</strong><span>Speak</span></button>`

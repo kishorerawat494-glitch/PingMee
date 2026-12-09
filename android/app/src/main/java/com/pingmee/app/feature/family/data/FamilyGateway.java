@@ -40,8 +40,9 @@ public final class FamilyGateway {
         if(!configured())throw new IOException("unavailable");
         String token=session().token();
         if(token.isEmpty())throw new IOException("unauthorized");
-        JSONObject body=new JSONObject().put("action",action).put("args",args);
-        HttpsURLConnection c=(HttpsURLConnection)new URL(PROJECT+"/rest/v1/rpc/pingmee_family_app_v2").openConnection();
+        boolean permanent=action.matches("code|rotate_code|join_code");
+        JSONObject body=permanent?new JSONObject().put("p_action",action).put("p_args",args):new JSONObject().put("action",action).put("args",args);
+        HttpsURLConnection c=(HttpsURLConnection)new URL(PROJECT+"/rest/v1/rpc/"+(permanent?"pingmee_permanent_family_code":"pingmee_family_app_v2")).openConnection();
         try {
             c.setRequestMethod("POST");c.setConnectTimeout(8000);c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);
@@ -62,7 +63,7 @@ public final class FamilyGateway {
                 while((n=in.read(chunk))!=-1){if(buf.size()+n>1_000_000)throw new IOException("unavailable");buf.write(chunk,0,n);}
                 Object result=new JSONTokener(buf.toString("UTF-8")).nextValue();
                 if(owner().isEmpty())throw new IOException("unauthorized");
-                if(result instanceof JSONObject object && object.has("ok") && !object.optBoolean("ok")){
+                if(!permanent && result instanceof JSONObject object && object.has("ok") && !object.optBoolean("ok")){
                     String reason=object.optString("reason", "invalid");
                     throw new IOException("try_later".equals(reason)||"active_invite_limit".equals(reason)?"unavailable":"invalid");
                 }

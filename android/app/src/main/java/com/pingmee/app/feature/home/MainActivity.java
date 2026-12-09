@@ -649,6 +649,35 @@ public final class MainActivity extends Activity {
         if(uiFeedback!=null)uiFeedback.stop();
         super.onPause();
     }
+    private static final int PROFILE_PHOTO_REQUEST=6213;
+    private String photoPickOwner="",photoPickBinding="";
+    private int photoPickTag=0;
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=PROFILE_PHOTO_REQUEST)return;
+        int tag=photoPickTag;String owner=photoPickOwner,binding=photoPickBinding;
+        photoPickTag=0;photoPickOwner="";photoPickBinding="";
+        if(tag<=0||!photoBinding(owner,binding))return;
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null){sendProfilePhoto(tag,owner,binding,null,"cancelled");return;}
+        runProfilePhoto(tag,owner,binding,"upload",data.getData());
+    }
+    private boolean photoBinding(String owner,String binding){
+        return !closed&&auth!=null&&owner!=null&&!owner.isEmpty()&&owner.equals(auth.familyOwner())&&binding!=null&&!binding.isEmpty()&&binding.equals(auth.sessionBinding());
+    }
+    private void sendProfilePhoto(int tag,String owner,String binding,String image,String error){
+        runOnUiThread(()->{if(photoBinding(owner,binding))js("window.profilePhotoResult?.("+tag+","+JSONObject.quote(owner)+","+JSONObject.quote(binding)+","+(image==null?"null":JSONObject.quote(image))+","+(error==null?"null":JSONObject.quote(error))+")");});
+    }
+    private void runProfilePhoto(int tag,String owner,String binding,String operation,Uri input){
+        try{authWorker.execute(()->{
+            if(!photoBinding(owner,binding))return;
+            try{
+                byte[] encoded=input==null?null:com.pingmee.app.feature.profile.ProfilePhoto.jpeg(getContentResolver(),input);
+                if(!photoBinding(owner,binding))return;
+                String image=com.pingmee.app.feature.profile.ProfilePhoto.run(auth,owner,binding,operation,encoded);
+                sendProfilePhoto(tag,owner,binding,image,null);
+            }catch(Exception error){sendProfilePhoto(tag,owner,binding,null,"unavailable");}
+        });}catch(java.util.concurrent.RejectedExecutionException ignored){}
+    }
     @Override public void onDestroy(){
         authRefreshHandler.removeCallbacks(authRefreshTick);
         if(accountEnvelopePrefs!=null)accountEnvelopePrefs.unregisterOnSharedPreferenceChangeListener(accountEnvelopeListener);
@@ -802,7 +831,7 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void familyCall(int tag,String action,String input,String requestedOwner,String requestedBinding){
             if(closed||!foreground||tag<=0||action==null||input==null||input.length()>6000
-                ||!action.matches("list_groups|create_group|join|invite|members|allow|revoke|assign|list_tasks|task_info|done|decline|cancel|leave|remove_member|reschedule|get_task"))return;
+                ||!action.matches("list_groups|create_group|join|join_code|invite|code|rotate_code|members|allow|revoke|assign|list_tasks|task_info|done|decline|cancel|leave|remove_member|reschedule|get_task"))return;
             if(requestedOwner==null||requestedOwner.isEmpty()||auth==null||!requestedOwner.equals(auth.familyOwner())||!com.pingmee.app.feature.auth.AuthSessionGate.matches(requestedBinding,auth.sessionBinding())){
                 runOnUiThread(()->{if(!closed)js("window.familyResult?.("+tag+",null,\"unauthorized\")");});return;
             }
@@ -813,7 +842,7 @@ public final class MainActivity extends Activity {
                     FamilyGateway family=new FamilyGateway(auth,true,requestedOwner,requestedBinding);
                     Object payload=family.call(action,new JSONObject(input));
                     if("list_tasks".equals(action)||"get_task".equals(action))FamilyRefreshJob.enqueue(MainActivity.this);
-                    if(action.matches("done|decline|cancel|revoke|allow|join|assign|leave|remove_member|reschedule")){
+                    if(action.matches("done|decline|cancel|revoke|allow|join|join_code|assign|leave|remove_member|reschedule")){
                         if(payload instanceof JSONObject ack&&ack.optBoolean("ok",false))FamilyAlarmReceiver.cancelAcknowledged(MainActivity.this,requestedOwner,ack.optJSONArray("cancelled_keys"));
                         if(action.matches("done|decline")&&payload instanceof JSONObject ack&&ack.optBoolean("ok",false))FamilyAlarmReceiver.cancelAcknowledged(MainActivity.this,requestedOwner,new JSONArray().put(new JSONObject(input).optString("task_key")));
                         FamilyRefreshJob.enqueue(MainActivity.this);
@@ -827,6 +856,21 @@ public final class MainActivity extends Activity {
                 final String response=result,failure=error;
                 runOnUiThread(()->{if(!closed&&auth!=null&&requestedOwner.equals(auth.familyOwner())&&!(!com.pingmee.app.feature.auth.AuthSessionGate.matches(requestedBinding,auth.sessionBinding())))js("window.familyResult?.("+tag+","+response+","+failure+")");});
             });}catch(java.util.concurrent.RejectedExecutionException ignored){}
+        }
+        @JavascriptInterface public boolean profilePhotoAvailable(){return auth!=null&&auth.configured()&&AuthGateway.STAGED_CLOUD_ENABLED;}
+        @JavascriptInterface public void profilePhoto(int tag,String operation,String owner,String binding){
+            if(tag<=0||!photoBinding(owner,binding)||operation==null||!operation.matches("load|pick|remove"))return;
+            if(!"pick".equals(operation)){runProfilePhoto(tag,owner,binding,operation,null);return;}
+            runOnUiThread(()->{
+                if(!photoBinding(owner,binding))return;
+                if(photoPickTag!=0){sendProfilePhoto(tag,owner,binding,null,"unavailable");return;}
+                photoPickTag=tag;photoPickOwner=owner;photoPickBinding=binding;
+                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","image/webp"});
+                try{startActivityForResult(pick,PROFILE_PHOTO_REQUEST);}catch(Exception ignored){
+                    photoPickTag=0;photoPickOwner="";photoPickBinding="";sendProfilePhoto(tag,owner,binding,null,"unavailable");
+                }
+            });
         }
         @JavascriptInterface public void googleAccount(){runOnUiThread(()->startGoogleAuth());}
         @JavascriptInterface public void emailAccount(String action,String email,String password){

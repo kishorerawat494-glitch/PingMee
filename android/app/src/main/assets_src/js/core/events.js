@@ -1014,6 +1014,8 @@ $('phone').addEventListener('click',e=>{
  if(btn.id==='openAppGuide'){openSheet(appGuideSheet);return;}
  if(btn.id==='guideTrySpeak'){closeSheet();openSheet(()=>assistant(true));return;}
  if(btn.id==='replayAppTour'){closeSheet();startIntro(true);return;}
+ if(btn.id==='chooseProfilePhoto'||btn.id==='removeProfilePhoto'){profilePhotoRequest(btn.id==='chooseProfilePhoto'?'pick':'remove');return;}
+ if(btn.id==='openRegionalSettings'){openSheet(openLocaleTool);return;}
  if(btn.id==='profileSettingsToggle'){toggleProfileSettings();return;}
  if(btn.dataset.pref||btn.dataset.refPref){
   const ref=btn.dataset.refPref||({voice:'Voice',language:'Language'})[btn.dataset.pref];
@@ -1060,8 +1062,19 @@ $('phone').addEventListener('click',e=>{
   const field=$('accountPassword'), reveal=field.type==='password';
   field.type=reveal?'text':'password';btn.textContent=reveal?btn.dataset.hide:btn.dataset.show;return;
  }
+ if(btn.id==='authFlowBack'){
+  if(authPending)return;
+  if(authState().signedIn||authState().reauthRequired||authEntryChoice){closeSheet();return;}
+  authEmail=($('accountEmail')||$('otpEmail'))?.value.trim()||authEmail;
+  authFeedback='';accountFeedbackChannel='email';
+  if(authVerify||authMode!=='signin'){authVerify=false;authMode='signin';paintEmailAccount();return;}
+  if(authState().googleEnabled||isPreview){authEntryChoice=true;paintEmailAccount();return;}
+  closeSheet();return;
+ }
  if(btn.id==='continueGoogle'){
-  const status=$('accountFeedback');
+  const status=$('accountGoogleFeedback')||$('accountFeedback');
+  if(!status)return;
+  accountFeedbackChannel='google';
   if(!authState().googleEnabled||typeof RemindNative.googleAccount!=='function'){
    status.hidden=false;status.textContent=authLabel('Google sign-in will be available once OAuth is configured.','OAuth सेटअप होने के बाद Google साइन-इन उपलब्ध होगा।');return;
   }
@@ -1069,7 +1082,7 @@ $('phone').addEventListener('click',e=>{
   authPending=true;btn.disabled=true;if($('openAuthEmail'))$('openAuthEmail').disabled=true;
   status.hidden=false;status.textContent=tCopy('Please wait…');try{RemindNative.googleAccount();}catch{window.accountResult('Google sign-in unavailable. Use email or try again.');}return;
  }
- if(btn.id==='authOtherMethod'){if(authPending)return;authVerify=false;authEntryChoice=true;authFeedback='';paintEmailAccount();return;}
+ if(btn.id==='authOtherMethod'){if(authPending)return;authVerify=false;authEntryChoice=true;authFeedback='';accountFeedbackChannel='email';paintEmailAccount();return;}
  if(btn.id==='otpOpen'){if(authPending||!signupOtpEnabled())return;authEmail=$('accountEmail').value.trim();authVerify=true;authFeedback='';paintEmailAccount();return;}
  if(btn.id==='otpBack'){if(authPending)return;authEmail=$('otpEmail').value.trim();authVerify=false;authFeedback='';paintEmailAccount();return;}
  if(btn.id==='otpResend'){
@@ -1198,7 +1211,7 @@ $('panel').addEventListener('submit',e=>{
  if(e.target.id==='eventForm'){e.preventDefault();commitEvent(e.target);}
  if(e.target.id==='reviewForm'){e.preventDefault();commitTask(e.target);}
  if(e.target.id==='emailAccountForm'){
-  e.preventDefault();if(authPending||isPreview)return;
+  accountFeedbackChannel='email';e.preventDefault();if(authPending||isPreview)return;
   if(!e.target.reportValidity())return;
   authEmail=$('accountEmail').value.trim();
   if(authMode==='forgot'){

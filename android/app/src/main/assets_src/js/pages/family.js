@@ -30,15 +30,25 @@ const familyError=e=>({
  unauthorized:familyText('Sign in to use Family.','Family इस्तेमाल करने के लिए लॉग इन करें।'),
  invalid:familyText('Check the information and try again.','जानकारी जाँचकर फिर कोशिश करें।')
 })[e?.message]||familyText('Could not connect. Try again.','कनेक्शन नहीं हुआ। फिर कोशिश करें।');
-function familySheet(title,inner){
+function familySheet(title,inner,root=false){
  familyScopeOwner=utilityOwner();familyScopeBinding=familyBinding();
+ const sheet=$('sheet'), panel=$('panel');
  sheetHtml(esc(title),`<div class="family-panel">${inner}<p id="familyMessage" class="message" role="status"></p></div>`);
+ sheet.dataset.screen='family-page';
+ panel.dataset.view='family-page';
+ const head=panel.querySelector('.sheethead'),back=head.querySelector('[data-close]');
+ head.classList.add('family-page-header');
+ back.innerHTML=layoutIcon(isRtl()?'next':'back');
+ back.setAttribute('aria-label',familyText(root?'Back to My Profile':'Back to Family',root?'प्रोफ़ाइल पर वापस':'परिवार पर वापस'));
+ if(!root){back.dataset.familyAction='refresh';back.removeAttribute('data-close');}
+ panel.querySelector('[data-close],.family-page-header button')?.focus({preventScroll:true});
+ panel.scrollTop=0;
  return ++familyScreen;
 }
 function familyCurrent(epoch){return epoch===familyScreen&&utilitySameOwner(familyScopeOwner)&&familyScopeBinding===familyBinding()&&!!$('familyMessage')&&!$('sheet').hidden;}
 function familyMessage(text){if($('familyMessage'))$('familyMessage').textContent=text;}
 function familyDate(row){
- try{return new Intl.DateTimeFormat(displayLocale(),{dateStyle:'medium',timeStyle:'short',timeZone:row.time_zone}).format(new Date(row.due_at))+' · '+row.time_zone;}
+ try{return new Intl.DateTimeFormat(displayLocale(),{dateStyle:'medium',timeStyle:'short',timeZone:row.time_zone,...clockDisplayOptions()}).format(new Date(row.due_at))+' · '+row.time_zone;}
  catch{return '';}
 }
 function familyTaskCard(row,i){
@@ -50,50 +60,90 @@ function familyTaskCard(row,i){
  return `<article class="pcard family-card"><strong dir="auto">${title}</strong><p class="small">${esc(familyDate(row))}</p>${notes}${badge}
  ${familyButton('info',familyText('Task info','टास्क की जानकारी'),i)}</article>`;
 }
+const familyNameKey=value=>String(value??'').normalize('NFKC').trim().toLowerCase();
+function familyUniqueGroups(groups){
+ const seen=new Set();
+ return (Array.isArray(groups)?groups:[]).filter(g=>{
+  if(!g||typeof g.id!=='string'||!g.id||seen.has(g.id))return false;
+  seen.add(g.id);return true;
+ });
+}
+function familyGroupCards(groups){
+ const same=new Map();
+ for(const g of groups){const k=familyNameKey(g.label);if(!same.has(k))same.set(k,[]);same.get(k).push(g.id);}
+ for(const ids of same.values())ids.sort();
+ return groups.map((g,i)=>{
+  const ids=same.get(familyNameKey(g.label)),rank=ids.indexOf(g.id)+1;
+  const role=g.owner?familyText('Owner','समूह के मालिक'):familyText('Member','सदस्य');
+  const suffix=ids.length>1?' · '+familyText(`Group ${rank} of ${ids.length}`,`समूह ${rank} / ${ids.length}`):'';
+  return `<button type="button" class="family-group-row" data-family-action="group" data-family-index="${i}">
+  <span class="family-group-icon" aria-hidden="true">${layoutIcon('user')}</span>
+  <span class="family-group-copy"><strong dir="auto">${esc(g.label||familyText('Unnamed family','बेनाम परिवार'))}</strong><small>${esc(role+suffix)}</small></span>
+  <span class="family-group-arrow" aria-hidden="true">${layoutIcon(isRtl()?'back':'next')}</span></button>`;
+ }).join('');
+}
+let familyInboxMode='received';
+function familyInboxMarkup(){
+ const tabs=[['received',familyText('Received','मिले हुए')],['sent',familyText('Sent','भेजे हुए')]];
+ const filtered=familyRows.map((r,i)=>r.direction===familyInboxMode&&(familyInboxMode==='sent'||r.status==='active')?familyTaskCard(r,i):'').join('');
+ const empty=familyInboxMode==='sent'?familyText('Reminders you assign will appear here.','आपके दिए रिमाइंडर यहाँ दिखेंगे।'):familyText('Reminders assigned to you will appear here.','आपको दिए गए रिमाइंडर यहाँ दिखेंगे।');
+ return `<div class="family-inbox-switch" role="group" aria-label="${esc(familyText('Filter family reminders','परिवार के रिमाइंडर छाँटें'))}">${tabs.map(([id,label])=>`<button type="button" data-family-action="inbox-${id}" aria-pressed="${id===familyInboxMode}">${esc(label)}</button>`).join('')}</div><div aria-live="polite">${filtered||`<p class="family-empty">${esc(empty)}</p>`}</div>`;
+}
 async function familyHome(){
- const owner=utilityOwner();
- familyGroups=[];familyRows=[];familyPeople=[];familyRowsOwner='';familyGroupId='';
+ const owner=utilityOwner(); familyGroups=[];familyRows=[];familyPeople=[];familyRowsOwner='';familyGroupId='';
  const title=familyText('Family','परिवार');
- const epoch=familySheet(title,`<p id="ws07FamilyLoading" class="small" role="status">${esc(familyText('Loading…','लोड हो रहा है…'))}</p>`);
+ const epoch=familySheet(title,`<p class="small" role="status">${esc(familyText('Loading…','लोड हो रहा है…'))}</p>`,true);
  try{
   const [groups,rows]=await Promise.all([familyCall('list_groups'),familyCall('list_tasks')]);
   if(!familyCurrent(epoch)||!utilitySameOwner(owner))return;
-  familyGroups=groups;familyRows=rows;familyRowsOwner=owner;
-  const incoming=rows.map((r,i)=>r.direction==='received'&&r.status==='active'?familyTaskCard(r,i):'').join('');
-  const sent=rows.map((r,i)=>r.direction==='sent'?familyTaskCard(r,i):'').join('');
-  familySheet(title,`<div class="family-actions">${familyButton('create',familyText('Create family','परिवार बनाएँ'))}${familyButton('join',familyText('Join family','परिवार से जुड़ें'))}</div>
-  ${familyPushControl()}
-  ${groups.map((g,i)=>familyButton('group',g.label,i)).join('')}
-  <section><h3>${esc(familyText('Received','मिले हुए टास्क'))}</h3>${incoming||`<p class="small">${esc(familyText('No tasks assigned to you.','आपको कोई टास्क नहीं दिया गया है।'))}</p>`}</section>
-  ${sent?`<section><h3>${esc(familyText('Sent','भेजे हुए टास्क'))}</h3>${sent}</section>`:''}
-  ${familyButton('refresh',familyText('Refresh','रीफ़्रेश करें'))}`);
- }catch(e){if(familyCurrent(epoch)&&utilitySameOwner(owner)){familySheet(title,`<p class="small" role="alert">${esc(familyError(e))}</p>${familyButton('refresh',familyText('Try again','फिर कोशिश करें'))}`);}}
+  familyGroups=familyUniqueGroups(groups);familyRows=Array.isArray(rows)?rows:[];familyRowsOwner=owner;
+  familySheet(title,`<div class="family-hub">
+   <section class="family-section"><div class="family-section-head"><div><h3>${esc(familyText('Your groups','आपके परिवार'))}</h3><p class="small">${esc(familyText('Share reminders with people you trust.','अपने भरोसेमंद लोगों के साथ रिमाइंडर साझा करें।'))}</p></div>${familyButton('refresh',familyText('Refresh','रीफ़्रेश करें'),'','family-text-button')}</div>
+    <div class="family-group-list">${familyGroupCards(familyGroups)||`<p class="family-empty">${esc(familyText('Create a group or join using a family invite code.','परिवार बनाएँ या निमंत्रण कोड से जुड़ें।'))}</p>`}</div>
+    <div class="family-actions family-group-links">${familyButton('create',familyText('Create family','परिवार बनाएँ'),'',familyGroups.length?'soft':'primary')}${familyButton('join',familyText('Join with code','कोड से जुड़ें'))}</div></section>
+   <section class="family-section family-inbox"><h3>${esc(familyText('Reminders','रिमाइंडर'))}</h3><div id="familyInboxSlot">${familyInboxMarkup()}</div></section>
+   <details class="family-alerts"><summary>${layoutIcon('bell')}${esc(familyText('Family notifications','परिवार नोटिफ़िकेशन'))}</summary><div id="familyPushSlot">${familyPushControl()}</div></details>
+   </div>`,true);
+ }catch(e){if(familyCurrent(epoch))familySheet(title,`<div class="pcard preview-family-error"><h3>Family couldn’t load</h3><p class="small">${esc(familyError(e))}</p>${familyButton('refresh','Try again','','primary')}</div>`,true);}
 }
 async function familyGroup(g){
  if(!g||(!utilitySameOwner(familyScopeOwner)||familyScopeBinding!==familyBinding()))return;
  const owner=utilityOwner();familyPeople=[];familyGroupId=g.id;
- const epoch=familySheet(g.label,familyButton('refresh',familyText('Back to Family','परिवार पर वापस')));
+ const epoch=familySheet(g.label,`<p class="small" role="status">${esc(familyText('Loading…','लोड हो रहा है…'))}</p>`);
  try{
   const people=await familyCall('members',{group_id:g.id});
   if(!familyCurrent(epoch)||!utilitySameOwner(owner))return;
   familyPeople=people;
-  familySheet(g.label,`${familyButton('refresh',familyText('Back to Family','परिवार पर वापस'))}
-    ${g.owner?familyButton('invite',familyText('Create invite code','निमंत्रण कोड बनाएँ')):familyButton('leave',familyText('Leave family','परिवार छोड़ें'))}
-    <div id="familyInvite"></div>
+  familySheet(g.label,`
+    ${g.owner?`<section id="familyAddMembers" class="pcard family-invite-card family-code-card"><h3>${esc(familyText('Add members','सदस्य जोड़ें'))}</h3><p class="small">${esc(familyText('Share your family code only with people you trust.','परिवार कोड सिर्फ भरोसेमंद लोगों के साथ शेयर करें।'))}</p><div id="familyInvite" aria-live="polite"></div></section>`:familyButton('leave',familyText('Leave family','परिवार छोड़ें'))}
+
+    <section class="family-section"><h3>${esc(familyText('Members','सदस्य'))}</h3>${people.length?'':`<p class="small">${esc(familyText('No other members yet.','अभी कोई और सदस्य नहीं है।'))}</p>`}
     ${people.map((p,i)=>`<article class="pcard family-card"><strong dir="auto">${esc(p.display_name)}</strong><p class="small">${esc(p.can_assign_to_me?familyText('Can assign to you','आपको रिमाइंडर दे सकते हैं'):familyText('Cannot assign to you','आपको रिमाइंडर नहीं दे सकते'))} · ${esc(p.i_can_assign?familyText('You can assign','आप रिमाइंडर दे सकते हैं'):familyText('You cannot assign','आप रिमाइंडर नहीं दे सकते'))}</p><div class="family-actions">
       ${familyButton(p.can_assign_to_me?'revoke':'allow',p.can_assign_to_me?familyText('Stop assignments','असाइनमेंट रोकें'):familyText('Allow assignments','असाइन करने दें'),i)}
-      ${p.i_can_assign?familyButton('compose',familyText('Assign a reminder','रिमाइंडर दें'),i,'primary'):''}${g.owner?familyButton('remove_member',familyText('Remove member','सदस्य हटाएँ'),i):''}</div></article>`).join('')}`);
+      ${p.i_can_assign?familyButton('compose',familyText('Assign a reminder','रिमाइंडर दें'),i,'primary'):''}${g.owner?familyButton('remove_member',familyText('Remove member','सदस्य हटाएँ'),i):''}</div></article>`).join('')}</section>`);
+  if(g.owner)showFamilyCode(g.id,familyScreen);
  }catch(e){if(familyCurrent(epoch))familyMessage(familyError(e));}
+}
+async function showFamilyCode(group,epoch,rotate=false){
+ const slot=$('familyInvite');if(!slot||!familyCurrent(epoch))return;
+ if(rotate&&!confirm(familyText('Replace this family code? The previous code will stop working.','कोड बदलें? पुराना कोड फिर काम नहीं करेगा।')))return;
+ slot.textContent=familyText('Loading code…','कोड लोड हो रहा है…');
+ try{
+  const result=await familyCall(rotate?'rotate_code':'code',{group_id:group});
+  if(!familyCurrent(epoch)||!slot.isConnected)return;
+  if(!result?.ok||!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/.test(result.token))throw Error('unavailable');
+  slot.innerHTML=`<div class="family-code-info"><label for="selectedFamilyCode">${esc(familyText('Family code','परिवार कोड'))}</label><span class="family-code-badge">${esc(familyText('Does not expire','समाप्त नहीं होता'))}</span><input readonly id="selectedFamilyCode" dir="ltr" value="${esc(result.token)}"></div>${familyButton('copy-code',familyText('Copy family code','कोड कॉपी करें'),'','primary')} ${familyButton('rotate-code',familyText('Replace code','कोड बदलें'))}<p id="familyCodeStatus" role="status"></p>`;
+ }catch{if(familyCurrent(epoch)&&slot.isConnected)slot.textContent=familyText('Family code is unavailable. Try again later.','परिवार कोड अभी उपलब्ध नहीं है।');}
 }
 function familyForm(mode,i){
  if((!utilitySameOwner(familyScopeOwner)||familyScopeBinding!==familyBinding()))return;
  const owner=utilityOwner(),groupId=familyGroupId;
  const person=familyPeople[i], title=mode==='compose'?familyText('Assign a reminder','रिमाइंडर दें'):mode==='create'?familyText('Create family','परिवार बनाएँ'):familyText('Join family','परिवार से जुड़ें');
- const label=mode==='join'?familyText('Invite code','निमंत्रण कोड'):mode==='create'?familyText('Family name','परिवार का नाम'):familyText('Reminder title','रिमाइंडर का नाम');
+ const label=mode==='join'?familyText('Family code','परिवार कोड'):mode==='create'?familyText('Family name','परिवार का नाम'):familyText('Reminder title','रिमाइंडर का नाम');
  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
  const epoch=familySheet(title,`<form id="familyForm" autocomplete="off">
  ${person&&mode==='compose'?`<p class="small">${esc(person.display_name)}</p>`:''}
- <label>${esc(label)}<input id="familyTitle" maxlength="${mode==='join'?36:mode==='create'?50:120}" required dir="auto"></label>
+ <label>${esc(label)}<input id="familyTitle" maxlength="${mode==='join'?8:mode==='create'?50:120}" required dir="auto"></label>
  ${mode==='compose'?`<label>${esc(familyText('Date and time','तारीख और समय'))}<input id="familyDue" type="datetime-local" required><span class="small">${esc(zone)}</span></label><label>${esc(familyText('Notes (optional)','नोट्स (वैकल्पिक)'))}<textarea id="familyNotes" maxlength="1000" dir="auto"></textarea></label>`:''}
  <button class="btn primary" type="submit">${esc(title)}</button></form>`);
  let id=null;
@@ -112,7 +162,7 @@ function familyForm(mode,i){
     id=id||crypto.randomUUID();
     await familyCall('assign',{group_id:groupId,member_id:person.id,id,title:input,notes:$('familyNotes').value,kind:'reminder',due_at:due.toISOString(),time_zone:zone});
    }else if(mode==='create')await familyCall('create_group',{label:input});
-   else {const token=input.toUpperCase();if(!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/.test(token))throw new Error('invalid');await familyCall('join',{token});}
+   else {const token=input.toUpperCase();if(!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/.test(token))throw new Error('invalid');const ack=await familyCall('join_code',{token});if(!ack?.ok){familyMessage(ack?.reason==='try_later'?familyText('Too many tries. Try again in 15 minutes.','15 मिनट बाद फिर कोशिश करें।'):familyText('Could not join with that family code.','इस परिवार कोड से नहीं जुड़ सके।'));btn.disabled=false;return;}}
    if(familyCurrent(epoch))await familyHome();
   }catch(e){if(familyCurrent(epoch)){familyMessage(familyError(e));btn.disabled=false;}}
  };
@@ -147,12 +197,25 @@ async function handleFamilyButton(btn){
  const owner=utilityOwner(),act=btn.dataset.familyAction,i=Number(btn.dataset.familyIndex),g=familyGroups.find(it=>it.id===familyGroupId),person=familyPeople[i];
  const epoch=familyScreen;
  if(act==='push-on'||act==='push-off'){RemindNative.familyPushEnable?.(act==='push-on',owner,familyBinding());return;}
+ if(act==='copy-code'){
+  const field=$('selectedFamilyCode'),status=$('familyCodeStatus');if(!field||!familyCurrent(epoch))return;
+  field.focus();field.select();let copied=false;
+  try{copied=document.execCommand('copy');}catch{}
+  if(status)status.textContent=copied?familyText('Family code copied.','कोड कॉपी हो गया।'):familyText('Code selected. Copy it to share.','कोड चुन लिया गया है।');
+  return;
+ }
+ if(act==='rotate-code')return showFamilyCode(familyGroupId,epoch,true);
+ if(act==='inbox-received'||act==='inbox-sent'){
+  familyInboxMode=act.slice(6);
+  const slot=$('familyInboxSlot');
+  if(slot){slot.innerHTML=familyInboxMarkup();slot.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});}
+  return;
+ }
  if(act==='refresh')return familyHome();
  if(act==='group')return familyGroup(familyGroups[i]);
  if(['create','join','compose'].includes(act))return familyForm(act,i);
  if(act==='info')return familyInfo(familyRows[i]);
  if(act==='reschedule')return familyReschedule(familyRows[i]);
- if(act==='invite'&&!g?.owner)return;
  if(act==='leave'&&(!g||g.owner||!familyConfirm('Leave this family? Active family reminders will be cancelled.','इस परिवार को छोड़ें? सक्रिय पारिवारिक रिमाइंडर रद्द हो जाएँगे।')))return;
  if(act==='remove_member'&&(!g?.owner||!person||!familyConfirm('Remove this member and cancel their active family reminders?','इस सदस्य को हटाएँ और उनके सक्रिय रिमाइंडर रद्द करें?')))return;
  if(act==='allow'&&(!person||!g||!familyConfirm('Allow this person to assign reminders to you?','इस सदस्य को आपको रिमाइंडर देने की अनुमति दें?')))return;
@@ -160,10 +223,7 @@ async function handleFamilyButton(btn){
  btn.disabled=true;
  try{
   if(!familyCurrent(epoch)||!utilitySameOwner(owner))return;
-  if(act==='invite'){
-   const inv=await familyCall('invite',{group_id:g.id});
-   if(familyCurrent(epoch)&&$('familyInvite'))$('familyInvite').innerHTML=`<label>${esc(familyText('Invite code · valid for 24 hours','निमंत्रण कोड · 24 घंटे तक मान्य'))}<input readonly dir="ltr" value="${esc(inv.token)}"></label>`;
-  }else if(act==='allow'||act==='revoke'||act==='remove_member'){
+  if(act==='allow'||act==='revoke'||act==='remove_member'){
    await familyCall(act,{group_id:g.id,member_id:person.id});if(familyCurrent(epoch))await familyGroup(g);
   }else if(act==='leave'){
    await familyCall(act,{group_id:g.id});if(familyCurrent(epoch))await familyHome();

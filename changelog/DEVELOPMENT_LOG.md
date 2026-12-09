@@ -93,3 +93,13 @@
 - **Source:** Google Services Gradle plugin 4.6.0 and Firebase BoM 35.2.0 / Messaging dependency. Messaging auto-init and analytics collection are off until the Family integration is ready.
 - **Checks:** Groovy syntax and standalone Android build passed. Full Firebase Gradle sync could not be run to completion because this environment could not reach the Android Gradle plugin repository. The standalone build does not contain Firebase dependencies.
 - **Still pending:** FCM device registration and message receiver, server-side sender credentials, and a two-phone closed-app assignment and no-tap due reminder test. No FCM-enabled APK or production push was released.
+
+## 0.13.73 / Build 102 (candidate)
+
+- Port the reviewed Login, compact Profile, Family, regional settings, and Smart rescheduling flows to the modular Android UI.
+- Default to 12-hour display while retaining a user's explicit 24-hour preference. Reminder scheduling instants are unchanged.
+- Use Android's document picker and private, per-account profile photo storage. Changing or removing a photo does not clear unsaved profile fields.
+- Add owner-controlled, non-expiring family codes with rotation and rate-limited redemption. Older clients retain their existing invite path.
+- Fit cards and their actions to the available screen width without side overflow.
+
+The additive migration 005 is required before releasing this build. It does not need an application-server secret or publish a photo bucket. Do not replace the signed Build 101 with the unsigned compile-check output.

@@ -22,7 +22,7 @@ function accountCard(includeAction=true){
  const d=ownDetails();
  const title=d.name||(account.signedIn?rcopy('PingMee Account','PingMee खाता'):tCopy('Account'));
  const copy=account.signedIn?(account.email||d.email||rcopy('Signed in','लॉग इन है')):rcopy('Sign in and your reminders sync automatically.','साइन इन करने पर आपके रिमाइंडर अपने आप सिंक होते हैं।');
- const badge=account.signedIn?`<span class="profile-status-pill">${esc(rcopy('Signed in','लॉग इन है'))}</span>`:`<span class="profile-status-pill is-guest">${esc(rcopy('Guest','गेस्ट'))}</span>`;
+ const badge=account.signedIn?'':`<span class="profile-status-pill is-guest">${esc(rcopy('Guest','गेस्ट'))}</span>`;
  return `<section class="pcard account-entry profile-account-panel" data-signed-in="${!!account.signedIn}" aria-labelledby="profileAccountTitle">
  ${profileAvatar('profile-account-identity')}<div class="profile-account-copy"><div class="profile-account-title-row"><h3 id="profileAccountTitle">${esc(title)}</h3>${badge}</div><p>${esc(copy)}</p></div>
  ${includeAction?authEntryButtons():''}</section>`;

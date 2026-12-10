@@ -247,7 +247,7 @@
   <string name="pm_mic_unavailable">माइक उपलब्ध नहीं है। उसकी अनुमति देखकर फिर कोशिश करें।</string>
   <string name="pm_no_speech">कुछ सुनाई नहीं दिया। फिर कोशिश करें या रिमाइंडर टाइप करें।</string>
   <string name="pm_device_voice_unavailable">फ़ोन पर इस भाषा में आवाज़ पहचानने की सुविधा उपलब्ध नहीं है।</string>
-  <string name="pm_online_voice_unavailable">ऑनलाइन वॉइस कनेक्ट नहीं हुई। इंटरनेट देखकर फिर कोशिश करें।</string>
+  <string name="pm_online_voice_unavailable">ऑनलाइन वॉइस से कनेक्ट नहीं हो सका।</string>
   <string name="pm_review_task_time">सेव करने से पहले टास्क, तारीख और समय जाँचें।</string>
   <string name="pm_no_clear_schedule">मैं समझ नहीं पाया कि किस बात का रिमाइंडर कब लगाना है। फिर कोशिश करें या रिमाइंडर खुद जोड़ें।</string>
   <string name="pm_signed_out_local_only">इस फ़ोन पर साइन आउट हो गया। सर्वर पर साइन आउट की पुष्टि नहीं हो सकी।</string>
@@ -297,6 +297,8 @@
   <string name="pm_auth_link_expired">लॉगिन लिंक की समय-सीमा खत्म हो गई है। नया लिंक माँगें।</string>
   <string name="pm_auth_password_reset">पासवर्ड बदल गया। नए पासवर्ड से लॉगिन करें।</string>
   <string name="pm_voice_sign_in_required">बोलकर रिमाइंडर बनाने के लिए लॉगिन करें।</string>
+  <string name="pm_voice_warm">नरम</string>
+  <string name="pm_voice_clear">साफ़</string>
   <string name="pm_voice_style_unavailable">यह आवाज़ उपलब्ध नहीं है। सेटिंग्स में दूसरी आवाज़ चुनें।</string>
   <string name="pm_enable_online_voice_in_settings">बोलकर रिमाइंडर बनाने के लिए सेटिंग्स में ऑनलाइन वॉइस चालू करें।</string>
   <string name="pm_retry">फिर कोशिश करें</string>
@@ -377,6 +379,11 @@
   <string name="pm_focus_reading">पढ़ना</string>
   <string name="pm_focus_calm">आराम</string>
   <string name="pm_focus_countdown">%1$s:%2$s</string>
+  <string name="pm_utility_todo_caption">अपनी सूचियाँ सँभालें</string>
+  <string name="pm_utility_notes_caption">अपने विचार लिखें</string>
+  <string name="pm_utility_expenses_caption">खर्च का हिसाब रखें</string>
+  <string name="pm_utility_habits_caption">अपनी दिनचर्या बनाएँ</string>
+  <string name="pm_utility_focus_caption">फ़ोकस सेशन शुरू करें</string>
   <string name="pm_utility_home">उपयोगी टूल</string>
   <string name="pm_utility_sign_in">इस टूल के लिए साइन इन करें।</string>
   <string name="pm_utility_handoff_required">आपका सहेजा डेटा अभी ट्रांसफ़र नहीं हुआ है।</string>

@@ -246,7 +246,7 @@
   <string name="pm_mic_unavailable">마이크를 사용할 수 없습니다. 권한을 확인한 뒤 다시 시도하세요.</string>
   <string name="pm_no_speech">음성이 감지되지 않았습니다. 다시 시도하거나 리마인더를 직접 입력해 주세요.</string>
   <string name="pm_device_voice_unavailable">이 언어는 기기에서 음성 인식을 지원하지 않습니다.</string>
-  <string name="pm_online_voice_unavailable">온라인 음성에 연결하지 못했습니다. 연결을 확인하고 다시 시도하세요.</string>
+  <string name="pm_online_voice_unavailable">음성 서비스에 연결하지 못했습니다.</string>
   <string name="pm_review_task_time">저장하기 전에 할 일과 날짜, 시간을 확인해 주세요.</string>
   <string name="pm_no_clear_schedule">앞으로의 어떤 일정인지 확인하지 못했습니다. 다시 말씀하시거나 리마인더를 직접 추가해 주세요.</string>
   <string name="pm_signed_out_local_only">이 기기에서는 로그아웃했습니다. 서버에서 로그아웃되었는지는 확인하지 못했습니다.</string>
@@ -296,6 +296,8 @@
   <string name="pm_auth_link_expired">로그인 링크가 만료되었습니다. 새 링크를 요청하세요.</string>
   <string name="pm_auth_password_reset">비밀번호를 재설정했습니다. 새 비밀번호로 로그인하세요.</string>
   <string name="pm_voice_sign_in_required">음성 입력을 사용하려면 로그인하세요.</string>
+  <string name="pm_voice_warm">따뜻한 음성</string>
+  <string name="pm_voice_clear">또렷한 음성</string>
   <string name="pm_voice_style_unavailable">이 음성을 사용할 수 없습니다. 설정에서 다른 음성을 선택하세요.</string>
   <string name="pm_enable_online_voice_in_settings">설정에서 온라인 음성 입력을 켜세요.</string>
   <string name="pm_retry">다시 시도</string>
@@ -374,6 +376,11 @@
   <string name="pm_focus_reading">독서</string>
   <string name="pm_focus_calm">휴식</string>
   <string name="pm_focus_countdown">%1$s:%2$s</string>
+  <string name="pm_utility_todo_caption">할 일 목록 정리</string>
+  <string name="pm_utility_notes_caption">아이디어 기록</string>
+  <string name="pm_utility_expenses_caption">지출 관리</string>
+  <string name="pm_utility_habits_caption">습관 만들기</string>
+  <string name="pm_utility_focus_caption">집중 세션 시작</string>
   <string name="pm_utility_home">도구</string>
   <string name="pm_utility_sign_in">이 도구를 사용하려면 로그인하세요.</string>
   <string name="pm_utility_handoff_required">저장한 데이터가 아직 이전되지 않았습니다.</string>

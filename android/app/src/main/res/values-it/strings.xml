@@ -248,7 +248,7 @@
   <string name="pm_mic_unavailable">Microfono non disponibile. Controlla l’autorizzazione e riprova.</string>
   <string name="pm_no_speech">Non è stato rilevato alcun parlato. Riprova o digita il promemoria.</string>
   <string name="pm_device_voice_unavailable">Il riconoscimento vocale del dispositivo non è disponibile in questa lingua.</string>
-  <string name="pm_online_voice_unavailable">Impossibile connettere la voce online. Verifica la connessione e riprova.</string>
+  <string name="pm_online_voice_unavailable">Impossibile connettersi al servizio vocale.</string>
   <string name="pm_review_task_time">Controlla l’attività, la data e l’orario prima di salvare.</string>
   <string name="pm_no_clear_schedule">Non è stato possibile identificare con certezza un promemoria futuro. Riprova o aggiungilo manualmente.</string>
   <string name="pm_signed_out_local_only">Hai effettuato la disconnessione su questo dispositivo, ma non è stato possibile confermarla sul server.</string>
@@ -298,6 +298,8 @@
   <string name="pm_auth_link_expired">Il link di accesso è scaduto. Richiedine uno nuovo.</string>
   <string name="pm_auth_password_reset">Password reimpostata. Accedi con la nuova password.</string>
   <string name="pm_voice_sign_in_required">Accedi per usare la voce.</string>
+  <string name="pm_voice_warm">Calda</string>
+  <string name="pm_voice_clear">Chiara</string>
   <string name="pm_voice_style_unavailable">Questa voce non è disponibile. Scegline un’altra nelle impostazioni.</string>
   <string name="pm_enable_online_voice_in_settings">Attiva la voce online nelle impostazioni.</string>
   <string name="pm_retry">Riprova</string>
@@ -378,6 +380,11 @@
   <string name="pm_focus_reading">Lettura</string>
   <string name="pm_focus_calm">Relax</string>
   <string name="pm_focus_countdown">%1$s:%2$s</string>
+  <string name="pm_utility_todo_caption">Organizza le liste</string>
+  <string name="pm_utility_notes_caption">Annota le idee</string>
+  <string name="pm_utility_expenses_caption">Tieni traccia delle spese</string>
+  <string name="pm_utility_habits_caption">Crea le tue routine</string>
+  <string name="pm_utility_focus_caption">Avvia una sessione di concentrazione</string>
   <string name="pm_utility_home">Strumenti</string>
   <string name="pm_utility_sign_in">Accedi per usare questo strumento.</string>
   <string name="pm_utility_handoff_required">I dati salvati non sono ancora stati trasferiti.</string>

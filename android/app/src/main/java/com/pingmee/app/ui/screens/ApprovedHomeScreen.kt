@@ -21,8 +21,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -31,6 +29,7 @@ import com.pingmee.app.R
 import com.pingmee.app.ui.AppLocale
 import com.pingmee.app.ui.NativeRoot
 import com.pingmee.app.ui.data.*
+import com.pingmee.app.ui.theme.PingMeeDisplayFont
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -39,7 +38,7 @@ import kotlinx.coroutines.delay
 internal data class HomePalette(val top:Color,val bottom:Color,val paper:Color,val ink:Color,val quiet:Color,val violet:Color,val lilac:Color)
 private val dayPalette=HomePalette(Color(0xFFF3E8FB),Color(0xFFF8F0FB),Color(0xFFFFF9FF),Color(0xFF271234),Color(0xFF685578),Color(0xFF643092),Color(0xFFEDD9F8))
 private val nightPalette=HomePalette(Color(0xFF25172E),Color(0xFF1D1425),Color(0xFF302039),Color(0xFFFFF5FF),Color(0xFFCCB8D7),Color(0xFFECBFFF),Color(0xFF503261))
-internal val homeTitle=FontFamily(Font(R.font.pingmee_jakarta_bold,FontWeight.Bold))
+internal val homeTitle=PingMeeDisplayFont
 internal fun pingMeePalette(dark:Boolean)=if(dark) nightPalette else dayPalette
 private val cardShape=RoundedCornerShape(20.dp)
 
@@ -79,7 +78,8 @@ private val cardShape=RoundedCornerShape(20.dp)
     PullToRefreshBox(isRefreshing=syncing,onRefresh=model::sync,
         modifier=Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(palette.top,palette.bottom)))
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))){
-        LazyColumn(contentPadding=PaddingValues(start=14.dp,end=14.dp,top=6.dp,bottom=16.dp),
+        LazyColumn(modifier=Modifier.testTag("pingmee:home:list"),
+            contentPadding=PaddingValues(start=14.dp,end=14.dp,top=6.dp,bottom=16.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp)){
             item {
                 PingMeeBrandHeader(data,dark,model,palette)

@@ -33,10 +33,19 @@ test('Speak offers explicit online Retry and no alternate offline/device or type
   assert.doesNotMatch(speak, /nativeOfflineListen|SmartPlanner|prepareText|pm_type_instead|pm_use_device_voice|model\.listen\(false\)/);
 });
 
+test('Speak failures show a compact status and do not render listening visuals', () => {
+  const speak = read('LiveVoiceSheet.kt');
+  assert.match(speak, /if \(live && voice\.failed\) \{\s*SpeakConnectionNotice\(/);
+  assert.match(speak, /else if \(live\) \{[\s\S]*?SpeakOrb\(colors, if \(voice\.micActive\) voice\.amplitude else 0f\)/);
+  assert.match(speak, /if \(voice\.micActive\) SpeakWave\(/);
+  assert.match(speak, /IconButton\(onClick = model::closeVoice\)/);
+  assert.match(speak, /if \(voice\.failed\) \{\s*Icon\(Icons\.Filled\.Refresh/);
+});
+
 test('Tasks and Planner cache list derivation and use known zones; the bottom-bar Speak action has a vector', () => {
   assert.match(read('HomeScreen.kt'), /remember\(state\?\.tasks,route,local,zone\)/);
   const root = read('../NativeRoot.kt');
-  assert.match(root, /ApprovedBottomBar\(route,prefs\.dark,model::openRoute,model::openVoice\)/);
+  assert.match(root, /ApprovedBottomBar\(route=backgroundRoute,dark=prefs\.dark,open=model::openRoute,speak=model::openVoice\)/);
   assert.match(root, /painterResource\(R\.drawable\.ic_pingmee_mic\)/);
   assert.match(read('PlannerScreen.kt'), /remember\(data\?\.tasks,tab,todayByZone\)/);
   assert.doesNotMatch(read('PlannerScreen.kt'), /ZoneId\.of\(/);
@@ -93,7 +102,10 @@ test('Family Photo uses a private owner-gated WebP cover and distinct member ava
   assert.match(family, /FamilyCover\(cover,palette,group\.owned,photoBusy\)/);
   assert.match(family, /picker\.launch\(arrayOf\("image\/\*"\)\)/);
   assert.match(family, /rememberFamilyImage\(scope,group\.id,m\.id,state\.mediaRevision,model\)/);
-  assert.match(media, /aspectRatio\(16f \/ 9f\)/);
+  const cover = media.split('internal fun FamilyCover(')[1].split('internal fun FamilyAvatar(')[0];
+  assert.match(cover, /it\.width\.toFloat\(\) \/ it\.height/);
+  assert.match(cover, /contentScale = ContentScale\.Fit/);
+  assert.doesNotMatch(cover, /ContentScale\.Crop/);
   assert.match(media, /R\.string\.pm_family_photo/);
   assert.match(root, /families\.value\.selected\?\.takeIf \{ it\.id == group\.id && it\.owned \}/);
   assert.match(root, /_data\.value\?\.scope != pick\.scope/);
@@ -101,4 +113,65 @@ test('Family Photo uses a private owner-gated WebP cover and distinct member ava
   assert.match(gateway, /"authenticated\/"\+bucket/);
   assert.match(gateway, /"\/avatar\.jpg"/);
   assert.match(normalize, /Bitmap\.CompressFormat\.WEBP_LOSSY/);
+});
+
+test('Bottom navigation has fluid transitions, custom glyphs and existing tab routes', () => {
+  const root = read('../NativeRoot.kt');
+  assert.match(root, /enterTransition = \{ fadeIn\(tween/);
+  assert.match(root, /exitTransition = \{ fadeOut\(tween/);
+  assert.match(root, /animateColorAsState/);
+  assert.match(root, /nav\.currentDestination\?\.route != destination/);
+  for (const [name, glyph] of [
+    ['today', 'pm_nav_home_outline'], ['tasks', 'pm_nav_tasks_approved'],
+    ['speak', 'ic_pingmee_mic'], ['planner', 'pm_nav_planner_approved'], ['events', 'pm_nav_events_approved']
+  ]) assert.match(root, new RegExp('Triple\\("' + name + '", R\\.string\\.\\w+, R\\.drawable\\.' + glyph + '\\)'));
+});
+
+test('Speak starts from the bottom bar after consent and keeps first-use opt-in in the sheet', () => {
+  const root = read('../NativeRoot.kt');
+  const sheet = read('LiveVoiceSheet.kt');
+  const activity = read('../../feature/home/MainActivity.java');
+  const settings = read('SettingsScreen.kt');
+  assert.match(root, /fun openVoice\(\) \{[\s\S]*?showVoice\.value = true\s+if \(_data\.value\?\.signedIn == true && host\?\.nativeLiveConsent\(\) == true\) listen\(\)/);
+  assert.match(sheet, /onClick = model::enableVoiceAndListen/);
+  assert.match(root, /nativeVoicePreferences\(true, prefs\.value\.style\)\s+if \(h\.nativeLiveConsent\(\)\) listen\(\)/);
+  assert.match(activity, /optBoolean\("liveReminderAudio",false\)/);
+  assert.match(activity, /requestPermissions\(new String\[\]\{Manifest\.permission\.RECORD_AUDIO\}/);
+  assert.match(root, /LiveVoiceState\.Stage\.INTERRUPTED, LiveVoiceState\.Stage\.PLANNING -> true/);
+  assert.match(sheet, /voice orb pulse/);
+  assert.doesNotMatch(settings, /"Aoede"|"Charon"|"Gemini/);
+});
+
+test('Family photos fade on receipt but unchanged refreshes retain the same bitmap', () => {
+  const media = read('FamilyMediaUi.kt');
+  const family = read('FamilyScreen.kt');
+  assert.match(media, /digest\.contentEquals\(previous\.digest\)\) previous/);
+  assert.match(media, /key\(scope, group, member\)/);
+  assert.match(media, /LaunchedEffect\(bitmap\) \{\s*opacity\.animateTo\(1f, tween\(durationMillis = 240/);
+  assert.match(media, /familyPhotoFade\(bitmap\), contentScale = ContentScale\.Fit/);
+  assert.match(media, /if \(canEdit\) IconButton\(onClick = edit, enabled = !busy\)/);
+  assert.match(family, /pm_members[\s\S]*?fontFamily=homeTitle/);
+  assert.match(family, /onClick=\{model\.familyCode\(group,false\)\}/);
+});
+
+test('Approved Family detail places real group name, uncropped cover, invite and members in order', () => {
+  const screen = read('FamilyScreen.kt');
+  const detail = screen.slice(screen.indexOf('Text(group.label,Modifier.weight(1f)'));
+  assert.match(detail, /Text\(group\.label[\s\S]*FamilyCover\(cover,palette,group\.owned,photoBusy\)[\s\S]*item\(key = "family-invite"\) \{\s*Button\([\s\S]*item\(key = "family-code"\)[\s\S]*pm_members/);
+  assert.doesNotMatch(detail, /The Rawat Family/);
+  const media = read('FamilyMediaUi.kt');
+  assert.match(media, /pm_family_photo\), Modifier\.weight[\s\S]*pm_family_photo_change[\s\S]*ContentScale\.Fit/);
+});
+
+test('Home opens a dismissible Utilities dialog with background-only blur and real module routes', () => {
+  const root = read('../NativeRoot.kt');
+  const panel = read('UtilitiesScreen.kt');
+  assert.match(read('ApprovedHomeScreen.kt'), /onClick=\{model\.openRoute\("utilities"\)\}/);
+  assert.match(root, /utilitiesVisible && Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.S\)\s*Modifier\.blur\(12\.dp\)/);
+  assert.match(root, /dialog\("utilities", dialogProperties = DialogProperties\(\s*dismissOnBackPress = true, dismissOnClickOutside = true/);
+  assert.match(root, /nav\.currentDestination\?\.route == "utilities" && nav\.popBackStack\(\)[\s\S]*?nav\.navigate\(toolRoute\)/);
+  assert.match(panel, /testTag\("pingmee:utilities:dialog"\)/);
+  assert.match(panel, /entries\.take\(4\)\.chunked\(2\)/);
+  assert.match(panel, /UtilityTile\(entries\.last\(\), palette, horizontal = true/);
+  for (const route of ['todos', 'notes', 'expenses', 'habits', 'focus']) assert.match(panel, new RegExp('Entry\\("' + route + '"'));
 });

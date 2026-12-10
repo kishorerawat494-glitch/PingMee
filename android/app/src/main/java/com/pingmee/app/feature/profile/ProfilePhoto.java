@@ -111,27 +111,26 @@ public final class ProfilePhoto {
         if (oriented != decoded) decoded.recycle();
         return oriented;
     }
-    private static byte[] coverWebP(Bitmap bitmap) throws IOException {
+    static byte[] coverWebP(Bitmap bitmap) throws IOException {
         int width = bitmap.getWidth(), height = bitmap.getHeight();
-        int units = Math.min(width / 16, height / 9);
-        if (units < 1) throw new IOException("Photo too small");
-        int cropWidth = units * 16, cropHeight = units * 9;
-        int left = (width - cropWidth) / 2, top = (height - cropHeight) / 2;
-        Rect crop = new Rect(left, top, left + cropWidth, top + cropHeight);
+        int longest = Math.max(width, height);
         Paint filter = new Paint(Paint.FILTER_BITMAP_FLAG);
         ByteArrayOutputStream encoded = new ByteArrayOutputStream(64 * 1024);
         Bitmap.CompressFormat format = Build.VERSION.SDK_INT >= 30
             ? Bitmap.CompressFormat.WEBP_LOSSY : Bitmap.CompressFormat.WEBP;
-        int previous=0;
+        int previous = 0;
         for (int edge : new int[]{1024, 768, 512, 384}) {
-            int outUnits = Math.min(units, edge / 16);
-            if(outUnits==previous) continue;
-            previous=outUnits;
-            Bitmap normalized = Bitmap.createBitmap(outUnits * 16, outUnits * 9, Bitmap.Config.ARGB_8888);
+            int outputEdge = Math.min(longest, edge);
+            if (outputEdge == previous) continue;
+            previous = outputEdge;
+            int w = ProfilePhotoSizing.fit(width, longest, outputEdge);
+            int h = ProfilePhotoSizing.fit(height, longest, outputEdge);
+            Bitmap normalized = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             try {
                 Canvas canvas = new Canvas(normalized);
                 canvas.drawColor(Color.rgb(243, 245, 248));
-                canvas.drawBitmap(bitmap, crop, new Rect(0, 0, normalized.getWidth(), normalized.getHeight()), filter);
+                // A null source rectangle scales the entire oriented frame, including its edges.
+                canvas.drawBitmap(bitmap, null, new Rect(0, 0, w, h), filter);
                 for (int quality : new int[]{88, 78, 68}) {
                     encoded.reset();
                     if (normalized.compress(format, quality, encoded) && encoded.size() <= MAX_UPLOAD)

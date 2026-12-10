@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -74,23 +75,21 @@ class NativeUiSmokeTest {
     fun navigatesNativeTabsPlannerUtilitiesAndSettings() {
         tab("today").assertIsDisplayed().assertIsSelected()
         listOf(
-            "upcoming" to R.string.pm_upcoming,
-            "done" to R.string.pm_completed,
-            "family" to R.string.pm_family,
-            "today" to R.string.pm_today,
+            "tasks" to R.string.pm_nav_tasks,
+            "planner" to R.string.pm_planner,
+            "events" to R.string.pm_events_birthdays_and_events
         ).forEach { (route, title) ->
             tab(route).assertIsDisplayed().performClick()
             tab(route).assertIsDisplayed().assertIsSelected()
             assertTitle(title)
         }
-        openHomeAction(R.string.pm_planner)
-        assertTitle(R.string.pm_planner)
-        back()
+        tab("today").performClick()
+        tab("today").assertIsSelected()
+        openUtilities()
+        compose.onNodeWithTag("pingmee:utilities:close").performClick()
+        compose.onNodeWithTag("pingmee:utilities:dialog").assertDoesNotExist()
         tab("today").assertIsSelected()
 
-        tab("utilities").performClick()
-        tab("utilities").assertIsSelected()
-        assertTitle(R.string.pm_utility_home)
         val modules = listOf(
             "todos" to R.string.pm_todo_list,
             "notes" to R.string.pm_notes_module,
@@ -99,10 +98,12 @@ class NativeUiSmokeTest {
             "focus" to R.string.pm_focus_title,
         )
         modules.forEach { (route, title) ->
+            openUtilities()
             compose.onNodeWithTag("pingmee:utility:$route").performScrollTo().assertIsDisplayed().performClick()
             assertTitle(title)
+            compose.onNodeWithTag("pingmee:utilities:dialog").assertDoesNotExist()
             back()
-            tab("utilities").assertIsSelected()
+            tab("today").assertIsSelected()
         }
 
         tab("today").performClick()
@@ -139,6 +140,13 @@ class NativeUiSmokeTest {
             activity.onActivity { AppLocale.set(it, original) }
             compose.waitForIdle()
         }
+    }
+
+    private fun openUtilities() {
+        compose.onNodeWithTag("pingmee:home:list").performScrollToNode(hasTestTag("pingmee:tab:utilities"))
+        tab("utilities").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("pingmee:utilities:dialog").assertIsDisplayed()
+        assertTitle(R.string.pm_utility_home)
     }
 
     private fun tab(route: String) = compose.onNodeWithTag("pingmee:tab:$route")
@@ -186,9 +194,9 @@ class NativeUiSmokeTest {
 
     private fun assertTabOrder(rtl: Boolean) {
         val today = tab("today").fetchSemanticsNode().boundsInRoot.center.x
-        val utilities = tab("utilities").fetchSemanticsNode().boundsInRoot.center.x
+        val events = tab("events").fetchSemanticsNode().boundsInRoot.center.x
         assertTrue("Compose bottom tabs did not mirror for the current locale.",
-            if (rtl) today > utilities else today < utilities)
+            if (rtl) today > events else today < events)
     }
 
     private fun hasWebView(view: View): Boolean =

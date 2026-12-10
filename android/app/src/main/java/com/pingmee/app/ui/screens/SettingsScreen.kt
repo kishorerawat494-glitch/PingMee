@@ -251,7 +251,7 @@ fun SettingsScreen(
                         account != null)
                     Text(stringResource(R.string.pm_live_mode_streams_microphone_audio_to_google_only_whil), color = palette.quiet)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Auto" to stringResource(R.string.pm_automatic), "Female" to "Aoede", "Male" to "Charon").forEach { (key, name) ->
+                        listOf("Auto" to stringResource(R.string.pm_automatic), "Female" to stringResource(R.string.pm_voice_warm), "Male" to stringResource(R.string.pm_voice_clear)).forEach { (key, name) ->
                             FilterChip(selected = prefs.style == key, onClick = { model.setStyle(key) }, label = { Text(name) })
                         }
                     }
@@ -301,7 +301,7 @@ fun SettingsScreen(
             ProfileConfirm.RemovePhoto -> Triple(R.string.pm_photo_remove, R.string.pm_photo_remove_help, R.string.pm_photo_remove)
             ProfileConfirm.DeleteAccount -> Triple(R.string.pm_deletion_request, R.string.pm_deletion_explain, R.string.pm_deletion_request)
             ProfileConfirm.Logout -> Triple(R.string.pm_sign_out_183, R.string.pm_sign_out_of_pingmee_on_this_device, R.string.pm_sign_out)
-            ProfileConfirm.CloudVoice -> Triple(R.string.pm_use_cloud_voice, R.string.pm_audio_is_sent_to_google_only_in_a_live_session_you_sta, R.string.pm_enable)
+            ProfileConfirm.CloudVoice -> Triple(R.string.pm_use_cloud_voice, R.string.pm_live_mode_streams_microphone_audio_to_google_only_whil, R.string.pm_enable)
             ProfileConfirm.FamilyPush -> Triple(R.string.pm_enable_family_push, R.string.pm_register_this_device_to_receive_family_reminders_while, R.string.pm_enable)
         }
         AlertDialog(onDismissRequest = { confirm = null }, title = { Text(stringResource(title)) }, text = { Text(stringResource(prompt)) },

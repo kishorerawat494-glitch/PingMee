@@ -248,7 +248,7 @@
   <string name="pm_mic_unavailable">Microphone indisponible. Vérifiez son autorisation et réessayez.</string>
   <string name="pm_no_speech">Aucune parole détectée. Réessayez ou saisissez votre rappel.</string>
   <string name="pm_device_voice_unavailable">La reconnaissance vocale de l’appareil n’est pas disponible dans cette langue.</string>
-  <string name="pm_online_voice_unavailable">Impossible de connecter la voix en ligne. Vérifiez votre connexion et réessayez.</string>
+  <string name="pm_online_voice_unavailable">Impossible de se connecter au service vocal.</string>
   <string name="pm_review_task_time">Vérifiez la tâche, la date et l’heure avant d’enregistrer.</string>
   <string name="pm_no_clear_schedule">Impossible d’identifier un rappel à venir avec certitude. Réessayez ou ajoutez-le manuellement.</string>
   <string name="pm_signed_out_local_only">Vous êtes déconnecté sur cet appareil. Impossible de confirmer la déconnexion sur le serveur.</string>
@@ -298,6 +298,8 @@
   <string name="pm_auth_link_expired">Ce lien de connexion a expiré. Demandez-en un nouveau.</string>
   <string name="pm_auth_password_reset">Mot de passe réinitialisé. Connectez-vous avec le nouveau.</string>
   <string name="pm_voice_sign_in_required">Connectez-vous pour utiliser la voix.</string>
+  <string name="pm_voice_warm">Chaleureuse</string>
+  <string name="pm_voice_clear">Claire</string>
   <string name="pm_voice_style_unavailable">Cette voix est indisponible. Choisissez-en une autre dans les paramètres.</string>
   <string name="pm_enable_online_voice_in_settings">Activez la voix en ligne dans les paramètres.</string>
   <string name="pm_retry">Réessayer</string>
@@ -378,6 +380,11 @@
   <string name="pm_focus_reading">Lecture</string>
   <string name="pm_focus_calm">Détente</string>
   <string name="pm_focus_countdown">%1$s:%2$s</string>
+  <string name="pm_utility_todo_caption">Organisez vos listes</string>
+  <string name="pm_utility_notes_caption">Notez vos idées</string>
+  <string name="pm_utility_expenses_caption">Suivez vos dépenses</string>
+  <string name="pm_utility_habits_caption">Créez vos routines</string>
+  <string name="pm_utility_focus_caption">Lancez une séance de concentration</string>
   <string name="pm_utility_home">Outils</string>
   <string name="pm_utility_sign_in">Connectez-vous pour utiliser cet outil.</string>
   <string name="pm_utility_handoff_required">Vos données enregistrées n’ont pas encore été transférées.</string>

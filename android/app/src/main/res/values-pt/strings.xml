@@ -248,7 +248,7 @@
   <string name="pm_mic_unavailable">Microfone indisponível. Verifique a permissão e tente novamente.</string>
   <string name="pm_no_speech">Não foi possível detectar sua fala. Tente novamente ou digite seu lembrete.</string>
   <string name="pm_device_voice_unavailable">O reconhecimento de voz do dispositivo não está disponível neste idioma.</string>
-  <string name="pm_online_voice_unavailable">Não foi possível conectar a voz online. Verifique a conexão e tente novamente.</string>
+  <string name="pm_online_voice_unavailable">Não foi possível conectar ao serviço de voz.</string>
   <string name="pm_review_task_time">Revise a tarefa, a data e o horário antes de salvar.</string>
   <string name="pm_no_clear_schedule">Não foi possível identificar com clareza um lembrete futuro. Tente novamente ou adicione o lembrete manualmente.</string>
   <string name="pm_signed_out_local_only">Você saiu da conta neste dispositivo, mas não foi possível confirmar a saída no servidor.</string>
@@ -298,6 +298,8 @@
   <string name="pm_auth_link_expired">Este link de acesso expirou. Solicite outro.</string>
   <string name="pm_auth_password_reset">Senha redefinida. Entre com a nova senha.</string>
   <string name="pm_voice_sign_in_required">Entre para usar a voz.</string>
+  <string name="pm_voice_warm">Acolhedora</string>
+  <string name="pm_voice_clear">Clara</string>
   <string name="pm_voice_style_unavailable">Esta voz não está disponível. Escolha outra nas configurações.</string>
   <string name="pm_enable_online_voice_in_settings">Ative a voz online nas configurações.</string>
   <string name="pm_retry">Tentar novamente</string>
@@ -378,6 +380,11 @@
   <string name="pm_focus_reading">Leitura</string>
   <string name="pm_focus_calm">Relaxamento</string>
   <string name="pm_focus_countdown">%1$s:%2$s</string>
+  <string name="pm_utility_todo_caption">Organize suas listas</string>
+  <string name="pm_utility_notes_caption">Anote suas ideias</string>
+  <string name="pm_utility_expenses_caption">Acompanhe seus gastos</string>
+  <string name="pm_utility_habits_caption">Crie suas rotinas</string>
+  <string name="pm_utility_focus_caption">Inicie uma sessão de foco</string>
   <string name="pm_utility_home">Ferramentas</string>
   <string name="pm_utility_sign_in">Inicie sessão para usar esta ferramenta.</string>
   <string name="pm_utility_handoff_required">Os seus dados guardados ainda não foram transferidos.</string>

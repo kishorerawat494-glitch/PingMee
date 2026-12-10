@@ -251,7 +251,7 @@
   <string name="pm_mic_unavailable">الميكروفون غير متاح. تحقّق من الإذن وأعد المحاولة.</string>
   <string name="pm_no_speech">لم يتم التعرّف على أي كلام. حاول مرة أخرى أو اكتب التذكير.</string>
   <string name="pm_device_voice_unavailable">ميزة التعرّف على الكلام على الجهاز غير متاحة لهذه اللغة.</string>
-  <string name="pm_online_voice_unavailable">تعذّر الاتصال بخدمة الصوت عبر الإنترنت. تحقّق من الاتصال وأعد المحاولة.</string>
+  <string name="pm_online_voice_unavailable">تعذّر الاتصال بخدمة الصوت عبر الإنترنت.</string>
   <string name="pm_review_task_time">راجع المهمة وتاريخها ووقتها قبل الحفظ.</string>
   <string name="pm_no_clear_schedule">لم أتمكّن من تحديد موعد واضح للتذكير في المستقبل. حاول مرة أخرى أو أضفه يدويًا.</string>
   <string name="pm_signed_out_local_only">تم تسجيل الخروج على هذا الجهاز. تعذّر تأكيد تسجيل الخروج من الخادم.</string>
@@ -301,6 +301,8 @@
   <string name="pm_auth_link_expired">انتهت صلاحية رابط تسجيل الدخول. اطلب رابطًا جديدًا.</string>
   <string name="pm_auth_password_reset">أُعيد تعيين كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.</string>
   <string name="pm_voice_sign_in_required">سجّل الدخول لاستخدام الإدخال الصوتي.</string>
+  <string name="pm_voice_warm">دافئ</string>
+  <string name="pm_voice_clear">واضح</string>
   <string name="pm_voice_style_unavailable">هذا الصوت غير متاح. اختر صوتًا آخر من الإعدادات.</string>
   <string name="pm_enable_online_voice_in_settings">فعّل الإدخال الصوتي عبر الإنترنت من الإعدادات.</string>
   <string name="pm_retry">أعد المحاولة</string>
@@ -389,6 +391,11 @@
   <string name="pm_focus_reading">القراءة</string>
   <string name="pm_focus_calm">الاسترخاء</string>
   <string name="pm_focus_countdown">‎%1$s:%2$s‎</string>
+  <string name="pm_utility_todo_caption">نظّم قوائمك</string>
+  <string name="pm_utility_notes_caption">دوّن أفكارك</string>
+  <string name="pm_utility_expenses_caption">تابع إنفاقك</string>
+  <string name="pm_utility_habits_caption">طوّر عاداتك</string>
+  <string name="pm_utility_focus_caption">ابدأ جلسة تركيز</string>
   <string name="pm_utility_home">الأدوات</string>
   <string name="pm_utility_sign_in">سجّل الدخول لاستخدام هذه الأداة.</string>
   <string name="pm_utility_handoff_required">لم تُنقل بياناتك المحفوظة بعد.</string>

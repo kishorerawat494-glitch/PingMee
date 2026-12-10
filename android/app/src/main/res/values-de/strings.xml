@@ -247,7 +247,7 @@
   <string name="pm_mic_unavailable">Mikrofon nicht verfügbar. Prüfe die Berechtigung und versuche es erneut.</string>
   <string name="pm_no_speech">Es wurde keine Sprache erkannt. Versuche es erneut oder tippe deine Erinnerung ein.</string>
   <string name="pm_device_voice_unavailable">Die Spracherkennung auf dem Gerät ist für diese Sprache nicht verfügbar.</string>
-  <string name="pm_online_voice_unavailable">Online-Spracheingabe nicht verbunden. Prüfe die Verbindung und versuche es erneut.</string>
+  <string name="pm_online_voice_unavailable">Keine Verbindung zum Sprachdienst möglich.</string>
   <string name="pm_review_task_time">Prüfe vor dem Speichern die Aufgabe, das Datum und die Uhrzeit.</string>
   <string name="pm_no_clear_schedule">Ich konnte keine Erinnerung mit einem eindeutigen zukünftigen Zeitpunkt erkennen. Versuche es erneut oder füge sie manuell hinzu.</string>
   <string name="pm_signed_out_local_only">Auf diesem Gerät abgemeldet. Die Abmeldung auf dem Server konnte nicht bestätigt werden.</string>
@@ -297,6 +297,8 @@
   <string name="pm_auth_link_expired">Dieser Anmeldelink ist abgelaufen. Fordere einen neuen an.</string>
   <string name="pm_auth_password_reset">Passwort zurückgesetzt. Melde dich mit dem neuen Passwort an.</string>
   <string name="pm_voice_sign_in_required">Melde dich für die Spracheingabe an.</string>
+  <string name="pm_voice_warm">Warm</string>
+  <string name="pm_voice_clear">Klar</string>
   <string name="pm_voice_style_unavailable">Diese Stimme ist nicht verfügbar. Wähle eine andere in den Einstellungen.</string>
   <string name="pm_enable_online_voice_in_settings">Aktiviere die Online-Spracheingabe in den Einstellungen.</string>
   <string name="pm_retry">Erneut versuchen</string>
@@ -377,6 +379,11 @@
   <string name="pm_focus_reading">Lesen</string>
   <string name="pm_focus_calm">Entspannen</string>
   <string name="pm_focus_countdown">%1$s:%2$s</string>
+  <string name="pm_utility_todo_caption">Listen organisieren</string>
+  <string name="pm_utility_notes_caption">Ideen festhalten</string>
+  <string name="pm_utility_expenses_caption">Ausgaben verfolgen</string>
+  <string name="pm_utility_habits_caption">Routinen aufbauen</string>
+  <string name="pm_utility_focus_caption">Fokussitzung starten</string>
   <string name="pm_utility_home">Werkzeuge</string>
   <string name="pm_utility_sign_in">Melde dich an, um dieses Werkzeug zu nutzen.</string>
   <string name="pm_utility_handoff_required">Deine gespeicherten Daten wurden noch nicht übertragen.</string>

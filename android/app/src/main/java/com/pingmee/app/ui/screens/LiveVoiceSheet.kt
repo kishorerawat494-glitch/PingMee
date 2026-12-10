@@ -12,6 +12,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,12 +26,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.*
@@ -36,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.pingmee.app.ui.NativeRoot
 import com.pingmee.app.ui.data.ReminderRepository
 import com.pingmee.app.ui.data.VoiceEdit
+import com.pingmee.app.ui.theme.PingMeeDisplayFont
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 private data class SpeakColors(
     val top: Color, val bottom: Color, val card: Color, val ink: Color,
@@ -50,13 +54,17 @@ private val speakNight = SpeakColors(
     Color(0xFF25172E), Color(0xFF1D1425), Color(0xFF302039), Color(0xFFFFF5FF),
     Color(0xFFCCB8D7), Color(0xFFECBFFF), Color(0xFF8245B0), Color(0xFF8354A0)
 )
-private val speakTitle = FontFamily(Font(R.font.pingmee_jakarta_bold, FontWeight.Bold))
 private val transcriptShape = RoundedCornerShape(20.dp)
 
 @Composable
-private fun SpeakOrb(colors: SpeakColors) {
+private fun SpeakOrb(colors: SpeakColors, amplitude: Float) {
+    val pulse = animateFloatAsState(1f + (amplitude * .48f).coerceIn(0f, .10f),
+        tween(125), label = "voice orb pulse")
     Box(
-        Modifier.size(176.dp).background(colors.halo.copy(alpha = .18f), CircleShape),
+        Modifier.size(176.dp).graphicsLayer {
+            scaleX = pulse.value
+            scaleY = pulse.value
+        }.background(colors.halo.copy(alpha = .18f), CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -100,12 +108,40 @@ private fun SpeakWave(amplitude: Float, colors: SpeakColors) {
     }
 }
 
+@Composable
+private fun SpeakConnectionNotice(message: String, colors: SpeakColors) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = transcriptShape,
+        colors = CardDefaults.cardColors(containerColor = colors.card, contentColor = colors.ink)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                Modifier.size(40.dp).background(colors.halo.copy(alpha = .24f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Warning, null, Modifier.size(21.dp), tint = colors.violet)
+            }
+            Text(
+                message,
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun LiveVoiceSheet(voice:NativeRoot.Voice,live:Boolean,model:NativeRoot.Model){
+@Composable fun LiveVoiceSheet(voice:NativeRoot.Voice,signedIn:Boolean,model:NativeRoot.Model){
     val h=LocalContext.current
     val actions by model.busyActions.collectAsStateWithLifecycle()
     val busy=actions.any { it.group=="voice" }
     val prefs by model.prefs.collectAsStateWithLifecycle()
+    val live = signedIn && prefs.liveConsent
     val colors = if (prefs.dark) speakNight else speakDay
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -122,41 +158,65 @@ private fun SpeakWave(amplitude: Float, colors: SpeakColors) {
                 .padding(horizontal = 16.dp).imePadding().padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    stringResource(R.string.pm_speak), color = colors.ink, fontFamily = speakTitle,
-                    fontSize = 38.sp, lineHeight = 46.sp
-                )
-                Text(
-                    stringResource(R.string.pm_speak_a_reminder), color = colors.quiet,
-                    style = MaterialTheme.typography.bodyLarge
-                )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        stringResource(R.string.pm_speak), color = colors.ink,
+                        fontFamily = PingMeeDisplayFont, fontWeight = FontWeight.Bold,
+                        fontSize = 32.sp, lineHeight = 38.sp
+                    )
+                    if (live && !voice.failed) Text(
+                        stringResource(R.string.pm_speak_a_reminder), color = colors.quiet,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+                IconButton(onClick = model::closeVoice) {
+                    Icon(Icons.Filled.Close, stringResource(R.string.pm_close), tint = colors.quiet)
+                }
             }
             if (!live) Card(
                 Modifier.fillMaxWidth(), shape = transcriptShape,
                 colors = CardDefaults.cardColors(containerColor = colors.card, contentColor = colors.ink)
             ) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(stringResource(R.string.pm_enable_online_voice_in_settings))
-                    TextButton(
-                        onClick = { model.closeVoice(); model.openRoute("settings") },
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.violet)
-                    ) { Text(stringResource(R.string.pm_account_settings)) }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (signedIn) {
+                        Text(stringResource(R.string.pm_live_mode_streams_microphone_audio_to_google_only_whil))
+                        Button(onClick = model::enableVoiceAndListen, modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.button, contentColor = Color.White)) {
+                            Text(stringResource(R.string.pm_enable))
+                        }
+                    } else {
+                        Text(stringResource(R.string.pm_voice_sign_in_required))
+                        TextButton(
+                            onClick = { model.closeVoice(); model.openRoute("settings") },
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.violet)
+                        ) { Text(stringResource(R.string.pm_sign_in)) }
+                    }
                 }
             }
-            Column(
-                Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                SpeakOrb(colors)
-                Text(
-                    voice.stage.ifBlank { stringResource(R.string.pm_ready) },
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = colors.ink, style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
-                )
-                SpeakWave(voice.amplitude, colors)
+            if (live && voice.failed) {
+                SpeakConnectionNotice(voice.stage.ifBlank {
+                    stringResource(R.string.pm_online_voice_unavailable)
+                }, colors)
+            } else if (live) {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    SpeakOrb(colors, if (voice.micActive) voice.amplitude else 0f)
+                    Text(
+                        voice.stage.ifBlank { stringResource(R.string.pm_ready) },
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = colors.ink, style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
+                    )
+                    if (voice.micActive) SpeakWave(voice.amplitude, colors)
+                }
             }
             if (voice.heard.isNotBlank()) ElevatedCard(
                 Modifier.fillMaxWidth(), shape = transcriptShape,
@@ -194,7 +254,11 @@ private fun SpeakWave(amplitude: Float, colors: SpeakColors) {
                     onClick = model::listen, enabled = !busy, modifier = actionModifier,
                     shape = actionShape, colors = actionColors
                 ) {
-                    Icon(painterResource(R.drawable.ic_pingmee_mic), null, Modifier.size(19.dp))
+                    if (voice.failed) {
+                        Icon(Icons.Filled.Refresh, null, Modifier.size(19.dp))
+                    } else {
+                        Icon(painterResource(R.drawable.ic_pingmee_mic), null, Modifier.size(19.dp))
+                    }
                     Spacer(Modifier.width(9.dp))
                     Text(stringResource(if (voice.failed) R.string.pm_retry else R.string.pm_start_listening),
                         fontWeight = FontWeight.Bold)

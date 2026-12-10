@@ -71,7 +71,6 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     public void nativeRefresh(){refreshAuth();refreshCloudProfile();refreshPersonalSync();refreshFamilyAlarms();render();}
     public void nativeGoogleSignIn(){startGoogleAuth();}
     public void nativeAuthAction(String action,String email,String password){changeAuth(action,email,password);}
-    public boolean nativeLiveAllowed(){return liveReminderAudioAllowed()&&GeminiSession.enabled(auth)&&!auth.familyOwner().isEmpty();}
     public boolean nativeLiveConsent(){return liveReminderAudioAllowed();}
     public String nativeVoiceStyle(){try{return new JSONObject(getPreferences(0).getString("ui_settings","{}")).optString("style","Auto");}catch(Exception e){return "Auto";}}
     public void nativeVoicePreferences(boolean consent,String style){

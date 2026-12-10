@@ -17,8 +17,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -30,6 +28,7 @@ import com.pingmee.app.R
 import com.pingmee.app.ui.AppLocale
 import com.pingmee.app.ui.NativeRoot
 import com.pingmee.app.ui.data.*
+import com.pingmee.app.ui.theme.PingMeeDisplayFont
 import java.time.*
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
@@ -112,7 +111,7 @@ private val plannerLight=PlannerColors(Color(0xFFF3E8FB),Color(0xFFF8F0FB),Color
     Color(0xFF685578),Color(0xFF643092),Color(0xFFEDD9F8),Color(0xFFE2EFDE),Color(0xFFE7E3F8))
 private val plannerDark=PlannerColors(Color(0xFF25172E),Color(0xFF1D1425),Color(0xFF302039),Color(0xFFFFF5FF),
     Color(0xFFCCB8D7),Color(0xFFECBFFF),Color(0xFF503261),Color(0xFF263A30),Color(0xFF353053))
-private val plannerTitle=FontFamily(Font(R.font.pingmee_jakarta_bold,FontWeight.Bold))
+private val plannerTitle=PingMeeDisplayFont
 private val plannerCard=RoundedCornerShape(20.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)

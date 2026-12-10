@@ -248,7 +248,7 @@
   <string name="pm_mic_unavailable">Microphone unavailable. Check its permission and retry.</string>
   <string name="pm_no_speech">No speech was detected. Try again or type your reminder.</string>
   <string name="pm_device_voice_unavailable">Device speech recognition is unavailable for this language.</string>
-  <string name="pm_online_voice_unavailable">Online voice could not connect. Check your connection and retry.</string>
+  <string name="pm_online_voice_unavailable">Couldn’t connect to online voice.</string>
   <string name="pm_review_task_time">Review the task, date and time before saving.</string>
   <string name="pm_no_clear_schedule">I could not identify a clear future reminder. Try again or add it manually.</string>
   <string name="pm_signed_out_local_only">Signed out on this device. Server sign-out could not be confirmed.</string>
@@ -298,6 +298,8 @@
   <string name="pm_auth_link_expired">This sign-in link expired. Request a new one.</string>
   <string name="pm_auth_password_reset">Password reset. Sign in with your new password.</string>
   <string name="pm_voice_sign_in_required">Sign in to use Speak.</string>
+  <string name="pm_voice_warm">Warm</string>
+  <string name="pm_voice_clear">Clear</string>
   <string name="pm_voice_style_unavailable">This voice is unavailable. Choose a different voice in Settings.</string>
   <string name="pm_enable_online_voice_in_settings">Turn on online voice in Settings to use Speak.</string>
   <string name="pm_retry">Retry</string>
@@ -378,6 +380,11 @@
   <string name="pm_focus_reading">Reading</string>
   <string name="pm_focus_calm">Relaxation</string>
   <string name="pm_focus_countdown">%1$s:%2$s</string>
+  <string name="pm_utility_todo_caption">Organize your lists</string>
+  <string name="pm_utility_notes_caption">Capture ideas</string>
+  <string name="pm_utility_expenses_caption">Track spending</string>
+  <string name="pm_utility_habits_caption">Build your routines</string>
+  <string name="pm_utility_focus_caption">Start a focus session</string>
   <string name="pm_utility_home">Utilities</string>
   <string name="pm_utility_sign_in">Sign in to use this tool.</string>
   <string name="pm_utility_handoff_required">Your saved data has not been transferred yet.</string>

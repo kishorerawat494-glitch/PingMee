@@ -28,7 +28,7 @@ import com.pingmee.app.ui.NativeRoot
 import com.pingmee.app.ui.data.*
 import java.time.ZoneId
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable fun FamilyScreen(app:AppData?,state:NativeRoot.Families,model:NativeRoot.Model,back:()->Unit){
     val context=LocalContext.current
     var mode by remember(app?.scope){mutableStateOf("")}
@@ -57,7 +57,8 @@ import java.time.ZoneId
     val addColor=ButtonDefaults.buttonColors(containerColor=palette.violet,
         contentColor=if(prefs.dark) androidx.compose.ui.graphics.Color(0xFF271234) else androidx.compose.ui.graphics.Color.White)
     Scaffold(containerColor=palette.top,topBar={CenterAlignedTopAppBar(
-        title={Text(stringResource(R.string.pm_family),fontFamily=homeTitle,color=palette.ink)},
+        title={Text(stringResource(R.string.pm_family),fontFamily=homeTitle,color=palette.ink,
+            style=MaterialTheme.typography.headlineSmall)},
         colors=TopAppBarDefaults.topAppBarColors(containerColor=palette.top),
         navigationIcon={IconButton(onClick={if(group!=null) model.loadFamily(null) else back()}){
             Icon(painterResource(R.drawable.pm_profile_back),stringResource(R.string.pm_back),tint=palette.ink)
@@ -133,25 +134,37 @@ import java.time.ZoneId
                     }}
                 }else{
                     item{
-                        FamilyCover(cover,palette,group.owned,photoBusy){coverSheet=true}
-                        Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically){
-                            Text(group.label,Modifier.weight(1f),fontFamily=homeTitle,color=palette.ink,style=MaterialTheme.typography.titleLarge)
-                            Surface(shape=RoundedCornerShape(14.dp),color=palette.lilac){
-                                Text(stringResource(if(group.owned)R.string.pm_owner else R.string.pm_member),Modifier.padding(horizontal=9.dp,vertical=5.dp),
-                                    color=palette.violet,style=MaterialTheme.typography.labelMedium)
+                        Row(Modifier.fillMaxWidth().padding(start=2.dp,end=2.dp,bottom=10.dp),
+                            horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically){
+                            Text(group.label,Modifier.weight(1f),fontFamily=homeTitle,color=palette.ink,
+                                style=MaterialTheme.typography.headlineMedium)
+                            Surface(shape=RoundedCornerShape(50),color=if(prefs.dark)palette.violet else palette.lilac){
+                                Text(stringResource(if(group.owned)R.string.pm_owner else R.string.pm_member),Modifier.padding(horizontal=12.dp,vertical=6.dp),
+                                    color=if(prefs.dark)palette.top else palette.violet,style=MaterialTheme.typography.labelMedium)
                             }
                         }
+                        FamilyCover(cover,palette,group.owned,photoBusy){coverSheet=true}
                     }
-                    if(group.owned)item{
-                        ElevatedCard(Modifier.fillMaxWidth(),shape=cardShape,colors=CardDefaults.elevatedCardColors(containerColor=palette.paper)){
-                            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                Text(stringResource(R.string.pm_add_members),style=MaterialTheme.typography.titleMedium)
-                                if(state.code.isEmpty())OutlinedButton(onClick={model.familyCode(group,false)},enabled=!familyBusy(group.id)){Text(stringResource(R.string.pm_show_family_code))}
-                                else {
-                                    Text(state.code,style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Monospace,color=palette.violet)
+                    if (group.owned) {
+                        // The approved layout uses one edge-aligned invite button, not a card around it.
+                        if (state.code.isEmpty()) item(key = "family-invite") {
+                            Button(onClick={model.familyCode(group,false)}, enabled=!familyBusy(group.id),
+                                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
+                                colors=addColor, shape=RoundedCornerShape(14.dp)){
+                                Icon(painterResource(R.drawable.pm_nav_family),null,Modifier.size(20.dp))
+                                Spacer(Modifier.width(9.dp))
+                                Text(stringResource(R.string.pm_add_members))
+                            }
+                        } else item(key = "family-code") {
+                            ElevatedCard(Modifier.fillMaxWidth(),shape=cardShape,
+                                colors=CardDefaults.elevatedCardColors(containerColor=palette.paper)){
+                                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                    Text(stringResource(R.string.pm_add_members),fontFamily=homeTitle,
+                                        style=MaterialTheme.typography.titleLarge,color=palette.ink)
+                                    Text(state.code,style=MaterialTheme.typography.headlineMedium,
+                                        fontFamily=FontFamily.Monospace,color=palette.violet)
                                     Text(stringResource(R.string.pm_works_until_you_replace_it))
-                                    Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
-                                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                         OutlinedButton(onClick={clipboard.setText(AnnotatedString(state.code))}){
                                             Text(stringResource(R.string.pm_family_copy_code))
                                         }
@@ -161,13 +174,15 @@ import java.time.ZoneId
                                             context.startActivity(Intent.createChooser(i,context.getString(R.string.pm_share_family_code)))
                                         }){Text(stringResource(R.string.pm_share))}
                                     }
-                                    TextButton(onClick={mode="rotate"},enabled=!familyBusy(group.id)){Text(stringResource(R.string.pm_replace_code))}
-                                }
+                                    TextButton(onClick={mode="rotate"},enabled=!familyBusy(group.id)){
+                                        Text(stringResource(R.string.pm_replace_code))
+                                    }
                                 }
                             }
                         }
                     }
-                    item{Text(stringResource(R.string.pm_members),fontFamily=homeTitle,color=palette.ink,style=MaterialTheme.typography.titleLarge)}
+                    item{Text(stringResource(R.string.pm_members),Modifier.padding(start=2.dp,top=8.dp),
+                        fontFamily=homeTitle,color=palette.ink,style=MaterialTheme.typography.headlineSmall)}
                     item{
                         Card(Modifier.fillMaxWidth(),shape=cardShape,colors=CardDefaults.cardColors(containerColor=palette.paper)){
                             Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically){

@@ -249,7 +249,7 @@
   <string name="pm_mic_unavailable">Микрофон недоступен. Проверьте разрешение и повторите попытку.</string>
   <string name="pm_no_speech">Речь не распознана. Попробуйте ещё раз или введите напоминание вручную.</string>
   <string name="pm_device_voice_unavailable">Распознавание речи на устройстве недоступно для этого языка.</string>
-  <string name="pm_online_voice_unavailable">Не удалось подключить онлайн-голос. Проверьте соединение и повторите попытку.</string>
+  <string name="pm_online_voice_unavailable">Не удалось подключиться к голосовому сервису.</string>
   <string name="pm_review_task_time">Перед сохранением проверьте задачу, дату и время.</string>
   <string name="pm_no_clear_schedule">Не удалось понять, о чём и когда нужно напомнить. Попробуйте снова или добавьте напоминание вручную.</string>
   <string name="pm_signed_out_local_only">Вы вышли из аккаунта на этом устройстве. Подтвердить выход на сервере не удалось.</string>
@@ -299,6 +299,8 @@
   <string name="pm_auth_link_expired">Срок действия ссылки истёк. Запросите новую.</string>
   <string name="pm_auth_password_reset">Пароль сброшен. Войдите с новым паролем.</string>
   <string name="pm_voice_sign_in_required">Войдите, чтобы пользоваться голосовым вводом.</string>
+  <string name="pm_voice_warm">Тёплый</string>
+  <string name="pm_voice_clear">Чёткий</string>
   <string name="pm_voice_style_unavailable">Этот голос недоступен. Выберите другой в настройках.</string>
   <string name="pm_enable_online_voice_in_settings">Включите онлайн-голос в настройках.</string>
   <string name="pm_retry">Повторить</string>
@@ -383,6 +385,11 @@
   <string name="pm_focus_reading">Чтение</string>
   <string name="pm_focus_calm">Отдых</string>
   <string name="pm_focus_countdown">%1$s:%2$s</string>
+  <string name="pm_utility_todo_caption">Упорядочивайте списки</string>
+  <string name="pm_utility_notes_caption">Записывайте идеи</string>
+  <string name="pm_utility_expenses_caption">Следите за расходами</string>
+  <string name="pm_utility_habits_caption">Вырабатывайте привычки</string>
+  <string name="pm_utility_focus_caption">Начните сеанс фокусировки</string>
   <string name="pm_utility_home">Инструменты</string>
   <string name="pm_utility_sign_in">Войдите в аккаунт, чтобы пользоваться этим инструментом.</string>
   <string name="pm_utility_handoff_required">Ваши сохранённые данные ещё не перенесены.</string>

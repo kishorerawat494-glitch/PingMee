@@ -246,7 +246,7 @@
   <string name="pm_mic_unavailable">Mikrofon tidak tersedia. Periksa izin dan coba lagi.</string>
   <string name="pm_no_speech">Tidak ada ucapan yang terdeteksi. Coba lagi atau ketik pengingat Anda.</string>
   <string name="pm_device_voice_unavailable">Pengenalan suara di perangkat tidak tersedia untuk bahasa ini.</string>
-  <string name="pm_online_voice_unavailable">Suara online tidak dapat terhubung. Periksa koneksi dan coba lagi.</string>
+  <string name="pm_online_voice_unavailable">Tidak dapat terhubung ke layanan suara.</string>
   <string name="pm_review_task_time">Periksa tugas, tanggal, dan waktu sebelum menyimpannya.</string>
   <string name="pm_no_clear_schedule">Tanggal atau waktu pengingat mendatang belum jelas. Coba lagi atau tambahkan pengingat secara manual.</string>
   <string name="pm_signed_out_local_only">Anda telah keluar di perangkat ini. Status keluar di server belum dapat dikonfirmasi.</string>
@@ -296,6 +296,8 @@
   <string name="pm_auth_link_expired">Tautan masuk sudah kedaluwarsa. Minta tautan baru.</string>
   <string name="pm_auth_password_reset">Kata sandi diatur ulang. Masuk dengan kata sandi baru.</string>
   <string name="pm_voice_sign_in_required">Masuk untuk menggunakan suara.</string>
+  <string name="pm_voice_warm">Hangat</string>
+  <string name="pm_voice_clear">Jernih</string>
   <string name="pm_voice_style_unavailable">Suara ini tidak tersedia. Pilih suara lain di Pengaturan.</string>
   <string name="pm_enable_online_voice_in_settings">Aktifkan suara online di Pengaturan.</string>
   <string name="pm_retry">Coba lagi</string>
@@ -374,6 +376,11 @@
   <string name="pm_focus_reading">Membaca</string>
   <string name="pm_focus_calm">Relaksasi</string>
   <string name="pm_focus_countdown">%1$s:%2$s</string>
+  <string name="pm_utility_todo_caption">Atur daftar Anda</string>
+  <string name="pm_utility_notes_caption">Catat ide Anda</string>
+  <string name="pm_utility_expenses_caption">Pantau pengeluaran</string>
+  <string name="pm_utility_habits_caption">Bangun rutinitas</string>
+  <string name="pm_utility_focus_caption">Mulai sesi fokus</string>
   <string name="pm_utility_home">Alat</string>
   <string name="pm_utility_sign_in">Masuk untuk menggunakan alat ini.</string>
   <string name="pm_utility_handoff_required">Data tersimpan Anda belum dipindahkan.</string>

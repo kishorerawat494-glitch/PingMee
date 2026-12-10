@@ -246,7 +246,7 @@
   <string name="pm_mic_unavailable">マイクを使用できません。権限を確認して再試行してください。</string>
   <string name="pm_no_speech">音声を検出できませんでした。もう一度お試しいただくか、リマインダーを文字で入力してください。</string>
   <string name="pm_device_voice_unavailable">この言語では端末の音声認識を利用できません。</string>
-  <string name="pm_online_voice_unavailable">オンライン音声に接続できませんでした。接続を確認して再試行してください。</string>
+  <string name="pm_online_voice_unavailable">音声サービスに接続できませんでした。</string>
   <string name="pm_review_task_time">保存前に、タスクの内容と日時を確認してください。</string>
   <string name="pm_no_clear_schedule">今後の予定を特定できませんでした。もう一度お試しいただくか、手動でリマインダーを追加してください。</string>
   <string name="pm_signed_out_local_only">この端末ではログアウトしました。サーバーでのログアウトは確認できませんでした。</string>
@@ -296,6 +296,8 @@
   <string name="pm_auth_link_expired">ログインリンクの有効期限が切れました。新しいリンクをリクエストしてください。</string>
   <string name="pm_auth_password_reset">パスワードを再設定しました。新しいパスワードでログインしてください。</string>
   <string name="pm_voice_sign_in_required">音声入力を使うにはログインしてください。</string>
+  <string name="pm_voice_warm">やわらかい</string>
+  <string name="pm_voice_clear">はっきり</string>
   <string name="pm_voice_style_unavailable">この音声は使えません。設定で別の音声を選んでください。</string>
   <string name="pm_enable_online_voice_in_settings">設定でオンライン音声入力をオンにしてください。</string>
   <string name="pm_retry">再試行</string>
@@ -374,6 +376,11 @@
   <string name="pm_focus_reading">読書</string>
   <string name="pm_focus_calm">リラックス</string>
   <string name="pm_focus_countdown">%1$s:%2$s</string>
+  <string name="pm_utility_todo_caption">リストを整理</string>
+  <string name="pm_utility_notes_caption">アイデアを記録</string>
+  <string name="pm_utility_expenses_caption">支出を管理</string>
+  <string name="pm_utility_habits_caption">習慣を身につける</string>
+  <string name="pm_utility_focus_caption">集中セッションを開始</string>
   <string name="pm_utility_home">ツール</string>
   <string name="pm_utility_sign_in">このツールを使うにはログインしてください。</string>
   <string name="pm_utility_handoff_required">保存済みのデータはまだ移行されていません。</string>

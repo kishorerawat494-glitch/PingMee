@@ -46,10 +46,19 @@ public class ProductivityWidget extends AppWidgetProvider {
     @Override public void onDisabled(Context c){if(!installed(c))WidgetLifecycle.invalidate(c);}
     private void renderIds(Context c,AppWidgetManager m,int[] ids,String owner){
         SharedPreferences p=prefs(c);boolean visible=snapshotVisible(c,owner);String token=visible?p.getString("token",""):"";
+        Context copy=com.pingmee.app.ui.AppLocale.context(c);
         for(int id:ids){RemoteViews v=new RemoteViews(c.getPackageName(),layout());
-            v.setTextViewText(R.id.ws08_upcoming,WidgetPolicy.countText(visible,p.getInt("upcoming",0)));
-            v.setTextViewText(R.id.ws08_today,WidgetPolicy.countText(visible,p.getInt("today",0)));
+            v.setTextViewText(R.id.pm_widget_brand,copy.getString(R.string.app_name));
+            v.setTextViewText(R.id.pm_widget_upcoming_label,copy.getString(R.string.pm_upcoming_reminders));
+            v.setTextViewText(R.id.pm_widget_today_label,copy.getString(R.string.pm_today_s_tasks));
+            v.setTextViewText(R.id.ws08_add,copy.getString(R.string.pm_add_reminder));
+            v.setTextViewText(R.id.ws08_upcoming,countText(copy,visible,p.getInt("upcoming",0)));
+            v.setTextViewText(R.id.ws08_today,countText(copy,visible,p.getInt("today",0)));
             v.setOnClickPendingIntent(R.id.ws08_upcoming,open(c,1,"Tasks",token));v.setOnClickPendingIntent(R.id.ws08_today,open(c,2,"Today",token));v.setOnClickPendingIntent(R.id.ws08_add,open(c,3,"QuickAdd",token));m.updateAppWidget(id,v);}
+    }
+    private static String countText(Context c,boolean visible,int count){
+        if(!visible)return c.getString(R.string.pm_open_pingmee);
+        return java.text.NumberFormat.getIntegerInstance(com.pingmee.app.ui.AppLocale.locale(c)).format(Math.max(0,count));
     }
     private PendingIntent open(Context c,int code,String screen,String token){Intent i=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);if(!token.isEmpty())i.setAction(NAV).setData(Uri.parse("pingmee-widget://action/"+token+"/"+code)).putExtra("ws08_screen",screen).putExtra("ws08_token",token);return PendingIntent.getActivity(c,code,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
 }

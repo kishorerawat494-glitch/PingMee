@@ -27,6 +27,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify native source and locales
+        run: bash scripts/build-apk.sh --check
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

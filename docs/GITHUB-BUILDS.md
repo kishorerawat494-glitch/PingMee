@@ -1,11 +1,10 @@
 # PingMee builds on GitHub
 
-Open **Actions** → **PingMee APK** or **PingMee AAB** → **Run workflow**. Select `main`. Download the file and checksum under **Artifacts** after a successful run.
+Open **Actions** → **PingMee APK** or **PingMee AAB** → **Run workflow**. Select `main`. Both workflows are manual; a code push alone does not start an APK or AAB build. Download the file and checksum under **Artifacts** after a successful run.
 
-- **APK → qa-login**: **PingMee Login QA** (`com.pingmee.app.qalogin`) tests email/password login with an existing account. Configure `PINGMEE_SUPABASE_CONFIG_B64` with the project URL and its publishable Android client key only. Google OAuth, account creation, password reset, cloud feature calls, and Firebase are not enabled in this QA build. This is not a release or an update for another package.
 - **APK → qa**: installs alongside the normal app as **PingMee QA** (`com.pingmee.app.qa`). It does not contain Firebase or Supabase configuration. It is not an update for installed PingMee.
 - **AAB → unsigned**: validates release packaging. It cannot be uploaded to Google Play as-is and does not have the mobile backend configuration.
-- **release**: generates the signed production-package artifact (`com.pingmee.app`); it does not publish anything to Google Play. Test an in-place upgrade and same-account task restore before distribution. Do not reuse the previous debug keystore for production.
+- **release**: generates the signed production-package artifact (`com.pingmee.app`); it does not publish anything to Google Play. Pass physical native QA and same-account task restore before distribution. Do not reuse the previous debug keystore for production.
 
 ## Release signing
 

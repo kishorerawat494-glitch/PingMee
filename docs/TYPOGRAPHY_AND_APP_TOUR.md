@@ -1,5 +1,7 @@
 # PingMee typography and App Tour
 
+> Historical reference. Current Android builds use native Compose only. See [the current cutover runbook](STAGING-AND-CUTOVER.md) for testing and release steps.
+
 - Display headings use Fraunces. UI text, buttons and fields use Plus Jakarta Sans. Manrope and Noto Sans Devanagari remain in the fallback stack.
 - The Android WebView and standalone preview use the same embedded variable font data and family tokens from `android/app/src/main/assets_src/css/fonts.css`. Declared weight ranges match the bundled files. No font downloads are required.
 - Android-owned app layouts use the Jakarta resource font family. Custom personal and Family alarm headings use Fraunces and the app-owned alarm caption/action text uses the body family. System surfaces such as the notification shade and OS permission dialogs retain Android typography.

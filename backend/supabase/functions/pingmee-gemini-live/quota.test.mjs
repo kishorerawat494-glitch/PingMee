@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { liveQuota } from "./quota.mjs";
+
+const owner="12345678-90ab-cdef-1234-567890abcdef";
+const reservation="00000000-0000-4000-a000-000000000001";
+const env=name=>({ SUPABASE_URL:"https://project.invalid/", SUPABASE_SERVICE_ROLE_KEY:"service-only" }[name]);
+
+test("admission and settlement bind owner and reservation via service-only RPCs",async()=>{
+  const calls=[];
+  const q=liveQuota(env,async(url,init)=>{calls.push({url,init});return Response.json(true);});
+  assert.equal(await q.begin(owner,reservation),true);
+  assert.equal(await q.settle(owner,reservation,false),true);
+  assert.deepEqual(calls.map(call=>[call.url,JSON.parse(call.init.body)]),[
+    ["https://project.invalid/rest/v1/rpc/pingmee_begin_gemini_live",{p_account:owner,p_reservation:reservation}],
+    ["https://project.invalid/rest/v1/rpc/pingmee_settle_gemini_live",{p_account:owner,p_reservation:reservation,p_success:false}],
+  ]);
+  for(const {init} of calls){
+    assert.equal(init.headers.authorization,"Bearer service-only");
+    assert.equal(init.redirect,"error");
+    assert.equal(init.method,"POST");
+    assert.ok(init.signal instanceof AbortSignal);
+  }
+});
+test("invalid owner, missing RPC, and non-boolean RPC responses fail closed",async()=>{
+  const q=liveQuota(env,async()=>new Response(null,{status:404}));
+  await assert.rejects(q.begin(owner,reservation),/Usage unavailable/);
+  await assert.rejects(liveQuota(env,async()=>Response.json({allowed:true})).begin(owner,reservation),/Invalid usage result/);
+  await assert.rejects(liveQuota(env,()=>assert.fail()).begin("invalid",reservation),/Usage unavailable/);
+});

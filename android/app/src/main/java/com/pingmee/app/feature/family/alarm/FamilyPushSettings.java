@@ -27,11 +27,15 @@ public final class FamilyPushSettings {
         var p=prefs(c);String id=p.getString("registration","");
         return FamilyDeliveryPolicy.owned(owner,p.getString("owner",""))&&FamilyDeliveryPolicy.registration(id)?new Consent(owner,id):null;
     }
-    public static synchronized String status(Context c,String owner){
-        if(!available(c))return "unavailable";
-        if(consent(c,owner)==null)return "off";
+    public enum Status { UNAVAILABLE, OFF, REGISTERED, PENDING }
+    public static synchronized Status registrationStatus(Context c,String owner){
+        if(!available(c))return Status.UNAVAILABLE;
+        if(consent(c,owner)==null)return Status.OFF;
         var p=prefs(c);
-        return "registered".equals(p.getString("status","pending"))&&System.currentTimeMillis()-p.getLong("registeredAt",0)<6L*86400000L?"registered":"pending";
+        return "registered".equals(p.getString("status","pending"))&&System.currentTimeMillis()-p.getLong("registeredAt",0)<6L*86400000L?Status.REGISTERED:Status.PENDING;
+    }
+    public static synchronized String status(Context c,String owner){
+        return registrationStatus(c,owner).name().toLowerCase(java.util.Locale.ROOT);
     }
     private static SharedPreferences revocations(Context c){return c.getSharedPreferences("family-push-revocations-v1",Context.MODE_PRIVATE);}
     private static void rememberRevocation(Context c,String oldOwner,String id){

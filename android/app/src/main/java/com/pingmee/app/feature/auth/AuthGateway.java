@@ -44,7 +44,10 @@ public final class AuthGateway {
             if("https".equalsIgnoreCase(uri.getScheme())&&host!=null&&host.matches("[A-Za-z0-9][A-Za-z0-9.-]*\\.supabase\\.co")
                 &&uri.getPort()==-1&&uri.getUserInfo()==null&&uri.getRawFragment()==null&&uri.getRawQuery()==null
                 &&(uri.getPath().isEmpty()||uri.getPath().equals("/"))&&pk.matches("sb_publishable_[A-Za-z0-9_-]{16,160}")){
-                b="https://"+host;k=pk;
+                String endpoint="https://"+host;
+                String stage=com.pingmee.app.BuildConfig.PINGMEE_VOICE_STAGE_URL;
+                if(stage.isEmpty()||stage.equals(endpoint)){b=endpoint;k=pk;}
+
             }
         }catch(Exception ignored){}
         base=b;key=k;
@@ -158,7 +161,6 @@ public final class AuthGateway {
     }
     // First testing APK: staged cloud contracts are not deployed or accepted. Keep local journals.
     public static final boolean STAGED_CLOUD_ENABLED=true;
-    // Acknowledgment to the WebView means durable local queue persistence, not cloud delivery.
     private boolean utilityRetryRunning;
     private boolean utilityRetryRequested;
     private String utilityEpochKey(String owner){return "utility_epoch_v3-"+owner;}
@@ -175,53 +177,114 @@ public final class AuthGateway {
     public synchronized boolean localActionCurrent(String owner,String binding){
         synchronized(AuthSessionGate.LOCK){return owner!=null&&!owner.isEmpty()&&owner.equals(utilityOwner())&&binding!=null&&!binding.isEmpty()&&binding.equals(utilitySessionLeaseV3());}
     }
-    private volatile java.util.function.Consumer<String> utilityQueueDrained;
-
-    public void setUtilityQueueDrainedListener(java.util.function.Consumer<String> listener){
-        utilityQueueDrained=listener;
-    }
-
-    public synchronized boolean syncUtilityForLeaseV3(String owner,String lease,String op,JSONObject data){
+    private static String utilityArchiveKey(String owner){return "native-utility-handoff-v1-"+owner;}
+    private synchronized String nativeUtilityHandoff(String owner,String lease)throws IOException{
         synchronized(AuthSessionGate.LOCK){
-        if(lease==null||lease.isEmpty()||!lease.equals(utilitySessionLeaseV3()))return false;
-        if(!configured()||owner==null||!owner.equals(utilityOwner())||owner.isEmpty()||"guest".equals(owner))return false;
-        String id=data.optString("id");
-        if(!canonicalTaskUuid(id))return false;
-        if(!java.util.Arrays.asList("insert_expense","edit_expense","delete_expense",
-            "insert_note","edit_note","delete_note").contains(op))return false;
-        if(data.toString().getBytes(StandardCharsets.UTF_8).length>4096)return false;
-        String nonce=data.optString("mutation_id");
-        if(!canonicalTaskUuid(nonce))return false;
-        try{
-            String record="utility-v2-"+owner;
-            JSONObject queue=new JSONObject(read(record,"{}"));
-            long sequence=0;
-            JSONObject latest=null;
-            for(java.util.Iterator<String> keys=queue.keys();keys.hasNext();){
-                JSONObject queued=queue.getJSONObject(keys.next());
-                sequence=Math.max(sequence,queued.optLong("sequence"));
-                if(!nonce.isEmpty()&&nonce.equals(queued.optString("nonce"))){
-                    if(!op.equals(queued.optString("op"))||!data.toString().equals(queued.getJSONObject("data").toString()))return false;
-                    retryUtilityV2();
-                    return true;
-                }
-                if(utilityRowKey(op,data).equals(utilityRowKey(queued.getString("op"),queued.getJSONObject("data")))
-                    &&(latest==null||queued.optLong("sequence")>latest.optLong("sequence")))latest=queued;
-            }
-            if(nonce.isEmpty()&&latest!=null&&op.equals(latest.getString("op"))
-                &&data.toString().equals(latest.getJSONObject("data").toString())){
-                retryUtilityV2();
-                return true;
-            }
-            if(queue.length()>=500||sequence==Long.MAX_VALUE)return false;
-            if(nonce.isEmpty())nonce=java.util.UUID.randomUUID().toString();
-            queue.put(nonce,new JSONObject().put("nonce",nonce).put("sequence",sequence+1)
-                .put("op",op).put("data",data));
-            if(!putUtilityQueue(owner,record,queue))return false;
-            retryUtilityV2();return true;
-        }catch(Exception ignored){return false;}
+            if(!localActionCurrent(owner,lease))throw new IOException("utility account");
+            try {
+                String key=utilityArchiveKey(owner);
+                if(store.getBoolean(key+"-blocked",false))throw new IOException("utility archive incomplete");
+                String raw=read(key,"");
+                if(!raw.isEmpty())UtilityHandoff.checked(raw);
+                return raw;
+            }catch(Exception invalid){throw new IOException("utility archive",invalid);}
         }
     }
+    private String currentTodos(String owner,String lease)throws Exception{
+        requireUtilityAccount(owner,lease);
+        String key="native-todos-v1-"+owner;
+        String raw;
+        if(store.contains(key))raw=read(key,"");
+        else{
+            String archive=nativeUtilityHandoff(owner,lease);
+            raw=archive.isEmpty()?"[]":UtilityHandoff.checked(archive).getJSONObject("values").optString(UtilityHandoff.TODOS,"[]");
+        }
+        UtilityHandoff.todos(raw);
+        return raw;
+    }
+    /** Owner-scoped compare-and-set; missing archive is an empty new list, not an error. */
+    public synchronized boolean writeNativeTodos(String owner,String lease,String expected,String next){
+        synchronized(AuthSessionGate.LOCK){
+            if(expected==null||next==null||next.length()>UtilityHandoff.MAX_BYTES)return false;
+            try{
+                if(!currentTodos(owner,lease).equals(expected))return false;
+                NativeUtilityRecords.bounded(next,UtilityHandoff.MAX_BYTES);
+                UtilityHandoff.todos(next);
+                return store.edit().putString("native-todos-v1-"+owner,encrypt(next)).commit();
+            }catch(Exception invalid){return false;}
+        }
+    }
+    public synchronized String readNativeTodos(String owner,String lease)throws IOException{
+        synchronized(AuthSessionGate.LOCK){
+            try{return currentTodos(owner,lease);}
+            catch(Exception invalid){throw new IOException("utility to-dos",invalid);}
+        }
+    }
+    private static String nativeUtilityKey(String owner,String kind){return "native-utility-v1-"+kind+"-"+owner;}
+    private void requireUtilityAccount(String owner,String lease){
+        if(!NativeUtilityRecords.allowsAccount(owner,lease,this::localActionCurrent))
+            throw new NativeUtilityRecords.Access(NativeUtilityRecords.Failure.ACCOUNT);
+    }
+    /** Import only a complete encrypted archive from the current verified owner, once. */
+    public synchronized String readNativeUtility(String owner,String lease,String kind){
+        synchronized(AuthSessionGate.LOCK){
+            requireUtilityAccount(owner,lease);
+            NativeUtilityRecords.key(kind);
+            try{
+                String key=nativeUtilityKey(owner,kind);
+                if(store.contains(key)){
+                    String raw=read(key,"");
+                    NativeUtilityRecords.validate(kind,raw,false);
+                    return raw;
+                }
+                final String archive;
+                try{archive=nativeUtilityHandoff(owner,lease);}
+                catch(IOException e){throw new NativeUtilityRecords.Access(NativeUtilityRecords.Failure.HANDOFF,e);}
+                String outbox="utility-v2-"+owner;
+                JSONObject queue=new JSONObject(read(outbox,"{}"));
+                String raw=archive.isEmpty()?NativeUtilityRecords.empty(kind):NativeUtilityRecords.importRows(kind,owner,archive,queue);
+                NativeUtilityRecords.validate(kind,raw,false);
+                android.content.SharedPreferences.Editor edit=store.edit().putString(key,encrypt(raw));
+                if(NativeUtilityRecords.cloud(kind)&&queue.length()>0){
+                    edit.putString(outbox,encrypt(queue.toString()))
+                        .putString(utilityEpochKey(owner),java.util.UUID.randomUUID().toString());
+                }
+                if(!edit.commit())throw new NativeUtilityRecords.Access(NativeUtilityRecords.Failure.STORAGE);
+                if(NativeUtilityRecords.cloud(kind)&&queue.length()>0)retryUtilityV2();
+                return raw;
+            }catch(NativeUtilityRecords.Access e){throw e;}
+             catch(org.json.JSONException|IllegalArgumentException e){throw new NativeUtilityRecords.Access(NativeUtilityRecords.Failure.INVALID,e);}
+             catch(Exception e){throw new NativeUtilityRecords.Access(NativeUtilityRecords.Failure.STORAGE,e);}
+        }
+    }
+    /** Persist native rows and new pickup-ready outbox entry in one encrypted commit. */
+    public synchronized void writeNativeUtility(String owner,String lease,String kind,String expected,String next,String op,JSONObject data){
+        synchronized(AuthSessionGate.LOCK){
+            requireUtilityAccount(owner,lease);
+            NativeUtilityRecords.key(kind);
+            try{
+                String key=nativeUtilityKey(owner,kind);
+                if(!store.contains(key)||!read(key,"").equals(expected))
+                    throw new NativeUtilityRecords.Access(NativeUtilityRecords.Failure.CONFLICT);
+                NativeUtilityRecords.validate(kind,next,false);
+                android.content.SharedPreferences.Editor edit=store.edit().putString(key,encrypt(next));
+                if(op!=null||data!=null){
+                    if(op==null||data==null)throw new NativeUtilityRecords.Access(NativeUtilityRecords.Failure.INVALID);
+                    NativeUtilityRecords.checkOperation(kind,op,data);
+                    String outbox="utility-v2-"+owner;
+                    JSONObject queue=new JSONObject(read(outbox,"{}"));
+                    NativeUtilityRecords.add(queue,op,data);
+                    edit.putString(outbox,encrypt(queue.toString()))
+                        .putString(utilityEpochKey(owner),java.util.UUID.randomUUID().toString());
+                }
+                if(!edit.commit())throw new NativeUtilityRecords.Access(NativeUtilityRecords.Failure.STORAGE);
+                if(data!=null)retryUtilityV2();
+            }catch(NativeUtilityRecords.Access e){throw e;}
+             catch(org.json.JSONException|IllegalArgumentException e){throw new NativeUtilityRecords.Access(NativeUtilityRecords.Failure.INVALID,e);}
+             catch(Exception e){throw new NativeUtilityRecords.Access(NativeUtilityRecords.Failure.STORAGE,e);}
+        }
+    }
+
     private static String utilityRowKey(String operation,JSONObject data){
         return (operation.endsWith("note")?"note:":"expense:")+data.optString("id");
     }
@@ -360,18 +423,14 @@ public final class AuthGateway {
                     }
                     catch(IOException e){delayUtilityRow(owner,lease,record,entryKey,row);return;}
                     if(isUtilityMutationAcknowledged(owner,data.getString("id"),op,row.getString("nonce"),result)){
-                        boolean drained=false;
                         synchronized(this){synchronized(AuthSessionGate.LOCK){
                             if(!owner.equals(utilityOwner())||!lease.equals(utilitySessionLeaseV3()))return;
                             JSONObject queue=new JSONObject(read(record,"{}")),latest=queue.optJSONObject(entryKey);
                             if(latest!=null&&row.optString("nonce").equals(latest.optString("nonce"))){
                                 queue.remove(entryKey);
                                 if(!putUtilityQueue(owner,record,queue))return;
-                                drained=queue.length()==0&&owner.equals(utilityOwner());
                             }
                         }}
-                        java.util.function.Consumer<String> listener=utilityQueueDrained;
-                        if(drained&&listener!=null)listener.accept(owner);
                     }else{
                         delayUtilityRow(owner,lease,record,entryKey,row);blockedRows.add(rowKey);
                     }

@@ -1,8 +1,0 @@
-{
-  "schema": 1,
-  "mode": "canonical",
-  "android_sha256": "f8c51c601cf42e590f13b7b66426f364bd68da8ccaf7459d10dcdf801887d926",
-  "design_sha256": "f8c51c601cf42e590f13b7b66426f364bd68da8ccaf7459d10dcdf801887d926",
-  "purpose": "WS07 final E-I canonical preview handover; historical prototype preserved as separate archive evidence; no production overlay.",
-  "edits": []
-}

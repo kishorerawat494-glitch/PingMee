@@ -13,7 +13,7 @@ pass(){ printf 'PASS %s\n' "$1"; }
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 if [[ -n "$SDK" && -s "$SDK/platforms/android-$ANDROID_PLATFORM/android.jar" ]]; then pass "SDK platform $ANDROID_PLATFORM"; else block "SDK platform $ANDROID_PLATFORM absent"; fi
 if [[ "$MODE" == --debug ]]; then
-  if [[ -n "$SDK" && -x "$SDK/build-tools/36.0.0/aapt2" ]]; then pass 'Build Tools 36.0.0 aapt2'; else block 'Build Tools 36.0.0 aapt2 absent'; fi
+  if [[ -n "$SDK" && -x "$SDK/build-tools/35.0.0/aapt2" ]]; then pass 'Build Tools 35.0.0 aapt2'; else block 'Build Tools 35.0.0 aapt2 absent'; fi
 fi
 JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 JAVA_SPEC=''
@@ -22,7 +22,7 @@ if command -v "$JAVA_BIN" >/dev/null 2>&1; then
   if [[ "$JAVA_SPEC" == "$JDK_MAJOR" ]]; then pass "Pinned JDK $JDK_MAJOR"; else block "Pinned JDK $JDK_MAJOR required; detected ${JAVA_SPEC:-unknown}"; fi
   if "$JAVA_BIN" tools/LoopbackProbe.java; then pass 'JVM TCP loopback (not Gradle daemon)'; else block 'JVM loopback failed'; fi
 else block 'Java executable absent'; fi
-if [[ -s app/google-services.json || -s ../config/private/google-services.json ]]; then pass 'Firebase config present (content validation remains with Gradle)'; else block 'Firebase config absent from isolated snapshot'; fi
+if [[ -s app/google-services.json || -s ../config/private/google-services.json ]]; then pass 'Firebase config present (content validation remains with Gradle)'; else echo 'INFO Firebase is not included in this debug configuration'; fi
 GRADLE=''
 if [[ -n "${PINGMEE_GRADLE_BIN:-}" ]]; then GRADLE="$PINGMEE_GRADLE_BIN"; elif [[ -x ./gradlew ]]; then GRADLE="$PWD/gradlew"; elif command -v gradle >/dev/null; then GRADLE=$(command -v gradle); fi
 if [[ -z "$GRADLE" || ! -x "$GRADLE" ]]; then block 'Gradle executable absent'; echo 'NOT RUN isolated Gradle daemon probe';
@@ -47,5 +47,5 @@ printf 'Preflight blockers: %s\n' "$blockers"
 if ((blockers)); then echo 'NOT RUN Android resource linking / Java compile / package verification'; exit 3; fi
 if [[ "$MODE" != --preflight ]]; then
   # The actual project verifies Firebase, resource linking, javac, and optionally APK bytes/version.
-  bash "$ROOT/scripts/build-apk.sh" "$MODE"
+  PINGMEE_GRADLE_BIN="$GRADLE" bash "$ROOT/scripts/build-apk.sh" "$MODE"
 fi

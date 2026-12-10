@@ -19,6 +19,10 @@ public final class RecurrenceSmoke {
   next(n,"2026-03-07T02:30","Daily","2026-03-07T02:30","2026-03-08T03:30");
   next(n,"2026-10-31T08:00","Daily","2026-10-31T08:00","2026-11-01T08:00");
   check(PlanRules.eventAlert(at("2026-12-07T10:00",i),3,i,at("2026-12-06T09:30",i),true)==at("2027-12-04T10:00",i),"annual lead");
+  check(PlanRules.eventAlert(at("2027-01-01T09:00",i),7,i,at("2026-12-01T09:00",i),false)==at("2026-12-25T09:00",i),"one-off lead across year");
+  check(PlanRules.eventAlert(at("2024-02-29T09:00",i),1,i,at("2027-02-26T09:00",i),true)==at("2027-02-27T09:00",i),"leap-day annual lead");
+  check(PlanRules.eventAlert(at("2026-03-09T09:00",n),3,n,at("2026-02-28T09:00",n),false)==at("2026-03-06T09:00",n),"lead follows local time across DST");
+  check(PlanRules.sameWallTime(at("2026-12-08T09:00",i),i,LocalDateTime.parse("2026-12-08T09:00")),"retain existing event zone");
   check(PlanRules.next(1,"Once",i,1)==-1,"once");
   for(int mask=0;mask<8;mask++){
    boolean alarm=(mask&1)!=0,permission=(mask&2)!=0,high=(mask&4)!=0;

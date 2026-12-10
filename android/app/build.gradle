@@ -3,6 +3,8 @@ import java.nio.file.StandardCopyOption
 
 plugins {
     id 'com.android.application' version '8.9.1'
+    id 'org.jetbrains.kotlin.android' version '2.1.21'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.1.21'
     id 'com.google.gms.google-services' version '4.6.0' apply false
 }
 
@@ -48,7 +50,11 @@ def readAppVersion = {
     [code: code.toInteger(), name: name]
 }
 def appVersion = readAppVersion()
-
+def stageRef = providers.gradleProperty('pingmeeVoiceStageRef').orNull ?: ''
+if (!stageRef.isEmpty() && (!(stageRef ==~ /[a-z0-9]{20}/) || stageRef == 'jqaxymcmurmrfxzcezfv' || hasFirebaseConfig)) {
+    throw new org.gradle.api.GradleException('Voice staging requires a separate Supabase project, native debug UI, and no production Firebase config.')
+}
+def stageUrl = stageRef.isEmpty() ? '' : "https://${stageRef}.supabase.co"
 android {
     namespace 'com.pingmee.app'
     compileSdk 36
@@ -56,11 +62,14 @@ android {
         applicationId 'com.pingmee.app'
         minSdk 26
         targetSdk 36
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         versionCode appVersion.code
         versionName appVersion.name
+        buildConfigField "String", "PINGMEE_VOICE_STAGE_URL", '"'+stageUrl+'"'
     }
     buildFeatures {
         buildConfig true
+        compose true
     }
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
@@ -79,7 +88,12 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (!stageRef.isEmpty()) applicationIdSuffix '.voiceqa'
+        }
         release {
+            buildConfigField "String", "PINGMEE_VOICE_STAGE_URL", '""'
+
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -88,7 +102,24 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
+kotlin { jvmToolchain(17) }
 dependencies {
+    def composeBom = 'androidx.compose:compose-bom:2025.05.01'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation platform(composeBom)
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    testImplementation 'org.json:json:20250107'
+    implementation platform(composeBom)
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.navigation:navigation-compose:2.8.9'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
     implementation files("libs/Java-WebSocket-1.6.0.jar", "libs/slf4j-api-2.0.16.jar")
     if (hasFirebaseConfig) {
         implementation platform('com.google.firebase:firebase-bom:35.2.0')

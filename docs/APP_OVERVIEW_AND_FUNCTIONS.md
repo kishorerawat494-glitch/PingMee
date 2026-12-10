@@ -1,5 +1,7 @@
 # PingMee — App Purpose, Working Flow & All Functions
 
+> Historical reference. Current Android builds use native Compose only. See [the current cutover runbook](STAGING-AND-CUTOVER.md) for testing and release steps.
+
 ## 1. App Purpose & Use
 **PingMee** ek voice-first personal reminder, daily planner, aur family sync app hai.
 - **Core Idea:** User sirf bolta hai (*"Call Mum tomorrow at 8 pm"*), aur app natural language samajhkar exact time, alarm, aur reminder set kar deti hai.

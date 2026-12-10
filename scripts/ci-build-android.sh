@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 case "${1:-}:${2:-}" in
-  apk:qa|apk:qa-login|apk:release|aab:unsigned|aab:release) ;;
-  *) echo "Usage: $0 apk qa|qa-login|release OR $0 aab unsigned|release" >&2; exit 2 ;;
+  apk:qa|apk:release|aab:unsigned|aab:release) ;;
+  *) echo "Usage: $0 apk qa|release OR $0 aab unsigned|release" >&2; exit 2 ;;
 esac
 kind="$1"; variant="$2"
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,7 +37,7 @@ if [[ "$variant" == release ]]; then
   printf '%s' "$PINGMEE_FIREBASE_CONFIG_B64" | base64 -d > "$work/android/app/google-services.json"
 fi
 
-if [[ "$variant" == release || "$variant" == qa-login ]]; then
+if [[ "$variant" == release ]]; then
   : "${PINGMEE_SUPABASE_CONFIG_B64:?Supply the mobile Supabase publishable configuration.}"
   cfg="$work/android/app/src/main/assets/supabase.properties"
   printf '%s' "$PINGMEE_SUPABASE_CONFIG_B64" | base64 -d > "$cfg"
@@ -59,45 +59,8 @@ PY
 fi
 
 extra=()
-if [[ "$variant" == qa || "$variant" == qa-login ]]; then
+if [[ "$variant" == qa ]]; then
   suffix=.qa; label="PingMee QA"
-  if [[ "$variant" == qa-login ]]; then
-    suffix=.qalogin; label="PingMee Login QA"
-    mkdir -p "$work/android/tools"
-    cp "$root/android/tools/build-ui.py" "$work/android/tools/"
-    python3 - "$work/android/app/src/main/assets_src" <<'PY'
-from pathlib import Path
-import sys
-root = Path(sys.argv[1])
-def edit(relative, changes):
-    path = root / relative
-    content = path.read_text(encoding="utf-8")
-    for old, new in changes:
-        if content.count(old) != 1:
-            raise SystemExit(f"Login QA UI needs updating: {relative}")
-        content = content.replace(old, new)
-    path.write_text(content, encoding="utf-8")
-
-edit("js/pages/auth.js", [
-    ("if(account.signedIn){", """if(account.loginQa&&account.signedIn){
-  return `<section class="account-body"><div class="account-card"><p>${esc(account.email||'')}</p><p>${esc(t('Signed in. Cloud sync is off in this build.','लॉग इन है। इस बिल्ड में क्लाउड सिंक बंद है।'))}</p><button class="btn soft" type="button" id="accountEnd">${esc(t('Sign out','साइन आउट करें'))}</button><p class="message" id="accountFeedback" role="status">${esc(tCopy(authFeedback))}</p></div></section>`;
- }
- if(account.signedIn){"""),
-    ("${forgot?'':`<div class=\"account-tabs\"", "${forgot||account.loginQa?'':`<div class=\"account-tabs\""),
-    ("${forgot?'':`<div data-account-google>", "${forgot||account.loginQa?'':`<div data-account-google>"),
-    ('</span>`:`<div class="account-forgot-row">', '</span>`:account.loginQa?\'\':`<div class="account-forgot-row">'),
-    (' <div class="account-alternate"><span>${esc(forgot?', ' ${account.loginQa?\'\':`<div class="account-alternate"><span>${esc(forgot?'),
-    ('${esc(signup||forgot?login:create)}</button></div>', '${esc(signup||forgot?login:create)}</button></div>`}'),
-    ("authMode=mode==='signup'?'signup':'signin'", "authMode=mode==='signup'&&!authState().loginQa?'signup':'signin'"),
-    ("${!signup&&signupOtpEnabled()?", "${!signup&&!account.loginQa&&signupOtpEnabled()?"),
-])
-edit("js/core/bridge.js", [
-    ("?rcopy('Sign in to sync & share reminders.'", "?account.loginQa?rcopy('Use your existing account to test login.','लॉग इन जाँचने के लिए अपने मौजूदा खाते का इस्तेमाल करें।'):rcopy('Sign in to sync & share reminders.'"),
-    ("rcopy('Synced','सिंक है')", "account.loginQa?rcopy('Signed in','लॉग इन है'):rcopy('Synced','सिंक है')"),
-])
-PY
-    python3 "$work/android/tools/build-ui.py"
-  fi
   cat > "$work/qa.init.gradle" <<GRADLE
 beforeProject { p ->
     p.pluginManager.withPlugin('com.android.application') {
@@ -124,7 +87,7 @@ fi
 # Keep signing credentials and app configurations out of the Gradle child process.
 if [[ "$kind" == aab ]]; then
   task=bundleRelease; pattern='bundle/release'; ext=aab
-elif [[ "$variant" == qa || "$variant" == qa-login ]]; then
+elif [[ "$variant" == qa ]]; then
   task=assembleDebug; pattern='apk/debug'; ext=apk
 else
   task=assembleRelease; pattern='apk/release'; ext=apk
@@ -158,10 +121,12 @@ else
 fi
 if [[ "$kind" == apk ]]; then
   package='com.pingmee.app'
-  if [[ "$variant" == qa || "$variant" == qa-login ]]; then package+="$suffix"; fi
+  if [[ "$variant" == qa ]]; then package+="$suffix"; fi
   "$tools/apksigner" verify "$stage"
-  "$tools/aapt" dump badging "$stage" > "$work/badging.txt"
-  grep -F "package: name='$package'" "$work/badging.txt"
+  python3 "$root/android/tools/verify-package.py" --apk "$stage" --aapt2 "$tools/aapt2" \
+    --application-id "$package" --min-sdk 26 --target-sdk 36
+else
+  python3 "$root/android/tools/verify-package.py" --aab "$stage" --archive-only
 fi
 cp "$stage" "$out/$name"
 (cd "$out" && sha256sum "$name" > "$name.sha256")

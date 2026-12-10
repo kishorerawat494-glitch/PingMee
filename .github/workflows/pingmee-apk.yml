@@ -1,9 +1,6 @@
 name: PingMee APK
 
 on:
-  push:
-    branches: [main]
-    paths: ['android/version.properties']
   workflow_dispatch:
     inputs:
       build_type:
@@ -13,7 +10,6 @@ on:
         default: qa
         options:
           - qa
-          - qa-login
           - release
 
 permissions:
@@ -25,20 +21,14 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.repository == 'kishorerawat494-glitch/PingMee' && github.event.head_commit.message == 'Release PingMee Build 105')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify approved release version
-        if: github.event_name == 'push'
-        run: |
-          grep -Fx 'VERSION_CODE=105' android/version.properties
-          grep -Fx 'VERSION_NAME=0.13.76' android/version.properties
-      - name: Verify the Android UI bundle
-        run: python3 android/tools/build-ui.py --check
+      - name: Verify native source and locales
+        run: bash scripts/build-apk.sh --check
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -55,13 +45,8 @@ jobs:
       - name: Build APK without release secrets
         if: inputs.build_type == 'qa'
         run: bash scripts/ci-build-apk.sh
-      - name: Build email login QA APK
-        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'qa-login'
-        env:
-          PINGMEE_SUPABASE_CONFIG_B64: ${{ secrets.PINGMEE_SUPABASE_CONFIG_B64 }}
-        run: bash scripts/ci-build-apk.sh qa-login
       - name: Build signed release APK
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_type == 'release')
+        if: inputs.build_type == 'release'
         env:
           PINGMEE_KEYSTORE_B64: ${{ secrets.PINGMEE_KEYSTORE_B64 }}
           PINGMEE_STORE_PASSWORD: ${{ secrets.PINGMEE_STORE_PASSWORD }}

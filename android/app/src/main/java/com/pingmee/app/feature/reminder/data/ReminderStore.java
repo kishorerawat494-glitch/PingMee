@@ -3,6 +3,7 @@ package com.pingmee.app.feature.reminder.data;
 
 import com.pingmee.app.feature.reminder.backup.ReminderBackupJob;
 import com.pingmee.app.feature.auth.AuthGateway;
+import com.pingmee.app.feature.reminder.model.ReminderWireRules;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class ReminderStore extends SQLiteOpenHelper {
+    private static final String EDIT_OCCURRENCE_WHERE="id=? AND owner=? AND rev=? AND state=? AND state!='done'";
     public static final class Reminder {
         public final String owner; public final PersonalAlarmMetadata alarm; public final long id, due, anchor; public final String title, state, repeat, zone, priority, category, eventType, notes; public final int rev, advanceDays;
         public Reminder(long id,String title,long due,int rev,String state,String repeat,long anchor,String zone,String priority,String category,String eventType,int advanceDays,String notes){
@@ -129,11 +131,31 @@ public final class ReminderStore extends SQLiteOpenHelper {
     }
     public boolean edit(Reminder r,String title,long due,long anchor,String repeat,String zone,String priority,String category,String eventType,int advanceDays,String notes) {
         if(!owns(r))return false;
-        ContentValues v=new ContentValues();v.put("title",title);v.put("due",due);v.put("anchor",anchor);v.put("zone",zone);
-        v.put("rev",r.rev()+1);v.put("state","pending");v.put("alarm_followup_at",0);v.put("snoozed_until",0);v.put("repeat_rule",repeat);v.put("priority",priority);
-        v.put("category",category);v.put("event_type",eventType);v.put("advance_days",advanceDays);v.put("notes",notes);
+        ContentValues v=editValues(r,title,due,anchor,repeat,zone,priority,category,eventType,advanceDays,notes);
         if(!eventType.isEmpty()){v.put("alarm_mode",0);v.put("alarm_voice",0);v.put("alarm_spoken_type",0);}
         return boundMutation(r,()->getWritableDatabase().update("reminders",v,"id=? AND owner=? AND rev=? AND state=?",new String[]{""+r.id(),r.owner,""+r.rev(),r.state()})==1);
+    }
+    /** Compare the captured occurrence and write its schedule and alarm preferences together. */
+    public boolean editWithAlarm(Reminder r,String owner,String binding,String title,long due,long anchor,String repeat,String zone,String priority,String category,String eventType,int advanceDays,String notes,PersonalAlarmMetadata alarm){
+        if(r==null||boundOwner==null||!boundOwner.equals(owner)||!boundOwner.equals(r.owner)||!boundBinding.equals(binding)
+            ||"done".equals(r.state())||alarm==null||!alarm.valid("pending",eventType,due)
+            ||alarm.followupAt()!=0||alarm.snoozedUntil()!=0)return false;
+        final ContentValues values=editValues(r,title,due,anchor,repeat,zone,priority,category,eventType,advanceDays,notes);
+        values.putAll(alarmValues(alarm));
+        boolean saved=ws08Atomic(owner,binding,()->{
+            Reminder current=get(r.id());
+            // Alarm-only writes do not advance rev; compare their snapshot under the same lock.
+            if(current==null||current.rev()!=r.rev()||!current.alarm.equals(r.alarm))return false;
+            return getWritableDatabase().update("reminders",values,EDIT_OCCURRENCE_WHERE,
+                new String[]{Long.toString(r.id()),owner,Integer.toString(r.rev()),r.state()})==1;
+        });
+        return changed(saved);
+    }
+    private static ContentValues editValues(Reminder r,String title,long due,long anchor,String repeat,String zone,String priority,String category,String eventType,int advanceDays,String notes){
+        ContentValues v=new ContentValues();v.put("title",title);v.put("due",due);v.put("anchor",anchor);v.put("zone",zone);
+        v.put("rev",Math.addExact(r.rev(),1));v.put("state","pending");v.put("alarm_followup_at",0);v.put("snoozed_until",0);v.put("repeat_rule",repeat);v.put("priority",priority);
+        v.put("category",category);v.put("event_type",eventType);v.put("advance_days",advanceDays);v.put("notes",notes);
+        return v;
     }
     private boolean boundMutation(Reminder r,java.util.function.BooleanSupplier work){
         if(boundOwner==null)return changed(work.getAsBoolean());
@@ -284,8 +306,17 @@ public final class ReminderStore extends SQLiteOpenHelper {
     }
     /** Match WS01's DB→account lock order; release transaction before backup/widget callbacks. */
     private boolean ws08Atomic(String owner,String binding,java.util.function.BooleanSupplier work){
+        if(boundOwner!=null&&!boundOwner.equals(owner))return false;
+        // Bound Compose callers pass the captured owner:UUID lease. Legacy alarms and
+        // WebView operations pass the raw UUID; the gate verifies both owner and UUID.
+        String accountBinding=binding;
+        if(boundOwner!=null&&boundBinding.equals(binding)){
+            String prefix=boundOwner+":";
+            if(!binding.startsWith(prefix))return false;
+            accountBinding=binding.substring(prefix.length());
+        }
         SQLiteDatabase d=getWritableDatabase();d.beginTransaction();final boolean[] ended={false};
-        try{return com.pingmee.app.feature.auth.Ws08SessionGate.run(application,owner,binding,()->{
+        try{return com.pingmee.app.feature.auth.Ws08SessionGate.run(application,owner,accountBinding,()->{
             try{boolean ok=work.getAsBoolean();if(ok)d.setTransactionSuccessful();return ok;}
             finally{ended[0]=true;d.endTransaction();}
         });}finally{if(!ended[0])d.endTransaction();}
@@ -302,7 +333,7 @@ public final class ReminderStore extends SQLiteOpenHelper {
             List<Reminder> current=all();
             if(!owner.equals(activeOwner())||!SmartPlanner.sameSchedule(version,scheduleVersion(current)))return false;
             List<Ws08SchedulePolicy.Row> rows=new ArrayList<>();
-            for(Reminder x:current)rows.add(new Ws08SchedulePolicy.Row(x.id(),x.due(),x.anchor,x.repeat,x.zone,x.state(),x.eventType,x.advanceDays));
+            for(Reminder x:current)rows.add(new Ws08SchedulePolicy.Row(x.id(),x.due(),x.anchor,x.repeat,ReminderWireRules.storedZone(x.zone).getId(),x.state(),x.eventType,x.advanceDays));
             if(!Ws08SchedulePolicy.available(r.id(),due,anchor,repeat,zone,rows,System.currentTimeMillis()))return false;
             ContentValues v=new ContentValues();v.put("title",title);v.put("due",due);v.put("anchor",anchor);v.put("repeat_rule",repeat);v.put("zone",zone);v.put("priority",priority);v.put("category",category);v.put("event_type",eventType);v.put("advance_days",advanceDays);v.put("notes",notes);v.put("state","pending");v.put("rev",Math.addExact(r.rev(),1));v.put("alarm_followup_at",0);v.put("snoozed_until",0);
             if(d.update("reminders",v,"id=? AND owner=? AND rev=? AND state=? AND state!='done'",new String[]{""+r.id(),owner,""+r.rev(),r.state()})!=1||!owner.equals(activeOwner()))return false;

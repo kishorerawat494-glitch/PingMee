@@ -18,14 +18,17 @@ def verify(xml):return m.verify_bundle_manifest(xml,'100','0.13.71',26,36)
 check(verify(manifest) is None,'canonical AAB manifest accepted')
 for a,b,label in [('com.pingmee.app','com.other.app','wrong application ID'),('versionCode="100"','versionCode="99"','wrong build code'),('0.13.71','0.13.70','wrong version name'),('minSdkVersion="26"','minSdkVersion="24"','wrong minimum SDK'),('targetSdkVersion="36"','targetSdkVersion="35"','wrong target SDK'),('</manifest>','<uses-sdk/></manifest>','duplicate uses-sdk')]:reject(lambda:verify(manifest.replace(a,b)),label)
 with tempfile.TemporaryDirectory() as d:
-    p=Path(d);a=p/'fixture.aab';ui=p/'interface.html';ui.write_bytes(b'canonical HTML')
-    files=[('base/manifest/AndroidManifest.xml',b'synthetic'),('base/assets/interface.html',ui.read_bytes()),('BundleConfig.pb',b'synthetic')]
+    p=Path(d);a=p/'fixture.aab'
+    files=[('base/manifest/AndroidManifest.xml',b'synthetic'),('base/assets/ui-chime.wav',b'audio'),('BundleConfig.pb',b'synthetic')]
     def archive(entries):
         with warnings.catch_warnings():
             warnings.simplefilter('ignore',UserWarning)
             with zipfile.ZipFile(a,'w') as z:
                 for name,data in entries:z.writestr(name,data)
-    archive(files);check(m.verify_asset(a,ui,bundle=True) is None,'exact AAB base UI and entries accepted')
-    for entries,label in [(files[:2],'missing BundleConfig'),(files+files[2:],'duplicate BundleConfig'),(files[1:],'missing base manifest'),(files+files[:1],'duplicate base manifest'),(files[:1]+files[2:],'missing base UI'),(files+[files[1]],'duplicate base UI'),([files[0],('base/assets/interface.html',b'stale'),files[2]],'stale base UI')]:
-        archive(entries);reject(lambda:m.verify_asset(a,ui,bundle=True),label)
+    archive(files);check(m.verify_native_archive(a,bundle=True) is None,'native base AAB layout accepted')
+    for entries,label in [(files[:2],'missing BundleConfig'),(files+files[2:],'duplicate BundleConfig'),
+                          (files[1:],'missing base manifest'),(files+files[:1],'duplicate base manifest'),
+                          (files+[('base/assets/interface.html',b'legacy')],'legacy WebView interface'),
+                          (files+[('feature/assets/local/help.htm',b'legacy')],'HTML in a feature module')]:
+        archive(entries);reject(lambda:m.verify_native_archive(a,bundle=True),label)
 print(f'{n}/{n} AAB fixture assertions passed.')

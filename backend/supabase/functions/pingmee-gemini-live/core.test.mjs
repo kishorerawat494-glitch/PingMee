@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createSessionHandler, LIVE_MODEL, TRANSLATE_MODEL, TOKEN_ENDPOINT } from "./core.mjs";
+const owner="12345678-90ab-cdef-1234-567890abcdef", other="12345678-90ab-cdef-1234-000000000000";
+const reservation="00000000-0000-4000-a000-000000000001";
+const clock=()=>new Date("2026-12-10T22:55:00.000Z");
+const legacy={mode:"reminder",voiceStyle:"Male"};
+const structured={mode:"reminder",protocol:"structured-v1",owner,style:"Female",timezone:"Asia/Kolkata",locale:"hi-IN",
+  current_datetime:"2026-12-11T04:25:00+05:30[Asia/Kolkata]"};
+const ok = (name="auth_tokens/ephemeral-unit-test")=>Response.json({name});
+function fixture({account=owner, quota=true, key="backend-test-key", provider=()=>ok(), settleResponse=()=>true}={}) {
+  let auth=0,reserved=[],settled=[],out=[],warnings=[];
+  const handler=createSessionHandler({env:n=>n==="GEMINI_API_KEY"?key:undefined,clock,id:()=>reservation,
+    access:{async verifyAccount(){auth++;return account;}},
+    quota:{async begin(v,id){reserved.push([v,id]);return quota;},
+      async settle(v,id,success){settled.push([v,id,success]);return settleResponse(success, settled.length);}},
+    warn:event=>warnings.push(event),
+    request:async (url,init)=>{out.push({url,init});return provider();}});
+  const post=(body,headers={"content-type":"application/json"})=>handler(new Request("https://example.invalid/functions/v1/pingmee-gemini-live-v2",
+    {method:"POST",headers,body:typeof body==="string"?body:JSON.stringify(body)}));
+  return {handler,post,out,reserved,settled,warnings,get auth(){return auth;}};
+}
+test("legacy Build 105 reminder contract is rejected before quota or mint",async()=>{
+ const f=fixture(),r=await f.post(legacy);
+ assert.equal(r.status,400);
+ assert.deepEqual(await r.json(),{error:"invalid_protocol"});
+ assert.deepEqual(f.reserved,[]);
+ assert.deepEqual(f.out,[]);
+});
+test("structured token single use, short lived, locked to identical setup",async()=>{
+ const f=fixture(), r=await f.post(structured),data=await r.json();
+ assert.equal(r.status,200);
+ const x=f.out[0],payload=JSON.parse(x.init.body);
+ assert.equal(x.url,TOKEN_ENDPOINT);assert.equal(x.init.redirect,"error");
+ assert.equal(x.init.headers["x-goog-api-key"],"backend-test-key");
+ assert.equal(payload.uses,1);
+ assert.equal(payload.expireTime,"2026-12-10T23:05:00.000Z");
+ assert.equal(payload.newSessionExpireTime,"2026-12-10T22:56:00.000Z");
+ assert.deepEqual(payload.bidiGenerateContentSetup,data.setup);
+ assert.equal(data.setup.model,"models/"+LIVE_MODEL);
+ assert.deepEqual(data.setup.inputAudioTranscription,{});
+ assert.deepEqual(data.setup.outputAudioTranscription,{});
+ assert.deepEqual(data.setup.generationConfig.responseModalities,["AUDIO"]);
+ assert.match(data.setup.systemInstruction.parts[0].text,/2026-12-11T04:25:00\+05:30/);
+ assert.match(data.setup.systemInstruction.parts[0].text,/Asia\/Kolkata/);
+ assert.match(data.setup.systemInstruction.parts[0].text,/Hinglish/);
+ assert.equal(data.setup.generationConfig.thinkingConfig.thinkingLevel,"MINIMAL");
+ assert.deepEqual(data.setup.tools[0].functionDeclarations.map(x=>[x.name,x.behavior]),[
+   ["create_tasks","NON_BLOCKING"],["ask_clarification","NON_BLOCKING"],["update_or_cancel_task","NON_BLOCKING"]]);
+ const taskItems=data.setup.tools[0].functionDeclarations[0].parameters.properties.tasks.items;
+ assert.equal(taskItems.required.length,9);
+ assert.deepEqual(taskItems.properties.priority.enum,["Low","Normal","High","Urgent"]);
+ assert.deepEqual(f.reserved,[[owner,reservation]]);
+ assert.deepEqual(f.settled,[[owner,reservation,true]]);
+ assert.equal(r.headers.get("cache-control"),"no-store");
+ assert.doesNotMatch(JSON.stringify(data),/backend-test-key|12345678/);
+});
+test("allow LOW and MEDIUM only for the new structured lifecycle",async()=>{
+ for(const thinking_level of ["LOW","MEDIUM"]){
+  const r=await fixture().post({...structured,thinking_level});
+  assert.equal((await r.json()).setup.generationConfig.thinkingConfig.thinkingLevel,thinking_level);
+ }
+ assert.equal((await fixture().post({...structured,thinking_level:"HIGH"})).status,400);
+ assert.equal((await fixture().post({...legacy,thinking_level:"LOW"})).status,400);
+});
+test("client clock cannot change relative-date anchor",async()=>{
+ const r=await fixture().post({...structured,current_datetime:"2030-01-01T00:00:00+05:30"});
+ assert.match((await r.json()).setup.systemInstruction.parts[0].text,/2026-12-11T04:25:00\+05:30/);
+});
+test("translation keeps separate model and validates target",async()=>{
+ const r=await fixture().post({mode:"translate",targetLanguage:"ta",voiceStyle:"Female"});
+ const data=await r.json();assert.equal(data.model,TRANSLATE_MODEL);
+ assert.deepEqual(data.setup.translationConfig,{targetLanguageCode:"ta",echoTargetLanguage:false});
+ assert.equal(data.setup.tools,undefined);
+ assert.equal((await fixture().post({mode:"translate",targetLanguage:"bogus"})).status,400);
+});
+test("talk does not expose mutation tools",async()=>{
+ const r=await fixture().post({mode:"live"});
+ assert.equal((await r.json()).setup.tools,undefined);
+});
+test("anonymous and mismatched account cannot consume quota or mint",async()=>{
+ for(const [account,status] of [[null,401],[other,403]]) {
+  const f=fixture({account});
+  assert.equal((await f.post(structured)).status,status);
+  assert.deepEqual(f.reserved,[]);assert.deepEqual(f.out,[]);
+ }
+});
+test("quota or missing deployment key fail closed",async()=>{
+ for(const [options,status] of [[{quota:false},429],[{key:""},503]]){
+  const f=fixture(options), r=await f.post(structured);assert.equal(r.status,status);assert.deepEqual(f.out,[]);
+ }
+});
+test("invalid IANA zone, mismatching bracket, stale intent and unknown payload fields are rejected",async()=>{
+ for(const x of [{timezone:"Not/AZone"},{timezone:"America/New_York"},{protocol:"future"},{locale:"hi\nmalicious"},{owner:"someone"},{plaintext:"not allowed"}]){
+  const f=fixture();assert.equal((await f.post({...structured,...x})).status,400);assert.deepEqual(f.reserved,[]);
+ }
+});
+test("non-JSON, array, missing fields, invalid date format and excessive request",async()=>{
+ for(const x of ["nope","[]","{".repeat(4500),{mode:"reminder",protocol:"structured-v1"},
+   {...structured,current_datetime:"2026-12-10"}, {...structured,current_datetime:"2026-02-30T04:00:00+05:30"}]) assert.equal((await fixture().post(x)).status,400);
+ assert.equal((await fixture().post(structured,{"content-type":"text/plain"})).status,415);
+});
+test("unsuccessful upstream mint returns its public error and releases quota",async()=>{
+ for(const [provider,status,tag] of [
+  [()=>Response.json({error:"raw-provider-detail"},{status:403}),502,"gemini_key_or_model_access_denied"],
+  [()=>Response.json({error:"raw-provider-detail"},{status:429}),429,"gemini_busy"],
+  [()=>Response.json({error:"raw-provider-detail"},{status:502}),502,"gemini_setup_rejected"],
+  [()=>Response.json({error:"raw-provider-detail"},{status:503}),502,"gemini_setup_rejected"],
+  [()=>{throw new DOMException("simulated timeout","TimeoutError");},502,"gemini_unavailable"],
+  [()=>new Response("not JSON"),502,"invalid_json"],
+  [()=>ok("api-key-should-not-leak"),502,"gemini_invalid_token"],
+  [()=>{throw Error("raw-provider-detail");},502,"gemini_unavailable"]]){
+  const f=fixture({provider}), r=await f.post(structured);
+  assert.equal(r.status,status);assert.deepEqual(await r.json(),{error:tag});
+  assert.deepEqual(f.reserved,[[owner,reservation]]);
+  assert.deepEqual(f.settled,[[owner,reservation,false]]);
+ }
+});
+test("a lost settlement response is retried with the original reservation",async()=>{
+ const f=fixture({settleResponse:(_success,call)=>{if(call===1)throw Error("response lost");return true;}});
+ assert.equal((await f.post(structured)).status,200);
+ assert.deepEqual(f.settled,[[owner,reservation,true],[owner,reservation,true]]);
+});
+test("no token or setup is returned without a confirmed commit",async()=>{
+ const f=fixture({settleResponse:success=>!success});
+ const response=await f.post(structured);
+ assert.equal(response.status,503);
+ assert.deepEqual(await response.json(),{error:"usage_check_unavailable"});
+ assert.deepEqual(f.settled,[[owner,reservation,true],[owner,reservation,false]]);
+});
+test("unreachable release is retried and reported without leaking upstream error or account",async()=>{
+ const f=fixture({provider:()=>new Response("",{status:502}),settleResponse:()=>{throw Error("unavailable");}});
+ assert.deepEqual(await (await f.post(structured)).json(),{error:"gemini_setup_rejected"});
+ assert.deepEqual(f.settled,[[owner,reservation,false],[owner,reservation,false]]);
+ assert.deepEqual(f.warnings,["live_quota_release_unconfirmed","live_quota_hold_not_released"]);
+});
+test("method not allowed without touching auth",async()=>{
+ const f=fixture(),r=await f.handler(new Request("https://example.invalid"));
+ assert.equal(r.status,405);assert.equal(r.headers.get("allow"),"POST");assert.equal(f.auth,0);
+});
+
+test("v2 entrypoint rejects legacy before admission and settles a structured request", async (t) => {
+ const fakeOrigin = "https://staging.example.invalid", calls=[], handlers=[];
+ const configuration = {
+  SUPABASE_URL: fakeOrigin, SUPABASE_ANON_KEY: "fixture-public",
+  SUPABASE_SERVICE_ROLE_KEY: "fixture-server", GEMINI_API_KEY: "fixture-upstream"
+ };
+ const authUrl=fakeOrigin+"/auth/v1/user", rpc=fakeOrigin+"/rest/v1/rpc/";
+ t.mock.method(globalThis,"fetch",async (url,init) => {
+  calls.push(url);
+  if(url===authUrl) return Response.json({id:owner,is_anonymous:false,email_confirmed_at:clock().toISOString()});
+  if(url===TOKEN_ENDPOINT) return ok();
+  assert.equal(init.headers.apikey,configuration.SUPABASE_SERVICE_ROLE_KEY);
+  const body=JSON.parse(init.body);
+  assert.equal(body.p_account,owner);
+  if(url===rpc+"pingmee_begin_gemini_live") return Response.json(true);
+  assert.equal(url,rpc+"pingmee_settle_gemini_live");
+  assert.equal(body.p_success,true);
+  return Response.json(true);
+ });
+ const deno = { env:{get: k=>configuration[k]}, serve: fn=>handlers.push(fn) };
+ Object.defineProperty(globalThis,"Deno",{value:deno,configurable:true});
+ try {
+  await import("../pingmee-gemini-live-v2/index.ts");
+  assert.equal(handlers.length,1);
+  const post=body=>handlers[0](new Request(fakeOrigin+"/functions/v1/pingmee-gemini-live-v2",{
+   method:"POST",headers:{"content-type":"application/json",authorization:"Bearer fixture.jwt.signature"},
+   body:JSON.stringify(body)
+  }));
+  const response=await post(legacy);
+  assert.equal(response.status,400);
+  assert.deepEqual(await response.json(),{error:"invalid_protocol"});
+  assert.deepEqual(calls,[authUrl]);
+  calls.length=0;
+  const accepted=await post(structured);
+  assert.equal(accepted.status,200);
+  assert.equal((await accepted.json()).model,LIVE_MODEL);
+  assert.deepEqual(calls,[authUrl,rpc+"pingmee_begin_gemini_live",TOKEN_ENDPOINT,rpc+"pingmee_settle_gemini_live"]);
+ } finally {
+  delete globalThis.Deno;
+ }
+});

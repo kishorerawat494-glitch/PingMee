@@ -8,6 +8,7 @@ Voice-first reminder, planner, and personal productivity companion powered by Ge
 
 ```text
 PingMee/
+├── android/            # Kotlin Compose UI with the existing Java 17 reminder, alarm and account engines
 ├── backend/
 │   ├── gateway/        # Node.js Gemini Live WebSocket gateway (server.mjs, live.mjs, Dockerfile)
 │   └── supabase/       # Database migrations, Edge Functions, and setup scripts
@@ -21,6 +22,17 @@ PingMee/
 ├── .gitignore
 └── README.md
 ```
+
+## Local native debug build
+
+Use JDK 17, Android SDK platform 36 and Build Tools 35.0.0:
+
+```bash
+cd android
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin
+```
+
+All Android variants use native Compose. Neither debug nor release packages HTML UI. Debug output is not a Play release. For backend configuration and device QA, see [the cutover runbook](docs/STAGING-AND-CUTOVER.md).
 
 ## Versioning & Release Build
 - Version is managed in `android/version.properties` (`VERSION_CODE`, `VERSION_NAME`).

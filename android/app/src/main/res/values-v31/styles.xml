@@ -8,4 +8,16 @@
     <item name="android:statusBarColor">#FCF9FD</item>
     <item name="android:navigationBarColor">#FCF9FD</item>
     <item name="android:windowLightNavigationBar">true</item>
-</style></resources>
+</style>
+<style name="AppTheme.Main" parent="Theme.AppCompat.Light.NoActionBar">
+    <item name="android:fontFamily">@font/pingmee_ui</item>
+    <item name="android:windowBackground">#FCF9FD</item>
+    <item name="android:windowSplashScreenBackground">#FCF9FD</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    <item name="android:colorAccent">#7041D3</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:statusBarColor">#FCF9FD</item>
+    <item name="android:navigationBarColor">#FCF9FD</item>
+    <item name="android:windowLightNavigationBar">true</item>
+</style>
+</resources>

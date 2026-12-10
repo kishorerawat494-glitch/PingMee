@@ -1,5 +1,7 @@
 # PingMee offline Android build
 
+> Historical reference. Current Android builds use native Compose only. See [the current cutover runbook](STAGING-AND-CUTOVER.md) for testing and release steps.
+
 The manifest deliberately omits INTERNET and the WebView blocks network loads. Android schedules reminders locally. Google login, device sync, Gemini, and signed-in personalized speech are not enabled in this build. The gateway, Supabase setup, and related network documents describe a separate, parked integration and are not production instructions for this build.
 
 - "Saved" means the task was stored. The save result independently reports Android’s scheduling outcome: alarm-clock, exact, inexact, blocked, or failed. Scheduling does not prove delivery.

@@ -39,3 +39,6 @@ PingMee Supabase Tables*.xlsx
 PingMee-Release-Passwords.txt
 PingMee - Login Build Setup.txt
 PingMee - Ready to Paste GitHub Value.txt
+
+# Local Kotlin Gradle diagnostics
+android/.kotlin/

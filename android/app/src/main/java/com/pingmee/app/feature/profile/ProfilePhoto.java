@@ -40,6 +40,12 @@ public final class ProfilePhoto {
         public String code() { return code; }
     }
     public static byte[] jpeg(ContentResolver resolver, Uri uri, File cacheDir) throws PreparationError {
+        return prepare(resolver, uri, cacheDir, false);
+    }
+    public static byte[] familyCoverWebP(ContentResolver resolver, Uri uri, File cacheDir) throws PreparationError {
+        return prepare(resolver, uri, cacheDir, true);
+    }
+    private static byte[] prepare(ContentResolver resolver, Uri uri, File cacheDir, boolean cover) throws PreparationError {
         File source = null;
         Bitmap bitmap = null;
         try {
@@ -53,13 +59,13 @@ public final class ProfilePhoto {
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(source.getPath(), bounds);
             String mime = bounds.outMimeType;
-            if (mime == null || !mime.matches("image/(jpeg|png|webp)")
+            if (mime == null || !(cover ? mime.startsWith("image/") : mime.matches("image/(jpeg|png|webp)"))
                     || !ProfilePhotoSizing.allowedDimensions(bounds.outWidth, bounds.outHeight)) {
                 throw new IOException("Unsupported photo");
             }
-            bitmap = Build.VERSION.SDK_INT >= 28 ? decodeModern(source) : decodeLegacy(source, bounds);
+            bitmap = Build.VERSION.SDK_INT >= 28 ? decodeModern(source, cover ? 1024 : ProfilePhotoSizing.MAX_EDGE) : decodeLegacy(source, bounds, cover ? 1024 : ProfilePhotoSizing.MAX_EDGE);
             if (bitmap == null) throw new IOException("Unreadable photo");
-            return compactJpeg(bitmap);
+            return cover ? coverWebP(bitmap) : compactJpeg(bitmap);
         } catch (ProfilePhotoSizing.SourceTooLarge error) {
             throw new PreparationError("photo_too_large", error);
         } catch (IOException | RuntimeException error) {
@@ -69,18 +75,19 @@ public final class ProfilePhoto {
             if (source != null) source.delete();
         }
     }
-    private static Bitmap decodeModern(File source) throws IOException {
+    private static Bitmap decodeModern(File source, int limit) throws IOException {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(source), (decoder, info, unused) -> {
             int w = info.getSize().getWidth(), h = info.getSize().getHeight();
-            int longest = Math.max(w, h), limit = ProfilePhotoSizing.MAX_EDGE;
+            int longest = Math.max(w, h);
             decoder.setTargetSize(ProfilePhotoSizing.fit(w, longest, limit), ProfilePhotoSizing.fit(h, longest, limit));
             decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
             decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));
         });
     }
-    private static Bitmap decodeLegacy(File source, BitmapFactory.Options bounds) {
+    private static Bitmap decodeLegacy(File source, BitmapFactory.Options bounds, int target) {
         BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inSampleSize = ProfilePhotoSizing.sampleSize(Math.max(bounds.outWidth, bounds.outHeight));
+        opts.inSampleSize = 1;
+        while (Math.max(bounds.outWidth, bounds.outHeight) / (opts.inSampleSize * 2) >= target) opts.inSampleSize *= 2;
         opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
         Bitmap decoded = BitmapFactory.decodeFile(source.getPath(), opts);
         if (decoded == null || !"image/jpeg".equals(bounds.outMimeType)) return decoded;
@@ -103,6 +110,36 @@ public final class ProfilePhoto {
         Bitmap oriented = Bitmap.createBitmap(decoded, 0, 0, decoded.getWidth(), decoded.getHeight(), transform, true);
         if (oriented != decoded) decoded.recycle();
         return oriented;
+    }
+    private static byte[] coverWebP(Bitmap bitmap) throws IOException {
+        int width = bitmap.getWidth(), height = bitmap.getHeight();
+        int units = Math.min(width / 16, height / 9);
+        if (units < 1) throw new IOException("Photo too small");
+        int cropWidth = units * 16, cropHeight = units * 9;
+        int left = (width - cropWidth) / 2, top = (height - cropHeight) / 2;
+        Rect crop = new Rect(left, top, left + cropWidth, top + cropHeight);
+        Paint filter = new Paint(Paint.FILTER_BITMAP_FLAG);
+        ByteArrayOutputStream encoded = new ByteArrayOutputStream(64 * 1024);
+        Bitmap.CompressFormat format = Build.VERSION.SDK_INT >= 30
+            ? Bitmap.CompressFormat.WEBP_LOSSY : Bitmap.CompressFormat.WEBP;
+        int previous=0;
+        for (int edge : new int[]{1024, 768, 512, 384}) {
+            int outUnits = Math.min(units, edge / 16);
+            if(outUnits==previous) continue;
+            previous=outUnits;
+            Bitmap normalized = Bitmap.createBitmap(outUnits * 16, outUnits * 9, Bitmap.Config.ARGB_8888);
+            try {
+                Canvas canvas = new Canvas(normalized);
+                canvas.drawColor(Color.rgb(243, 245, 248));
+                canvas.drawBitmap(bitmap, crop, new Rect(0, 0, normalized.getWidth(), normalized.getHeight()), filter);
+                for (int quality : new int[]{88, 78, 68}) {
+                    encoded.reset();
+                    if (normalized.compress(format, quality, encoded) && encoded.size() <= MAX_UPLOAD)
+                        return encoded.toByteArray();
+                }
+            } finally { normalized.recycle(); }
+        }
+        throw new IOException("Failed to compact family cover");
     }
     private static byte[] compactJpeg(Bitmap bitmap) throws IOException {
         int longest = Math.max(bitmap.getWidth(), bitmap.getHeight());

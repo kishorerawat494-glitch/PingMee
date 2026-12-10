@@ -1,15 +1,16 @@
 package com.pingmee.app.feature.reminder.data;
 import java.time.*;
+import com.pingmee.app.feature.reminder.model.ReminderWireRules;
 import java.time.temporal.ChronoUnit;
 
 public final class PlanRules {
     private PlanRules(){}
     public static boolean sameWallTime(long epoch,String zone,LocalDateTime value){
-        return Instant.ofEpochMilli(epoch).atZone(ZoneId.of(zone)).toLocalDateTime()
+        return Instant.ofEpochMilli(epoch).atZone(ReminderWireRules.storedZone(zone)).toLocalDateTime()
             .truncatedTo(ChronoUnit.MINUTES).equals(value);
     }
     public static long eventAlert(long anchor,int days,String zone,long after,boolean annual){
-        ZoneId z=ZoneId.of(zone);
+        ZoneId z=ReminderWireRules.storedZone(zone);
         LocalDateTime base=Instant.ofEpochMilli(anchor).atZone(z).toLocalDateTime();
         if(!annual)return base.minusDays(days).atZone(z).toInstant().toEpochMilli();
         int start=Math.max(0,Instant.ofEpochMilli(after).atZone(z).getYear()-base.getYear()-1);
@@ -21,7 +22,7 @@ public final class PlanRules {
     }
     public static long next(long anchor,String repeat,String zone,long cutoff){
         if(repeat.equals("Once"))return -1;
-        ZoneId z=ZoneId.of(zone);
+        ZoneId z=ReminderWireRules.storedZone(zone);
         ZonedDateTime a=Instant.ofEpochMilli(anchor).atZone(z);
         LocalDateTime base=a.toLocalDateTime(), after=Instant.ofEpochMilli(cutoff).atZone(z).toLocalDateTime();
         long start=switch(repeat){

@@ -3,7 +3,8 @@ package com.pingmee.app.feature.reminder.alarm;
 
 
 import com.pingmee.app.feature.home.MainActivity;
-import com.pingmee.app.feature.reminder.data.NativeCopy;
+import com.pingmee.app.R;
+import com.pingmee.app.ui.AppLocale;
 import com.pingmee.app.feature.reminder.data.ReminderStore;
 import android.app.Dialog;
 import android.app.KeyguardManager;
@@ -96,14 +97,15 @@ public final class DueReminderScreen {
                 return insets.consumeSystemWindowInsets();
             }
         });
-        if (Build.VERSION.SDK_INT >= 28) column.setAccessibilityPaneTitle(NativeCopy.text(activity,"PingMee reminder"));
+        if (Build.VERSION.SDK_INT >= 28) column.setAccessibilityPaneTitle(AppLocale.context(activity).getString(R.string.pm_pingmee_reminder));
+        column.setLayoutDirection(AppLocale.context(activity).getResources().getConfiguration().getLayoutDirection());
         scroll.addView(column, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         boolean event = !reminder.eventType.isEmpty();
         var schedule = ReminderAlertText.format(reminder.due(), ZoneId.systemDefault(),
-            Locale.forLanguageTag(NativeCopy.language(activity)), android.text.format.DateFormat.is24HourFormat(activity));
+            AppLocale.locale(activity), android.text.format.DateFormat.is24HourFormat(AppLocale.context(activity)));
         addText(column, schedule.time(), shortScreen ? 32 : 40, white, true, 0);
-        addText(column, NativeCopy.text(activity,!locked && event?"Event":"PingMee reminder"), 16, violet, true, 6);
+        addText(column, AppLocale.context(activity).getString(!locked && event?R.string.pm_event:R.string.pm_pingmee_reminder), 16, violet, true, 6);
 
         ImageView bell = new ImageView(activity);
         bell.setImageResource(activity.getApplicationInfo().icon);
@@ -112,22 +114,22 @@ public final class DueReminderScreen {
         LinearLayout.LayoutParams iconRow = new LinearLayout.LayoutParams(dp(activity,iconSize),dp(activity,iconSize));
         iconRow.topMargin = dp(activity,shortScreen ? 12 : 28);
         column.addView(bell, iconRow);
-        addText(column, locked?NativeCopy.text(activity,"Your reminder is due"):reminder.title(), 27, white, true, shortScreen ? 12 : 24);
+        addText(column, locked?AppLocale.context(activity).getString(R.string.pm_your_reminder_is_due):reminder.title(), 27, white, true, shortScreen ? 12 : 24);
         addText(column, schedule.date(), 16, muted, false, 6);
         // Recurrence is user information; never expose it in a redacted window.
         if (!locked) {
-            String recurrence = recurrenceLabel(reminder.repeat);
-            if (recurrence != null) addText(column, NativeCopy.text(activity, recurrence), 14, muted, false, 6);
+            int recurrence=recurrenceLabel(reminder.repeat);
+            if(recurrence!=0)addText(column,AppLocale.context(activity).getString(recurrence),14,muted,false,6);
         }
 
         if (!event) {
-            addAction(column, NativeCopy.text(activity, "Done"), 0xffe5d1ff, 0xff2a1746,
+            addAction(column, AppLocale.context(activity).getString(R.string.pm_done), 0xffe5d1ff, 0xff2a1746,
                 shortScreen ? 16 : 24,
                 () -> act(activity, dialog, reminder, AlertEngine.DONE, actionDispatched));
-            addAction(column, NativeCopy.text(activity, "Snooze 10 min"), 0xff44335b, white, 8,
+            addAction(column, AppLocale.context(activity).getString(R.string.pm_snooze_10_min), 0xff44335b, white, 8,
                 () -> act(activity, dialog, reminder, AlertEngine.SNOOZE, actionDispatched));
         }
-        if(event||!AlarmMode.applies(activity,reminder))addAction(column, NativeCopy.text(activity,"Dismiss"), 0xff352648, white, event?26:8, () -> {
+        if(event||!AlarmMode.applies(activity,reminder))addAction(column, AppLocale.context(activity).getString(R.string.pm_dismiss), 0xff352648, white, event?26:8, () -> {
             if (dialog.isShowing() && actionDispatched.compareAndSet(false, true)) dialog.dismiss();
         });
         dialog.setContentView(scroll);
@@ -135,15 +137,15 @@ public final class DueReminderScreen {
         dialog.setCanceledOnTouchOutside(false);
         return dialog;
     }
-    private static String recurrenceLabel(String repeat) {
-        if (repeat == null) return null;
+    private static int recurrenceLabel(String repeat) {
+        if (repeat == null) return 0;
         return switch (repeat.toLowerCase(Locale.ROOT)) {
-            case "daily" -> "Daily";
-            case "weekly" -> "Weekly";
-            case "monthly" -> "Monthly";
-            case "yearly" -> "Yearly";
-            case "weekdays" -> "Weekdays";
-            default -> null;
+            case "daily" -> R.string.pm_daily;
+            case "weekly" -> R.string.pm_weekly;
+            case "monthly" -> R.string.pm_monthly;
+            case "yearly" -> R.string.pm_yearly;
+            case "weekdays" -> R.string.pm_weekdays;
+            default -> 0;
         };
     }
     private static void act(android.app.Activity activity, Dialog dialog, ReminderStore.Reminder reminder, String action, AtomicBoolean actionDispatched) {

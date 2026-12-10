@@ -1,5 +1,7 @@
 # PingMee Architecture
 
+> Historical reference. Current Android builds use native Compose only. See [the current cutover runbook](STAGING-AND-CUTOVER.md) for testing and release steps.
+
 ```text
 PingMee/
 ├── android/          # Android App (Gradle Project, namespace: com.pingmee.app, + conditional firebase/FamilyMessagingService)

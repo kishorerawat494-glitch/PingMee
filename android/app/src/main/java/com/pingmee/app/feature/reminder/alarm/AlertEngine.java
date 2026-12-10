@@ -193,8 +193,12 @@ public final class AlertEngine {
             channel!=null&&channel.getImportance()>=NotificationManager.IMPORTANCE_HIGH);
     }
     public static void notify(Context c,ReminderStore.Reminder r) {
-        if(!activeReminder(c,r))return;
-        if(r.eventType.isEmpty())try(ReminderStore db=new ReminderStore(c)){var active=db.get(r.id());if(active==null||active.rev()!=r.rev()||!"notified".equals(active.state()))return;r=active;}catch(RuntimeException ex){return;}
+        post(c,r,true);
+    }
+    /** Returns whether this delivery requested the exclusive full-screen slot. */
+    static boolean post(Context c,ReminderStore.Reminder r,boolean fullScreenSlot) {
+        if(!activeReminder(c,r))return false;
+        if(r.eventType.isEmpty())try(ReminderStore db=new ReminderStore(c)){var active=db.get(r.id());if(active==null||active.rev()!=r.rev()||!"notified".equals(active.state()))return false;r=active;}catch(RuntimeException ex){return false;}
         boolean alarm=AlarmMode.applies(c,r);
         String toneChannel=alarm?AlarmMode.channelId(c,r):CHANNEL;
         if(alarm)AlarmMode.markDelivered(c,r);
@@ -215,20 +219,22 @@ public final class AlertEngine {
             .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicView)
             .setCategory(alarm?Notification.CATEGORY_ALARM:Notification.CATEGORY_REMINDER)
             .setAutoCancel(!alarm).setOngoing(alarm);
-        boolean fullScreen=AlarmDeliveryPolicy.FULL_SCREEN.equals(presentation(c,r));
+        boolean fullScreen=fullScreenSlot&&AlarmDeliveryPolicy.FULL_SCREEN.equals(presentation(c,r));
         if(fullScreen)builder.setFullScreenIntent(open,true);
         if(r.eventType.isEmpty())builder.addAction(new Notification.Action.Builder(0,NativeCopy.text(c,"Snooze 10 min"),intent(c,SNOOZE,r.id(),r.rev(),PendingIntent.FLAG_UPDATE_CURRENT)).build())
             .addAction(new Notification.Action.Builder(0,NativeCopy.text(c,"Done"),intent(c,DONE,r.id(),r.rev(),PendingIntent.FLAG_UPDATE_CURRENT)).build());
         NotificationManager manager=c.getSystemService(NotificationManager.class);
-        if(!activeReminder(c,r)){AlarmMode.suspend(c,r.id());return;}
+        if(!activeReminder(c,r)){AlarmMode.suspend(c,r.id());return false;}
         try{manager.notify("reminder-"+r.id(),1,builder.build());}
         catch(SecurityException ex){
             // Access may change between the permission check and notification delivery.
             if(!fullScreen)throw ex;
             manager.notify("reminder-"+r.id(),1,builder.setFullScreenIntent(null,false).build());
+            fullScreen=false;
         }
-        if(!activeReminder(c,r)){manager.cancel("reminder-"+r.id(),1);AlarmMode.suspend(c,r.id());return;}
+        if(!activeReminder(c,r)){manager.cancel("reminder-"+r.id(),1);AlarmMode.suspend(c,r.id());return false;}
         AlertDiagnostics.record(c,"posted",r.due());
         DueReminderScreen.delivered(c,r);
+        return fullScreen;
     }
 }

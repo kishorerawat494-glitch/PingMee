@@ -1,9 +1,9 @@
 function manualBatchValidation(rows,existing=[],now=Date.now()){
  if(!Array.isArray(rows)||rows.length<2||rows.length>20)return rcopy('Add between 2 and 20 reminders.','2 से 20 रिमाइंडर जोड़ें।');
- const seen=new Set(existing.filter(r=>!r.done).map(r=>r.date+'T'+r.time+'|'+String(r.title||'').trim().toLowerCase()));
+ const seen=new Set(existing.filter(r=>!r.done).map(r=>r.date+'T'+r.time+'|'+(r.category||'Personal')+'|'+String(r.title||'').trim().toLowerCase()));
  for(const [i,r] of rows.entries()){
   if(!r||typeof r.title!=='string'||!r.title.trim()||r.title.length>120||!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||!/^\d{2}:\d{2}$/.test(r.time)||!(new Date(r.date+'T'+r.time).getTime()>now))return rcopy('Enter a name and a future time for reminder ','रिमाइंडर का नाम और आने वाला समय चुनें: ')+(i+1);
-  const k=r.date+'T'+r.time+'|'+r.title.trim().toLowerCase();
+  const k=r.date+'T'+r.time+'|'+(r.category||'Personal')+'|'+r.title.trim().toLowerCase();
   if(seen.has(k))return rcopy('A reminder already exists with the same name and time.','इस नाम और समय का रिमाइंडर पहले से मौजूद है।');seen.add(k);
  }
  return '';

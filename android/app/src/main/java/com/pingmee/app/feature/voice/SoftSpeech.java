@@ -58,12 +58,13 @@ public final class SoftSpeech {
     }
 
     public static Bundle configure(TextToSpeech tts, double preferredRate, boolean assistantReply) {
-        tts.setSpeechRate(VoicePreferenceRules.rate(preferredRate));
-        tts.setPitch(assistantReply ? 0.96f : 1f);
+        float rate=VoicePreferenceRules.rate(preferredRate);
+        tts.setSpeechRate(assistantReply?Math.max(0.75f,rate*0.97f):rate);
+        tts.setPitch(1f);
         if (!assistantReply) return null;
 
         Bundle params = new Bundle();
-        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.82f);
+        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.92f);
         return params;
     }
 }

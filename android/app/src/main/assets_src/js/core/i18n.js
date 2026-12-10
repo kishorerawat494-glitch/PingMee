@@ -74,7 +74,12 @@ function pull(){
   const detected=SUPPORTED_UI.includes(v.marketLanguage)?v.marketLanguage:(phoneUiLanguage(navigator.language)||'en');
   languageCode=db.settings.uiLocale==='auto'?detected:(SUPPORTED_UI.includes(db.settings.uiLocale)?db.settings.uiLocale:detected);
   document.documentElement.lang=languageCode;document.documentElement.dir=isRtl()?'rtl':'ltr';
-  tasks=v.tasks;events=v.events.map(e=>({...e,repeat:/^yearly$/i.test(e.repeat)?'Yearly':'Once',advance:advanceLabel(e.advanceDays)}));
+  // Within a time slot show Health first; then use the chosen task priority.
+  const sameTimeRank=r=>(r.category==='Health'?0:10)+({urgent:0,important:1,high:1,low:3}[String(r.priority).toLowerCase()]??2);
+  const bySlot=new Map();
+  for(const row of v.tasks){const slot=JSON.stringify([row.done,row.date,row.time]);if(!bySlot.has(slot))bySlot.set(slot,[]);bySlot.get(slot).push(row);}
+  for(const rows of bySlot.values())rows.sort((a,b)=>sameTimeRank(a)-sameTimeRank(b)).reverse();
+  tasks=v.tasks.map(row=>bySlot.get(JSON.stringify([row.done,row.date,row.time])).pop());events=v.events.map(e=>({...e,repeat:/^yearly$/i.test(e.repeat)?'Yearly':'Once',advance:advanceLabel(e.advanceDays)}));
   dark=displayDark(db.settings);todayKey=days(0);return true;
  }catch{if(!isPreview)clearBoundReminderView();notice='Reminders could not be read.';return false;}
 }

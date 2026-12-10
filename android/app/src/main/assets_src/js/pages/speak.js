@@ -170,12 +170,12 @@ function speakScreen(view){
 }
 function reviewSpokenReminder(d,date,time,spoken){
  const box=$('chat');if(!box)return;
- pendingConfirmation={title:d.title,notes:d.notes||'',date,time,spoken,repeat:d.repeat||'none',priority:d.priority||'medium',alarmMode:d.alarmMode!==false,replyTag:d.replyTag||voiceReplyTag||'',rev:plannerRevision,owner:voiceOwnerKey(),lease:voiceLeaseKey()};
+ pendingConfirmation={regionalLang:d.regionalLang||'',title:d.title,notes:d.notes||'',category:d.category||reminderVoiceCategory(d.title),date,time,spoken,repeat:d.repeat||'none',priority:d.priority||'medium',alarmMode:d.alarmMode!==false,replyTag:d.replyTag||voiceReplyTag||'',rev:plannerRevision,owner:voiceOwnerKey(),lease:voiceLeaseKey()};
  box.querySelectorAll('.assistant-result').forEach(el=>el.remove());
  const c=document.createElement('div');c.className='assistant-result is-latest';
  const relative=date===days(0)?tCopy('Today'):date===days(1)?tCopy('Tomorrow'):'';
  const day=relative?`${esc(relative)}<span class="date-detail">${esc(dateLabel(date))}</span>`:esc(dateLabel(date));
- c.innerHTML=`<h3 class="confirmation-title">${esc(tCopy('Task Confirmation'))}</h3><p class="confirmation-copy">${esc(rcopy('Not saved yet','अभी सेव नहीं हुआ'))}</p><div class="confirmation-body"><div class="result-main">${taskIcon({title:d.title,category:'Personal'})}<div><strong dir="auto">${esc(d.title)}</strong><span class="result-meta">${esc(rcopy('Not saved yet','अभी सेव नहीं हुआ'))}</span></div></div>
+ c.innerHTML=`<h3 class="confirmation-title">${esc(tCopy('Task Confirmation'))}</h3><p class="confirmation-copy">${esc(rcopy('Not saved yet','अभी सेव नहीं हुआ'))}</p><div class="confirmation-body"><div class="result-main">${taskIcon({title:d.title,category:pendingConfirmation.category})}<div><strong dir="auto">${esc(d.title)}</strong><span class="result-meta">${esc(rcopy('Not saved yet','अभी सेव नहीं हुआ'))}</span></div></div>
  <dl class="result-fields"><div>${layoutIcon('plan')}<dt>${esc(tCopy('Date'))}</dt><dd>${day}</dd></div><div>${layoutIcon('clock')}<dt>${esc(tCopy('Time'))}</dt><dd class="voice-due-value"><time datetime="${esc(date+'T'+time)}">${esc(timeLabel(time))}</time></dd></div><div>${layoutIcon('bell')}<dt>${esc(tCopy('Reminder'))}</dt><dd>${esc(pendingConfirmation.alarmMode?rcopy('Alarm mode','अलार्म मोड'):tCopy(db.notifications?'At the scheduled time':'Alerts off'))}</dd></div>${d.repeat&&d.repeat!=='none'?`<div><dt>${esc(rcopy('Repeat','दोहराव'))}</dt><dd>${esc(tCopy(d.repeat))}</dd></div>`:''}${d.priority&&d.priority!=='medium'?`<div><dt>${esc(rcopy('Priority','प्राथमिकता'))}</dt><dd>${esc(tCopy(d.priority))}</dd></div>`:''}${d.notes?`<div>${layoutIcon('tasks')}<dt>${esc(tCopy('Notes'))}</dt><dd class="pilot-note" dir="auto">${esc(d.notes)}</dd></div>`:''}</dl></div>
  <div class="result-actions"><button class="btn soft detail-action" type="button" id="editSpokenReminder">${layoutIcon('edit')}${esc(tCopy('Edit'))}</button><button class="btn detail-action" type="button" id="confirmSpokenReminder">${layoutIcon('check')}${esc(tCopy('Confirm'))}</button></div><p id="confirmationProblem" class="message" role="alert"></p>`;
  if(!spoken||!spokenSession||d.requireReview)setSpeakFocus(false);
@@ -183,7 +183,17 @@ function reviewSpokenReminder(d,date,time,spoken){
  // Voice requests always require explicit confirmation; no silent reminder creation.
  if(spokenSession&&spoken){
   const reply=voiceReplyTag||'en-IN';
-  const ask=reply.startsWith('hi')?'समय देख लें। “सेव करो” बोलें या Confirm दबाएँ।':'Check the time, then say “save it” or tap Confirm.';
+  const [hour,min]=time.split(':').map(Number);
+  const when=reply.startsWith('hi')?(hour<12?'सुबह':hour===12?'दोपहर':hour<17?'दोपहर':hour<21?'शाम':'रात')+' '+(hour%12||12)+(min?' बजकर '+min+' मिनट':' बजे'):timeLabel(time);
+  const spokenTitle=d.title.replace(/[\n\r]+/gu,' ').trim();
+  const spokenDay=reply.startsWith('hi')?(date===days(0)?'आज':date===days(1)?'कल':dateLabel(date)):(date===days(0)?'Today':date===days(1)?'Tomorrow':dateLabel(date));
+  const callHint=/^Call /u.test(d.title)?(reply.startsWith('hi')?' नाम गलत है तो “नाम की स्पेलिंग” बोलें, फिर अक्षर बोलें।':' If the name is wrong, say spell name, then the letters.') : '';
+  let localDue='';
+  if(d.regionalLang){
+   const due=new Date(date+'T'+time);
+   try{localDue=new Intl.DateTimeFormat(d.replyTag,{calendar:'gregory',dateStyle:'medium',timeStyle:'short'}).format(due);}catch{localDue=spokenDay+', '+when;}
+  }
+  const ask=d.regionalLang?spokenTitle+'. '+localDue+'. '+regionalReviewPrompt(d.regionalLang):(reply.startsWith('hi')?'काम है: '+spokenTitle+'। '+spokenDay+', '+when+'। सही है तो बोलें, सेव करो।':spokenTitle+'. '+spokenDay+', '+when+'. If that’s right, say save it.')+callHint;
   bubble(ask);voiceFollowup(ask,reply);return;
  }
  if(spoken&&db.settings.voice&&d.replyTag&&d.reviewCopy)RemindNative.speak(d.reviewCopy,d.replyTag);else if(spoken)spokenReply('रिमाइंडर की जानकारी देख लें।','Review the reminder before saving.');
@@ -191,9 +201,12 @@ function reviewSpokenReminder(d,date,time,spoken){
 function confirmSpokenReminder(){
  const d=pendingConfirmation;if(!d||d.rev!==plannerRevision||d.saving)return;
  if(d.owner===null||d.owner!==voiceOwnerKey()||d.lease===null||d.lease!==voiceLeaseKey()){pendingConfirmation=null;endSpokenSession();return;}
+ if(d.needsNameCorrection){
+  asConfirm('Nothing saved. Say “spell name” and the letters, or use Edit.','अभी सेव नहीं हुआ। नाम की स्पेलिंग बोलें या Edit दबाएँ।',d.spoken);return;
+ }
  d.saving=true;
  const btn=$('confirmSpokenReminder');if(btn)btn.disabled=true;
- let error;try{error=send('save',{title:d.title,notes:d.notes,date:d.date,time:d.time,repeat:d.repeat,priority:d.priority,category:'Personal',assistant:true,owner:d.owner,lease:d.lease,alarmMode:d.alarmMode!==false});}catch{pendingConfirmation=null;endSpokenSession();bubble(rcopy('Could not verify save. Check Tasks before trying again.','सेव की पुष्टि नहीं हुई। फिर कोशिश से पहले टास्क देखें।'));return;}finally{d.saving=false;}
+ let error;try{error=send('save',{title:d.title,notes:d.notes,date:d.date,time:d.time,repeat:d.repeat,priority:d.priority,category:d.category,assistant:true,owner:d.owner,lease:d.lease,alarmMode:d.alarmMode!==false});}catch{pendingConfirmation=null;endSpokenSession();bubble(rcopy('Could not verify save. Check Tasks before trying again.','सेव की पुष्टि नहीं हुई। फिर कोशिश से पहले टास्क देखें।'));return;}finally{d.saving=false;}
  if(error==='Could not save the change.'||error==='Could not save the change. Try again.'){pendingConfirmation=null;endSpokenSession();bubble(rcopy('Save status unknown. Check Tasks before retrying.','सेव की स्थिति स्पष्ट नहीं है। पहले टास्क देखें।'));return;}
  if(error){
   $('confirmationProblem').textContent=tCopy(error);if(btn)btn.disabled=false;
@@ -202,7 +215,7 @@ function confirmSpokenReminder(){
    const timing=/already exists|another reminder|future date and time|when the clock changes/i.test(error);
    if(timing){
     pendingConfirmation=null;
-    assistantDraft={title:d.title,notes:d.notes,date:/future date/i.test(error)?null:d.date,hour:null,minute:0,period:null,alarmMode:d.alarmMode,repeat:d.repeat,priority:d.priority,awaiting:'time'};
+    assistantDraft={title:d.title,notes:d.notes,category:d.category,date:/future date/i.test(error)?null:d.date,hour:null,minute:0,period:null,alarmMode:d.alarmMode,repeat:d.repeat,priority:d.priority,awaiting:'time'};
    }
    const message=timing?rcopy('That time can’t be used. What time should I set instead?','उस समय रिमाइंडर नहीं लगा। कौन सा नया समय रखूँ?'):
     rcopy('Reminder not saved. Say “try again” or “cancel”.','रिमाइंडर सेव नहीं हुआ। “फिर से सेव करो” या “रद्द करो” बोलें।');

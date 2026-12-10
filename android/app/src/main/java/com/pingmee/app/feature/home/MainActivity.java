@@ -30,6 +30,7 @@ import com.pingmee.app.feature.voice.SpeechLocaleRules;
 import com.pingmee.app.feature.voice.VoiceDraft;
 import com.pingmee.app.feature.voice.VoiceRecoveryRules;
 import com.pingmee.app.feature.voice.VoiceBatchRules;
+import com.pingmee.app.feature.reminder.model.ReminderOrder;
 import com.pingmee.app.feature.voice.VoicePreferenceRules;
 import com.pingmee.app.ui.UiFeedback;
 import android.Manifest;
@@ -1082,12 +1083,10 @@ public final class MainActivity extends Activity {
                         final String assistantOwner=currentVoiceOwner();
                         if(assistant&&(!voiceSessionCurrent(data.optString("lease"))||!VoiceRecoveryRules.sameOwner(assistantOwner,data.optString("owner"))))return "Account changed. Nothing saved.";
                         if(assistant&&r==null){
-                            final long slot=when;
+                            final String identity=ReminderOrder.key(when,title,cat);
                             for(ReminderStore.Reminder existing:store.all()){
-                                if(!existing.state().equals("done")&&existing.due()==slot){
-                                    if(existing.title().equalsIgnoreCase(title))return "This reminder already exists at that time.";
-                                    return "Another reminder is set for that time. Review before saving.";
-                                }
+                                if(!existing.state().equals("done")&&identity.equals(ReminderOrder.key(existing.due(),existing.title(),existing.category)))
+                                    return "A reminder with the same title, category and time already exists.";
                             }
                         }
                         if(assistant&&(!voiceSessionCurrent(data.optString("lease"))||!VoiceRecoveryRules.sameOwner(assistantOwner,currentVoiceOwner())))return "Account changed. Nothing saved.";
@@ -1524,12 +1523,12 @@ public final class MainActivity extends Activity {
         JSONArray rows=data.optJSONArray("rows");
         if(rows==null||rows.length()<2||rows.length()>(byVoice?6:20))return byVoice?"Say two to six reminders at a time.":"Add between 2 and 20 reminders.";
         ZoneId zone=ZoneId.systemDefault();long now=System.currentTimeMillis();
-        java.util.ArrayList<String> titles=new java.util.ArrayList<>(), notes=new java.util.ArrayList<>(), repeats=new java.util.ArrayList<>(), priorities=new java.util.ArrayList<>();
+        java.util.ArrayList<String> titles=new java.util.ArrayList<>(), notes=new java.util.ArrayList<>(), repeats=new java.util.ArrayList<>(), priorities=new java.util.ArrayList<>(), categories=new java.util.ArrayList<>();
         java.util.ArrayList<Long> times=new java.util.ArrayList<>();
         java.util.ArrayList<Boolean> alarmModes=new java.util.ArrayList<>();
         java.util.ArrayList<PersonalAlarmMetadata> voiceAlarms=new java.util.ArrayList<>();
         java.util.HashSet<String> seen=new java.util.HashSet<>();
-        for(ReminderStore.Reminder old:store.all())if(!old.state().equals("done"))seen.add(VoiceBatchRules.key(old.due(),old.title()));
+        for(ReminderStore.Reminder old:store.all())if(!old.state().equals("done"))seen.add(ReminderOrder.key(old.due(),old.title(),old.category));
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.optJSONObject(i);
             if(row==null)return "Could not read all reminders.";
@@ -1540,7 +1539,9 @@ public final class MainActivity extends Activity {
             if(offsets.size()!=1)return "A reminder has an ambiguous clock time. Nothing saved.";
             long due=when.atOffset(offsets.get(0)).toInstant().toEpochMilli();
             if(due<=now)return "A reminder time has passed. Nothing saved.";
-            if(!seen.add(VoiceBatchRules.key(due,title)))return "One of these reminders already exists. Nothing saved.";
+            String category=ReminderOrder.category(row.optString("category","Personal"));
+            categories.add(category);
+            if(!seen.add(ReminderOrder.key(due,title,category)))return "One of these reminders already exists. Nothing saved.";
             String note=row.optString("notes").trim();if(note.length()>1000)return "Notes can contain up to 1,000 characters.";
             titles.add(title);notes.add(note);times.add(due);alarmModes.add(row.optBoolean("alarmMode",true));
             boolean alarm=row.optBoolean("alarmMode",true);voiceAlarms.add(new PersonalAlarmMetadata(alarm,alarm&&"voice".equals(row.optString("alarmVoice")),alarm&&row.optBoolean("alarmSpokenType",false),row.optBoolean("alarmFullScreenPreference",true),0,0));
@@ -1548,7 +1549,7 @@ public final class MainActivity extends Activity {
             priorities.add(VoiceBatchRules.priority(byVoice?row.optString("priority"):"medium"));
         }
         if(byVoice&&(!voiceSessionCurrent(data.optString("lease"))||!VoiceRecoveryRules.sameOwner(owner,currentVoiceOwner())))return "Account changed. Nothing saved.";
-        java.util.List<Long> saved=byVoice?store.addVoiceBatch(owner,titles,times,notes,zone.getId(),repeats,priorities,voiceAlarms,()->voiceSessionCurrent(data.optString("lease"))):store.addVoiceBatch(titles,times,notes,zone.getId());
+        java.util.List<Long> saved=store.addVoiceBatch(owner,titles,times,notes,zone.getId(),repeats,priorities,voiceAlarms,categories,()->!byVoice||voiceSessionCurrent(data.optString("lease")));
         if(byVoice&&(!voiceSessionCurrent(data.optString("lease"))||!VoiceRecoveryRules.sameOwner(owner,currentVoiceOwner())))return "Account changed. Check Tasks in the original account before retrying.";
         if(byVoice){voiceBatchUndo=saved;voiceBatchUndoOwner=owner;}
         if(!byVoice)for(int i=0;i<saved.size();i++)if(alarmModes.get(i))AlarmMode.select(this,saved.get(i),true);

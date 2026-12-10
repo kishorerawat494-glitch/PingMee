@@ -69,7 +69,7 @@ const asWords=s=>asDigits(s).normalize('NFKC').trim().replace(/[.!?,।]+$/u,'')
 const asTrim=s=>s.replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/gu,'').trim();
 const asMorning=/(?:\b(?:subah|savera|morning|am)\b|सुबह|सवेरे)/iu;
 const asEvening=/(?:shām|\b(?:shaam|sham|evening|raat|night|afternoon|dopahar|dophar|dopehar|dupehar|pm)\b|शाम|रात|दोपहर)/iu;
-const asDateRE=/(\b\d{4}-\d{2}-\d{2}\b|(?<![\p{L}\p{M}\p{N}])(?:day after tomorrow|today|tomorrow|tonight|parso|parson|aaj|kal|परसों|परसो|आज|कल)(?![\p{L}\p{M}\p{N}]))/iu;
+const asDateRE=/(\b\d{4}-\d{2}-\d{2}\b|(?<![\p{L}\p{M}\p{N}])(?:(?:the )?day after tomorrow|today|tomorrow|tonight|parso|parson|aaj|kal|परसों|परसो|आज|कल)(?![\p{L}\p{M}\p{N}]))/iu;
 const asTimeRE=/(?:\bat\s+)?(?<![\p{L}\p{M}\p{N}:-])(\d{1,2})(?:\s*[:.]\s*(\d{2}))?(?:\s*(am|pm|a\.m\.|p\.m\.|baje|bajey|बजे))?(?![\p{L}\p{M}\p{N}:-])/iu;
 const hindiClockHours=[
  ['ek','एक'],['do','दो'],['teen','तीन'],['chaar','char','चार'],['paanch','panch','पाँच','पांच'],
@@ -96,8 +96,92 @@ function voiceWeekdaySlots(text,now=new Date()){
  return {matched:true,date:invalid?null:key(date),invalid,rest:text.slice(0,m.index)+' '+after};
 }
 const voiceRelativeRE=/(?:\b(?:in|after)\s+(\d{1,4})\s*(minutes?|mins?|hours?|hrs?)\b|(?<![\p{L}\p{N}])(?:\d{1,4})(?!\d)\s*(?:minute|minutes|mins?|ghante|ghanta|मिनट|घंटे|घंटा)\s*(?:ke\s+baad|के\s+बाद|mein|me|baad|में|बाद)(?![\p{L}\p{M}]))/giu;
+const voiceCategories=['Personal','Work','Health','Study','Bills','Other'];
+function reminderVoiceCategory(title){
+ const q=String(title||'');
+ if(/(?<![\p{L}\p{M}])(?:medicine|medication|prescription|dawa(?:i)?|davai|dawai|tablet|doctor|hospital|clinic|दवा|दवाई|गोली|डॉक्टर|अस्पताल)(?![\p{L}\p{M}])/iu.test(q))return 'Health';
+ if(/(?<![\p{L}\p{M}])(?:bill|bills|rent|emi|बिल|किराया)(?![\p{L}\p{M}])/iu.test(q))return 'Bills';
+ if(/(?<![\p{L}\p{M}])(?:homework|revision|exam|परीक्षा|होमवर्क)(?![\p{L}\p{M}])/iu.test(q))return 'Study';
+ if(/(?<![\p{L}\p{M}])(?:office|client|ऑफिस|दफ़्तर)(?![\p{L}\p{M}])/iu.test(q))return 'Work';
+ return 'Personal';
+}
+const englishClockHours=['one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+function normalizeFullClock(text){
+ const hi=hindiClockHours.flat().join('|'),en=englishClockHours.join('|');
+ const leading=new RegExp('((?:शाम|सुबह|दोपहर|रात|shaam|sham|subah|dopahar|raat)\\s+(?:के|ke|को|ko)\\s+)('+hi+')(?![\\p{L}\\p{M}])','giu');
+ const english=new RegExp('\\bat\\s+('+en+')(?=\\s*(?:[ap]m\\b|[ap]\\.m\\.|(?:in the|this)\\s+(?:morning|evening|afternoon)\\b|o[’\\x27]clock\\b)|$)','giu');
+ return text.replace(leading,(_,prefix,hour)=>prefix+(hindiClockHours.findIndex(x=>x.includes(hour.toLowerCase()))+1))
+  .replace(english,(_,hour)=>'at '+(englishClockHours.indexOf(hour.toLowerCase())+1))
+  .replace(/(\bat\s+\d{1,2})\s+(?:in the|this)\s+(morning|evening|afternoon)\b/giu,'$1 $2')
+  .replace(/(\bat\s+\d{1,2})\s+o[’']clock\b/giu,'$1');
+}
+function normalizeClockReply(text){
+ const english=englishClockHours;
+ const hrs=[...hindiClockHours.flat(),...english].join('|');
+ const words='(?:in the )?(?:morning|evening|afternoon|night|am|pm|subah|savera|shaam|sham|raat|dopahar|सुबह|शाम|रात|दोपहर)';
+ const m=text.match(new RegExp('^('+words+'(?:\\s+(?:ke|के|ko|को))?\\s+)?('+hrs+')(?:\\s+(?:baje|bajey|बजे|o[’\\x27]clock))?(\\s+'+words+')?$','iu'));
+ if(!m)return text;
+ const h=m[2].toLowerCase(),hi=hindiClockHours.findIndex(xs=>xs.includes(h));
+ return [m[1]||'',String((hi>=0?hi:english.indexOf(h))+1)+' बजे',(m[3]||'').replace(/in the /iu,'')].join(' ').trim();
+}
+// Restrict transcript repairs to time slots or tokens next to an explicit clock.
+function repairSpokenClock(text,expectTime){
+ const part=[
+  ['sha\\s+am|शाम्','shaam'],['subha|subahh|su\\s+bah|सुब्ह|सुभा','subah'],
+  ['dopher|dop\\s+har|दो\\s+पहर|दुपहर','dopahar']
+ ];
+ for(const [pattern,replacement] of part){
+  const boundary='(?<![\\p{L}\\p{M}\\p{N}])(?:'+pattern+')(?![\\p{L}\\p{M}\\p{N}])';
+  text=text.replace(new RegExp(boundary+'(?=\\s+(?:(?:ke|के|ko|को)\\s+)?\\d{1,2}(?:\\s*[:.]\\s*\\d{2}|\\s*(?:[ap]m|bajey?|बजे))(?![\\p{L}\\p{M}\\p{N}]))','giu'),replacement);
+  if(expectTime)text=text.replace(new RegExp('^(?:'+pattern+')$','iu'),replacement);
+ }
+ text=text.replace(/(?<![\p{N}:.+-])(\d{1,2})\s+(?:thirty|तीस)(?=\s+(?:baje|bajey|बजे)(?![\p{L}\p{M}]))/giu,'$1:30')
+  .replace(/(?<![\p{N}:])(\d{1,2})\s+([0-5]\d)(?=\s+(?:baje|bajey|बजे)(?![\p{L}\p{M}]))/giu,'$1:$2')
+  .replace(/(?<!\d)(\d{1,2}:[0-5])[oO](?=\s*(?:am|pm|baje|bajey|बजे)(?![\p{L}\p{M}]))/giu,(_,n)=>n+'0')
+  .replace(/(?<=\d\s*)([ap])\s+(?:\.\s*)?m\.?(?![\p{L}\p{M}])/giu,(_,p)=>p.toLowerCase()+'m');
+ if(expectTime){
+  text=text.replace(/^([ap])\s*\.?\s*m\.?$/iu,(_,p)=>p.toLowerCase()+'m');
+  text=text.replace(/^(\d{1,2}:[0-5])[oO]$/u,(_,n)=>n+'0');
+ }
+ return text;
+}
+const clockChoicesRE=/(?<![\p{N}:/-])\d{1,2}(?:\s*[:.]\s*\d{2})?(?:\s*(?:am|pm|bajey?|बजे))?\s*(?:\b(?:or|ya)\b|या|\.{2,}|…)\s*\d{1,2}(?:\s*[:.]\s*\d{2})?(?:\s*(?:am|pm|bajey?|बजे))?(?![\p{N}:/-])/giu;
+function isClockChoice(match,index,text,expectTime=false){
+ // Do not mistake quantities such as "buy 5 or 6 pillows at 7 PM"
+ // for two different clocks. The marker must belong to this phrase.
+ return expectTime||/(?:[:.]\s*\d{2}|\b[ap]m\b|bajey?|बजे)/iu.test(match)
+  ||/(?:\bat\b|\b(?:shaam|subah|raat|dopahar|morning|evening)\b|सुबह|शाम|रात|दोपहर)\s*$/iu.test(text.slice(Math.max(0,index-30),index));
+}
+function hasClockChoices(text,expectTime=false){
+ return [...text.matchAll(clockChoicesRE)].some(m=>isClockChoice(m[0],m.index,text,expectTime));
+}
+function repairSpokenTitle(title){
+ return String(title)
+  .replace(/\boffis report\b|\boffice raport\b/giu,'office report')
+  .replace(/\binter net bill\b/giu,'internet bill')
+  .replace(/\begzam form\b/giu,'exam form')
+  .replace(/\bpack madicine\b/giu,'pack medicine')
+  .replace(/\bsend home work\b/giu,'send homework')
+  .replace(/\bko phoon (?=karna|karo|kar do)/giu,'ko phone ');
+}
+function uncertainVoiceTitle(title){return /^(?:दबा लेना|दबा लेनी|daba lena|buy breed)$/iu.test(asTrim(title));}
 function assistantSlots(input,expectTime=false){
- let title=hindiHourDigits(standardPeriods(asWords(input))), date=null, hour=null, minute=0, period=null, explicit24=false, invalidDate=false, invalidTime=false;
+ const received=standardPeriods(asWords(input));
+ // A trailing proper name is protected only when the day and clock are already
+ // given before "call". Never apply this to an unanchored standalone date.
+ const named=received.match(/^(.*)\b[Cc]all\s+(\p{Lu}[\p{L}\p{M}]*(?:\s+\p{Lu}[\p{L}\p{M}]*)?)$/u);
+ const proper=named&&asDateRE.test(named[1])&&/(?:\d{1,2}(?::\d{2})?\s*(?:[ap]m|bajey?|बजे)|(?:subah|shaam|सुबह|शाम)\s+\d{1,2})/iu.test(named[1])?named[2]:null;
+ const slotted=proper?named[1]+'call ZZPingmeeNameZZ':received;
+ let title=hindiHourDigits(standardPeriods(normalizeFullClock(repairSpokenClock(slotted,expectTime)))), date=null, hour=null, minute=0, period=null, explicit24=false, invalidDate=false, invalidTime=false;
+ if(hasClockChoices(title,expectTime)){
+  invalidTime=true;
+  title=title.replace(clockChoicesRE,(m,index,whole)=>isClockChoice(m,index,whole,expectTime)?' ':m);
+ }
+ // A split "sha am" outside the tested time position is not an AM cue.
+ if(/(?<![\p{L}\p{M}])sha\s+am(?![\p{L}\p{M}])/iu.test(title)){
+  invalidTime=true;title=title.replace(/(?<![\p{L}\p{M}])sha\s+am(?![\p{L}\p{M}])/giu,' ');
+ }
+ if(expectTime)title=normalizeClockReply(title);
  const recurrence=[['daily',/(?:\bevery day\b|\bdaily\b|\bhar din\b|\broz\b|हर दिन|रोज़|रोज)/iu],['weekly',/(?:\bevery week\b|\bweekly\b|\bhar hafte\b|हर हफ्ते|हर सप्ताह)/iu],['monthly',/(?:\bevery month\b|\bmonthly\b|\bhar mahine\b|हर महीने)/iu],['yearly',/(?:\bevery year\b|\byearly\b|\bhar saal\b|हर साल)/iu]].filter(x=>x[1].test(title));
  const priorities=[['urgent',/(?:\burgent\b|\bvery urgent\b|बहुत ज़रूरी|अति आवश्यक)/iu],['high',/(?:\bhigh priority\b|\bimportant\b|\bzaroori\b|ज़रूरी|महत्वपूर्ण)/iu],['low',/(?:\blow priority\b|कम प्राथमिकता)/iu]].filter(x=>x[1].test(title));
  const weeklyDays=[...title.matchAll(voiceWeekdayRE)].filter(m=>/^(?:every|har|हर)$/iu.test(m[1]||''));
@@ -132,7 +216,7 @@ function assistantSlots(input,expectTime=false){
  if(day){
   const d=day[0].toLowerCase();
   if(/^\d{4}-/.test(d)){const dt=new Date(d+'T12:00:00');if(!Number.isNaN(dt.getTime())&&key(dt)===d)date=d;else invalidDate=true;}
-  else date=days(/^(day after tomorrow|parso|parson|परसों|परसो)$/.test(d)?2:/^(tomorrow|kal|कल)$/.test(d)?1:0);
+  else date=days(/^(?:(?:the )?day after tomorrow|parso|parson|परसों|परसो)$/.test(d)?2:/^(tomorrow|kal|कल)$/.test(d)?1:0);
   title=title.replace(day[0],' ');
  }
  const am=asMorning.test(title), pm=asEvening.test(title)||/\btonight\b/i.test(day?.[0]||'');
@@ -153,17 +237,20 @@ function assistantSlots(input,expectTime=false){
   title=title.replace(/(?<![\p{L}\p{M}])(?:subah|savera|shaam|sham|shām|raat|dopahar|सुबह|सवेरे|शाम|रात|दोपहर)\s+(?:ke|के|ko|को)(?![\p{L}\p{M}])/giu,' ');
   title=title.replace(asMorning,' ').replace(asEvening,' ');
  }
+ if(proper)title=title.replace('ZZPingmeeNameZZ',proper);
  return {title:asTrim(title.replace(/\s{2,}/g,' ')),date,hour,minute,period,explicit24,invalidDate,invalidTime,repeat,priority,unsupportedRepeat};
 }
 function assistantName(s){
  return asTrim(s).replace(/(^|\s)(\p{Ll})/gu,(_,a,b)=>a+b.toLocaleUpperCase());
 }
 function assistantTitle(content){
- let s=asTrim(content).replace(/^(?:ko|को)\s+/iu,'').replace(/^(?:please\s+)?(?:remind me to|set (?:a )?reminder (?:to|for)|yaad dilana|याद दिलाना)\s*/iu,'');
+ let s=asTrim(repairSpokenTitle(content)).replace(/^(?:ko|को)\s+/iu,'').replace(/^(?:please\s+)?(?:remind me to|set (?:a )?reminder (?:to|for)|yaad dilana|याद दिलाना)\s*/iu,'');
  if(/^(?:call|phone|कॉल|फोन)(?:\s+(?:karna|karo|करना|करो))?$/iu.test(s))return '';
  const person=s.match(/^(.{1,80}?)\s+(?:ko|को)\s+(?:call|phone|कॉल|फोन)(?:\s+(?:karna|karo|kar do|करना|करो|कर दो))?$/iu)
       ||s.match(/^(?:call|phone|कॉल|फोन)\s+(.{1,80}?)\s*(?:(?:\s+karna|\s+करना))?$/iu);
- if(person)return ('Call '+assistantName(person[1])).slice(0,120);
+ // 'Phone' can name the object of a bill/recharge task, not a calling action.
+ const phoneObject=/^(?:phone|फोन|फ़ोन)\s+(?:(?:ka|kae?|का|के)\s+)?(?:bill|बिल|recharge|रिचार्ज|charging|चार्जिंग)(?![\p{L}\p{M}])/iu.test(s);
+ if(person&&!phoneObject)return ('Call '+assistantName(person[1])).slice(0,120);
  s=s.replace(/\s+(?:yaad dilana|याद दिलाना|karna|करना)$/iu,'');
  s=asTrim(s);
  if(/^(?:(?:hello|hey|hi|yah|yeh|ye|to|batao|bt[a-z]*|ke|liye|ek|please|reminder|remind|me|a|baje|bajey|ko|को|के|लिए|एक|बताओ)\b[\s,]*)*$/iu.test(s))return '';
@@ -186,6 +273,7 @@ function remainingPeriodsToday(date,hour,minute,now=new Date()){
 function asAdvance(d,spoken){
  const say=(en,hi,slot)=>{d.awaiting=slot;asConfirm(en,hi,spoken);};
  if(d.unsupportedRepeat){assistantDraft=null;asConfirm('This recurrence or conflicting priority needs the manual reminder form. Nothing saved.','इस दोहराव के लिए रिमाइंडर फ़ॉर्म इस्तेमाल करें। अभी कुछ सेव नहीं किया।',spoken);return;}
+ if(d.uncertainTitle){say('I’m not sure what the task is. Please repeat just the task.','काम का नाम साफ़ नहीं सुना। सिर्फ़ काम दोबारा बोलें।','title');return;}
  if(!d.title){say(d.call?'Who should I remind you to call?':'What should I remind you about?',d.call?'किसे कॉल करने की याद दिलाऊँ?':'किस बात की याद दिलाऊँ?','title');return;}
  if(d.invalidDate){say('That date isn’t valid. Which date should I use?','वह तारीख सही नहीं है। कौन सी तारीख रखूँ?','date');return;}
  if(d.hour===null||d.invalidTime){say(d.invalidTime?'That time isn’t valid. What time should I use?':'What time should I remind you?', 'किस समय याद दिलाऊँ?','time');return;}
@@ -293,27 +381,73 @@ const REGIONAL_VOICE = {
  gu:{tag:'gu-IN',script:/\p{Script=Gujarati}/u,tom:['કાલના','કાલે','આવતીકાલે'],today:['આજે'],after:['પરમદિવસે'],am:['વહેલી સવારે','સવારે','સવાર'],pm:['બપોરે','બપોર','સાંજે','સાંજ','રાત્રે','રાતે'],clock:'વાગ્યે|વાગે|વાગ્યાની',trim:['યાદ અપાવજો','યાદ અપાવો','યાદ અપાવ','યાદ કરાવજો'],ask:['શેની યાદ અપાવું?','કયા દિવસે?','કેટલા વાગ્યે?','સવારે કે સાંજે?'],review:'સેવ કરતાં પહેલાં રિમાઇન્ડર તપાસો.'},
  kn:{tag:'kn-IN',script:/\p{Script=Kannada}/u,tom:['ನಾಳೆಗೆ','ನಾಳೆ'],today:['ಇವತ್ತು','ಇಂದು'],after:['ನಾಡಿದ್ದು'],am:['ಬೆಳಿಗ್ಗೆ','ಬೆಳಗ್ಗೆ','ಬೆಳಗಿನ'],pm:['ಮಧ್ಯಾಹ್ನ','ಸಂಜೆಗೆ','ಸಂಜೆ','ರಾತ್ರಿ'],clock:'ಗಂಟೆಗೆ|ಗಂಟೆಗೆಂದು|ಗಂಟೆ',trim:['ನೆನಪಿಸಿ','ನೆನಪಿಸು','ನೆನಪಿಗೆ ತನ್ನಿ'],ask:['ಯಾವುದನ್ನು ನೆನಪಿಸಬೇಕು?','ಯಾವ ದಿನ?','ಎಷ್ಟು ಗಂಟೆಗೆ?','ಬೆಳಿಗ್ಗೆ ಅಥವಾ ಸಂಜೆ?'],review:'ಉಳಿಸುವ ಮೊದಲು ಜ್ಞಾಪನೆಯನ್ನು ಪರಿಶೀಲಿಸಿ.'}
 };
+const regionalExtra=[["ml",["നാളെ"],["ഇന്ന്"],["മറ്റന്നാൾ"],["രാവിലെ"],["വൈകുന്നേരം","രാത്രി"],"മണിക്ക്|മണി",["ഓർമ്മിപ്പിക്കൂ","ഓർമിപ്പിക്കൂ"],["എന്താണ് ഓർമ്മിപ്പിക്കേണ്ടത്?","ഏത് ദിവസം?","എത്ര മണിക്ക്?","രാവിലെയോ വൈകുന്നേരമോ?"]],["pa",["ਭਲਕੇ","ਕੱਲ੍ਹ"],["ਅੱਜ"],["ਪਰਸੋਂ"],["ਸਵੇਰੇ"],["ਸ਼ਾਮ","ਰਾਤ"],"ਵਜੇ",["ਯਾਦ ਦਿਵਾਓ","ਯਾਦ ਕਰਾਓ"],["ਕੀ ਯਾਦ ਕਰਾਵਾਂ?","ਕਿਹੜੇ ਦਿਨ?","ਕਿੰਨੇ ਵਜੇ?","ਸਵੇਰੇ ਜਾਂ ਸ਼ਾਮ?"]],["ur",["آنے والے کل","کل"],["آج"],["پرسوں"],["صبح"],["شام","رات"],"بجے",["یاد دلاؤ","یاد دلائیں"],["کیا یاد دلاؤں؟","کس دن؟","کتنے بجے؟","صبح یا شام؟"]],["ru",["завтра"],["сегодня"],["послезавтра"],["утром"],["вечером","ночи"],"час(?:а|ов)?",["напомни","напомните","в"],["О чём напомнить?","В какой день?","В какое время?","Утром или вечером?"]],["ar",["غدًا","غداً","غدا"],["اليوم"],["بعد غد"],["صباحًا","صباحاً","صباحا"],["مساءً","مساء","مساءً"],"الساعة",["ذكّرني بـ","ذكّرني","ذكرني","الساعة"],["بماذا أذكرك؟","في أي يوم؟","في أي ساعة؟","صباحًا أم مساءً؟"]],["ja",["明日"],["今日"],["明後日"],["午前"],["午後"],"時",["に ようにリマインドして","ようにリマインドして","リマインドして","に "],["何をリマインドしますか？","何日にしますか？","何時ですか？","午前ですか、午後ですか？"]],["zh",["明天"],["今天"],["后天","後天"],["早上","上午"],["晚上","下午"],"点|點",["提醒我"],["要提醒什么？","哪一天？","几点？","上午还是下午？"]]];
+const regionalScripts={ml:/\p{Script=Malayalam}/u,pa:/\p{Script=Gurmukhi}/u,ur:/\p{Script=Arabic}/u,ru:/\p{Script=Cyrillic}/u,ar:/\p{Script=Arabic}/u,ja:/[\p{Script=Hiragana}\p{Script=Katakana}]/u,zh:/\p{Script=Han}/u};
+const regionalTags={ml:'ml-IN',pa:'pa-IN',ur:'ur-IN',ru:'ru-RU',ar:'ar-SA',ja:'ja-JP',zh:'zh-CN'};
+for(const [lang,tom,today,after,am,pm,clock,trim,ask] of regionalExtra){
+ REGIONAL_VOICE[lang]={tag:regionalTags[lang],script:regionalScripts[lang],cjk:lang==='ja'||lang==='zh',tom,today,after,am,pm,clock,trim,ask};
+}
+const regionalControls=Object.fromEntries([["bn","সেভ করো","বাতিল করো"],["ta","சேமி","ரத்து செய்"],["te","సేవ్ చేయి","రద్దు చేయి"],["mr","सेव्ह कर","रद्द करा"],["gu","સેવ કરો","રદ કરો"],["kn","ಉಳಿಸು","ರದ್ದುಮಾಡು"],["ml","സേവ് ചെയ്യൂ","റദ്ദാക്കൂ"],["pa","ਸੇਵ ਕਰੋ","ਰੱਦ ਕਰੋ"],["ur","محفوظ کرو","منسوخ کرو"],["fr","enregistre","annule"],["es","guárdalo","cancela"],["de","speichern","abbrechen"],["pt","salvar","cancelar"],["id","simpan","batalkan"],["ru","сохрани","отмени"],["ar","احفظ","ألغِ"],["ja","保存して","キャンセル"],["zh","保存","取消"]].map(([lang,save,cancel])=>[lang,{save,cancel}]));
+const regionalControlText=x=>String(x||'').normalize('NFKC').trim().toLocaleLowerCase().replace(/[.!?।؟。！]+$/u,'').trim();
+function regionalControl(q,lang,kind){
+ const value=regionalControls[lang]?.[kind];
+ return !!value&&regionalControlText(q)===regionalControlText(value);
+}
+function regionalReviewPrompt(lang){
+ const rules=REGIONAL_VOICE[lang], controls=regionalControls[lang];
+ return [rules.review,controls&&'“'+controls.save+'” / “'+controls.cancel+'”'].filter(Boolean).join(' ');
+}
 let regionalDraft=null;
-const scriptDigits=v=>String(v).replace(/[०-९০-৯੦-੯૦-૯௦-௯౦-౯೦-೯൦-൯]/gu,c=>{
- const n=c.codePointAt(0), base=[0x966,0x9e6,0xa66,0xae6,0xbe6,0xc66,0xce6,0xd66].find(x=>n>=x&&n<x+10);
+const scriptDigits=v=>String(v).replace(/[०-९০-৯੦-੯૦-૯௦-௯౦-౯೦-೯൦-൯٠-٩۰-۹]/gu,c=>{
+ const n=c.codePointAt(0), base=[0x966,0x9e6,0xa66,0xae6,0xbe6,0xc66,0xce6,0xd66,0x660,0x6f0].find(x=>n>=x&&n<x+10);
  return base===undefined?c:String(n-base);
 });
 const regEscape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 function regWords(list){return new RegExp('(?<![\\p{L}\\p{M}])(?:'+[...list].sort((a,b)=>b.length-a.length).map(regEscape).join('|')+')(?![\\p{L}\\p{M}])','giu');}
 function regionalLexicon(input,tag){
  const lang=(tag||'').split('-')[0];
+ // Marathi needs distinctive words, not the script shared with Hindi.
+ const mrCue=/(?<![\p{L}\p{M}])(?:उद्या|उद्याच्या|वाजता|आठवण|संध्याकाळी|सकाळी)(?![\p{L}\p{M}])/u;
+ if(mrCue.test(input))return 'mr';
  if(REGIONAL_VOICE[lang]?.script.test(input)&&(!REGIONAL_VOICE[lang].cues||REGIONAL_VOICE[lang].cues.test(input)))return lang;
- // Devanagari alone cannot distinguish Marathi from Hindi; don't guess.
- for(const [k,v] of Object.entries(REGIONAL_VOICE))if(k!=='mr'&&v.script.test(input)&&(!v.cues||v.cues.test(input)))return k;
+ const arabicCue=/(?:(?:ذكّرني|ذكرني|غدًا|غدا|الساعة))/u, urduCue=/(?:یاد دلاؤ|یاد دلائیں|پرسوں|بجے)/u;
+ if(urduCue.test(input))return 'ur';
+ if(arabicCue.test(input))return 'ar';
+ // A Latin-language cue must be specific; an English word like 'morning'
+ // cannot take over an existing local conversation.
+ for(const [k,v] of Object.entries(REGIONAL_VOICE))if(!['mr','ur','ar','zh'].includes(k)&&v.script.test(input)&&(!v.cues||v.cues.test(input)))return k;
+ if(/提醒我|明天|后天|後天|今天/u.test(input))return 'zh';
  return '';
+}
+function regionalWords(list,l){
+ if(!l.cjk)return regWords(list);
+ return new RegExp('(?:'+[...list].sort((a,b)=>b.length-a.length).map(regEscape).join('|')+')','giu');
+}
+function regionalCjkClock(q){
+ const numbers='零一二三四五六七八九';
+ const parse=x=>{
+  if(/^\d+$/u.test(x))return Number(x);
+  x=x.replace(/[〇]/gu,'零').replace(/[两兩]/gu,'二');
+  if(x.includes('十')){const [a,b]=x.split('十');return (a?numbers.indexOf(a):1)*10+(b?numbers.indexOf(b):0);}
+  return numbers.indexOf(x);
+ };
+ return q.replace(/([0-9零〇一二两兩三四五六七八九十]{1,3})\s*(?:時|点|點)(?:\s*(半|[0-9零〇一二三四五六七八九十]{1,3}\s*分))?/gu,(_,h,m)=>{
+  const hh=parse(h), mm=!m?0:m==='半'?30:parse(m.replace(/\s*分$/u,''));
+  return ' '+hh+':'+String(mm).padStart(2,'0')+' ';
+ }).replace(/(\d{1,2}:\d{2})/gu,' $1 ');
 }
 function parseRegionalSlots(input,l,asFollowup=false){
  let rest=standardPeriods(scriptDigits(input).normalize('NFKC'));
+ if(l.tag==='ml-IN')rest=rest.replace(/(\d{1,2}(?::\d{2})?)\s*-ന്(?![\p{L}\p{M}])/gu,'$1 ');
+ if(l.tag==='ja-JP')rest=rest.replace(/(明後日|明日|今日)の/gu,'$1 ');
+ if(l.cjk)rest=regionalCjkClock(rest);
+ if(l.tag==='ja-JP')rest=rest.replace(/(\d{1,2}:\d{2})\s*に/gu,'$1 ');
+ const words=list=>regionalWords(list,l);
  if(l.tag==='fr-FR')rest=rest.replace(/(?<![\p{L}\p{N}])(?:à\s+)?(\d{1,2})\s*h(?:\s*(\d{2}))?(?![\p{L}\p{N}])/giu,(_,h,m)=>h+':'+(m||'00')+(Number(h)>0&&Number(h)<=12?' h':''));
  let date='', badDate=false, dateConflict=false, period='', hour=null, minute=0, conflict=false;
  let foundPeriod='';
  if(l.cues){
-  const a=regWords(l.am),p=regWords(l.pm),hasAM=a.test(rest),hasPM=p.test(rest);
+  const a=words(l.am),p=words(l.pm),hasAM=a.test(rest),hasPM=p.test(rest);
   if(hasAM&&hasPM)conflict=true;
   foundPeriod=hasAM&&!hasPM?'am':hasPM&&!hasAM?'pm':'';
   rest=rest.replace(a,' ').replace(p,' ');
@@ -325,17 +459,18 @@ function parseRegionalSlots(input,l,asFollowup=false){
   if(!Number.isNaN(parsed.getTime())&&key(parsed)===iso[0])date=iso[0];else badDate=true;
   rest=rest.replace(iso[0],' ');
  }
- for(const [words,offset] of dayRules){
-  const rx=regWords(words);
+ for(const [dayWords,offset] of dayRules){
+  const rx=words(dayWords);
   if(rx.test(rest)){const k=days(offset);if(date&&date!==k)dateConflict=true;else date=k;rest=rest.replace(rx,' ');}
  }
- const am=regWords(l.am), pm=regWords(l.pm);
+ const am=words(l.am), pm=words(l.pm);
  const seenAM=am.test(rest),seenPM=pm.test(rest);
  if(seenAM&&seenPM)conflict=true;
- else period=seenAM?'am':seenPM?'pm':foundPeriod;
+ else period=seenAM?'am':seenPM?'pm':foundPeriod||(rest.match(/(?:^|\s)(am|pm)(?:\s|$)/iu)?.[1]?.toLowerCase()||'');
  rest=rest.replace(am,' ').replace(pm,' ');
  const re=new RegExp('(?<![\\p{L}\\p{M}\\p{N}:\\-])(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|'+l.clock+')?(?![\\p{L}\\p{M}\\p{N}:\\-])','giu');
- let matches=Array.from(rest.matchAll(re)).filter(m=>m[2]||m[3]||((asFollowup||period)&&rest.trim()===m[0].trim()));
+ const clockLead={'id-ID':/(?:jam|pukul)\s*$/iu,'ar-SA':/الساعة\s*$/u,'fr-FR':/(?:^|\s)à\s*$/iu,'es-ES':/(?:^|\s)a\s+las?\s*$/iu,'de-DE':/(?:^|\s)um\s*$/iu,'pt-BR':/(?:^|\s)às?\s*$/iu,'ru-RU':/(?:^|\s)в\s*$/iu}[l.tag];
+ let matches=Array.from(rest.matchAll(re)).filter(m=>m[2]||m[3]||clockLead?.test(rest.slice(0,m.index))||((asFollowup||period)&&rest.trim()===m[0].trim()));
  if(matches.length>1)conflict=true;
  if(matches.length===1){
   const m=matches[0];hour=Number(m[1]);minute=Number(m[2]||0);
@@ -344,9 +479,10 @@ function parseRegionalSlots(input,l,asFollowup=false){
   if(hour>23||minute>59||(period&&(hour<1||hour>12)))conflict=true;
   rest=rest.replace(m[0],' ');
  }
- const hadCommand=regWords(l.trim).test(rest);
- const title=asTrim(rest.replace(regWords(l.trim),' ').replace(/[.?!।]+$/gu,'').replace(/\s+/gu,' '));
- return {title,date:badDate||dateConflict?'':date,hour,minute,period,conflict:conflict||badDate||dateConflict,hadCommand};
+ const hadCommand=words(l.trim).test(rest);
+ if(asFollowup&&period&&hour===null)rest=rest.replace(/^\s*(?:am|pm)\s*$/iu,' ');
+ const title=asTrim(rest.replace(words(l.trim),' ').replace(/[.?!।]+$/gu,'').replace(/\s+/gu,' '));
+ return {title,date:badDate||dateConflict?'':date,hour,minute,period,dateConflict:badDate||dateConflict,conflict:conflict||badDate||dateConflict,hadCommand,oneClock:matches.length===1};
 }
 function regionalAsk(text,lang,spoken){
  bubble(text);
@@ -364,9 +500,18 @@ function handleRegional(input,spoken,tag){
  if(old&&/^(?:cancel|stop|never mind|रद्द|छोड़ो)$/iu.test(input.trim())){regionalDraft=null;asConfirm('Okay, nothing saved.','ठीक है, कुछ सेव नहीं किया।',spoken);return true;}
  const d=old||{lang:language,title:'',date:'',hour:null,minute:0,period:''};
  regionalDraft=d;
- if(f.conflict){regionalAsk(d.awaiting==='date'?l.ask[1]:l.ask[2],language,spoken);return true;}
+ if(isVoiceSaveReply(input)||regionalControl(input,language,'save')){
+  regionalAsk(l.ask[({title:0,date:1,time:2,period:3})[d.awaiting]??2],language,spoken);return true;
+ }
+ if(f.conflict){
+  if(f.dateConflict)d.date='';else if(f.date)d.date=f.date;
+  if(!old&&f.hadCommand&&f.oneClock&&l.script.test(f.title))d.title=f.title.slice(0,120);
+  d.hour=null;d.period='';d.awaiting=f.dateConflict?'date':'time';
+  regionalAsk(l.ask[f.dateConflict?1:2],language,spoken);return true;
+ }
  if(f.date)d.date=f.date;
- if(f.hour!==null){d.hour=f.hour;d.minute=f.minute;}
+ if(f.hour!==null){d.hour=f.hour;d.minute=f.minute;d.period='';}
+ else if(f.period&&d.hour>12)d.hour=d.hour%12;
  if(f.period)d.period=f.period;
  if((!old||d.awaiting==='title')&&l.script.test(f.title))d.title=f.title.slice(0,120);
  const ask=(slot,index)=>{d.awaiting=slot;regionalAsk(l.ask[index],language,spoken);return true;};
@@ -378,25 +523,105 @@ function handleRegional(input,spoken,tag){
  const time=[hour,d.minute].map(x=>String(x).padStart(2,'0')).join(':');
  if(new Date(d.date+'T'+time)<=new Date()){d.date='';return ask('date',1);}
  regionalDraft=null;
- reviewSpokenReminder({title:d.title,replyTag:l.tag,reviewCopy:l.review},d.date,time,spoken);
+ reviewSpokenReminder({...d,replyTag:l.tag,regionalLang:language,reviewCopy:regionalReviewPrompt(language)},d.date,time,spoken);
  return true;
 }
 
-const voiceSaveReply=/^(?:yes(?: please| save(?: it)?)?|confirm|save(?: it)?|set it|try again|retry|(?:haan|han|ha)(?: (?:save|set|kar do|karo)(?: (?:karo|kar do))?)?|save kar(?:o| do)|set kar(?:o| do)|(?:हाँ|हां)(?: (?:सेव|सेट|कर दो|करो)(?: (?:करो|कर दो))?)?|(?:सेव|सेट) (?:करो|कर दो)|फिर से सेव करो)$/iu;
+const voiceAffirmation=/^(?:yes(?: please)?(?: (?:save|set)(?: it)?)?|confirm|save(?: it)?|set it|try again|retry|(?:haan|han|ha)(?: (?:save|set|kar do|karo|laga do)(?: (?:karo|kar do))?)?|(?:save|set) kar(?:o| do)|laga do|(?:हाँ|हां)(?: (?:सेव|सेट|कर दो|करो|लगा दो|कर दीजिए)(?: (?:करो|कर दो|कर दीजिए))?)?|(?:सेव|सेट) (?:करो|कर दो|कर दीजिए)|लगा दो|फिर से सेव करो)$/iu;
+function isVoiceSaveReply(q){return voiceAffirmation.test(asWords(q).replace(/[,，،]\s*/gu,' ').replace(/\s+/gu,' ').trim());}
+const correctionLead=/^(?:no(?:pe)?|nahin?|nahi|नहीं|नही)(?:[\s,，]+|$)/iu;
+// Names cannot be inferred from the transcript alone. Accept a deliberately
+// spelled replacement without parsing it as a date, time, or another command.
+function spelledVoiceName(q){
+ const match=q.match(/^(?:spell(?: the)? name|name spelling(?: is)?|naam ki spelling|नाम की स्पेलिंग)[\s,:]+(.+)$/iu);
+ if(!match)return null;
+ const spelling=match[1].trim();
+ if(!/^[A-Za-z](?:[\s,.-]+[A-Za-z]){1,39}$/u.test(spelling))return '';
+ return assistantName(spelling.replace(/[^A-Za-z]/g,'').toLowerCase());
+}
+function editSpokenTime(q,spoken){
+ const previous=pendingConfirmation;
+ const changeLead=/^(?:change(?: (?:it|the date|the time|the day))? to|make it|set it (?:to|for))\s+/iu;
+ const explicit=correctionLead.test(q)||changeLead.test(q)||/\s+instead$/iu.test(q);
+ const reply=q.replace(correctionLead,'').replace(changeLead,'').replace(/\s+instead$/iu,'').trim();
+ const f=assistantSlots(reply,true);
+ const clean=!f.title&&!f.unsupportedRepeat&&!f.invalidTime&&!f.invalidDate;
+ if(!explicit&&!(clean&&(f.hour!==null||f.date||f.period)))return false;
+ if(!previous||previous.saving)return true;
+ pendingConfirmation=null;plannerRevision++;
+ $('chat')?.querySelector('.assistant-result.is-latest')?.remove();
+ bubble(q,'user');
+ const [priorHour,priorMinute]=previous.time.split(':').map(Number);
+ const keepClock=clean&&f.hour===null&&(f.date||f.period);
+ const validDate=f.date&&!f.invalidDate&&!f.title;
+ assistantDraft={title:previous.title,notes:previous.notes,category:previous.category,repeat:previous.repeat,priority:previous.priority,
+   alarmMode:previous.alarmMode,replyTag:previous.replyTag,date:validDate?f.date:previous.date,
+   hour:clean&&f.hour!==null?f.hour:keepClock?(f.period?priorHour%12||12:priorHour):null,
+   minute:clean&&f.hour!==null?f.minute:keepClock?priorMinute:0,
+   period:clean?f.period:null,explicit24:clean&&(f.hour!==null?f.explicit24:!!keepClock&&!f.period),
+   invalidDate:f.invalidDate,invalidTime:f.invalidTime};
+ asAdvance(assistantDraft,spoken);return true;
+}
+function editRegionalReview(q,spoken){
+ const previous=pendingConfirmation, lang=previous.regionalLang, l=REGIONAL_VOICE[lang];
+ const f=parseRegionalSlots(q,l,true);
+ if(previous.saving)return;
+ if(!f.conflict&&!f.title&&(f.date||f.hour!==null||f.period)){
+  const [h,m]=previous.time.split(':').map(Number);
+  let hour=f.hour??h,minute=f.hour===null?m:f.minute;
+  let period=f.period;
+  if(f.hour===null&&period)hour=hour%12||12;
+  pendingConfirmation=null;plannerRevision++;$('chat')?.querySelector('.assistant-result.is-latest')?.remove();
+  regionalDraft={...previous,lang,date:f.date||previous.date,hour,minute,period,awaiting:''};
+  if(f.hour===null&&!period&&h>=1&&h<=12)regionalDraft.period=h===12?'pm':'am';
+  handleRegional(q,spoken,l.tag);return;
+ }
+ // Never leave a stale draft confirmable after an unrecognized correction.
+ pendingConfirmation=null;plannerRevision++;$('chat')?.querySelector('.assistant-result.is-latest')?.remove();
+ const [h,m]=previous.time.split(':').map(Number);
+ regionalDraft={...previous,lang,date:f.conflict?'':previous.date,hour:null,minute:m,period:'',awaiting:f.conflict?'date':'time'};
+ bubble(q,'user');regionalAsk(l.ask[f.conflict?1:2],lang,spoken);
+}
 function command(input,spoken=false,tag=''){
  if(!voiceContextValid())return;
  const interpreted=spoken?cleanVoiceTranscript(input):String(input);
  const q=asWords(interpreted).slice(0,2000);if(!q)return;
  if(voicePendingBatch&&answerVoiceBatch(q))return;
  if(!hasSpokenDraft()&&splitSpokenBatch(interpreted).length>1&&trySpokenBatch(interpreted,tag||db.settings.input||'en-IN'))return;
- if(spokenSession&&/^(?:cancel|stop|never mind|chhodo|rehne do|छोड़ो|रहने दो|रद्द(?: करो)?)$/iu.test(q)){
+ const draftLang=pendingConfirmation?.regionalLang||regionalDraft?.lang;
+ if(spokenSession&&(cancelSpoken.test(q)||regionalControl(q,draftLang,'cancel'))){
   setSpeakFocus(false);endSpokenSession();assistantDraft=null;regionalDraft=null;pendingPeriod=null;pendingConfirmation=null;plannerRevision++;
   $('chat')?.querySelector('.assistant-result.is-latest')?.remove();bubble(q,'user');asConfirm('Okay, nothing saved.','ठीक है, कुछ सेव नहीं किया।',spoken);return;
  }
  if(pendingConfirmation&&(spoken||spokenSession)){
-  if(voiceSaveReply.test(q)){
+  if(isVoiceSaveReply(q)||regionalControl(q,pendingConfirmation.regionalLang,'save')){
    bubble(q,'user');confirmSpokenReminder();return;
   }
+  const spelled=spelledVoiceName(q);
+  if(spelled!==null){
+   const prior=pendingConfirmation;
+   if(prior.saving)return;
+   if(!spelled||!/^Call /u.test(prior.title)){
+    if(/^Call /u.test(prior.title)){
+     prior.needsNameCorrection=true;
+     const button=$('confirmSpokenReminder');if(button)button.disabled=true;
+    }
+    asConfirm('To correct a call name, say “spell name” and then the letters, or use Edit.','कॉल का नाम सुधारने के लिए “नाम की स्पेलिंग” बोलें, फिर अक्षर बोलें।',spoken||spokenSession);return;
+   }
+   plannerRevision++;bubble(q,'user');
+   reviewSpokenReminder({...prior,title:'Call '+spelled},prior.date,prior.time,spoken||spokenSession);return;
+  }
+  const renaming=q.match(/^(?:rename(?: it)? to|change (?:the )?(?:task )?(?:name|title) to|task name is|(?:टास्क|काम) का नाम(?: बदलकर)?)\s+(.+)$/iu);
+  if(renaming){
+   const prior=pendingConfirmation, renamed=assistantTitle(renaming[1]);
+   if(!prior.saving&&renamed&&!uncertainVoiceTitle(renamed)){
+    plannerRevision++;bubble(q,'user');
+    reviewSpokenReminder({...prior,title:renamed,category:reminderVoiceCategory(renamed)},prior.date,prior.time,spoken||spokenSession);
+    return;
+   }
+  }
+  if(pendingConfirmation.regionalLang){editRegionalReview(q,spoken||spokenSession);return;}
+  if(editSpokenTime(q,spoken||spokenSession))return;
   bubble(q,'user');
   asConfirm('Nothing saved yet. Say “save it” or tap Confirm. To change details, tap Edit.','अभी सेव नहीं हुआ। “सेव करो” बोलें या Confirm दबाएँ। बदलाव के लिए Edit दबाएँ।',spoken||spokenSession);
   return;
@@ -429,7 +654,8 @@ function command(input,spoken=false,tag=''){
   else if(f.hour!==null){d.period=null;d.hour=f.hour;d.minute=f.minute;d.explicit24=f.explicit24;d.invalidTime=false;}
   if(f.period&&!f.invalidTime)d.period=f.period;
   if(f.repeat)d.repeat=f.repeat;if(f.priority)d.priority=f.priority;if(f.unsupportedRepeat)d.unsupportedRepeat=true;
-  if(d.awaiting==='title'&&f.title&&!/^(?:bataya to|bataya tha|maine bataya|told you|already told you)$/iu.test(f.title))d.title=d.call?assistantTitle(f.title)||'Call '+assistantName(f.title):assistantTitle(f.title);
+  if(d.awaiting==='title'&&f.title&&!isVoiceSaveReply(q)&&!/^(?:bataya to|bataya tha|maine bataya|told you|already told you)$/iu.test(f.title))d.title=d.call?assistantTitle(f.title)||'Call '+assistantName(f.title):assistantTitle(f.title);
+  if(d.awaiting==='title'&&d.title)d.uncertainTitle=uncertainVoiceTitle(d.title);
   if(d.awaiting==='title'&&d.call&&d.title&&!/^Call /i.test(d.title))d.title='Call '+assistantName(d.title);
   asAdvance(d,spoken);return;
  }
@@ -444,7 +670,7 @@ function command(input,spoken=false,tag=''){
  if(!trigger.test(q)&&f.hour===null&&!f.date&&!f.invalidTime&&!f.invalidDate)return priorCommand(q,spoken);
  pendingPeriod=null;plannerRevision++;bubble(q,'user');
  const call=/(?:\b(?:call|phone)\b|कॉल|फोन)/iu.test(f.title);
- assistantDraft={...f,title:assistantTitle(f.title),notes:noted?asTrim(noted[2]).slice(0,1000):'',call};
+ assistantDraft={...f,title:assistantTitle(f.title),uncertainTitle:spoken&&uncertainVoiceTitle(f.title),notes:noted?asTrim(noted[2]).slice(0,1000):'',call};
  asAdvance(assistantDraft,spoken);
 }
 
@@ -457,23 +683,33 @@ function voiceContextValid(){const owner=voiceOwnerKey();if(owner!==null&&voiceC
 window.voiceOwnerChanged=(force=false)=>{const owner=voiceOwnerKey(),lease=voiceLeaseKey();if(!force&&voiceContextOwner===owner&&voiceContextLease===lease)return;voiceContextOwner=owner;voiceContextLease=lease;voicePendingBatch=null;plannerRevision++;pendingPeriod=null;pendingConfirmation=null;assistantDraft=null;regionalDraft=null;endSpokenSession();pauseSpokenCapture();$('voiceBatchReview')?.remove();$('chat')?.replaceChildren();if($('commandInput'))$('commandInput').value='';stopVoice();if(page==='Briefing'){pull();render();}};
 function briefingOwnerVerified(owner){return owner!==null&&(isPreview||db.reminderOwnerVerified===owner);}
 function voiceOwnerKey(){if(typeof RemindNative.voiceOwner==='function'){try{return RemindNative.voiceOwner()||null;}catch{return null;}}if(!isPreview)return null;const a=authState();return a.signedIn?(a.email?String(a.email).toLowerCase():null):a.configured===true||a.configured===false?"guest":null;}
-const batchAction=/(?<![\p{L}\p{M}])(?:call|phone|remind|alarm|meeting|pay|buy|submit|send|pick up|जगा(?:ना|ओ)|याद|कॉल|फोन|अलार्म|मीटिंग|खरीद(?:ना|ो)|भुगतान|भरना|जमा|भेजना)(?![\p{L}\p{M}])/iu;
+const batchAction=/(?<![\p{L}\p{M}])(?:call|phone|remind|alarm|meeting|pay|buy|submit|send|pick up|take (?:my )?(?:medicine|medication)|bill\s+bhar(?:na|o)|daw(?:a|ai) lena|davai lena|दवा लेना|दवाई लेना|दवा खानी|दवाई खानी|जगा(?:ना|ओ)|याद|कॉल|फोन|अलार्म|मीटिंग|खरीद(?:ना|ो)|भुगतान|भरना|जमा|भेजना)(?![\p{L}\p{M}])/iu;
 const batchCommand=/(?<![\p{L}\p{M}])(?:also remind|remind me|set (?:an?|the) (?:alarm|reminder)|याद दिला(?:ना|ओ| दो)|रिमाइंडर लगाओ)(?![\p{L}\p{M}])/iu;
-function splitSpokenBatch(value){
+function splitSpokenBatch(value,context=null){
  const cleaned=standardPeriods(String(value)).replace(/\s+/gu, x=>x.includes('\n')?'\n':' ').trim();
+ if(hasClockChoices(asWords(cleaned)))return [cleaned];
  // Alternative times are clarification, not separate tasks. Never auto-split them.
- if(/(?<![\p{L}\p{M}])(?:or|ya|या)(?![\p{L}\p{M}])/iu.test(cleaned)&&assistantSlots(cleaned).invalidTime)return [cleaned];
- const separator=/(?:[;।!?\n]+|\.(?!\d)|(?<![\p{L}\p{M}])(?:and then|then|और फिर|उसके बाद|फिर|phir|aur|और|also|and|साथ ही)(?![\p{L}\p{M}]))/giu;
- let start=0;const parts=[];
+ const separated=cleaned.split(/[;।!?\n]+|(?<![\p{L}\p{M}])(?:and then|aur phir|uske baad|और फिर|उसके बाद)(?![\p{L}\p{M}])/iu);
+ if(separated.some(clause=>/(?<![\p{L}\p{M}])(?:or|ya|या)(?![\p{L}\p{M}])/iu.test(clause)&&assistantSlots(clause).invalidTime))return [cleaned];
+ const separator=/(?:[;।!?\n]+|\.(?!\d)|(?<![\p{L}\p{M}])(?:and then|aur phir|uske baad|then|और फिर|उसके बाद|फिर|phir|aur|और|also|and|साथ ही)(?![\p{L}\p{M}]))/giu;
+ let start=0,linkedFromPrevious=false;const parts=[];
  for(const sep of cleaned.matchAll(separator)){
   const left=asTrim(cleaned.slice(start,sep.index));
-  const right=asTrim(cleaned.slice(sep.index+sep[0].length)).split(/[;।!?\n]|\.(?!\d)/u)[0];
-  const head=right.replace(/^(?:(?:और|and|then|aur|फिर|also)\s+)+/iu,'');
+  const right=asTrim(cleaned.slice(sep.index+sep[0].length)).split(/[;।!?\n]|\.(?!\d)|(?<![\p{L}\p{M}])(?:and then|aur phir|uske baad|और फिर|उसके बाद)(?![\p{L}\p{M}])/iu)[0];
+  const head=right.replace(/^(?:(?:और|and|then|aur|फिर|phir|also)\s+)+/iu,'');
   const first=assistantSlots(left),next=assistantSlots(head);
-  const strongBoundary=/[;।!?\n.]|then|फिर|उसके बाद|also|साथ ही/iu.test(sep[0]);
-  if(left&&head&&((first.hour!==null&&(next.hour!==null||(strongBoundary&&batchCommand.test(head))))||
-    (strongBoundary&&batchAction.test(left)&&batchAction.test(head)&&(first.hour!==null||next.hour!==null)))){
-   parts.push(left);start=sep.index+sep[0].length;
+  const strongBoundary=/[;।!?\n.]|then|phir|uske baad|फिर|उसके बाद|also|साथ ही/iu.test(sep[0]);
+  const bothActions=batchAction.test(left)&&batchAction.test(head);
+  const anchoredTime=linkedFromPrevious||(first.hour!==null&&!first.invalidTime&&!first.invalidDate);
+  const explicitSharedTime=/(?:^|\s)at the same time(?=\s|$)/iu.test(head)&&anchoredTime&&next.hour===null&&!next.period&&!next.invalidTime&&!next.invalidDate&&batchAction.test(head);
+  const share=explicitSharedTime||!strongBoundary&&bothActions&&first.hour!==null&&next.hour===null&&!next.date&&!next.period&&!next.invalidTime&&!next.invalidDate
+    &&!/later|afterwards|baad mein|बाद में|अलग समय/iu.test(head);
+  if(left&&head&&(share||(anchoredTime&&(next.hour!==null||(strongBoundary&&batchCommand.test(head))))||
+    (strongBoundary&&bothActions&&(anchoredTime||next.hour!==null)))){
+   parts.push(left);
+   if(share&&context)context.set(parts.length,parts.length-1);
+   linkedFromPrevious=share;
+   start=sep.index+sep[0].length;
   }
  }
  parts.push(asTrim(cleaned.slice(start)));
@@ -495,7 +731,7 @@ function splitSpokenBatch(value){
    if(list.every(x=>{const f=assistantSlots(x);return f.hour!==null&&(alarmIntent(x)||!!assistantTitle(f.title));}))parts.splice(0,1,...list);
   }
  }
- return parts.map(x=>x.replace(/^(?:(?:और|and|then|aur|फिर|also|उसके बाद)\s+)+/iu,'')
+ return parts.map(x=>x.replace(/^(?:(?:और|and|then|aur|फिर|phir|also|उसके बाद|uske baad)\s+)+/iu,'')
   .replace(/\s*(?:[,।.!]\s*)?(?:इसके लिए भी सेटअप कर दो|इसके लिए भी सेट कर दो|इसके लिए भी रिमाइंडर लगा दो|and set that too|set that too)\s*$/iu,'').trim()).filter(Boolean);
 }
 function batchCandidate(text,date,period,sharedPeriod){
@@ -509,6 +745,7 @@ function batchCandidate(text,date,period,sharedPeriod){
  const alarmMode=alarmIntent(source);
  let title=alarmMode?(/जगा|wake/iu.test(source)?rcopy('Wake-up reminder','जागने का रिमाइंडर'):rcopy('Alarm reminder','अलार्म रिमाइंडर')):assistantTitle(content);
  if(!title&&!batchAction.test(source))title='';
+ if(uncertainVoiceTitle(content))title='';
  return {...f,title,alarmMode,notes:notes?notes[2].slice(0,1000):'',date:f.date||date,period:f.period||(sharedPeriod?period:'')};
 }
 function batchTime(row){
@@ -536,6 +773,14 @@ function batchSay(en,hi){
 function nextVoiceBatch(){
  const job=voicePendingBatch;if(!job)return;
  if(job.owner===null||job.owner!==voiceOwnerKey()||job.lease===null||job.lease!==voiceLeaseKey()){voicePendingBatch=null;endSpokenSession();return;}
+ for(const row of job.rows){
+  if(row.sameTimeAs!==undefined){
+   const first=job.rows[row.sameTimeAs];
+   if(first&&!batchProblem(first)){
+    Object.assign(row,{date:row.date||first.date,hour:first.hour,minute:first.minute,period:first.period,explicit24:first.explicit24,sameTimeAs:undefined});
+   }
+  }
+ }
  const i=job.rows.findIndex(batchProblem);
  if(i>=0){
   job.i=i;const row=job.rows[i];job.need=batchProblem(row);
@@ -543,18 +788,18 @@ function nextVoiceBatch(){
   bubble(voiceReplyTag.startsWith('hi')?q[1]:q[0]);batchSay(...q);return;
  }
  if(job.rows.some(x=>x.unsupportedRepeat)){voicePendingBatch=null;endSpokenSession();bubble(rcopy('Unsupported recurring batch items need individual review. Nothing saved.','दोहराव या प्राथमिकता वाले काम अलग से जाँचें। कुछ सेव नहीं हुआ।'));return;}
- const rows=job.rows.map(x=>({title:x.title,notes:x.notes,date:x.date,time:batchTime(x),repeat:x.repeat||'none',priority:x.priority||'medium',alarmMode:x.alarmMode!==false}));
- const keyOf=r=>r.date+'T'+r.time+'|'+r.title.trim().toLowerCase().replace(/\s+/g,' ');const keys=rows.map(keyOf);const existing=new Set(tasks.filter(r=>!r.done).map(keyOf));if(new Set(keys).size!==keys.length||keys.some(k=>existing.has(k))){voicePendingBatch=null;endSpokenSession();bubble(rcopy('Duplicate reminders detected. Nothing saved.','एक जैसे रिमाइंडर मिले। कुछ सेव नहीं हुआ।'));return;}
+ const rows=job.rows.map(x=>({title:x.title,notes:x.notes,date:x.date,time:batchTime(x),repeat:x.repeat||'none',priority:x.priority||'medium',category:x.category||reminderVoiceCategory(x.title),alarmMode:x.alarmMode!==false}));
+ const keyOf=r=>r.date+'T'+r.time+'|'+(r.category||'Personal')+'|'+r.title.trim().toLowerCase().replace(/\s+/g,' ');const keys=rows.map(keyOf);const existing=new Set(tasks.filter(r=>!r.done).map(keyOf));if(new Set(keys).size!==keys.length||keys.some(k=>existing.has(k))){voicePendingBatch=null;endSpokenSession();bubble(rcopy('Duplicate reminders detected. Nothing saved.','एक जैसे रिमाइंडर मिले। कुछ सेव नहीं हुआ।'));return;}
  const signature=JSON.stringify(rows);
  if(job.confirmed!==signature){
   job.need='confirm';job.reviewSignature=signature;if(!spokenSession)setSpeakFocus(false);
   const box=$('chat');if(!box)return;
   $('voiceBatchReview')?.remove();const review=document.createElement('section');review.id='voiceBatchReview';review.className='voice-batch-summary';
-  const list=document.createElement('ul');for(const [index,row] of rows.entries()){const li=document.createElement('li');for(const [field,type] of [['title','text'],['date','date'],['time','time']]){const input=document.createElement('input');input.type=type;input.value=row[field];input.setAttribute('aria-label',field+' '+(index+1));input.addEventListener('input',()=>{job.confirmed=null;job.reviewSignature=null;});li.append(input);}for(const [field,choices] of [['repeat',['none','daily','weekly','monthly','yearly']],['priority',['medium','low','high','urgent']]]){const sel=document.createElement('select');sel.setAttribute('aria-label',field+' '+(index+1));for(const value of choices){const opt=document.createElement('option');opt.value=value;opt.textContent=tCopy(value);sel.append(opt);}sel.value=row[field];sel.addEventListener('change',()=>{job.confirmed=null;job.reviewSignature=null;});li.append(sel);}list.append(li);}review.append(list);
-  const confirm=document.createElement('button');confirm.type='button';confirm.className='btn';confirm.textContent=tCopy('Confirm');confirm.onclick=()=>{if(voicePendingBatch!==job)return;const edited=[...list.children].map(li=>[...li.querySelectorAll('input,select')].map(x=>x.value));if(edited.some(([title,date,time])=>!title.trim()||!date||!/^\d{2}:\d{2}$/.test(time))){bubble(rcopy('Complete all fields.','सभी जानकारी भरें।'));return;}const changed=edited.some(([title,date,time,repeat,priority],i)=>title!==rows[i].title||date!==rows[i].date||time!==rows[i].time||repeat!==rows[i].repeat||priority!==rows[i].priority);if(changed){edited.forEach(([title,date,time,repeat,priority],i)=>{const [hour,minute]=time.split(':').map(Number);Object.assign(job.rows[i],{title:title.trim(),date,hour,minute,repeat,priority,period:null,explicit24:true,invalidDate:false,invalidTime:false});});job.confirmed=null;}else job.confirmed=signature;review.remove();pauseSpokenCapture();nextVoiceBatch();};review.append(confirm);
+  const list=document.createElement('ul');for(const [index,row] of rows.entries()){const li=document.createElement('li');for(const [field,type] of [['title','text'],['date','date'],['time','time']]){const input=document.createElement('input');input.type=type;input.value=row[field];input.setAttribute('aria-label',field+' '+(index+1));input.addEventListener('input',()=>{job.confirmed=null;job.reviewSignature=null;});li.append(input);}for(const [field,choices] of [['repeat',['none','daily','weekly','monthly','yearly']],['priority',['medium','low','high','urgent']],['category',voiceCategories]]){const sel=document.createElement('select');sel.setAttribute('aria-label',field+' '+(index+1));for(const value of choices){const opt=document.createElement('option');opt.value=value;opt.textContent=tCopy(value);sel.append(opt);}sel.value=row[field];sel.addEventListener('change',()=>{job.confirmed=null;job.reviewSignature=null;});li.append(sel);}list.append(li);}review.append(list);
+  const confirm=document.createElement('button');confirm.type='button';confirm.className='btn';confirm.textContent=tCopy('Confirm');confirm.onclick=()=>{if(voicePendingBatch!==job)return;const edited=[...list.children].map(li=>[...li.querySelectorAll('input,select')].map(x=>x.value));if(edited.some(([title,date,time])=>!title.trim()||!date||!/^\d{2}:\d{2}$/.test(time))){bubble(rcopy('Complete all fields.','सभी जानकारी भरें।'));return;}const changed=edited.some(([title,date,time,repeat,priority,category],i)=>title!==rows[i].title||date!==rows[i].date||time!==rows[i].time||repeat!==rows[i].repeat||priority!==rows[i].priority||category!==rows[i].category);if(changed){edited.forEach(([title,date,time,repeat,priority,category],i)=>{const [hour,minute]=time.split(':').map(Number);Object.assign(job.rows[i],{title:title.trim(),date,hour,minute,repeat,priority,category,period:null,explicit24:true,invalidDate:false,invalidTime:false});});job.confirmed=null;}else job.confirmed=signature;review.remove();pauseSpokenCapture();nextVoiceBatch();};review.append(confirm);
   const cancel=document.createElement('button');cancel.type='button';cancel.className='btn soft';cancel.textContent=tCopy('Cancel');cancel.onclick=()=>{if(voicePendingBatch!==job)return;review.remove();voicePendingBatch=null;endSpokenSession();bubble(rcopy('Nothing saved.','कुछ सेव नहीं किया।'));};review.append(cancel);box.append(review);
   speakScreen('ready');
-  const en='Check the reminders. Say “save it” or tap Confirm.',hi='रिमाइंडर देख लें। “सेव करो” बोलें या Confirm दबाएँ।';
+  const en=job.lang?regionalReviewPrompt(job.lang):'Check the reminders. Say “save it” or tap Confirm.',hi='रिमाइंडर देख लें। “सेव करो” बोलें या Confirm दबाएँ।';
   bubble(voiceReplyTag.startsWith('hi')?hi:en);if(spokenSession)batchSay(en,hi);return;
  }
  if(job.saving)return;job.saving=true;
@@ -602,12 +847,19 @@ function nextVoiceBatch(){
 function answerVoiceBatch(answer){
  const job=voicePendingBatch;if(!job)return false;
  const q=asWords(answer);
- if(/^(?:cancel|stop|never mind|chhodo|rehne do|छोड़ो|रहने दो|रद्द(?: करो)?)$/iu.test(q)){
-  $('retryVoiceBatch')?.remove();setSpeakFocus(false);voicePendingBatch=null;endSpokenSession();bubble(rcopy('Nothing saved.','कुछ सेव नहीं किया।'));return true;
+ if(cancelSpoken.test(q)||regionalControl(q,job.lang,'cancel')){
+  $('retryVoiceBatch')?.remove();$('voiceBatchReview')?.remove();setSpeakFocus(false);voicePendingBatch=null;endSpokenSession();bubble(rcopy('Nothing saved.','कुछ सेव नहीं किया।'));return true;
  }
  if(job.need==='confirm'){
-  if(job.reviewSignature&&voiceSaveReply.test(q)){job.confirmed=job.reviewSignature;$('voiceBatchReview')?.remove();nextVoiceBatch();return true;}
-  bubble(rcopy('Confirm or cancel the reviewed reminders.','रिमाइंडर की पुष्टि करें या रद्द करें।'));return true;
+  if(job.reviewSignature&&(isVoiceSaveReply(q)||regionalControl(q,job.lang,'save'))){job.confirmed=job.reviewSignature;$('voiceBatchReview')?.remove();nextVoiceBatch();return true;}
+  if(job.lang||correctionLead.test(q)||/^(?:change|make it|set it for)\b|\binstead$/iu.test(q)){
+   job.confirmed=null;job.reviewSignature=null;
+   bubble(rcopy('Edit the intended reminder on the list, then tap Confirm.','लिस्ट में जिस रिमाइंडर को बदलना है उसे बदलें, फिर Confirm दबाएँ।'));
+   batchSay('Which reminder changed? Edit it in the list, then confirm.','लिस्ट में सही रिमाइंडर का समय बदलें, फिर पुष्टि करें।');return true;
+  }
+  const en=job.reviewSignature?'Say save it or cancel.':'Tap Confirm to review your edits, or say cancel.';
+  const hi=job.reviewSignature?'सेव करो या रद्द करो बोलें।':'बदलाव जाँचने के लिए Confirm दबाएँ, या रद्द करो बोलें।';
+  bubble(rcopy(en,hi));batchSay(en,hi);return true;
  }
  if(job.need==='retry'){
   if(/^(?:try again|retry|save(?: it)?|save karo|फिर कोशिश करो|फिर से सेव करो|सेव करो)$/iu.test(q)){bubble(q,'user');nextVoiceBatch();return true;}
@@ -616,7 +868,7 @@ function answerVoiceBatch(answer){
  }
  const r=job.rows[job.i],f=assistantSlots(q,true);
  const mode=job.need;
- if(mode==='title'){const title=assistantTitle(f.title);if(title)r.title=title;}
+ if(mode==='title'&&!isVoiceSaveReply(q)){const title=assistantTitle(f.title);if(title&&!uncertainVoiceTitle(title))r.title=title;}
  if(['date','future'].includes(mode)&&f.date&&!f.invalidDate){r.date=f.date;r.invalidDate=false;}
  if(['time','period','future'].includes(mode)){
   if(f.invalidTime)r.invalidTime=true;
@@ -627,8 +879,33 @@ function answerVoiceBatch(answer){
  }
  bubble(q,'user');nextVoiceBatch();return true;
 }
+function regionalBatchParts(value,tag){
+ const lang=regionalLexicon(value,tag);
+ if(!lang)return null;
+ const l=REGIONAL_VOICE[lang];
+ // Spoken transcripts do not always include punctuation. Split a local
+ // connector only before another explicit reminder command, not inside titles.
+ const boundaries=lang==='fr'?/[;；\n]+|(?<![\p{L}\p{M}])(?:et\s+puis|puis|ensuite)\s+(?=rappelle(?:z)?[- ]moi\b)/iu:/[;；\n]+/u;
+ const parts=value.split(boundaries).map(asTrim).filter(Boolean);
+ if(parts.length<2)return null;
+ const rows=parts.map(input=>{
+  const f=parseRegionalSlots(input,l);
+  return {...f,invalidDate:f.conflict,invalidTime:f.conflict,explicit24:!f.period&&(f.hour===0||f.hour>12),alarmMode:true};
+ });
+ return {lang,parts,rows};
+}
 function trySpokenBatch(value,tag){
- const parts=splitSpokenBatch(value);
+ const regional=regionalBatchParts(value,tag);
+ if(regional){
+  const {rows,parts,lang}=regional;
+  if(rows.length>6||rows.some(x=>batchProblem(x)||!x.hadCommand)){
+   regionalAsk(REGIONAL_VOICE[lang].ask[2],lang,true);return true;
+  }
+  voicePendingBatch={rows,i:0,need:'',lang,owner:voiceOwnerKey(),lease:voiceLeaseKey()};
+  bubble(parts.join('\n'),'user');nextVoiceBatch();return true;
+ }
+ const clockLinks=new Map();
+ const parts=splitSpokenBatch(value,clockLinks);
  if(parts.length<2)return false;
  const lang=(tag||'').split('-')[0];
  if(!['hi','en'].includes(lang)||parts.length>6||
@@ -639,9 +916,11 @@ function trySpokenBatch(value,tag){
  let date=null,period='';
  const shared=/(?:^(?:भाई[, ]*)?(?:कल|आज)\s+(?:सुबह|शाम|रात)\s+के\s+लिए|^(?:bhai[, ]*)?(?:kal|aaj)\s+(?:subah|shaam|raat)\s+ke\s+liye|^(?:for\s+)(?:tomorrow|today)\s+(?:morning|evening))/iu.test(parts[0]);
  const rows=parts.map((x,i)=>{
-  const r=batchCandidate(x,shared&&i>0?date:null,period,shared&&i>0);
+  const clause=clockLinks.has(i)?x.replace(/(?:^|\s)at the same time(?=\s|$)/iu,' '):x;
+  const r=batchCandidate(clause,i>0?date:null,period,shared&&i>0);
   if(r.date)date=r.date;
   if(i===0&&shared&&r.period)period=r.period;
+  if(clockLinks.has(i))r.sameTimeAs=clockLinks.get(i);
   return r;
  });
  voicePendingBatch={rows,i:0,need:'',owner:voiceOwnerKey(),lease:voiceLeaseKey()};bubble(parts.join('\n'),'user');nextVoiceBatch();return true;
@@ -739,7 +1018,7 @@ function endSpokenSession(){
 function voiceFollowup(text,tag){
  if(!spokenSession||!$('micStatus'))return;
  clearVoiceCue();const id=++voiceSerial;voiceCue=id;
- orbPhase('reply',rcopy('Waiting for your reply…','आपके जवाब का इंतज़ार है…'));
+ orbPhase('reply',rcopy('Speaking… Mic opens after this.','ऐप बोल रहा है। इसके बाद माइक खुलेगा।'));
  if(db.settings.voice&&!isPreview){
   voiceCueTimer=setTimeout(()=>{if(voiceCue===id){clearVoiceCue();stopVoice();if(document.hidden)pauseSpeakInterface(rcopy('Tap to continue.','जारी रखने के लिए दबाएँ।'));else listen(undefined,true);}},13500);
   try{RemindNative.speakTurn(id,text,tag);}catch{window.nativeVoiceTurnEnded(id,true);}
@@ -900,7 +1179,12 @@ window.plannerVoiceStatus=(status,phase)=>{
  }else if(spokenSession&&$('sheet').dataset.screen==='speak'&&!document.hidden&&$('panel')?.dataset.voiceTyping!=='true'&&voiceSilenceRetries<4){
   voiceActive=false;voiceSilenceRetries++;
   const question=$('speakQuestion')?.textContent;
-  voiceFollowup(question||rcopy('Didn’t catch that. Say your reminder, or say cancel.','समझ नहीं आया। अपना रिमाइंडर बोलें, या रद्द कहें।'),voiceReplyTag||db.settings.language||'en-IN');
+  const missed=/missed|couldn’t hear|didn’t hear/i.test(status);
+  if(missed&&question){
+   const repeat=rcopy('I didn’t get the full reply. ','पूरा जवाब सुनाई नहीं दिया। ');
+   bubble(repeat.trim());
+   voiceFollowup(repeat+question,voiceReplyTag||db.settings.language||'en-IN');
+  }else voiceFollowup(question||rcopy('Didn’t catch that. Say your reminder, or say cancel.','समझ नहीं आया। अपना रिमाइंडर बोलें, या रद्द कहें।'),voiceReplyTag||db.settings.language||'en-IN');
  }else {
   const message=rcopy('Tap to speak again.','फिर बोलने के लिए माइक दबाएँ।');
   if(spokenSession&&focusedSpeak())pauseSpeakInterface(message);
@@ -942,7 +1226,7 @@ window.plannerVoiceSessionPartial=value=>{
 window.plannerVoiceSessionResult=(value,tag,detected)=>{
  if(!voiceActive||$('sheet').dataset.screen!=='speak'||typeof value!=='string'||!value.trim()||!voiceContextValid())return;
  const reply=db.settings.inputAuto?transcriptReply(value,tag,detected):tag;
- const parts=splitSpokenBatch(value);
+ const parts=regionalBatchParts(value,reply)?.parts||splitSpokenBatch(value);
  if(parts.length<2){
   const joined=value.replace(/\s+/g,' ').trim();
   const clocks=(hindiHourDigits(standardPeriods(asWords(joined))).match(/(?:\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|बजे|bajey?))(?![\p{L}\p{M}])/giu)||[]).length;
@@ -976,13 +1260,13 @@ function applyVoiceTranscript(value,activeTag){
  const input=$('commandInput');
  const speechLang=activeTag.split('-')[0];
  const local=regionalLexicon(value,activeTag);
- if(!VOICE_COMMAND_LANGS.has(speechLang)&&!local&&!regionalDraft&&!pendingConfirmation){
+ if(!VOICE_COMMAND_LANGS.has(speechLang)&&!local&&!regionalDraft&&!pendingConfirmation&&!voicePendingBatch){
   if(spokenSession){voiceFollowup(rcopy('Please say the task and time clearly.','कृपया काम और समय साफ़ बोलें।'),activeTag);return;}
   if(input){input.value=value;showSpeakTyping();}
   const label=$('micStatus');if(label)label.textContent=rcopy('Check the text, or add the reminder manually.','टेक्स्ट जाँचें या रिमाइंडर खुद जोड़ें।');
   return;
  }
- if(local&&!regionalDraft){
+ if(local&&!regionalDraft&&!pendingConfirmation&&!voicePendingBatch){
   const f=parseRegionalSlots(value,REGIONAL_VOICE[local]);
   if(!f.date&&f.hour===null&&!f.period&&!f.hadCommand){
    if(spokenSession){voiceFollowup(rcopy('Please say the task and time clearly.','कृपया काम और समय साफ़ बोलें।'),activeTag);return;}
@@ -1326,7 +1610,7 @@ if(isPreview){
  const previewGroup={id:'sample-family',label:'Sharma family',owner:true};
  const previewFamily=(tag,action)=>queueMicrotask(()=>familyResult(tag,{data:({list_groups:[previewGroup],list_tasks:sampleShared,members:samplePeople,task_info:{set_by:'Riya Sharma'},invite:{token:'Preview only'}})[action]??{ok:true}},null));
  let previewVoiceBatch=[];
- window.RemindNative={state:()=>JSON.stringify(d),accountInfo:()=>JSON.stringify({configured:true,signedIn:false,googleEnabled:false}),familyConfigured:()=>true,familyCall:previewFamily,liveEnabled:()=>true,liveStop:()=>{},liveStart:kind=>queueMicrotask(()=>{nativeLiveEvent("listening","","Preview · no microphone");nativeLiveEvent("text","input",kind==="interpret"?"कल शाम मम्मी को फ़ोन करना है।":"Remind me to call Mum tomorrow.");nativeLiveEvent("text","output",kind==="interpret"?"Call Mum tomorrow evening.":"What time should I remind you?");}),reset:()=>{d=seed();undo={};last='';persist()},screen:()=>{},voices:locale=>setTimeout(()=>window.nativeVoiceList(locale,[]),0),speak:()=>{},open:(action,locale)=>{if(action==='speech-stop'&&'speechSynthesis'in window)speechSynthesis.cancel();if(action==='voice')window.plannerVoiceStatus('Browser preview: type a command below. Native mic works in the Android app.');if(action==='batch'){setTimeout(()=>openSheet(()=>assistant('Plan my week')),0)}if(action==='export'){let a=document.createElement('a');a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(d,null,2));a.download='remindai-preview.json';a.click()}},write:(action,input)=>{try{let v=JSON.parse(input),all=[...d.tasks,...d.events],t=all.find(x=>x.id===v.id);if(action==='settings')d.settings=v;else if(action==='profileDetails')d.profileDetails={name:v.name,phone:v.phone,country:v.country};else if(action==='save'){if(!v.title?.trim()||!v.date||!v.time)return 'Choose a name, date and time.';if(!v.event&&new Date(v.date+'T'+v.time)<=new Date())return 'Choose a future date and time.';let arr=v.event?d.events:d.tasks,item={...v,id:v.id||uid(),done:false,status:'pending'};delete item.event;let at=arr.findIndex(x=>x.id===item.id);if(at>=0)arr[at]=item;else arr.push(item);if(v.assistant)last=item.id;}else if(action==='saveManualBatch'||action==='saveVoiceBatch'){const rows=v.rows;const error=manualBatchValidation(rows,d.tasks);if(error)return error;if(action==='saveVoiceBatch'&&(rows.length>6||v.owner!==voiceOwnerKey()))return 'Check account and batch.';const items=rows.map(r=>({...r,id:uid(),done:false,status:'pending',priority:action==='saveVoiceBatch'?r.priority:'medium',category:'Personal',repeat:action==='saveVoiceBatch'?r.repeat:'none'}));d.tasks.push(...items);if(action==='saveVoiceBatch')previewVoiceBatch=items.map(x=>x.id);d.lastSavedAlerts=[];}else if(action==='undoVoiceBatch'){if(!previewVoiceBatch.length)return 'Nothing to undo.';d.tasks=d.tasks.filter(x=>!previewVoiceBatch.includes(x.id));previewVoiceBatch=[];}else if(action==='delete'){d.tasks=d.tasks.filter(x=>x.id!==v.id);d.events=d.events.filter(x=>x.id!==v.id)}else if(action==='done'){if(!t)return 'Task not found.';undo[t.id]={...t};t.done=true;t.status='done'}else if(action==='undoDone'){if(!t||!undo[t.id])return 'Nothing to undo.';Object.assign(t,undo[t.id]);delete undo[t.id]}else if(action==='undoAssistant'){d.tasks=d.tasks.filter(x=>x.id!==last);last=''}else if(action==='saveChecklist'){d.checklists.push({id:uid(),title:v.title,steps:v.steps.map(text=>({text,done:false}))})}else if(action==='toggleChecklist'){let step=d.checklists.find(x=>x.id===v.checklist)?.steps[v.index];if(step)step.done=!step.done}else if(action==='deleteChecklist')d.checklists=d.checklists.filter(x=>x.id!==v.checklist);else return 'Not available in browser preview.';persist();return ''}catch{return 'Could not save this preview change.'}},plan:phrase=>{let q=phrase.toLowerCase(),m=q.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:baje)?/),date=/tomorrow|kal|कल/.test(q)?days(1):days(0);if(/today.*tasks|today.*plan|aaj.*task|आज.*काम/.test(q))return JSON.stringify({kind:'today'});if(/week.*tasks|tasks.*week/.test(q))return JSON.stringify({kind:'week'});if(/plan|revision/.test(q)&&!/remind|yaad/.test(q))return JSON.stringify({kind:'plan',title:phrase,question:'Preview checklist; review before saving.',steps:['Define the goal','Break work into smaller tasks','Choose a time for each task','Review your progress']});if(m){let h=+m[1],min=m[2]||'00',amp=m[3]||(/shaam|evening|raat/.test(q)?'pm':/subah|morning/.test(q)?'am':'');let title=phrase.replace(/remind me to|tomorrow|today|kal|aaj|subah|shaam|at|baje|yaad dilana|karna hai/gi,' ').replace(m[0],' ').replace(/\s+/g,' ').trim()||'New reminder';const ft=x=>String(x).padStart(2,'0')+':'+min;if(!amp&&h>=1&&h<=12)return JSON.stringify({kind:'clarify',title,date,question:'Morning or evening?',choices:[ft(h%12),ft(h%12+12)]});if(amp)h=h%12+(amp==='pm'?12:0);return JSON.stringify({kind:'manual',title,date,time:ft(h),question:'Review this reminder before saving.'})}return JSON.stringify({kind:'manual',title:phrase,date,question:'Choose the date and time.'})}};
+ window.RemindNative={state:()=>JSON.stringify(d),accountInfo:()=>JSON.stringify({configured:true,signedIn:false,googleEnabled:false}),familyConfigured:()=>true,familyCall:previewFamily,liveEnabled:()=>true,liveStop:()=>{},liveStart:kind=>queueMicrotask(()=>{nativeLiveEvent("listening","","Preview · no microphone");nativeLiveEvent("text","input",kind==="interpret"?"कल शाम मम्मी को फ़ोन करना है।":"Remind me to call Mum tomorrow.");nativeLiveEvent("text","output",kind==="interpret"?"Call Mum tomorrow evening.":"What time should I remind you?");}),reset:()=>{d=seed();undo={};last='';persist()},screen:()=>{},voices:locale=>setTimeout(()=>window.nativeVoiceList(locale,[]),0),speak:()=>{},open:(action,locale)=>{if(action==='speech-stop'&&'speechSynthesis'in window)speechSynthesis.cancel();if(action==='voice')window.plannerVoiceStatus('Browser preview: type a command below. Native mic works in the Android app.');if(action==='batch'){setTimeout(()=>openSheet(()=>assistant('Plan my week')),0)}if(action==='export'){let a=document.createElement('a');a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(d,null,2));a.download='remindai-preview.json';a.click()}},write:(action,input)=>{try{let v=JSON.parse(input),all=[...d.tasks,...d.events],t=all.find(x=>x.id===v.id);if(action==='settings')d.settings=v;else if(action==='profileDetails')d.profileDetails={name:v.name,phone:v.phone,country:v.country};else if(action==='save'){if(!v.title?.trim()||!v.date||!v.time)return 'Choose a name, date and time.';if(!v.event&&new Date(v.date+'T'+v.time)<=new Date())return 'Choose a future date and time.';let arr=v.event?d.events:d.tasks,item={...v,id:v.id||uid(),done:false,status:'pending'};delete item.event;let at=arr.findIndex(x=>x.id===item.id);if(at>=0)arr[at]=item;else arr.push(item);if(v.assistant)last=item.id;}else if(action==='saveManualBatch'||action==='saveVoiceBatch'){const rows=v.rows;const error=manualBatchValidation(rows,d.tasks);if(error)return error;if(action==='saveVoiceBatch'&&(rows.length>6||v.owner!==voiceOwnerKey()))return 'Check account and batch.';const items=rows.map(r=>({...r,id:uid(),done:false,status:'pending',priority:action==='saveVoiceBatch'?r.priority:'medium',category:r.category||'Personal',repeat:action==='saveVoiceBatch'?r.repeat:'none'}));d.tasks.push(...items);if(action==='saveVoiceBatch')previewVoiceBatch=items.map(x=>x.id);d.lastSavedAlerts=[];}else if(action==='undoVoiceBatch'){if(!previewVoiceBatch.length)return 'Nothing to undo.';d.tasks=d.tasks.filter(x=>!previewVoiceBatch.includes(x.id));previewVoiceBatch=[];}else if(action==='delete'){d.tasks=d.tasks.filter(x=>x.id!==v.id);d.events=d.events.filter(x=>x.id!==v.id)}else if(action==='done'){if(!t)return 'Task not found.';undo[t.id]={...t};t.done=true;t.status='done'}else if(action==='undoDone'){if(!t||!undo[t.id])return 'Nothing to undo.';Object.assign(t,undo[t.id]);delete undo[t.id]}else if(action==='undoAssistant'){d.tasks=d.tasks.filter(x=>x.id!==last);last=''}else if(action==='saveChecklist'){d.checklists.push({id:uid(),title:v.title,steps:v.steps.map(text=>({text,done:false}))})}else if(action==='toggleChecklist'){let step=d.checklists.find(x=>x.id===v.checklist)?.steps[v.index];if(step)step.done=!step.done}else if(action==='deleteChecklist')d.checklists=d.checklists.filter(x=>x.id!==v.checklist);else return 'Not available in browser preview.';persist();return ''}catch{return 'Could not save this preview change.'}},plan:phrase=>{let q=phrase.toLowerCase(),m=q.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:baje)?/),date=/tomorrow|kal|कल/.test(q)?days(1):days(0);if(/today.*tasks|today.*plan|aaj.*task|आज.*काम/.test(q))return JSON.stringify({kind:'today'});if(/week.*tasks|tasks.*week/.test(q))return JSON.stringify({kind:'week'});if(/plan|revision/.test(q)&&!/remind|yaad/.test(q))return JSON.stringify({kind:'plan',title:phrase,question:'Preview checklist; review before saving.',steps:['Define the goal','Break work into smaller tasks','Choose a time for each task','Review your progress']});if(m){let h=+m[1],min=m[2]||'00',amp=m[3]||(/shaam|evening|raat/.test(q)?'pm':/subah|morning/.test(q)?'am':'');let title=phrase.replace(/remind me to|tomorrow|today|kal|aaj|subah|shaam|at|baje|yaad dilana|karna hai/gi,' ').replace(m[0],' ').replace(/\s+/g,' ').trim()||'New reminder';const ft=x=>String(x).padStart(2,'0')+':'+min;if(!amp&&h>=1&&h<=12)return JSON.stringify({kind:'clarify',title,date,question:'Morning or evening?',choices:[ft(h%12),ft(h%12+12)]});if(amp)h=h%12+(amp==='pm'?12:0);return JSON.stringify({kind:'manual',title,date,time:ft(h),question:'Review this reminder before saving.'})}return JSON.stringify({kind:'manual',title:phrase,date,question:'Choose the date and time.'})}};
 }
 
 

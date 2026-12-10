@@ -203,19 +203,23 @@ public final class ReminderStore extends SQLiteOpenHelper {
         return addVoiceBatch(expectedOwner,titles,times,notes,zone,repeats,priorities,java.util.Collections.nCopies(titles.size(),PersonalAlarmMetadata.defaults()),active);
     }
     public List<Long> addVoiceBatch(String expectedOwner,List<String> titles,List<Long> times,List<String> notes,String zone,List<String> repeats,List<String> priorities,List<PersonalAlarmMetadata> alarms,java.util.function.BooleanSupplier active){
+        return addVoiceBatch(expectedOwner,titles,times,notes,zone,repeats,priorities,alarms,
+            titles==null?null:java.util.Collections.nCopies(titles.size(),"Personal"),active);
+    }
+    public List<Long> addVoiceBatch(String expectedOwner,List<String> titles,List<Long> times,List<String> notes,String zone,List<String> repeats,List<String> priorities,List<PersonalAlarmMetadata> alarms,List<String> categories,java.util.function.BooleanSupplier active){
         requireVoiceSession(expectedOwner,active);
         if(alarms==null||titles==null||alarms.size()!=titles.size())throw new IllegalArgumentException("Invalid alarm preferences");
-        com.pingmee.app.feature.voice.VoiceBatchRules.validateStorage(titles,times,notes,zone,repeats,priorities,System.currentTimeMillis());
+        com.pingmee.app.feature.voice.VoiceBatchRules.validateStorage(titles,times,notes,zone,repeats,priorities,categories,System.currentTimeMillis());
         SQLiteDatabase sql=getWritableDatabase();List<Long> ids=new ArrayList<>();
         sql.beginTransaction();
         try{
             java.util.HashSet<String> keys=new java.util.HashSet<>();
-            for(Reminder prior:voiceSnapshot(expectedOwner))if(!"done".equals(prior.state()))keys.add(com.pingmee.app.feature.voice.VoiceBatchRules.key(prior.due(),prior.title()));
+            for(Reminder prior:voiceSnapshot(expectedOwner))if(!"done".equals(prior.state()))keys.add(com.pingmee.app.feature.reminder.model.ReminderOrder.key(prior.due(),prior.title(),prior.category));
             for(int i=0;i<titles.size();i++){
                 requireVoiceSession(expectedOwner,active);
                 long at=times.get(i);
-                if(!keys.add(com.pingmee.app.feature.voice.VoiceBatchRules.key(at,titles.get(i))))throw new IllegalArgumentException("Duplicate reminder");
-                ids.add(addOwned(expectedOwner,titles.get(i).strip(),at,at,repeats.get(i),zone,priorities.get(i),"Personal","",0,notes.get(i),alarms.get(i)));
+                if(!keys.add(com.pingmee.app.feature.reminder.model.ReminderOrder.key(at,titles.get(i),categories.get(i))))throw new IllegalArgumentException("Duplicate reminder");
+                ids.add(addOwned(expectedOwner,titles.get(i).strip(),at,at,repeats.get(i),zone,priorities.get(i),com.pingmee.app.feature.reminder.model.ReminderOrder.category(categories.get(i)),"",0,notes.get(i),alarms.get(i)));
             }
             requireVoiceSession(expectedOwner,active);sql.setTransactionSuccessful();
         }finally{sql.endTransaction();}
@@ -234,8 +238,8 @@ public final class ReminderStore extends SQLiteOpenHelper {
         SQLiteDatabase sql=getWritableDatabase();long id;
         sql.beginTransaction();
         try{
-            String key=com.pingmee.app.feature.voice.VoiceBatchRules.key(due,title);
-            for(Reminder prior:voiceSnapshot(expectedOwner))if(!"done".equals(prior.state())&&key.equals(com.pingmee.app.feature.voice.VoiceBatchRules.key(prior.due(),prior.title())))throw new IllegalArgumentException("Duplicate reminder");
+            String key=com.pingmee.app.feature.reminder.model.ReminderOrder.key(due,title,category);
+            for(Reminder prior:voiceSnapshot(expectedOwner))if(!"done".equals(prior.state())&&key.equals(com.pingmee.app.feature.reminder.model.ReminderOrder.key(prior.due(),prior.title(),prior.category)))throw new IllegalArgumentException("Duplicate reminder");
             requireVoiceSession(expectedOwner,active);
             id=addOwned(expectedOwner,title,due,anchor,repeat,zone,priority,category,eventType,advanceDays,notes,alarm);
             requireVoiceSession(expectedOwner,active);sql.setTransactionSuccessful();

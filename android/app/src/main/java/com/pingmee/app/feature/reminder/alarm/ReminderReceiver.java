@@ -29,25 +29,19 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 android.util.Log.d("PingMeeAlerts","Android delivered reminder broadcast");
                 AlertDiagnostics.record(c,"fired",r.due());
                 if(System.currentTimeMillis()+1000L<r.due()){AlertEngine.schedule(c,r);return;}
-                if(AlertEngine.allowedFor(c,r)){
-                    if(db.transition(r,"notified"))try{
-                        if(!r.eventType.isEmpty()&&!r.repeat.equals("Once")){
-                            ReminderStore.Reminder emitted=db.get(r.id());
-                            if(emitted!=null&&emitted.rev()==r.rev()&&AlertEngine.advance(c,db,emitted))AlertEngine.notify(c,r);
-                        }else {
-                            AlertEngine.notify(c,r);
-                            if(!r.repeat.equals("Once"))AlertEngine.scheduleAt(c,r,AlertEngine.nextAfter(r,r.due()));
-                        }
-                    }
-                    catch(SecurityException ignored){
-                        AlertEngine.deliveryFailed(c,db,r);
-                    }
-                }else {
-                    AlertDiagnostics.record(c,"blocked",r.due());
-                    if(r.repeat.equals("Once")){
-                        if(db.transition(r,"missed"))AlertEngine.clear(c,r.id());
-                    }else AlertEngine.advance(c,db,r);
-                }
+                if(!r.eventType.isEmpty()){deliver(c,db,r,true);return;}
+                // Android may dispatch same-time broadcasts in either order. Drain only this
+                // owner's exact pending slot so the health task gets first claim on the pop-up.
+                final long due=r.due();
+                final long trigger=r.id();
+                final String owner=r.owner;
+                var sameSlot=new java.util.ArrayList<ReminderStore.Reminder>();
+                for(var task:db.all())if(owner.equals(task.owner)&&task.eventType.isEmpty()&&"pending".equals(task.state())&&task.due()==due) sameSlot.add(task);
+                if(sameSlot.stream().noneMatch(task->task.id()==trigger))return;
+                sameSlot.sort(java.util.Comparator.comparingInt((ReminderStore.Reminder task)->
+                    com.pingmee.app.feature.reminder.model.ReminderOrder.rank(task.category,task.priority)).thenComparingLong(ReminderStore.Reminder::id));
+                boolean free=true;
+                for(var task:sameSlot)if(deliver(c,db,task,free))free=false;
             }else if(r.state().equals("notified")&&AlertEngine.DONE.equals(action)){
                 long now=System.currentTimeMillis();long next="Once".equals(r.repeat)?r.due():AlertEngine.nextAfter(r,Math.max(r.due(),now));
                 if(db.completeExplicit(r,i.getStringExtra("ws08_binding"),next,now)){AlertEngine.clear(c,r.id());if(!"Once".equals(r.repeat))AlertEngine.schedule(c,db.get(r.id()));}
@@ -58,4 +52,25 @@ public final class ReminderReceiver extends BroadcastReceiver {
             }
         }
     }
+    private static boolean deliver(Context c,ReminderStore db,ReminderStore.Reminder r,boolean fullScreenSlot){
+        if(AlertEngine.allowedFor(c,r)){
+            if(db.transition(r,"notified"))try{
+                if(!r.eventType.isEmpty()&&!r.repeat.equals("Once")){
+                    var emitted=db.get(r.id());
+                    if(emitted!=null&&emitted.rev()==r.rev()&&AlertEngine.advance(c,db,emitted))return AlertEngine.post(c,r,fullScreenSlot);
+                }else {
+                    boolean used=AlertEngine.post(c,r,fullScreenSlot);
+                    if(!r.repeat.equals("Once"))AlertEngine.scheduleAt(c,r,AlertEngine.nextAfter(r,r.due()));
+                    return used;
+                }
+            }catch(SecurityException denied){AlertEngine.deliveryFailed(c,db,r);}
+        }else {
+            AlertDiagnostics.record(c,"blocked",r.due());
+            if(r.repeat.equals("Once")){
+                if(db.transition(r,"missed"))AlertEngine.clear(c,r.id());
+            }else AlertEngine.advance(c,db,r);
+        }
+        return false;
+    }
+
 }

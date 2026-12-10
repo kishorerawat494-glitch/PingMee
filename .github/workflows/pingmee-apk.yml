@@ -1,9 +1,6 @@
 name: PingMee APK
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/pingmee-apk.yml']
   workflow_dispatch:
     inputs:
       build_type:
@@ -24,10 +21,6 @@ concurrency:
 
 jobs:
   build:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.event.before == '2224a31d2cb88cd78cc8875c247a8aa3eac66199' &&
-      github.event.head_commit.message == 'Run signed PingMee Build 107 once')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -50,10 +43,10 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
       - name: Build APK without release secrets
-        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'qa'
+        if: inputs.build_type == 'qa'
         run: bash scripts/ci-build-apk.sh
       - name: Build signed release APK
-        if: github.event_name == 'push' || inputs.build_type == 'release'
+        if: inputs.build_type == 'release'
         env:
           PINGMEE_KEYSTORE_B64: ${{ secrets.PINGMEE_KEYSTORE_B64 }}
           PINGMEE_STORE_PASSWORD: ${{ secrets.PINGMEE_STORE_PASSWORD }}

@@ -17,7 +17,7 @@ public final class PersonalReminderOutbox {
         if(owner==null||!UUID.fromString(owner).toString().equals(owner))throw new IllegalArgumentException("Account required");
         this.store=store;this.owner=owner;this.stillCurrent=stillCurrent;
     }
-    static final String NEXT="SELECT q.seq,q.cloud_id,q.mutation_id,q.operation,q.base_revision,q.title,q.due,q.state,q.repeat_rule,q.anchor,q.zone,q.priority,q.category,q.event_type,q.advance_days,q.notes,q.attempts,q.alarm_mode,q.alarm_voice,q.alarm_spoken_type,q.alarm_full_screen,q.alarm_followup_at,q.snoozed_until FROM personal_reminder_outbox q WHERE q.owner=? AND q.conflict=0 AND q.retry_after<=? AND NOT EXISTS(SELECT 1 FROM personal_reminder_outbox p WHERE p.owner=q.owner AND p.cloud_id=q.cloud_id AND p.seq<q.seq) ORDER BY q.seq LIMIT 1";
+    static final String NEXT="SELECT q.seq,q.cloud_id,q.mutation_id,q.operation,q.base_revision,q.title,q.due,q.state,q.repeat_rule,q.anchor,q.zone,q.priority,q.category,q.event_type,q.advance_days,q.notes,q.attempts,q.alarm_mode,q.alarm_voice,q.alarm_spoken_type,q.alarm_full_screen,q.alarm_followup_at,q.snoozed_until,q.language,q.announcement_text FROM personal_reminder_outbox q WHERE q.owner=? AND q.conflict=0 AND q.retry_after<=? AND NOT EXISTS(SELECT 1 FROM personal_reminder_outbox p WHERE p.owner=q.owner AND p.cloud_id=q.cloud_id AND p.seq<q.seq) ORDER BY q.seq LIMIT 1";
     static final String HEAD="SELECT 1 FROM personal_reminder_outbox q WHERE q.owner=? AND q.seq=? AND q.cloud_id=? AND q.mutation_id=? AND q.base_revision=? AND q.conflict=0 AND NOT EXISTS(SELECT 1 FROM personal_reminder_outbox p WHERE p.owner=q.owner AND p.cloud_id=q.cloud_id AND p.seq<q.seq)";
     static final String DELETE_HEAD="DELETE FROM personal_reminder_outbox WHERE owner=? AND seq=? AND cloud_id=? AND mutation_id=? AND base_revision=?";
     static final String REBASE_NEXT="UPDATE personal_reminder_outbox SET base_revision=? WHERE owner=? AND cloud_id=? AND seq=(SELECT min(seq) FROM personal_reminder_outbox WHERE owner=? AND cloud_id=?)";
@@ -34,6 +34,7 @@ public final class PersonalReminderOutbox {
             if(!c.moveToFirst()||!stillCurrent.getAsBoolean())return null;
             JSONObject task=null;
             if("save".equals(c.getString(3)))task=new JSONObject().put("title",c.getString(5)).put("due",c.getLong(6)).put("state",c.getString(7)).put("repeat",c.getString(8)).put("anchor",c.getLong(9)).put("zone",c.getString(10)).put("priority",c.getString(11)).put("category",c.getString(12)).put("event",c.getString(13)).put("advance",c.getInt(14)).put("notes",c.getString(15)).put("alarm",new JSONObject().put("mode",c.getInt(17)!=0).put("voice",c.getInt(18)!=0).put("spoken_type",c.getInt(19)!=0).put("full_screen",c.getInt(20)!=0).put("followup_at",c.getLong(21)).put("snoozed_until",c.getLong(22)));
+            if(task!=null&&!c.getString(24).isEmpty())task.put("language",c.getString(23)).put("announcement_text",c.getString(24));
             return new Mutation(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4),task,c.getInt(16));
         }
     }

@@ -4,4 +4,4 @@ import { liveQuota } from "../pingmee-gemini-live/quota.mjs";
 
 const env = (name: string) => Deno.env.get(name);
 
-Deno.serve(createSessionHandler({ env, quota: liveQuota(env) }));
+Deno.serve(createSessionHandler({ env, allowBlocking: true, quota: liveQuota(env) }));

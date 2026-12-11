@@ -26,7 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val presets = listOf(15, 25, 45, 60)
+private val presets = listOf(15, 25, 45)
 private val focusCategories = listOf("Work" to R.string.pm_work, "Study" to R.string.pm_study,
     "Coding" to R.string.pm_focus_coding, "Reading" to R.string.pm_focus_reading, "Calm" to R.string.pm_focus_calm)
 
@@ -104,10 +104,7 @@ private val focusCategories = listOf("Work" to R.string.pm_work, "Study" to R.st
     val history = remember(snapshot?.history) { snapshot?.history.orEmpty().sortedByDescending { it.finishedAt } }
     val stateReady = snapshot != null && error == null
     val clockAvailable = clock.boot != null
-    Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.pm_focus_title)) },
-            navigationIcon = { TextButton(onClick = back) { Text(stringResource(R.string.pm_back)) } })
-    }) { padding ->
+    Scaffold(topBar = { UtilityReviewHeader(R.string.pm_focus_title, R.drawable.pm_nav_focus, back) }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (repository == null) item { Text(stringResource(R.string.pm_focus_sign_in)) }
@@ -119,50 +116,10 @@ private val focusCategories = listOf("Work" to R.string.pm_work, "Study" to R.st
                 }
             } }
             if (stateReady) {
-                item {
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            val duration = run?.durationMs ?: minutes * 60_000L
-                            val left = run?.remaining(clock) ?: duration
-                            val seconds = (left + 999L) / 1_000L
-                            CircularProgressIndicator(progress = { (left.toDouble() / duration).toFloat() },
-                                modifier = Modifier.size(44.dp))
-                            Text(stringResource(R.string.pm_focus_countdown,
-                                integers.format(seconds / 60), secondsFormat.format(seconds % 60)),
-                                style = MaterialTheme.typography.displayMedium)
-                            Text(stringResource(when {
-                                run == null -> R.string.pm_ready
-                                run.running -> R.string.pm_focus_running
-                                else -> R.string.pm_focus_paused
-                            }))
-                            if (run != null) Text(focusCategoryLabel(run.category))
-                            if (!clockAvailable && run?.running != true) Text(stringResource(R.string.pm_focus_clock_unavailable))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(enabled = !busy && (clockAvailable || run?.running == true),
-                                    onClick = { act(when {
-                                        run == null -> FocusAction.START
-                                        run.running -> FocusAction.PAUSE
-                                        else -> FocusAction.RESUME
-                                    }) }) {
-                                    Text(stringResource(when {
-                                        run == null -> R.string.pm_focus_start
-                                        run.running -> R.string.pm_focus_pause
-                                        else -> R.string.pm_focus_resume
-                                    }))
-                                }
-                                OutlinedButton(enabled = run != null && !busy, onClick = { act(FocusAction.RESET) }) {
-                                    Text(stringResource(R.string.pm_focus_reset))
-                                }
-                            }
-                        }
-                    }
-                }
                 if (run == null) {
-                    items(presets.chunked(2)) { row ->
+                    item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { preset ->
+                            presets.forEach { preset ->
                                 FilterChip(selected = minutes == preset, enabled = !busy,
                                     onClick = { minutes = preset }, modifier = Modifier.weight(1f),
                                     label = { Text(stringResource(R.string.pm_focus_minutes, integers.format(preset))) })
@@ -184,6 +141,51 @@ private val focusCategories = listOf("Work" to R.string.pm_work, "Study" to R.st
                                         DropdownMenuItem(text = { Text(stringResource(res)) },
                                             onClick = { category = value; categoriesOpen = false })
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    UtilityReviewCard {
+                        Column(Modifier.fillMaxWidth().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val duration = run?.durationMs ?: minutes * 60_000L
+                            val left = run?.remaining(clock) ?: duration
+                            val seconds = (left + 999L) / 1_000L
+                            Box(Modifier.size(184.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(progress = { (left.toDouble() / duration).toFloat().coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxSize(), strokeWidth = 9.dp,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(stringResource(R.string.pm_focus_countdown,
+                                        integers.format(seconds / 60), secondsFormat.format(seconds % 60)),
+                                        fontFamily = homeTitle, style = MaterialTheme.typography.displayMedium)
+                                    Text(stringResource(when {
+                                        run == null -> R.string.pm_ready
+                                        run.running -> R.string.pm_focus_running
+                                        else -> R.string.pm_focus_paused
+                                    }))
+                                }
+                            }
+                            if (run != null) Text(focusCategoryLabel(run.category))
+                            if (!clockAvailable && run?.running != true) Text(stringResource(R.string.pm_focus_clock_unavailable))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = !busy && (clockAvailable || run?.running == true),
+                                    onClick = { act(when {
+                                        run == null -> FocusAction.START
+                                        run.running -> FocusAction.PAUSE
+                                        else -> FocusAction.RESUME
+                                    }) }) {
+                                    Text(stringResource(when {
+                                        run == null -> R.string.pm_focus_start
+                                        run.running -> R.string.pm_focus_pause
+                                        else -> R.string.pm_focus_resume
+                                    }))
+                                }
+                                OutlinedButton(enabled = run != null && !busy, onClick = { act(FocusAction.RESET) }) {
+                                    Text(stringResource(R.string.pm_focus_reset))
                                 }
                             }
                         }

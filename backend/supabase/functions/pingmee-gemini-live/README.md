@@ -4,7 +4,7 @@ This endpoint issues only a short-lived, single-use Gemini Live token. The
 device connects directly to Google for live 16 kHz PCM16 input / 24 kHz PCM16
 output; this Edge Function receives no audio and writes no reminders.
 
-- Reminder mode requires `protocol: "structured-v1"` and owner, timezone,
+- Reminder mode requires an explicit protocol and owner, timezone,
   current_datetime, and locale. There is no legacy reminder path or device-side
   substitute for this protocol. Talk is read-only; Translate remains a separate
   mode/model, with no reminder-mutation tools.
@@ -48,3 +48,9 @@ The installed Build 105 cannot use this strict reminder contract. Do not
 replace its production endpoint without a coordinated client update and
 staging verification. This setup does not change the existing text assistant's
 quota RPC.
+
+
+### Coordinated blocking rollout
+- The versioned v2 endpoint accepts `structured-v2` with `MINIMAL`, `AUDIO`, and all three tools marked `BLOCKING`. The new Android client validates that contract. Existing installed `structured-v1` clients retain their prior tool behavior. The unversioned entry point does not accept `structured-v2`.
+- Deploy the compatible v2 endpoint to staging before using the new client against it. Do not overwrite the unversioned endpoint. No new SQL is required for this change; the existing begin/settle RPC requirement remains.
+- Use the Android alarm delivery result to distinguish an exact registration, an inexact fallback, and an unconfirmed schedule. A committed write is not proof that an alarm fired. Structured provider PCM remains muted; locally validated confirmation remains the release default until provider playback is separately evaluated on device.

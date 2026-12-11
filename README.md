@@ -25,7 +25,7 @@ PingMee/
 
 ## Local native debug build
 
-Use JDK 17, Android SDK platform 36 and Build Tools 35.0.0:
+Use JDK 17, Android SDK platform 36 and Build Tools 36.0.0:
 
 ```bash
 cd android
@@ -37,3 +37,6 @@ All Android variants use native Compose. Neither debug nor release packages HTML
 ## Versioning & Release Build
 - Version is managed in `android/version.properties` (`VERSION_CODE`, `VERSION_NAME`).
 - Bump version: `./gradlew bumpVersion` (in `android/`), then build release: `./gradlew assembleRelease` (outputs `PingMee_<VERSION_NAME>_build<VERSION_CODE>_release.apk`).
+
+- Official APK/AAB signing in CI runs `:app:testDebugUnitTest` and `:app:lintVitalRelease` before packaging and signing. If either fails, no release is signed.
+- CI uploads the matching R8 mapping and its checksum next to the release artifact. Keep a private copy with each distributed release and use that mapping to deobfuscate its crash reports.

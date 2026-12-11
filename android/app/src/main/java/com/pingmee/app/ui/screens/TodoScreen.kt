@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
+import java.text.NumberFormat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.R
 import com.pingmee.app.ui.NativeRoot
@@ -22,11 +24,14 @@ import com.pingmee.app.ui.data.TodoItem
     val status by model.todos.collectAsStateWithLifecycle()
     var text by remember { mutableStateOf("") }
     var remove by remember { mutableStateOf<TodoItem?>(null) }
+    var showDone by remember { mutableStateOf(false) }
+    val locale = LocalConfiguration.current.locales[0]
+    val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val screen=status.takeIf{it.scope==scope}
     LaunchedEffect(scope){model.loadTodos(scope)}
-    Scaffold(topBar={TopAppBar(title={Text(stringResource(R.string.pm_todo_list))},navigationIcon={
-        TextButton(onClick=back){Text(stringResource(R.string.pm_back))}
-    })}){padding->
+    Scaffold(containerColor=MaterialTheme.colorScheme.background, topBar={
+        UtilityReviewHeader(R.string.pm_todo_list, R.drawable.pm_nav_todos, back)
+    }){padding->
         Column(Modifier.padding(padding).fillMaxSize().imePadding().padding(horizontal=16.dp),
             verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(scope==null)Text(stringResource(R.string.pm_utility_sign_in))
@@ -37,15 +42,17 @@ import com.pingmee.app.ui.data.TodoItem
                 TextButton(onClick={model.loadTodos(scope)}){Text(stringResource(R.string.pm_refresh))}
             }
             if(screen!=null&&snapshot!=null&&scope!=null){
-                OutlinedTextField(value=text,onValueChange={if(it.length<=120)text=it},modifier=Modifier.fillMaxWidth(),
-                    singleLine=true,label={Text(stringResource(R.string.pm_task_title))},enabled=!screen.busy)
-                Button(onClick={model.changeTodo(scope,title=text,onApplied={text=""})},enabled=text.isNotBlank()&&!screen.busy){
-                    Text(stringResource(R.string.pm_add_todo))
+                val done = remember(snapshot.rows) { snapshot.rows.count(TodoItem::done) }
+                val open = snapshot.rows.size - done
+                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    FilterChip(!showDone,{showDone=false},label={Text(stringResource(R.string.pm_nav_tasks) + " · " + numbers.format(open))})
+                    FilterChip(showDone,{showDone=true},label={Text(stringResource(R.string.pm_done) + " · " + numbers.format(done))})
                 }
-                if(snapshot.rows.isEmpty())Text(stringResource(R.string.pm_no_todos))
-                LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=16.dp)){
-                    items(snapshot.rows,key={it.id}){row->
-                        OutlinedCard(Modifier.fillMaxWidth()){
+                val shown = remember(snapshot.rows, showDone) { snapshot.rows.filter { it.done == showDone } }
+                LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=12.dp)){
+                    if(shown.isEmpty())item{Text(stringResource(R.string.pm_no_todos))}
+                    items(shown,key={it.id}){row->
+                        UtilityReviewCard {
                             Row(Modifier.fillMaxWidth().padding(end=8.dp),verticalAlignment=Alignment.CenterVertically){
                                 Row(Modifier.weight(1f)
                                     .toggleable(row.done,enabled=!screen.busy,role=Role.Checkbox,onValueChange={model.changeTodo(scope,id=row.id)})
@@ -57,6 +64,21 @@ import com.pingmee.app.ui.data.TodoItem
                             }
                         }
                     }
+                    if(snapshot.rows.isNotEmpty()) item {
+                        UtilityReviewCard {
+                            Column(Modifier.padding(12.dp), verticalArrangement=Arrangement.spacedBy(7.dp)){
+                                Text(stringResource(R.string.pm_done) + " · " + numbers.format(done) + " / " + numbers.format(snapshot.rows.size),
+                                    fontFamily=homeTitle,style=MaterialTheme.typography.titleSmall)
+                                LinearProgressIndicator(progress={done.toFloat()/snapshot.rows.size},modifier=Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(value=text,onValueChange={if(it.length<=120)text=it},modifier=Modifier.fillMaxWidth(),
+                    singleLine=true,label={Text(stringResource(R.string.pm_task_title))},enabled=!screen.busy)
+                Button(onClick={model.changeTodo(scope,title=text,onApplied={text="";showDone=false})},
+                    enabled=text.isNotBlank()&&!screen.busy,modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(R.string.pm_add_todo))
                 }
             }
         }

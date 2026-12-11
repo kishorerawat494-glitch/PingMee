@@ -44,7 +44,7 @@ public final class AlarmMode {
         c.getSystemService(NotificationManager.class).createNotificationChannel(ch);
     }
     public static String channelId(Context c,ReminderStore.Reminder r){
-        if(voiceEnabled(c,r.id()))return AlarmVoice.channel(c,r);
+        if(r.alarm.voice())return AlarmVoice.channel(c,r);
         channel(c);return CHANNEL;
     }
     public static boolean channelEnabled(Context c,ReminderStore.Reminder r){
@@ -72,11 +72,12 @@ public final class AlarmMode {
     public static void rearm(Context c,ReminderStore.Reminder r,long now){
         if(!awaiting(c,r))return;
         // Re-arm only a notified occurrence owned by the active account; late follow-ups may fire promptly.
-        long when=r.alarm.followupAt();if(when>0)try{arm(c,r,Math.max(now+250L,when));}catch(RuntimeException ignored){}
+        long when=r.alarm.followupAt();if(when>now)try{arm(c,r,Math.max(now+250L,when));}catch(RuntimeException ignored){}
     }
     public static boolean isEarly(Context c,ReminderStore.Reminder r,long now){return now+1000L<r.alarm.followupAt();}
     private static void arm(Context c,ReminderStore.Reminder r,long when){
         if(!AlertEngine.allowedFor(c,r))return;
+        AlertEngine.registerFollowup(c,r,()->{
         AlarmManager manager=c.getSystemService(AlarmManager.class);
         PendingIntent pending=AlertEngine.intent(c,REMIND_AGAIN,r.id(),r.rev(),PendingIntent.FLAG_UPDATE_CURRENT);
         if(AlertEngine.exact(c)){
@@ -84,6 +85,7 @@ public final class AlarmMode {
             catch(SecurityException ignored){}
         }
         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,pending);
+        });
     }
     public static void stop(Context c,long id){
         // Follow-up and snooze state is updated transactionally by ReminderStore, not by OS cancellation.
@@ -91,6 +93,7 @@ public final class AlarmMode {
     }
     /** Cancel OS delivery without erasing this reminder’s saved follow-up state. */
     public static void suspend(Context c,long id){
+        AlarmVoice.stop(id);
         PendingIntent pending=AlertEngine.intent(c,REMIND_AGAIN,id,0,PendingIntent.FLAG_NO_CREATE);
         if(pending!=null){c.getSystemService(AlarmManager.class).cancel(pending);pending.cancel();}
     }

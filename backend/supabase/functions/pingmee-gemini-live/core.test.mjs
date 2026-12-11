@@ -8,9 +8,9 @@ const legacy={mode:"reminder",voiceStyle:"Male"};
 const structured={mode:"reminder",protocol:"structured-v1",owner,style:"Female",timezone:"Asia/Kolkata",locale:"hi-IN",
   current_datetime:"2026-12-11T04:25:00+05:30[Asia/Kolkata]"};
 const ok = (name="auth_tokens/ephemeral-unit-test")=>Response.json({name});
-function fixture({account=owner, quota=true, key="backend-test-key", provider=()=>ok(), settleResponse=()=>true}={}) {
+function fixture({account=owner, allowBlocking=false, quota=true, key="backend-test-key", provider=()=>ok(), settleResponse=()=>true}={}) {
   let auth=0,reserved=[],settled=[],out=[],warnings=[];
-  const handler=createSessionHandler({env:n=>n==="GEMINI_API_KEY"?key:undefined,clock,id:()=>reservation,
+  const handler=createSessionHandler({env:n=>n==="GEMINI_API_KEY"?key:undefined,clock,allowBlocking,id:()=>reservation,
     access:{async verifyAccount(){auth++;return account;}},
     quota:{async begin(v,id){reserved.push([v,id]);return quota;},
       async settle(v,id,success){settled.push([v,id,success]);return settleResponse(success, settled.length);}},
@@ -55,6 +55,19 @@ test("structured token single use, short lived, locked to identical setup",async
  assert.equal(r.headers.get("cache-control"),"no-store");
  assert.doesNotMatch(JSON.stringify(data),/backend-test-key|12345678/);
 });
+test("reminder setup redirects off-topic speech and requires a matching commit receipt",async()=>{
+ const r=await fixture().post(structured);
+ assert.equal(r.status,200);
+ const text=(await r.json()).setup.systemInstruction.parts[0].text;
+ assert.match(text,/only for reminders and task planning, not general assistant chat/);
+ assert.match(text,/one short, polite, localized sentence redirecting to reminders; do not call any tool/);
+ assert.match(text,/wait silently for the matching client tool result/);
+ assert.match(text,/Only status "committed" for that tool call authorizes a claim/);
+ assert.match(text,/Status "needs_review" means no mutation was made: ask the user in one short sentence to confirm the details on screen/);
+ assert.match(text,/Never say or imply the task was saved, updated, cancelled, or completed/);
+ assert.match(text,/"awaiting_user", "rejected", "duplicate", "busy", or a missing or unknown status, do not claim mutation success/);
+ assert.match(text,/do not promise exact timing or alarm delivery/);
+});
 test("allow LOW and MEDIUM only for the new structured lifecycle",async()=>{
  for(const thinking_level of ["LOW","MEDIUM"]){
   const r=await fixture().post({...structured,thinking_level});
@@ -67,6 +80,15 @@ test("client clock cannot change relative-date anchor",async()=>{
  const r=await fixture().post({...structured,current_datetime:"2030-01-01T00:00:00+05:30"});
  assert.match((await r.json()).setup.systemInstruction.parts[0].text,/2026-12-11T04:25:00\+05:30/);
 });
+test("reminder setup includes weekday, anchored next occurrence, and safe follow-up clock context",async()=>{
+ const r=await fixture().post({...structured,current_datetime:"2030-01-01T00:00:00+05:30"});
+ const policy=(await r.json()).setup.systemInstruction.parts[0].text;
+ assert.match(policy,/Session local weekday: Friday/);
+ assert.match(policy,/2026-12-11T04:25:00\+05:30/);
+ assert.match(policy,/an undated 02:00 alarm means tomorrow at 02:00/);
+ assert.match(policy,/Never roll forward an explicit date/);
+ assert.match(policy,/device_clock.*never permission/);
+});
 test("translation keeps separate model and validates target",async()=>{
  const r=await fixture().post({mode:"translate",targetLanguage:"ta",voiceStyle:"Female"});
  const data=await r.json();assert.equal(data.model,TRANSLATE_MODEL);
@@ -76,7 +98,9 @@ test("translation keeps separate model and validates target",async()=>{
 });
 test("talk does not expose mutation tools",async()=>{
  const r=await fixture().post({mode:"live"});
- assert.equal((await r.json()).setup.tools,undefined);
+ const {setup}=await r.json();
+ assert.equal(setup.tools,undefined);
+ assert.doesNotMatch(setup.systemInstruction.parts[0].text,/matching client tool result|redirecting to reminders/);
 });
 test("anonymous and mismatched account cannot consume quota or mint",async()=>{
  for(const [account,status] of [[null,401],[other,403]]) {
@@ -176,7 +200,62 @@ test("v2 entrypoint rejects legacy before admission and settles a structured req
   assert.equal(accepted.status,200);
   assert.equal((await accepted.json()).model,LIVE_MODEL);
   assert.deepEqual(calls,[authUrl,rpc+"pingmee_begin_gemini_live",TOKEN_ENDPOINT,rpc+"pingmee_settle_gemini_live"]);
+  calls.length=0;
+  const current=await post({...structured,protocol:"structured-v2"});
+  assert.equal(current.status,200);
+  assert.ok((await current.json()).setup.tools[0].functionDeclarations.every(t=>t.behavior==="BLOCKING"));
+  assert.deepEqual(calls,[authUrl,rpc+"pingmee_begin_gemini_live",TOKEN_ENDPOINT,rpc+"pingmee_settle_gemini_live"]);
  } finally {
   delete globalThis.Deno;
  }
+});
+
+test("v2 blocking setup is server-authorized, MINIMAL-only, and token-locked",async()=>{
+ const v2={...structured,protocol:"structured-v2"};
+ const f=fixture({allowBlocking:true});
+ const r=await f.post(v2),data=await r.json();
+ assert.equal(r.status,200);
+ assert.deepEqual(data.setup.tools[0].functionDeclarations.map(x=>x.behavior),["BLOCKING","BLOCKING","BLOCKING"]);
+ assert.deepEqual(data.setup.generationConfig.responseModalities,["AUDIO"]);
+ assert.equal(data.setup.generationConfig.thinkingConfig.thinkingLevel,"MINIMAL");
+ assert.deepEqual(JSON.parse(f.out[0].init.body).bidiGenerateContentSetup,data.setup);
+ assert.match(data.setup.systemInstruction.parts[0].text,/schedule_pending means the reminder saved but delivery is not confirmed/);
+ for(const level of ["LOW","MEDIUM","HIGH"]){
+  const blocked=fixture({allowBlocking:true});
+  const bad=await blocked.post({...v2,thinking_level:level});
+  assert.equal(bad.status,400);
+  assert.deepEqual(await bad.json(),{error:"invalid_thinking_level"});
+  assert.deepEqual(blocked.out,[]);
+ }
+ const legacyHost=fixture();
+ assert.equal((await legacyHost.post(v2)).status,400);
+ assert.deepEqual(legacyHost.reserved,[]);
+ const oldClient=await f.post(structured);
+ assert.equal(oldClient.status,200);
+ assert.ok((await oldClient.json()).setup.tools[0].functionDeclarations.every(x=>x.behavior==="NON_BLOCKING"));
+});
+
+test("native-script fields are negotiated only within structured-v2", async()=>{
+ const base={...structured,protocol:"structured-v2"};
+ const f=fixture({allowBlocking:true});
+ const active=await f.post({...base,announcement_version:"native-v1"});
+ assert.equal(active.status,200);
+ const data=await active.json();
+ const tools=data.setup.tools[0].functionDeclarations;
+ const task=tools[0].parameters.properties.tasks.items;
+ assert.ok(task.required.includes("announcement_text"));
+ assert.equal(task.properties.announcement_text.minLength,1);
+ assert.equal(task.properties.announcement_text.maxLength,240);
+ assert.match(data.setup.systemInstruction.parts[0].text,/Hindi\/Hinglish announcements use Devanagari/);
+ assert.equal(tools[2].parameters.properties.updated_announcement_text.maxLength,240);
+ assert.ok(!tools[2].parameters.required.includes("updated_announcement_text"));
+ assert.ok(tools[2].parameters.properties.updated_language);
+ assert.deepEqual(JSON.parse(f.out[0].init.body).bidiGenerateContentSetup,data.setup);
+ for(const request of [structured,base]){
+   const old=await f.post(request);
+   assert.equal(old.status,200);
+   assert.ok(!(await old.json()).setup.tools[0].functionDeclarations[0].parameters.properties.tasks.items.properties.announcement_text);
+ }
+ assert.equal((await f.post({...structured,announcement_version:"native-v1"})).status,400);
+ assert.equal((await f.post({...base,announcement_version:"unknown"})).status,400);
 });

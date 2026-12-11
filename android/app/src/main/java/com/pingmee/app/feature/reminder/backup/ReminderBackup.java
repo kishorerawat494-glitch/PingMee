@@ -93,7 +93,7 @@ public final class ReminderBackup {
             if(title.trim().isEmpty()||title.length()>120||notes.length()>1000||due<0||anchor<0||due>253402300799999L||anchor>253402300799999L
                 ||!java.util.Arrays.asList("pending","notified","missed","done").contains(state)||!java.util.Arrays.asList("Once","Daily","Weekly","Monthly","Yearly").contains(repeat)
                 ||!java.util.Arrays.asList("Low","Normal","High","Urgent","Important").contains(priority)||!java.util.Arrays.asList("Personal","Work","Health","Study","Bills","Other").contains(category)
-                ||!java.util.Arrays.asList("","Birthday","Anniversary","Other").contains(event)||!java.util.Arrays.asList(0,1,3,7).contains(advance))throw new IllegalArgumentException();
+                ||!java.util.Arrays.asList("","Event","Birthday","Anniversary","Other").contains(event)||!java.util.Arrays.asList(0,1,3,7).contains(advance))throw new IllegalArgumentException();
             ZoneId.of(zone);
             result.add(new ReminderStore.Reminder(0,title,due,1,state,repeat,anchor,zone,priority,category,event,advance,notes));
         }

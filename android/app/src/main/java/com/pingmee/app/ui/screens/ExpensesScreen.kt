@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -115,8 +116,7 @@ internal fun ExpensesScreen(store: NativeUtilityStore?, back: () -> Unit) = key(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.pm_exp_title)) },
-            navigationIcon = { TextButton(onClick = back) { Text(stringResource(R.string.pm_back)) } }) },
+        topBar = { UtilityReviewHeader(R.string.pm_exp_title, R.drawable.pm_nav_expenses, back) },
         floatingActionButton = {
             if (repo != null && !loading && issue == null) FloatingActionButton(
                 onClick = { show(ExpenseDialog.Edit(null)) },
@@ -158,19 +158,24 @@ internal fun ExpensesScreen(store: NativeUtilityStore?, back: () -> Unit) = key(
                     }
                 }
                 if (monthTotals.isNotEmpty()) item {
-                    ExpenseTotals(stringResource(R.string.pm_exp_month_total), monthTotals, locale)
+                    ExpenseTotals(stringResource(R.string.pm_exp_month_total), monthTotals, locale, featured = true)
                 }
                 (if (active == null) categories else listOf(active)).forEach { name ->
-                    item { ExpenseTotals(name, categoryTotals[name].orEmpty(), locale) }
+                    item { ExpenseTotals(name, categoryTotals[name].orEmpty(), locale, reference = monthTotals) }
                 }
                 if (visible.isEmpty()) item { Text(stringResource(R.string.pm_exp_empty)) }
                 items(visible, key = Expense::id) { row ->
-                    OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(row.title, style = MaterialTheme.typography.titleMedium)
-                            Text(row.category)
-                            Text(ReminderRepository.dateText(context, row.date))
-                            Text(expenseAmountText(row.amount, row.currency, locale))
+                    UtilityReviewCard {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                UtilityReviewIcon(R.drawable.pm_nav_expenses)
+                                Column(Modifier.weight(1f)) {
+                                    Text(row.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(row.category, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text(expenseAmountText(row.amount, row.currency, locale), color = MaterialTheme.colorScheme.primary)
+                            }
+                            Text(ReminderRepository.dateText(context, row.date), style = MaterialTheme.typography.bodySmall)
                             Row {
                                 TextButton(onClick = { show(ExpenseDialog.Edit(row)) }) {
                                     Text(stringResource(R.string.pm_exp_edit))
@@ -211,11 +216,25 @@ internal fun ExpensesScreen(store: NativeUtilityStore?, back: () -> Unit) = key(
 }
 
 @Composable
-private fun ExpenseTotals(title: String, totals: Map<Currency?, BigDecimal>, locale: Locale) {
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            totals.forEach { (currency, total) -> Text(expenseAmountText(total, currency, locale)) }
+private fun ExpenseTotals(
+    title: String, totals: Map<Currency?, BigDecimal>, locale: Locale,
+    featured: Boolean = false, reference: Map<Currency?, BigDecimal> = emptyMap()
+) {
+    val colors = MaterialTheme.colorScheme
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+        containerColor = if (featured) colors.primaryContainer else colors.surface,
+        contentColor = if (featured) colors.onPrimaryContainer else colors.onSurface
+    )) {
+        Column(Modifier.fillMaxWidth().padding(if (featured) 18.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontFamily = homeTitle)
+            totals.forEach { (currency, total) ->
+                Text(expenseAmountText(total, currency, locale), style = if (featured)
+                    MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyMedium)
+                reference[currency]?.takeIf { it.signum() > 0 }?.let { whole ->
+                    val share = total.divide(whole, java.math.MathContext.DECIMAL32).toFloat().coerceIn(0f, 1f)
+                    LinearProgressIndicator(progress = { share }, modifier = Modifier.fillMaxWidth())
+                }
+            }
         }
     }
 }

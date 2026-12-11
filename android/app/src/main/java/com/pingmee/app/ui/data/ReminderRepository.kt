@@ -43,10 +43,11 @@ data class Member(val groupId: String, val id: String, val name: String, val can
 data class RescheduleOffer(val id:Long,val title:String,val currentDue:Long,val fromZone:ZoneId,val proposedDue:Long,
                            val zone:ZoneId,val scheduleVersion:String,val repeat:String)
 data class SharedReminder(val id: String, val taskKey: String, val title: String, val notes: String,
-                          val due: Instant?, val direction: String, val revision: Int, val status:String, val delivery:String, val timezone:ZoneId?)
+                          val due: Instant?, val direction: String, val revision: Int, val status:String, val delivery:String, val timezone:ZoneId?, val scheduleMode:String="")
 data class AppData(val scope: AccountScope, val tasks: List<NativeTask>, val signedIn: Boolean, val configured: Boolean,
                    val email: String, val familyPushAvailable: Boolean, val familyPush: FamilyPushSettings.Status,
-                   val exactAlarms: Boolean, val notifications: Boolean)
+                   val exactAlarms: Boolean, val notifications: Boolean, val profile: ProfileDetails = ProfileDetails(),
+                   val fullScreenAlarms: Boolean = true)
 
 class ReminderRepository(context: Context, private val auth: AuthGateway) {
     private val app = context.applicationContext
@@ -60,9 +61,10 @@ class ReminderRepository(context: Context, private val auth: AuthGateway) {
         val rows = if (current(s)) ReminderStore(app,s.owner,s.binding).use { db ->
             db.all().map { NativeTask(it.id(),it.rev(),it.title(),it.due(),it.state(),it.repeat,ReminderWireRules.storedPriority(it.priority),it.category,it.notes,it.eventType,it.alarm.alarm(),it.anchor,safeZoneId(it.zone),it.advanceDays) }
         } else emptyList()
+        val profile = if (status.optBoolean("signedIn")) ProfileDetails.fromJson(auth.signedInProfileDetails(s.owner,s.binding)) else ProfileDetails()
         check(s==scope()) { get(R.string.pm_account_changed_refreshing_tasks) }
         return AppData(s,rows,status.optBoolean("signedIn"),auth.configured(),status.optString("email"),
-            FamilyPushSettings.available(app),FamilyPushSettings.registrationStatus(app,auth.familyOwner()),AlertEngine.exact(app),AlertEngine.allowed(app))
+            FamilyPushSettings.available(app),FamilyPushSettings.registrationStatus(app,auth.familyOwner()),AlertEngine.exact(app),AlertEngine.allowed(app),profile,AlarmMode.fullScreenAllowed(app))
     }
     fun save(s: AccountScope, d: TaskEditor): String {
         verify(s)
@@ -117,6 +119,7 @@ class ReminderRepository(context: Context, private val auth: AuthGateway) {
     }
     private fun saveEvent(s:AccountScope,d:TaskEditor,title:String):String {
         require(d.eventType in eventTypes&&d.advanceDays in eventAdvance&&d.repeat in listOf("Once","Yearly")&&d.member==null)
+        val repeat=if(EventDefaults.requiresYearly(d.eventType)) "Yearly" else d.repeat
         return ReminderStore(app,s.owner,s.binding).use { store ->
             val previous=d.existing?.let { selected ->
                 val row=store.get(selected.id)
@@ -133,13 +136,13 @@ class ReminderRepository(context: Context, private val auth: AuthGateway) {
             require(offsets.size==1){get(R.string.pm_pick_a_future_date_and_an_unambiguous_local_time)}
             val anchor=local.atOffset(offsets.single()).toInstant().toEpochMilli()
             val now=System.currentTimeMillis()
-            val due=com.pingmee.app.feature.reminder.data.PlanRules.eventAlert(anchor,d.advanceDays,zone.id,now,d.repeat=="Yearly")
+            val due=com.pingmee.app.feature.reminder.data.PlanRules.eventAlert(anchor,d.advanceDays,zone.id,now,repeat=="Yearly")
             require(due>now){get(R.string.pm_pick_a_future_date_and_an_unambiguous_local_time)}
             verify(s)
-            val id=if(previous==null)store.addAssistantReminder(s.owner,title,due,anchor,d.repeat,zone.id,"Normal","Personal",d.eventType,d.advanceDays,d.notes,
+            val id=if(previous==null)store.addAssistantReminder(s.owner,title,due,anchor,repeat,zone.id,"Normal","Personal",d.eventType,d.advanceDays,d.notes,
                 com.pingmee.app.feature.reminder.data.PersonalAlarmMetadata(false,false,false,true,0L,0L)){current(s)}
             else {
-                check(store.editWithAlarm(previous,s.owner,s.binding,title,due,anchor,d.repeat,zone.id,"Normal","Personal",d.eventType,d.advanceDays,d.notes,PersonalAlarmMetadata(false,false,false,true,0,0))){
+                check(store.editWithAlarm(previous,s.owner,s.binding,title,due,anchor,repeat,zone.id,"Normal","Personal",d.eventType,d.advanceDays,d.notes,PersonalAlarmMetadata(false,false,false,true,0,0))){
                     get(R.string.pm_this_reminder_changed_reopen_it)
                 }
                 verify(s)
@@ -205,6 +208,32 @@ class ReminderRepository(context: Context, private val auth: AuthGateway) {
                 "blocked","failed"->get(R.string.pm_saved_enable_alerts_or_check_android_permissions)
                 else->get(R.string.pm_reminder_saved)
             }
+        }
+    }
+    internal data class CompletionReceipt(val scope:AccountScope, val before:ReminderStore.Reminder, val after:ReminderStore.Reminder)
+    internal fun completeForUndo(s:AccountScope,item:NativeTask):CompletionReceipt{
+        verify(s)
+        return ReminderStore(app,s.owner,s.binding).use { store ->
+            val original=store.get(item.id)
+            check(original!=null&&original.rev()==item.rev&&original.state()!="done") { get(R.string.pm_reminder_changed_refresh_and_try_again) }
+            val now=System.currentTimeMillis()
+            val next=if(original.repeat=="Once")original.due() else AlertEngine.nextAfter(original,maxOf(now,original.due()))
+            check(store.completeExplicit(original,s.binding,next,now)){get(R.string.pm_reminder_changed)}
+            val updated=store.get(item.id)
+            check(updated!=null&&updated.rev()==original.rev()+1){get(R.string.pm_reminder_changed_refresh_and_try_again)}
+            AlertEngine.clear(app,original.id())
+            if(updated.state()!="done")AlertEngine.schedule(app,updated)
+            CompletionReceipt(s,original,updated)
+        }
+    }
+    internal fun undoCompletion(receipt:CompletionReceipt):String {
+        val s=receipt.scope
+        verify(s)
+        return ReminderStore(app,s.owner,s.binding).use { store ->
+            check(store.undoExplicitCompletion(receipt.before,receipt.after,s.binding)){get(R.string.pm_reminder_changed)}
+            AlertEngine.clear(app,receipt.before.id())
+            AlertEngine.schedule(app,store.get(receipt.before.id()))
+            get(R.string.pm_saved)
         }
     }
     fun act(s:AccountScope, item:NativeTask, action:String): String {
@@ -290,9 +319,9 @@ class ReminderRepository(context: Context, private val auth: AuthGateway) {
         val data=familyCall(s,"task_info",JSONObject().put("id",r.id).put("task_key",r.taskKey)) as? JSONObject
         return data?.optString("set_by").orEmpty()
     }
-    fun sharedAction(s:AccountScope,r:SharedReminder,action:String,day:LocalDate?=null,time:LocalTime?=null){
+    fun sharedAction(s:AccountScope,r:SharedReminder,action:String,day:LocalDate?=null,time:LocalTime?=null,title:String?=null,notes:String?=null){
         require(r.status=="active"&&r.revision>0)
-        require(when(action){"done","decline"->r.direction=="received";"cancel","reschedule"->r.direction=="sent";else->false})
+        require(when(action){"done","decline"->r.direction=="received";"cancel","reschedule","edit"->r.direction=="sent";else->false})
         val p=JSONObject().put("id",r.id).put("task_key",r.taskKey).put("revision",r.revision)
         if(action=="reschedule"){
             requireNotNull(r.due);requireNotNull(r.timezone)
@@ -300,7 +329,13 @@ class ReminderRepository(context: Context, private val auth: AuthGateway) {
             val due=StructuredVoicePlan.resolve(day,time,zone,Instant.now())
             p.put("due_at",Instant.ofEpochMilli(due).toString()).put("time_zone",zone.id)
         }
-        familyCall(s,action,p)
+        if(action=="edit"){
+            val text=title?.trim().orEmpty()
+            require(text.isNotBlank()&&text.length<=120&&notes!=null&&notes.length<=1000)
+            p.put("title",text).put("notes",notes)
+        }
+        val result=familyCall(s,action,p) as? JSONObject
+        check(result?.opt("applied")==true){get(R.string.pm_reminder_changed_refresh_and_try_again)}
     }
     fun leaveFamily(s:AccountScope,g:Family){require(!g.owned);familyCall(s,"leave",JSONObject().put("group_id",g.id))}
     fun removeMember(s:AccountScope,g:Family,m:Member){require(g.owned&&g.id==m.groupId);familyCall(s,"remove_member",JSONObject().put("group_id",g.id).put("member_id",m.id))}
@@ -332,9 +367,9 @@ class ReminderRepository(context: Context, private val auth: AuthGateway) {
         private val MAX_SHARED_DATE=Instant.parse("2100-12-31T23:59:59Z")
         fun sharedRow(r:JSONObject)=SharedReminder(r.optString("id"),r.optString("task_key"),r.optString("title"),r.optString("notes"),
             ReminderWireRules.instantOrNull(r.optString("due_at"))?.takeIf{it>=MIN_SHARED_DATE&&it<=MAX_SHARED_DATE},r.optString("direction"),r.optInt("revision"),r.optString("status"),r.optString("delivery"),
-            ReminderWireRules.zoneOrNull(r.optString("time_zone")))
+            ReminderWireRules.zoneOrNull(r.optString("time_zone")),r.optString("schedule_mode"))
         fun safeZoneId(raw:String?):ZoneId=ReminderWireRules.storedZone(raw)
-        val eventTypes=listOf("Birthday","Anniversary","Other")
+        val eventTypes=listOf("Event","Birthday","Anniversary","Other")
         val eventAdvance=listOf(0,1,3,7)
         val repeats=listOf("Once","Daily","Weekly","Monthly","Yearly")
         val priorities=ReminderWireRules.PRIORITIES

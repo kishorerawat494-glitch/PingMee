@@ -31,11 +31,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.R
 import com.pingmee.app.ui.AppLocale
 import com.pingmee.app.ui.NativeRoot
+import com.pingmee.app.ui.LocalFloatingTabsInset
 import com.pingmee.app.ui.data.AppData
 import com.pingmee.app.ui.data.EventDefaults
 import com.pingmee.app.ui.data.NativeTask
 import com.pingmee.app.ui.data.ReminderRepository
 import com.pingmee.app.ui.data.TaskEditor
+import com.pingmee.app.ui.theme.LocalPingMeeLayout
+import com.pingmee.app.ui.theme.scaleCardText
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -46,6 +49,7 @@ import java.util.Locale
 
 private enum class EventFilter(val label: Int, val kind: String? = null) {
     All(R.string.pm_events_all),
+    Events(R.string.pm_events, "Event"),
     Birthdays(R.string.pm_home_birthdays, "Birthday"),
     Anniversaries(R.string.pm_events_anniversaries, "Anniversary"),
     Other(R.string.pm_other, "Other"),
@@ -54,7 +58,6 @@ private enum class EventFilter(val label: Int, val kind: String? = null) {
 
 private data class EventRow(val task: NativeTask, val day: LocalDate, val daysAway: Long) {
     val past get() = task.status == "done" || daysAway < 0
-    val birthday get() = task.eventType == "Birthday"
 }
 
 private data class EventTone(val background: Color, val badge: Color, val accent: Color, val icon: Int)
@@ -89,9 +92,16 @@ internal fun EventsScreen(data: AppData?, dark: Boolean, model: NativeRoot.Model
     val config = LocalConfiguration.current
     val locale = remember(context, config) { AppLocale.locale(context) }
     val localized = remember(context, config) { AppLocale.context(context) }
-    val num = remember(locale) { java.text.NumberFormat.getIntegerInstance(locale) }
     val relative = remember(locale) { RelativeDateTimeFormatter.getInstance(locale) }
     var filter by rememberSaveable { mutableStateOf(EventFilter.All) }
+    val landing by model.eventLanding.collectAsStateWithLifecycle()
+    LaunchedEffect(landing){
+        landing?.let { kind ->
+            filter=EventFilter.entries.firstOrNull{it.kind==kind}?:EventFilter.All
+            if(model.eventLanding.value==kind)model.eventLanding.value=null
+        }
+    }
+
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -117,9 +127,8 @@ internal fun EventsScreen(data: AppData?, dark: Boolean, model: NativeRoot.Model
         if (filter == EventFilter.Past) rows.filter { it.past }.asReversed()
         else upcoming.filter { filter.kind == null || filter.kind == it.task.eventType }
     }
-    val birthdays = remember(visible) { visible.filter { it.birthday } }
-    val otherEvents = remember(visible) { visible.filterNot { it.birthday } }
-    val counts = remember(upcoming) { upcoming.groupingBy { it.task.eventType }.eachCount() }
+    val sections = EventFilter.entries.filter { it.kind != null && (filter.kind == null || it == filter) }
+    val grouped = remember(visible) { visible.groupBy { it.task.eventType } }
     val actions by model.busyActions.collectAsStateWithLifecycle()
     val syncing by model.refreshing.collectAsStateWithLifecycle()
     fun busy(id: Long) = actions.any { it.group == "task" && it.id == id.toString() }
@@ -129,16 +138,14 @@ internal fun EventsScreen(data: AppData?, dark: Boolean, model: NativeRoot.Model
         .background(Brush.verticalGradient(listOf(palette.top, palette.bottom)))
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp + LocalFloatingTabsInset.current),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
                 PingMeeBrandHeader(data, dark, model, palette)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.pm_events_birthdays_and_events), Modifier.weight(1f),
-                        fontFamily = homeTitle, fontSize = 27.sp, lineHeight = 34.sp, color = palette.ink
-                    )
+                    PingMeePageHeading(stringResource(R.string.pm_events_birthdays_and_events),
+                        Modifier.weight(1f), palette.ink)
                     Surface(shape = RoundedCornerShape(14.dp), color = palette.lilac) {
                         Icon(painterResource(R.drawable.pm_nav_events_approved), null,
                             Modifier.padding(10.dp).size(22.dp), tint = palette.violet)
@@ -146,86 +153,67 @@ internal fun EventsScreen(data: AppData?, dark: Boolean, model: NativeRoot.Model
                 }
             }
             item {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    EventFilter.entries.forEach { option ->
-                        FilterChip(
-                            selected = filter == option, onClick = { filter = option },
-                            label = { Text(stringResource(option.label)) },
-                            shape = RoundedCornerShape(20.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = palette.paper, labelColor = palette.quiet,
-                                selectedContainerColor = palette.violet,
-                                selectedLabelColor = if (dark) Color(0xFF271234) else Color.White
-                            )
-                        )
-                    }
-                }
-            }
-            if (data == null) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.violet) }
-            else {
-                item {
-                    val tiles = listOf(
-                        Triple(R.string.pm_upcoming, upcoming.size, null),
-                        Triple(R.string.pm_home_birthdays, counts["Birthday"] ?: 0, "Birthday"),
-                        Triple(R.string.pm_events_anniversaries, counts["Anniversary"] ?: 0, "Anniversary"),
-                        Triple(R.string.pm_events_other_label, counts["Other"] ?: 0, "Other")
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        tiles.chunked(2).forEach { pair ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                pair.forEach { (label, count, kind) ->
-                                    EventMetric(label, num.format(count), eventTone(kind, dark), palette, Modifier.weight(1f))
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "Event" to R.string.pm_add_event,
+                        "Birthday" to R.string.pm_add_birthday,
+                        "Anniversary" to R.string.pm_add_anniversary,
+                        "Other" to R.string.pm_add_other_occasion
+                    ).chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { (kind,label)->
+                                val hint=if(kind=="Birthday"||kind=="Anniversary") R.string.pm_events_yearly_default
+                                    else R.string.pm_events_once_default
+                                EventMetric(label,hint,eventTone(kind,dark),palette,Modifier.weight(1f)) {
+                                    model.beginEditor(newEventEditor(kind))
                                 }
                             }
                         }
                     }
                 }
-                if (filter == EventFilter.All || filter == EventFilter.Birthdays || filter == EventFilter.Past) {
-                    item {
-                        EventSectionTitle(R.string.pm_home_birthdays,
-                            if (filter == EventFilter.Past) null else R.string.pm_events_yearly_default, palette)
-                    }
-                    if (birthdays.isEmpty()) item {
-                        EventEmpty(if (filter == EventFilter.Past) R.string.pm_events_no_past_birthdays
-                            else R.string.pm_events_no_birthdays, R.drawable.pm_summary_birthdays, palette)
-                    }
-                    items(birthdays, key = { it.task.id }) { row ->
-                        EventCard(row, dark, palette, localized, locale, relative, busy(row.task.id),
-                            { model.beginEditor(TaskEditor(row.task)) }, { marked = row.task })
-                    }
-                }
-                if (filter != EventFilter.Birthdays) {
-                    item {
-                        val heading = when (filter) {
-                            EventFilter.Anniversaries -> R.string.pm_events_anniversaries
-                            EventFilter.Other -> R.string.pm_events_other_label
-                            else -> R.string.pm_events
-                        }
-                        EventSectionTitle(heading, if (filter == EventFilter.Past) null else R.string.pm_events_once_default, palette)
-                    }
-                    if (otherEvents.isEmpty()) item {
-                        EventEmpty(if (filter == EventFilter.Past) R.string.pm_no_past_events else R.string.pm_no_events,
-                            R.drawable.pm_summary_events, palette)
-                    }
-                    items(otherEvents, key = { it.task.id }) { row ->
-                        EventCard(row, dark, palette, localized, locale, relative, busy(row.task.id),
-                            { model.beginEditor(TaskEditor(row.task)) }, { marked = row.task })
-                    }
-                }
             }
-            item {
-                Button(
-                    onClick = { model.beginEditor(newEventEditor(filter.kind ?: "Birthday")) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(15.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.violet,
-                        contentColor = if (dark) Color(0xFF271234) else Color.White)
-                ) {
-                    Icon(Icons.Default.Add, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.pm_events_add_birthday_or_event), fontWeight = FontWeight.Bold)
+            if (data == null) {
+                item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.violet) }
+            } else if (rows.isEmpty()) {
+                item { EventEmpty(R.string.pm_events_empty_all, R.drawable.pm_nav_event_ticket, palette) }
+            } else {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        EventFilter.entries.forEach { option ->
+                            FilterChip(
+                                selected = filter == option, onClick = { filter = option },
+                                label = { Text(stringResource(option.label)) },
+                                shape = RoundedCornerShape(20.dp),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = palette.paper, labelColor = palette.quiet,
+                                    selectedContainerColor = palette.violet,
+                                    selectedLabelColor = if (dark) Color(0xFF271234) else Color.White
+                                )
+                            )
+                        }
+                    }
+                }
+                sections.forEach { section ->
+                    val kind = checkNotNull(section.kind)
+                    val sectionRows = grouped[kind].orEmpty()
+                    val annual = kind == "Birthday" || kind == "Anniversary"
+                    item {
+                        EventSectionTitle(section.label, if (filter == EventFilter.Past) null
+                            else if (annual) R.string.pm_events_yearly_default else R.string.pm_events_once_default,palette)
+                    }
+                    if (sectionRows.isEmpty()) item {
+                        val empty = if (filter == EventFilter.Past) R.string.pm_no_past_events
+                            else if (kind == "Birthday") R.string.pm_events_no_birthdays else R.string.pm_no_events
+                        EventEmpty(empty,eventTone(kind,dark).icon,palette)
+                    }
+                    items(sectionRows, key = { it.task.id }) { row ->
+                        EventCard(row,dark,palette,localized,locale,relative,busy(row.task.id),
+                            { model.beginEditor(TaskEditor(row.task)) },{ marked=row.task },
+                            { model.taskAction(row.task,"complete") })
+                    }
                 }
             }
         }
@@ -242,17 +230,19 @@ internal fun EventsScreen(data: AppData?, dark: Boolean, model: NativeRoot.Model
     }
 }
 
-@Composable private fun EventMetric(label: Int, value: String, tone: EventTone, palette: HomePalette, modifier: Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(15.dp), color = tone.background) {
-        Row(Modifier.heightIn(min = 62.dp).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+@Composable private fun EventMetric(label: Int, hint: Int, tone: EventTone, palette: HomePalette, modifier: Modifier, add: () -> Unit) {
+    val layout=LocalPingMeeLayout.current
+    Surface(onClick=add, modifier=modifier, shape = RoundedCornerShape(15.dp), color = tone.background) {
+        Row(Modifier.heightIn(min = layout.eventCardMinHeight.dp).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = RoundedCornerShape(10.dp), color = tone.badge) {
                 Icon(painterResource(tone.icon), null, Modifier.padding(8.dp).size(18.dp), tint = tone.accent)
             }
             Column(Modifier.weight(1f)) {
-                Text(value, color = palette.ink, fontFamily = homeTitle, fontSize = 20.sp, lineHeight = 22.sp)
-                Text(stringResource(label), color = palette.ink, style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(label), color = palette.ink, fontWeight=FontWeight.Bold, style=MaterialTheme.typography.labelMedium.scaleCardText(layout.eventCardTextScale))
+                Text(stringResource(hint), color=palette.quiet, style=MaterialTheme.typography.labelSmall.scaleCardText(layout.eventCardTextScale))
             }
+            Icon(Icons.Default.Add,null,Modifier.size(16.dp),tint=tone.accent)
         }
     }
 }
@@ -279,8 +269,9 @@ internal fun EventsScreen(data: AppData?, dark: Boolean, model: NativeRoot.Model
 
 @Composable private fun EventCard(
     row: EventRow, dark: Boolean, palette: HomePalette, context: android.content.Context, locale: Locale,
-    relative: RelativeDateTimeFormatter, busy: Boolean, edit: () -> Unit, delete: () -> Unit
+    relative: RelativeDateTimeFormatter, busy: Boolean, edit: () -> Unit, delete: () -> Unit, complete: () -> Unit
 ) {
+    val textScale = LocalPingMeeLayout.current.heroTextScale
     val task = row.task
     val tone = eventTone(task.eventType, dark)
     val formatDay = remember(locale) { DateTimeFormatter.ofPattern("d", locale).withDecimalStyle(java.time.format.DecimalStyle.of(locale)) }
@@ -302,21 +293,21 @@ internal fun EventsScreen(data: AppData?, dark: Boolean, model: NativeRoot.Model
                 Surface(shape = RoundedCornerShape(10.dp), color = tone.badge) {
                     Column(Modifier.widthIn(min = 44.dp).padding(horizontal = 5.dp, vertical = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(formatDay.format(row.day), color = tone.accent, fontFamily = homeTitle, fontSize = 17.sp, lineHeight = 20.sp)
-                        Text(formatMonth.format(row.day), color = tone.accent, style = MaterialTheme.typography.labelSmall)
+                        Text(formatDay.format(row.day), color = tone.accent, fontFamily = homeTitle, fontSize = (17f * textScale).sp, lineHeight = (20f * textScale).sp)
+                        Text(formatMonth.format(row.day), color = tone.accent, style = MaterialTheme.typography.labelSmall.scaleCardText(textScale))
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(task.title, color = palette.ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                    Text(task.title, color = palette.ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall.scaleCardText(textScale))
                     val date = ReminderRepository.dateText(context, row.day)
                     val time = ReminderRepository.timeText(context, Instant.ofEpochMilli(task.due).atZone(task.zone).toLocalTime())
                     Text(listOf(date, time, localizedOption(task.repeat)).joinToString(" · "),
-                        color = palette.quiet, style = MaterialTheme.typography.labelSmall)
+                        color = palette.quiet, style = MaterialTheme.typography.labelSmall.scaleCardText(textScale))
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Surface(shape = RoundedCornerShape(16.dp), color = tone.badge) {
                         Text(countdown, Modifier.widthIn(max = 90.dp).padding(horizontal = 8.dp, vertical = 5.dp),
-                            color = tone.accent, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+                            color = tone.accent, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall.scaleCardText(textScale))
                     }
                     if (task.status != "done") {
                         var open by remember(task.id) { mutableStateOf(false) }
@@ -327,6 +318,8 @@ internal fun EventsScreen(data: AppData?, dark: Boolean, model: NativeRoot.Model
                             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.pm_edit_event)) },
                                     onClick = { open = false; edit() })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.pm_mark_done)) },
+                                    onClick = { open = false; complete() })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.pm_delete)) },
                                     onClick = { open = false; delete() })
                             }

@@ -51,6 +51,12 @@ class NativeUiSmokeTest {
             "Use a disposable debug checkout without the supabase.properties asset.",
             "supabase.properties" in target.assets.list("").orEmpty(),
         )
+        // Keep the new Android notification permission dialog out of navigation smoke tests.
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                target.packageName, android.Manifest.permission.POST_NOTIFICATIONS
+            )
+        }
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
@@ -69,6 +75,14 @@ class NativeUiSmokeTest {
         activity.onActivity { host ->
             assertFalse("A WebView was attached to the native Activity.", hasWebView(host.window.decorView))
         }
+    }
+
+    @Test
+    fun bellOpensNotificationInboxWithoutLeavingTheApp() {
+        compose.onNodeWithTag("pingmee:inbox:open").assertIsDisplayed().performClick()
+        assertTitle(R.string.pm_home_notifications)
+        back()
+        tab("today").assertIsDisplayed().assertIsSelected()
     }
 
     @Test

@@ -3,8 +3,6 @@ package com.pingmee.app.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -12,6 +10,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.R
+import com.pingmee.app.feature.reminder.data.ReminderStore
+import com.pingmee.app.feature.reminder.data.ReminderNoteLinks
 import com.pingmee.app.ui.AppLocale
 import com.pingmee.app.ui.data.*
 import kotlinx.coroutines.CancellationException
@@ -42,6 +42,9 @@ internal fun NotesScreen(store: NativeUtilityStore?, back: () -> Unit) = key(sto
     var query by remember { mutableStateOf("") }
     var editor by remember { mutableStateOf<NoteEditor?>(null) }
     var deleting by remember { mutableStateOf<NativeNote?>(null) }
+    var linking by remember { mutableStateOf<NativeNote?>(null) }
+    var linkedTargets by remember { mutableStateOf<List<ReminderStore.Reminder>?>(null) }
+    var committingLink by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var savingNew by remember { mutableStateOf(false) }
     var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -63,6 +66,19 @@ internal fun NotesScreen(store: NativeUtilityStore?, back: () -> Unit) = key(sto
         } catch (e: CancellationException) { throw e }
         catch (e: UtilityException) { NotesState.Unavailable(e.kind) }
         catch (_: Exception) { NotesState.Unavailable(UtilityError.INVALID) }
+    }
+    LaunchedEffect(linking, store?.scope) {
+        linkedTargets = null
+        if (linking == null) return@LaunchedEffect
+        val scope = store?.scope ?: return@LaunchedEffect
+        linkedTargets = withContext(Dispatchers.IO) {
+            try {
+                ReminderStore(context, scope.owner, scope.binding).use { db ->
+                    db.all().filter { it.state() == "pending" && it.due() > System.currentTimeMillis() }.take(50)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: RuntimeException) { emptyList() }
+        }
     }
     fun clearError() { error = 0; utilityError = null }
     fun submit(change: NoteChange, id: String? = null, completed: () -> Unit = {}) {
@@ -94,20 +110,13 @@ internal fun NotesScreen(store: NativeUtilityStore?, back: () -> Unit) = key(sto
             .sortedByDescending(NativeNote::pinned)
     }
     val working = savingNew || busyIds.isNotEmpty()
-    Scaffold(
+    Scaffold(containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(title = { Text(stringResource(R.string.pm_notes_module)) },
-                navigationIcon = { TextButton(onClick = back) { Text(stringResource(R.string.pm_back)) } },
-                actions = {
-                    if (ready != null) TextButton(onClick = { version++ }, enabled = !working) {
-                        Text(stringResource(R.string.pm_refresh))
-                    }
-                })
-        },
-        floatingActionButton = {
-            if (ready != null) FloatingActionButton(onClick = {
-                if (!savingNew) { draft = ""; clearError(); editor = NoteEditor.New }
-            }) { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.pm_notes_new)) }
+            UtilityReviewHeader(R.string.pm_notes_module, R.drawable.pm_nav_notes, back) {
+                if (ready != null) TextButton(onClick = { version++ }, enabled = !working) {
+                    Text(stringResource(R.string.pm_refresh))
+                }
+            }
         }
     ) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(),
@@ -132,17 +141,28 @@ internal fun NotesScreen(store: NativeUtilityStore?, back: () -> Unit) = key(sto
                 }
                 items(filtered, key = { it.id }) { note ->
                     val blocked = note.id in busyIds
-                    OutlinedCard(Modifier.fillMaxWidth()) {
+                    UtilityReviewCard {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (note.pinned) Text(stringResource(R.string.pm_notes_pinned),
-                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            Text(note.text, style = MaterialTheme.typography.bodyLarge)
+                            val firstLine = note.text.lineSequence().first()
+                            val rest = note.text.substring(firstLine.length).trimStart('\n', '\r')
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(firstLine, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontFamily = homeTitle)
+                                if (note.pinned) Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Text(stringResource(R.string.pm_notes_pinned), Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
+                            }
+                            if (rest.isNotEmpty()) Text(rest, style = MaterialTheme.typography.bodyMedium)
                             note.date?.let { Text(ReminderRepository.dateText(context, it), style = MaterialTheme.typography.bodySmall) }
                             FlowRow {
                                 TextButton(onClick = { draft = note.text; clearError(); editor = NoteEditor.Existing(note) },
                                     enabled = !blocked) { Text(stringResource(R.string.pm_notes_edit)) }
                                 TextButton(onClick = { submit(NoteChange.Pin(note), note.id) }, enabled = !blocked) {
                                     Text(stringResource(if (note.pinned) R.string.pm_notes_unpin else R.string.pm_notes_pin))
+                                }
+                                TextButton(onClick = { clearError(); linking = note }, enabled = !blocked) {
+                                    Text(stringResource(R.string.pm_link_to_reminder))
                                 }
                                 TextButton(onClick = { clearError(); deleting = note }, enabled = !blocked) {
                                     Text(stringResource(R.string.pm_delete))
@@ -151,8 +171,44 @@ internal fun NotesScreen(store: NativeUtilityStore?, back: () -> Unit) = key(sto
                         }
                     }
                 }
+                item {
+                    Button(enabled = !working, modifier = Modifier.fillMaxWidth(), onClick = {
+                        draft = ""; clearError(); editor = NoteEditor.New
+                    }) { Text(stringResource(R.string.pm_notes_new)) }
+                }
             }
         }
+    }
+    linking?.let { note ->
+        val targets = linkedTargets
+        AlertDialog(onDismissRequest = { if (!committingLink) linking = null },
+            title = { Text(stringResource(R.string.pm_link_to_reminder)) },
+            text = {
+                when {
+                    committingLink || targets == null -> LinearProgressIndicator()
+                    targets.isEmpty() -> Text(stringResource(R.string.pm_no_reminders_to_link))
+                    else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(targets, key = { it.id() }) { reminder ->
+                            TextButton(enabled = !committingLink, onClick = {
+                                val scope = store?.scope ?: return@TextButton
+                                committingLink = true
+                                jobs.launch {
+                                    try {
+                                        val ok = withContext(Dispatchers.IO) {
+                                            ReminderNoteLinks.link(context, scope.owner, scope.binding, reminder.id(), reminder.rev(), note.id)
+                                        }
+                                        if (!ok) error = R.string.pm_notes_write_failed
+                                        linking = null
+                                    } finally { committingLink = false }
+                                }
+                            }) { Text(reminder.title()) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(enabled = !committingLink, onClick = { linking = null }) {
+                Text(stringResource(R.string.pm_cancel))
+            } })
     }
     editor?.let { active ->
         val note = (active as? NoteEditor.Existing)?.note

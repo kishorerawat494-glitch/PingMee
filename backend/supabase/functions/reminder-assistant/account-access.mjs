@@ -1,10 +1,16 @@
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Credential format routing only; the corresponding lane still authenticates it. */
+export function credentialLane(authorization){
+ if(typeof authorization!=="string"||authorization.length>12007)return null;
+ if(/^Bearer pmg1_[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]{43}$/.test(authorization))return "guest";
+ return /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(authorization)?"verified":null;
+}
 export function accountAccess(env, request=fetch){
  const base=env("SUPABASE_URL")?.replace(/\/$/,""), publicKey=env("SUPABASE_ANON_KEY"), service=env("SUPABASE_SERVICE_ROLE_KEY");
  return {
   async verifyAccount(req){
    const authorization=req.headers.get("authorization")||"";
-   if(!/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(authorization)||authorization.length>12007)return null;
+   if(credentialLane(authorization)!=="verified")return null;
    if(!base||!publicKey)throw Error("Auth unavailable");
    const response=await request(base+"/auth/v1/user",{headers:{apikey:publicKey,authorization},redirect:"error",signal:AbortSignal.timeout(4000)});
    if([400,401,403,404].includes(response.status))return null;

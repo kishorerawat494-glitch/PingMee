@@ -12,7 +12,9 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -21,8 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
@@ -30,7 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,12 +43,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.compose.*
 import com.pingmee.app.feature.home.MainActivity
 import com.pingmee.app.feature.auth.AccountEvent
-import com.pingmee.app.feature.reminder.data.TaskIconSync
 
 import androidx.compose.ui.res.painterResource
 import com.pingmee.app.feature.voice.*
 import com.pingmee.app.ui.data.*
 import com.pingmee.app.ui.screens.*
+import com.pingmee.app.ui.theme.LocalPingMeeLayout
+import com.pingmee.app.ui.theme.PingMeeLayout
 import com.pingmee.app.ui.theme.PingMeeTheme
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -59,9 +65,14 @@ object NativeRoot {
             val prefs by model.prefs.collectAsStateWithLifecycle()
             LaunchedEffect(prefs.dark) {
                 host.enableEdgeToEdge(statusBarStyle=SystemBarStyle.auto(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT){prefs.dark},
-                    navigationBarStyle=SystemBarStyle.auto(0xDCF8F9FD.toInt(),0xCC151C27.toInt()){prefs.dark})
+                    navigationBarStyle=SystemBarStyle.auto(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT){prefs.dark})
             }
-            PingMeeTheme(prefs.dark){Content(model)}
+            PingMeeTheme(prefs.dark) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val layout = remember(maxWidth) { PingMeeLayout.forWidth(maxWidth.value) }
+                    CompositionLocalProvider(LocalPingMeeLayout provides layout) { Content(model) }
+                }
+            }
         }
         return model
     }
@@ -76,12 +87,16 @@ object NativeRoot {
     }
     data class Prefs(val dark:Boolean=false,val liveConsent:Boolean=false,val style:String="Auto")
     data class ActionKey(val group:String,val id:String="")
-    data class Voice(val stage:String="",val heard:String="",val reply:String="",val amplitude:Float=0f,
+    data class Voice(val stage:String="",val amplitude:Float=0f,
                      val review:Review?=null,val saved:List<StructuredVoiceActions.Saved> = emptyList(),
-                     val undo:StructuredVoiceActions?=null,val canListen:Boolean=true,val failed:Boolean=false,val reviewError:String="",val micActive:Boolean=false)
+                     val undo:StructuredVoiceActions?=null,val canListen:Boolean=true,val failed:Boolean=false,
+                     val reviewError:String="",val clarification:String="",
+                     val capture:LiveVoiceState.Capture=LiveVoiceState.Capture.OFF,
+                     val checking:Boolean=false,val serverChecking:Boolean=false,val guestLimit:Boolean=false)
     data class Families(val groups:List<Family> = emptyList(),val tasks:List<SharedReminder> = emptyList(),val selected:Family?=null,
                         val members:List<Member> = emptyList(),val code:String="",val loading:Boolean=false,val mediaRevision:Long=0)
-    data class AccountMessage(val text:String="",val awaitingCode:Boolean=false)
+    data class AccountMessage(val text:String="",val awaitingCode:Boolean=false,
+        val signingIn:Boolean=false,val wrongCredentials:Boolean=false)
     class Model:ViewModel(){
         @Volatile private var host:MainActivity?=null
         @Volatile private var hostScope:CoroutineScope?=null
@@ -100,9 +115,8 @@ object NativeRoot {
         val refreshing=MutableStateFlow(false)
         private val _data=MutableStateFlow<AppData?>(null);val data=_data.asStateFlow()
         val prefs=MutableStateFlow(Prefs())
-        private val _taskIcons=MutableStateFlow(NativeIconCatalog())
-        internal val taskIcons=_taskIcons.asStateFlow()
-        @Volatile private var iconSync:TaskIconSync?=null
+        private val _taskIconRules=MutableStateFlow(TaskIconRules(emptyList()))
+        internal val taskIconRules=_taskIconRules.asStateFlow()
         val messages=MutableSharedFlow<String>(extraBufferCapacity=8)
         val routes=MutableSharedFlow<String>(replay=1,extraBufferCapacity=4)
         val voice=MutableStateFlow(Voice())
@@ -223,13 +237,9 @@ object NativeRoot {
             host?.let(::detach)
             host=h
             hostScope=CoroutineScope(viewModelScope.coroutineContext+SupervisorJob(viewModelScope.coroutineContext[Job]))
-            if(h.nativeAuthGateway().configured()){
-                iconSync=TaskIconSync(h.applicationContext,h.nativeAuthGateway())
-                refreshTaskIcons()
-            }
             launchHost {
                 val rules=withContext(Dispatchers.IO){loadTaskIconRules(h.applicationContext)}
-                if(host===h)_taskIcons.update{it.copy(rules=rules)}
+                if(host===h)_taskIconRules.value=rules
             }
             preferencesChanged();refresh()
         }
@@ -240,7 +250,7 @@ object NativeRoot {
         fun detach(h:MainActivity){
             if(host!==h)return
             hostScope?.cancel();hostScope=null;host=null;_busyActions.value=emptySet();working.value=false
-            iconSync=null;_taskIcons.value=NativeIconCatalog()
+            _taskIconRules.value=TaskIconRules(emptyList())
             _data.value=null;families.value=Families();closeSharedDetail();refreshing.value=false
             closeSuggestions();clearTodos();clearPhoto();focusCheck?.cancel();loadJob?.cancel();familyJob?.cancel()
             dismissReview();voice.value=Voice();showVoice.value=false;editor.value=null;editorScope=null
@@ -251,16 +261,7 @@ object NativeRoot {
         fun setDark(d:Boolean){host?.nativeSetDark(d)}
         fun setConsent(b:Boolean){host?.nativeVoicePreferences(b,prefs.value.style)}
         fun setStyle(s:String){host?.nativeVoicePreferences(prefs.value.liveConsent,s)}
-        private fun refreshTaskIcons(){
-            val sync=iconSync?:return
-            sync.refresh { payload->
-                if(iconSync===sync)_taskIcons.update{old->
-                    if(iconSync!==sync||old.revision==payload.optString("revision"))old else old.withCatalog(payload)
-                }
-            }
-        }
         fun refresh(){
-            refreshTaskIcons()
             val r=repo()?:return
             val h=host;val g=++refreshSequence
             loadJob?.cancel()
@@ -281,6 +282,8 @@ object NativeRoot {
             }
         }
         fun sync(){host?.nativeRefresh();refresh()}
+        internal val eventLanding=MutableStateFlow<String?>(null)
+        internal fun openOccasions(kind:String){eventLanding.value=kind;openRoute("events")}
         fun openRoute(r:String){routes.tryEmit(r)}
         fun openWidget(target:String){
             when(target){
@@ -305,19 +308,28 @@ object NativeRoot {
                 } catch(e:CancellationException){throw e} catch(e:Exception){messages.tryEmit(get(R.string.pm_reminder_unavailable))}
             }
         }
-        fun accountEvent(event:AccountEvent){
+        fun emailSignInStarted(){
+            account.value=AccountMessage(signingIn=true)
+        }
+        fun dismissWrongCredentials(){
+            account.update{it.copy(wrongCredentials=false)}
+        }
+        fun accountEvent(event:AccountEvent,passwordSignIn:Boolean){
             val prior=_data.value?.scope
             val binding=host?.nativeAuthGateway()?.utilitySessionLeaseV3()
             if(prior!=null&&binding!=prior.binding){
+                homeUndoJob?.cancel();homeUndo.value=null
                 _data.value=null;closeSuggestions();clearTodos();clearPhoto();dismissReview();editor.value=null;editorScope=null;families.value=Families();closeSharedDetail();voice.value=Voice()
             }
             val label=when(event){
                 AccountEvent.SUCCESS -> R.string.pm_signed_in
+                AccountEvent.PROFILE_SAVED -> R.string.pm_saved
                 AccountEvent.SIGNED_OUT -> R.string.pm_signed_out
                 AccountEvent.SIGNED_OUT_LOCAL_ONLY -> R.string.pm_signed_out_local_only
                 AccountEvent.CHECK_EMAIL_CODE -> R.string.pm_check_email_code
                 AccountEvent.CHECK_EMAIL_RESET -> R.string.pm_check_email_reset
                 AccountEvent.INVALID_CREDENTIALS,AccountEvent.INVALID_INPUT -> R.string.pm_check_email_password
+                AccountEvent.EMAIL_NOT_CONFIRMED -> R.string.pm_email_not_confirmed
                 AccountEvent.INVALID_CODE -> R.string.pm_invalid_code
                 AccountEvent.EXTERNAL_SIGN_IN -> R.string.pm_open_external_sign_in
                 AccountEvent.SIGN_UP_FAILED -> R.string.pm_signup_failed
@@ -335,19 +347,36 @@ object NativeRoot {
                 AccountEvent.PASSWORD_RESET_LOCAL_ONLY -> R.string.pm_auth_password_reset_local_only
                 AccountEvent.DELETION_CANCELLED -> R.string.pm_cancel
             }
-            account.value=AccountMessage(get(label),event.awaitingCode(account.value.awaitingCode))
+            account.update{ previous ->
+                val wrong=passwordSignIn&&event==AccountEvent.INVALID_CREDENTIALS
+                AccountMessage(if(wrong) "" else get(label),
+                    event.awaitingCode(previous.awaitingCode),
+                    previous.signingIn&&!passwordSignIn&&!event.sessionChanged(),
+                    wrong)
+            }
             refresh()
         }
         fun auth(action:String,email:String="",value:String=""){
+            if(account.value.signingIn)return
             if(action=="google"){host?.nativeGoogleSignIn();return}
             val h=host?:return
             h.nativeAuthAction(action,email,if(action=="logout")h.nativeAuthGateway().sessionBinding() else value)
+        }
+        fun signUp(email:String,password:String,details:ProfileDetails){
+            host?.nativeAccountSignUp(email,password,details.toJson())
+        }
+        fun updateProfile(scope:AccountScope,details:ProfileDetails){
+            if (_data.value?.scope==scope) host?.nativeUpdateProfile(scope.owner,scope.binding,details.toJson())
         }
         fun familyPush(on:Boolean){host?.nativeFamilyPush(on)}
         fun permissions(){host?.nativeReminderNotificationPermission()}
         private fun error(e:Throwable):String{
             android.util.Log.w("PingMeeUi","Action failed: "+e.javaClass.simpleName)
-            val key=if(e is java.io.IOException)R.string.pm_could_not_connect_check_internet_and_try_again else R.string.pm_action_unavailable_refresh_and_try_again
+            val key=when(e){
+                is com.pingmee.app.feature.reminder.data.ReminderStore.GuestLimitReached -> R.string.pm_guest_reminder_limit
+                is java.io.IOException -> R.string.pm_could_not_connect_check_internet_and_try_again
+                else -> R.string.pm_action_unavailable_refresh_and_try_again
+            }
             return get(key)
         }
         private fun command(key:ActionKey,scope:AccountScope?=_data.value?.scope,work:(ReminderRepository,AccountScope)->String,after:()->Unit={}){
@@ -375,6 +404,26 @@ object NativeRoot {
         }
         fun dismissEditor(){editor.value=null;editorScope=null}
         fun save(d:TaskEditor){command(ActionKey("editor"),editorScope,{r,s->r.save(s,d)},{dismissEditor();if(d.member!=null)loadFamily()})}
+        internal val homeUndo=MutableStateFlow<ReminderRepository.CompletionReceipt?>(null)
+        private var homeUndoJob:Job?=null
+        fun completeOnHome(task:NativeTask){
+            var complete:ReminderRepository.CompletionReceipt?=null
+            command(ActionKey("task",task.id.toString()),work={r,s->
+                complete=r.completeForUndo(s,task)
+                get(R.string.pm_marked_done)
+            },after={
+                homeUndoJob?.cancel()
+                homeUndo.value=complete
+                homeUndoJob=launchHost{delay(8_000);homeUndo.value=null}
+            })
+        }
+        fun undoHome(){
+            val receipt=homeUndo.value?:return
+            homeUndoJob?.cancel()
+            homeUndo.value=null
+            if(_data.value?.scope!=receipt.scope)return
+            command(ActionKey("task",receipt.before.id().toString()),receipt.scope,work={r,_->r.undoCompletion(receipt)})
+        }
         fun taskAction(task:NativeTask,action:String){command(ActionKey("task",task.id.toString()),work={r,s->r.act(s,task,action)})}
         fun loadFamily(selected:Family?=families.value.selected,loadEverything:Boolean=true){
             val r=repo()?:return;val s=_data.value?.takeIf{it.signedIn}?.scope?:return
@@ -474,8 +523,8 @@ object NativeRoot {
             }
         }
         fun closeSharedDetail(){sharedDetail.value=null;familyAttribution.value=""}
-        fun sharedAction(row:SharedReminder,action:String,day:java.time.LocalDate?=null,time:java.time.LocalTime?=null)=
-            command(ActionKey("family",row.id),work={r,s->r.sharedAction(s,row,action,day,time);get(R.string.pm_family_reminder_updated)},after={closeSharedDetail();loadFamily()})
+        fun sharedAction(row:SharedReminder,action:String,day:java.time.LocalDate?=null,time:java.time.LocalTime?=null,title:String?=null,notes:String?=null)=
+            command(ActionKey("family",row.id),work={r,s->r.sharedAction(s,row,action,day,time,title,notes);get(R.string.pm_family_reminder_updated)},after={closeSharedDetail();loadFamily()})
         fun leaveFamily(group:Family)=command(ActionKey("family",group.id),work={r,s->r.leaveFamily(s,group);get(R.string.pm_left_family)},after={loadFamily(null)})
         fun removeMember(group:Family,m:Member)=command(ActionKey("family",m.id),work={r,s->r.removeMember(s,group,m);get(R.string.pm_member_removed)},after={loadFamily(group)})
         fun allow(m:Member,b:Boolean)=command(ActionKey("family",m.id),work={r,s->r.memberPermission(s,m,b);if(b)get(R.string.pm_assignments_allowed) else get(R.string.pm_assignments_stopped)},after={loadFamily()})
@@ -483,11 +532,11 @@ object NativeRoot {
             if (showVoice.value) return
             voice.value = Voice()
             showVoice.value = true
-            if (_data.value?.signedIn == true && host?.nativeLiveConsent() == true) listen()
+            if (host?.nativeLiveConsent() == true) listen()
         }
         fun enableVoiceAndListen() {
             val h = host ?: return
-            if (!showVoice.value || _data.value?.signedIn != true || !voice.value.canListen) return
+            if (!showVoice.value || voice.value.guestLimit || !voice.value.canListen) return
             h.nativeVoicePreferences(true, prefs.value.style)
             if (h.nativeLiveConsent()) listen() else voiceError(LiveVoiceState.Error.CONSENT_REQUIRED)
         }
@@ -495,44 +544,64 @@ object NativeRoot {
         fun listen(){
             val h=host?:return
             if (!showVoice.value || !voice.value.canListen) return
-            if (_data.value?.signedIn != true) { voiceError(LiveVoiceState.Error.SIGN_IN_REQUIRED); return }
+            if (voice.value.guestLimit) return
             if (!h.nativeLiveConsent()) { voiceError(LiveVoiceState.Error.CONSENT_REQUIRED); return }
             dismissReview()
             voice.value=Voice(get(R.string.pm_starting_microphone),canListen=false)
             h.nativeStartLive()
         }
-        fun stopVoice(){dismissReview();host?.nativeStopSpeech();voice.update{it.copy(stage=get(R.string.pm_stopped),amplitude=0f,canListen=true,failed=false,micActive=false)}}
+        fun stopVoice(){dismissReview();host?.nativeStopSpeech();voice.update{it.copy(stage=get(R.string.pm_stopped),amplitude=0f,canListen=true,failed=false,capture=LiveVoiceState.Capture.OFF,checking=false,serverChecking=false,clarification="")}}
         fun voiceError(value:LiveVoiceState.Error){
             dismissReview()
+            if(voice.value.guestLimit)return
             val label=when(value){
                 LiveVoiceState.Error.SIGN_IN_REQUIRED->R.string.pm_voice_sign_in_required
+                LiveVoiceState.Error.GUEST_LIMIT->R.string.pm_guest_speak_blocked
                 LiveVoiceState.Error.CONSENT_REQUIRED->R.string.pm_use_cloud_voice
                 LiveVoiceState.Error.MICROPHONE_PERMISSION,LiveVoiceState.Error.AUDIO_UNAVAILABLE->R.string.pm_mic_unavailable
                 LiveVoiceState.Error.BUSY->R.string.pm_too_many_requests
                 LiveVoiceState.Error.STYLE_UNAVAILABLE->R.string.pm_voice_style_unavailable
                 LiveVoiceState.Error.NETWORK,LiveVoiceState.Error.PROTOCOL,LiveVoiceState.Error.SERVICE_UNAVAILABLE->R.string.pm_online_voice_unavailable
             }
-            voice.update{it.copy(stage=get(label),amplitude=0f,canListen=true,failed=true,micActive=false)}
+            voice.update{it.copy(stage=get(label),amplitude=0f,canListen=true,failed=true,capture=LiveVoiceState.Capture.OFF,checking=false,serverChecking=false,clarification="",
+                guestLimit=value==LiveVoiceState.Error.GUEST_LIMIT||value==LiveVoiceState.Error.SIGN_IN_REQUIRED)}
+        }
+        private fun showGuestLimit(saved:Int,blocked:Int){
+            val h=host?:return
+            val label=if(saved==0)get(R.string.pm_guest_speak_blocked)
+                else com.pingmee.app.ui.AppLocale.context(h).getString(R.string.pm_guest_speak_partial,saved,blocked)
+            voice.update{it.copy(stage=label,guestLimit=true,clarification="")}
         }
         fun liveEvents(scope:BooleanSupplier):LiveVoiceState=object:LiveVoiceState {
+            override fun guestLimit(saved:Int,blocked:Int){launchHost{if(scope.asBoolean)showGuestLimit(saved,blocked)}}
             override fun error(value:LiveVoiceState.Error){launchHost{if(scope.asBoolean)voiceError(value)}}
             override fun stage(stage:LiveVoiceState.Stage,message:String){
                 if(!scope.asBoolean)return
-                voice.update{it.copy(stage=when(stage){LiveVoiceState.Stage.CONNECTING->get(R.string.pm_connecting);LiveVoiceState.Stage.LISTENING,
-                    LiveVoiceState.Stage.IDLE->get(R.string.pm_speak_now);LiveVoiceState.Stage.INTERRUPTED->get(R.string.pm_interrupted_listening);LiveVoiceState.Stage.PLANNING->get(R.string.pm_checking_reminder);
-                    LiveVoiceState.Stage.RECONNECTING->get(R.string.pm_reconnecting);LiveVoiceState.Stage.ERROR->get(R.string.pm_online_voice_unavailable);else->get(R.string.pm_session_ended)},
-                    canListen=stage==LiveVoiceState.Stage.ERROR||stage==LiveVoiceState.Stage.ENDED,
-                    micActive=when(stage) {
-                        LiveVoiceState.Stage.LISTENING, LiveVoiceState.Stage.IDLE,
-                        LiveVoiceState.Stage.INTERRUPTED, LiveVoiceState.Stage.PLANNING -> true
-                        else -> false
-                    })}
+                val ended=stage==LiveVoiceState.Stage.ERROR||stage==LiveVoiceState.Stage.ENDED
+                val captureOff=ended||stage==LiveVoiceState.Stage.CONNECTING||stage==LiveVoiceState.Stage.RECONNECTING
+                voice.update{it.copy(stage=if(it.guestLimit)it.stage else when(stage){
+                    LiveVoiceState.Stage.CONNECTING->get(R.string.pm_connecting)
+                    LiveVoiceState.Stage.LISTENING,LiveVoiceState.Stage.IDLE->get(R.string.pm_speak_now)
+                    LiveVoiceState.Stage.INTERRUPTED->get(R.string.pm_interrupted_listening)
+                    LiveVoiceState.Stage.PLANNING->get(R.string.pm_checking_reminder)
+                    LiveVoiceState.Stage.RECONNECTING->get(R.string.pm_reconnecting)
+                    LiveVoiceState.Stage.ERROR->get(R.string.pm_online_voice_unavailable)
+                    LiveVoiceState.Stage.ENDED->get(R.string.pm_session_ended)
+                },canListen=ended,
+                    capture=if(captureOff)LiveVoiceState.Capture.OFF else it.capture,
+                    amplitude=if(captureOff)0f else it.amplitude,checking=!captureOff&&it.checking,
+                    serverChecking=stage==LiveVoiceState.Stage.PLANNING)}
             }
-            override fun transcript(input:Boolean,text:String){if(scope.asBoolean)voice.update{
-                if(input)it.copy(heard=(it.heard+text).takeLast(1600)) else it.copy(reply=(it.reply+text).takeLast(1000))
-            }}
-            override fun amplitude(value:Float){if(scope.asBoolean)voice.update{it.copy(amplitude=value)}}
-            override fun clarification(question:StructuredVoicePlan.Clarification){if(scope.asBoolean)voice.update{it.copy(reply=question.question(),stage=get(R.string.pm_your_turn))}}
+            override fun inputFeedback(state:LiveVoiceState.Capture,level:Float){
+                if(!scope.asBoolean)return
+                voice.update{if(it.canListen||it.failed)it else it.copy(capture=state,amplitude=level,
+                    clarification=if(state==LiveVoiceState.Capture.DETECTED&&it.capture==LiveVoiceState.Capture.READY)
+                        "" else it.clarification)}
+            }
+            override fun processingReminder(processing:Boolean){
+                if(scope.asBoolean)voice.update{if(it.canListen||it.failed)it else it.copy(checking=processing)}
+            }
+            override fun clarification(question:StructuredVoicePlan.Clarification){if(scope.asBoolean)voice.update{it.copy(clarification=question.question(),stage=get(R.string.pm_your_turn))}}
             override fun reviewCreate(tasks:List<StructuredVoicePlan.Task>,commands:StructuredVoiceActions,active:BooleanSupplier,released:Runnable){
                 if(scope.asBoolean&&active.asBoolean)voice.update{it.copy(review=Review.Create(tasks,commands,active,released),stage=get(R.string.pm_review_reminder))}
                 else released.run()
@@ -542,7 +611,7 @@ object NativeRoot {
                 else released.run()
             }
             override fun created(tasks:List<StructuredVoiceActions.Saved>,commands:StructuredVoiceActions){
-                if(scope.asBoolean)voice.update{it.copy(saved=tasks,undo=commands,stage=get(R.string.pm_saved))}
+                if(scope.asBoolean)voice.update{it.copy(saved=tasks,undo=commands,clarification="",stage=get(R.string.pm_saved))}
                 launchHost { if(scope.asBoolean)sync() }
             }
         }
@@ -557,7 +626,8 @@ object NativeRoot {
                     require(edit.title.isNotBlank()&&edit.title.length<=120&&edit.title.none{it.isISOControl()})
                     val due=StructuredVoicePlan.resolve(edit.date,edit.time,original.zone(),now)
                     StructuredVoicePlan.Task(edit.title.trim(),edit.date,edit.time,original.zone(),due,
-                        original.repeat(),original.priority(),original.category(),original.language(),original.notes())
+                        original.repeat(),original.priority(),original.category(),original.language(),original.notes(),
+                        if(edit.title.trim()==original.title()) original.announcementText() else "")
                 }
                 approveReview(planned)
             }catch(e:IllegalArgumentException){voice.update{it.copy(reviewError=get(R.string.pm_check_each_title_and_future_date_time))}}
@@ -572,12 +642,24 @@ object NativeRoot {
             busy(key,true)
             launchHost {
                 try {
-                    val saved=withContext(Dispatchers.IO){
-                        when(p){is Review.Create->p.commands.save(edited?:p.tasks,p.active)
-                            is Review.Change->{check(p.commands.applyApproved(p.preview,p.active));emptyList()}}
+                    val (saved,alarmStatus,blocked)=withContext(Dispatchers.IO){
+                        when(p){
+                            is Review.Create->p.commands.saveWithLimit(edited?:p.tasks,p.active).let{ Triple(it.rows(),null,it.blocked()) }
+                            is Review.Change->Triple(emptyList<StructuredVoiceActions.Saved>(),
+                                checkNotNull(p.commands.applyApproved(p.preview,p.active)).alarmStatus(),0)
+                        }
                     }
                     if(host===h&&p.active.asBoolean){
-                        voice.update{it.copy(saved=saved,undo=p.commands,stage=if(saved.isEmpty())get(R.string.pm_updated) else get(R.string.pm_saved))}
+                        voice.update{it.copy(saved=saved,undo=p.commands,stage=when{
+                            saved.isNotEmpty()->get(R.string.pm_saved)
+                            p is Review.Create->get(R.string.pm_that_reminder_already_exists)
+                            else->get(R.string.pm_updated)
+                        })}
+                        if(blocked>0)showGuestLimit(saved.size,blocked)
+                        when(p){
+                            is Review.Create->h.nativeSpeakApproval(saved,"create",p.tasks.firstOrNull()?.language().orEmpty(),null,blocked)
+                            is Review.Change->h.nativeSpeakApproval(saved,p.preview.command().action(),"",alarmStatus,0)
+                        }
                         sync()
                     }
                 }catch(e:CancellationException){throw e}catch(e:Exception){
@@ -609,12 +691,19 @@ object NativeRoot {
         }
     }
 }
+internal val LocalFloatingTabsInset = compositionLocalOf { 0.dp }
+private val approvedBottomBarHeight = 61.dp
+private val approvedBottomBarTop = 16.dp
+private val approvedBottomBarBottom = 8.dp
 private val mainBarRoutes = setOf("today", "tasks", "upcoming", "done", "important", "planner", "events")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun Content(model:NativeRoot.Model){
+    val layout=LocalPingMeeLayout.current
     val nav=rememberNavController()
+    var utilitiesVisible by remember { mutableStateOf(false) }
     val state by model.data.collectAsStateWithLifecycle()
-    val taskIcons by model.taskIcons.collectAsStateWithLifecycle()
+    val taskIconRules by model.taskIconRules.collectAsStateWithLifecycle()
     val family by model.families.collectAsStateWithLifecycle()
     val editor by model.editor.collectAsStateWithLifecycle()
     val voice by model.voice.collectAsStateWithLifecycle()
@@ -626,6 +715,11 @@ private val mainBarRoutes = setOf("today", "tasks", "upcoming", "done", "importa
     LaunchedEffect(Unit){model.messages.collect{snack.showSnackbar(it)}}
     LaunchedEffect(nav) {
         model.routes.collect { destination ->
+            if (destination == "utilities") {
+                utilitiesVisible=true
+                return@collect
+            }
+            utilitiesVisible=false
             if (nav.currentDestination?.route != destination) {
                 nav.navigate(destination) {
                     launchSingleTop = true
@@ -637,19 +731,30 @@ private val mainBarRoutes = setOf("today", "tasks", "upcoming", "done", "importa
     }
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route?:"today"
-    val utilitiesVisible = route == "utilities"
-    val backgroundRoute = if (utilitiesVisible) nav.previousBackStackEntry?.destination?.route ?: "today" else route
     val profilePhoto=observeProfilePhoto(state?.takeIf{it.signedIn}?.scope,model)
-    CompositionLocalProvider(LocalTaskIcons provides taskIcons,LocalProfilePhoto provides profilePhoto){
-    Scaffold(modifier = if (utilitiesVisible && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-        Modifier.blur(12.dp) else Modifier,
-        snackbarHost={SnackbarHost(snack)},bottomBar={
-        if(backgroundRoute in mainBarRoutes){
-            ApprovedBottomBar(route=backgroundRoute,dark=prefs.dark,open=model::openRoute,speak=model::openVoice)
+    val showTabs=route in mainBarRoutes&&!showVoice
+    val floatingTabsInset=if(showTabs) approvedBottomBarHeight+approvedBottomBarTop+approvedBottomBarBottom+
+        WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() else 0.dp
+    CompositionLocalProvider(LocalTaskIconRules provides taskIconRules,LocalProfilePhoto provides profilePhoto,
+        LocalFloatingTabsInset provides floatingTabsInset){
+    if(showVoice){
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),contentAlignment=Alignment.TopCenter) {
+            Box(Modifier.widthIn(max=layout.contentMax.dp).fillMaxSize()) {
+                LiveVoiceSheet(voice,state?.signedIn==true,model)
+            }
         }
-    }){ padding->
+    } else {
+    Box(Modifier.fillMaxSize().then(if(utilitiesVisible&&Build.VERSION.SDK_INT>=Build.VERSION_CODES.S)
+        Modifier.blur(12.dp) else Modifier)){
+    Scaffold(
+        modifier=Modifier.fillMaxSize(),
+        contentWindowInsets=if(showTabs) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Top)
+            else ScaffoldDefaults.contentWindowInsets,
+        snackbarHost={SnackbarHost(snack,Modifier.padding(bottom=floatingTabsInset))}
+    ){ padding->
+        Box(Modifier.fillMaxSize().padding(padding),contentAlignment=Alignment.TopCenter) {
         NavHost(
-            nav, startDestination = "today", modifier = Modifier.padding(padding).fillMaxSize(),
+            nav, startDestination = "today", modifier = Modifier.widthIn(max=layout.contentMax.dp).fillMaxSize(),
             enterTransition = { fadeIn(tween(durationMillis = 210, easing = LinearOutSlowInEasing)) },
             exitTransition = { fadeOut(tween(durationMillis = 125)) },
             popEnterTransition = { fadeIn(tween(durationMillis = 210, easing = LinearOutSlowInEasing)) },
@@ -660,15 +765,6 @@ private val mainBarRoutes = setOf("today", "tasks", "upcoming", "done", "importa
             composable("family"){LaunchedEffect(state?.scope){model.loadFamily()};FamilyScreen(state,family,model){nav.popBackStack()}}
             composable("tour"){AppTourScreen(model){nav.popBackStack()}}
             composable("todos"){TodoScreen(state?.takeIf{it.signedIn}?.scope,model){nav.popBackStack()}}
-            dialog("utilities", dialogProperties = DialogProperties(
-                dismissOnBackPress = true, dismissOnClickOutside = true
-            )) {
-                UtilitiesScreen(dark = prefs.dark, close = { nav.popBackStack() }) { toolRoute ->
-                    if (nav.currentDestination?.route == "utilities" && nav.popBackStack()) {
-                        nav.navigate(toolRoute) { launchSingleTop = true }
-                    }
-                }
-            }
             composable("notes"){val store=remember(state?.scope,state?.signedIn){model.utilityStore(state?.scope)};NotesScreen(store){nav.popBackStack()}}
             composable("expenses"){val store=remember(state?.scope,state?.signedIn){model.utilityStore(state?.scope)};ExpensesScreen(store){nav.popBackStack()}}
             composable("habits"){val store=remember(state?.scope,state?.signedIn){model.utilityStore(state?.scope)};HabitsScreen(store){nav.popBackStack()}}
@@ -676,58 +772,80 @@ private val mainBarRoutes = setOf("today", "tasks", "upcoming", "done", "importa
             composable("reschedule"){RescheduleScreen(state?.scope,model){nav.popBackStack()}}
             composable("planner"){PlannerScreen(state,model,{nav.popBackStack()})}
             composable("events"){EventsScreen(state,prefs.dark,model)}
+            composable("notifications"){NotificationInboxScreen(scope=state?.scope,onBack={nav.popBackStack()})}
             composable("settings"){SettingsScreen(state,prefs,account,model){nav.popBackStack()}}
         }
+        }
     }
-    editor?.let{draft->TaskEditorSheet(draft,family.members.filter{it.canAssign},busy,onDismiss=model::dismissEditor,onSave=model::save,compact=model.compactEditor)}
-    if(showVoice)LiveVoiceSheet(voice,state?.signedIn==true,model)
+    if(showTabs)Box(Modifier.align(Alignment.BottomCenter)){
+        ApprovedBottomBar(route=route,open=model::openRoute,speak=model::openVoice)
+    }
+    }
+    editor?.let{draft->TaskEditorSheet(draft,family.members.filter{it.canAssign},busy,onDismiss=model::dismissEditor,onSave=model::save,compact=model.compactEditor,alarmData=state,dark=prefs.dark)}
+    if(utilitiesVisible){
+        val sheet=rememberModalBottomSheetState(skipPartiallyExpanded=true)
+        ModalBottomSheet(onDismissRequest={utilitiesVisible=false},sheetState=sheet,
+            containerColor=MaterialTheme.colorScheme.surface,sheetMaxWidth=layout.contentMax.dp,
+            shape=RoundedCornerShape(topStart=22.dp,topEnd=22.dp)){
+            UtilitiesScreen(dark=prefs.dark,close={utilitiesVisible=false}) { toolRoute ->
+                utilitiesVisible=false
+                nav.navigate(toolRoute){launchSingleTop=true}
+            }
+        }
+    }
+    }
     }
 }
 
 
-@Composable private fun ApprovedBottomBar(route:String,dark:Boolean,open:(String)->Unit,speak:()->Unit){
-    val entries = remember {
-        listOf(
-            Triple("today", R.string.pm_nav_home, R.drawable.pm_nav_home_outline),
-            Triple("tasks", R.string.pm_nav_tasks, R.drawable.pm_nav_tasks_approved),
-            Triple("speak", R.string.pm_speak, R.drawable.ic_pingmee_mic),
-            Triple("planner", R.string.pm_planner, R.drawable.pm_nav_planner_approved),
-            Triple("events", R.string.pm_events, R.drawable.pm_nav_events_approved)
-        )
-    }
+@Composable private fun ApprovedBottomBar(route:String,open:(String)->Unit,speak:()->Unit){
+    val entries = remember { listOf(
+        Triple("today", R.string.pm_nav_home, R.drawable.pm_nav_home_outline),
+        Triple("tasks", R.string.pm_nav_tasks, R.drawable.pm_nav_tasks_approved),
+        Triple("speak", R.string.pm_speak, R.drawable.ic_pingmee_mic),
+        Triple("planner", R.string.pm_planner, R.drawable.pm_nav_planner_approved),
+        Triple("events", R.string.pm_events, R.drawable.pm_nav_event_ticket)
+    ) }
     val selectedRoute=if(route in setOf("upcoming","done","important"))"tasks" else route
-    val ink=if(dark)Color(0xFFF6EAFD) else Color(0xFF291433)
-    val violet=if(dark)Color(0xFFE3B7F9) else Color(0xFF63258D)
-    val bar=if(dark)Color(0xFF291B34) else Color(0xFFFFF9FF)
-    val active=if(dark)Color(0xFF49295A) else Color(0xFFF0DEFB)
-    Surface(color=bar,shape=RoundedCornerShape(topStart=22.dp,topEnd=22.dp),shadowElevation=6.dp){
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom))
-            .padding(horizontal=6.dp,vertical=5.dp),verticalAlignment=Alignment.Bottom){
-            entries.forEach{(path,label,icon)->
-                val isVoice=path=="speak"
-                val selected=path==selectedRoute
-                val shape=RoundedCornerShape(15.dp)
-                val indicator by animateColorAsState(
-                    if (selected) active else Color.Transparent, tween(180), label = "tabIndicator"
-                )
-                val foreground by animateColorAsState(
-                    if (selected) violet else ink, tween(180), label = "tabForeground"
-                )
-                val hit=if(isVoice)Modifier.clickable(role=Role.Button,onClick=speak)
-                    else Modifier.selectable(selected=selected,role=Role.Tab,onClick={if(route!=path)open(path)})
-                Column(Modifier.weight(1f).padding(horizontal=2.dp).testTag("pingmee:tab:$path").clip(shape)
-                    .background(indicator).then(hit).padding(vertical=3.dp)
-                    .heightIn(min=58.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                    if(isVoice)Box(Modifier.size(44.dp).shadow(4.dp,CircleShape).clip(CircleShape)
-                        .background(Brush.radialGradient(listOf(Color(0xFFDDADFF),Color(0xFF8741C0),Color(0xFF5C2690)))),
-                        contentAlignment=Alignment.Center){
-                        Icon(painterResource(R.drawable.ic_pingmee_mic),null,Modifier.size(24.dp),tint=Color.White)
-                    } else {
-                        Icon(painterResource(icon), null, Modifier.size(24.dp), tint = foreground)
+    val colors=MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth()
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom))
+        .padding(start=12.dp,end=12.dp,bottom=approvedBottomBarBottom,top=approvedBottomBarTop),contentAlignment=Alignment.Center){
+        Box(Modifier.widthIn(max=LocalPingMeeLayout.current.bottomBarMax.dp).fillMaxWidth().height(approvedBottomBarHeight)){
+            Canvas(Modifier.matchParentSize()){
+                val radius=18.dp.toPx()
+                val plate=Path().apply { addRoundRect(RoundRect(
+                    rect=Rect(0f,0f,size.width,size.height),cornerRadius=CornerRadius(radius))) }
+                val center=size.width/2f
+                val middle=9.dp.toPx()
+                val gap=30.5.dp.toPx()
+                val notch=Path().apply { addOval(Rect(center-gap,middle-gap,center+gap,middle+gap)) }
+                drawPath(Path.combine(PathOperation.Difference,plate,notch),colors.primaryContainer)
+            }
+            Row(Modifier.matchParentSize(),verticalAlignment=Alignment.Top){
+                entries.forEach{(path,label,icon)->
+                    val isVoice=path=="speak";val selected=path==selectedRoute
+                    val ink=if(selected||isVoice)colors.primary else colors.onSurfaceVariant
+                    val hit=if(isVoice)Modifier.clickable(
+                        interactionSource=null, indication=null, role=Role.Button, onClick=speak)
+                    else Modifier.selectable(selected=selected, interactionSource=null, indication=null,
+                        role=Role.Tab, onClick={if(route!=path)open(path)})
+                    Box(Modifier.weight(1f).fillMaxHeight().testTag("pingmee:tab:$path").then(hit)){
+                        if(isVoice){
+                            Box(Modifier.align(Alignment.TopCenter).offset(y=(-15).dp).size(48.dp)
+                                .background(colors.primaryContainer,CircleShape)
+                                .border(1.dp,colors.primary,CircleShape),contentAlignment=Alignment.Center){
+                                Icon(painterResource(icon),null,Modifier.size(27.dp),tint=ink)
+                            }
+                        }else{
+                            Icon(painterResource(icon),null,Modifier.align(Alignment.TopCenter).padding(top=8.dp).size(25.dp),tint=ink)
+                        }
+                        Text(stringResource(label),modifier=Modifier.align(Alignment.BottomCenter).padding(start=1.dp,end=1.dp,bottom=11.dp),
+                            maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall,
+                            textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=ink)
+                        if(selected)Box(Modifier.align(Alignment.BottomCenter).padding(bottom=3.dp)
+                            .size(width=14.dp,height=2.dp).background(colors.primary,RoundedCornerShape(2.dp)))
                     }
-                    Spacer(Modifier.height(3.dp))
-                    Text(stringResource(label),maxLines=2,style=MaterialTheme.typography.labelMedium,
-                        textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=foreground)
                 }
             }
         }

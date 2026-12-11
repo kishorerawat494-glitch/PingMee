@@ -40,7 +40,14 @@ public final class PersonalReminderRestore {
                 else{
                     ContentValues v=values(row);v.put("cloud_revision",revision);
                     if(localId<0){v.put("owner",owner);v.put("cloud_id",id);db.insertOrThrow("reminders",null,v);}
-                    else{v.put("rev",Math.addExact(localRev,1));if(db.update("reminders",v,"owner=? AND cloud_id=?",key)!=1)throw new IllegalStateException("Remote update lost");}
+                    else{
+                        if(!row.has("announcement_text")){
+                            // Legacy snapshots must not replay a stale announcement after a remote rename.
+                            try(Cursor c=db.rawQuery("SELECT title FROM reminders WHERE owner=? AND cloud_id=?",key)){
+                                if(c.moveToFirst()&&!c.getString(0).equals(row.getString("title")))ReminderStore.putAnnouncement(v,com.pingmee.app.feature.reminder.model.ReminderWireRules.Announcement.empty());
+                            }
+                        }
+                        v.put("rev",Math.addExact(localRev,1));if(db.update("reminders",v,"owner=? AND cloud_id=?",key)!=1)throw new IllegalStateException("Remote update lost");}
                 }
                 db.execSQL(UNGUARD,key);changed++;
             }
@@ -78,8 +85,9 @@ public final class PersonalReminderRestore {
         if(row.getString("title").trim().isEmpty()||row.getString("title").length()>120||row.getString("notes").length()>1000)throw new IllegalArgumentException("Invalid remote text");
         if(row.getLong("due")<0||row.getLong("due")>253402300799999L||row.getLong("anchor")<0||row.getLong("anchor")>253402300799999L)throw new IllegalArgumentException("Invalid remote time");
         java.time.ZoneId.of(row.getString("zone"));
-        if(!Set.of("pending","notified","missed","done").contains(row.getString("state"))||!Set.of("Once","Daily","Weekly","Monthly","Yearly").contains(row.getString("repeat"))||!Set.of("Low","Normal","High","Urgent","Important").contains(row.getString("priority"))||!Set.of("Personal","Work","Health","Study","Bills","Other").contains(row.getString("category"))||!Set.of("","Birthday","Anniversary","Other").contains(row.getString("event"))||!Set.of(0,1,3,7).contains(row.getInt("advance")))throw new IllegalArgumentException("Invalid remote metadata");
+        if(!Set.of("pending","notified","missed","done").contains(row.getString("state"))||!Set.of("Once","Daily","Weekly","Monthly","Yearly").contains(row.getString("repeat"))||!Set.of("Low","Normal","High","Urgent","Important").contains(row.getString("priority"))||!Set.of("Personal","Work","Health","Study","Bills","Other").contains(row.getString("category"))||!Set.of("","Event","Birthday","Anniversary","Other").contains(row.getString("event"))||!Set.of(0,1,3,7).contains(row.getInt("advance")))throw new IllegalArgumentException("Invalid remote metadata");
         alarm(row);
+        announcement(row);
     }
     static PersonalAlarmMetadata alarm(JSONObject row)throws Exception{
         if(!row.has("alarm"))return PersonalAlarmMetadata.defaults(); // legacy server rows with no alarm preferences
@@ -89,7 +97,13 @@ public final class PersonalReminderRestore {
         PersonalAlarmMetadata meta=new PersonalAlarmMetadata(a.getBoolean("mode"),a.getBoolean("voice"),a.getBoolean("spoken_type"),a.getBoolean("full_screen"),a.getLong("followup_at"),a.getLong("snoozed_until"));
         if(!meta.valid(row.getString("state"),row.getString("event"),row.getLong("due")))throw new IllegalArgumentException("Invalid alarm state");return meta;
     }
+    static com.pingmee.app.feature.reminder.model.ReminderWireRules.Announcement announcement(JSONObject row) throws Exception {
+        if(!row.has("language")&&!row.has("announcement_text"))return null; // old snapshot: preserve local metadata
+        Object lang=row.get("language"),text=row.get("announcement_text");
+        if(!(lang instanceof String tag)||!(text instanceof String spoken))throw new IllegalArgumentException("Invalid announcement fields");
+        return new com.pingmee.app.feature.reminder.model.ReminderWireRules.Announcement(tag,spoken);
+    }
     static ContentValues values(JSONObject row)throws Exception{
-        ContentValues v=ReminderStore.alarmValues(alarm(row));v.put("title",row.getString("title"));v.put("notes",row.getString("notes"));v.put("due",row.getLong("due"));v.put("anchor",row.getLong("anchor"));v.put("zone",row.getString("zone"));v.put("state",row.getString("state"));v.put("repeat_rule",row.getString("repeat"));v.put("priority",row.getString("priority"));v.put("category",row.getString("category"));v.put("event_type",row.getString("event"));v.put("advance_days",row.getInt("advance"));return v;
+        ContentValues v=ReminderStore.alarmValues(alarm(row));var spoken=announcement(row);if(spoken!=null)ReminderStore.putAnnouncement(v,spoken);v.put("title",row.getString("title"));v.put("notes",row.getString("notes"));v.put("due",row.getLong("due"));v.put("anchor",row.getLong("anchor"));v.put("zone",row.getString("zone"));v.put("state",row.getString("state"));v.put("repeat_rule",row.getString("repeat"));v.put("priority",row.getString("priority"));v.put("category",row.getString("category"));v.put("event_type",row.getString("event"));v.put("advance_days",row.getInt("advance"));return v;
     }
 }

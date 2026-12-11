@@ -17,3 +17,17 @@ Only a publishable Supabase key belongs in the APK; `app/src/main/assets/supabas
 
 ## Package migration
 Keep the old callback allowlisted while the legacy APK is in use, and add `com.pingmee.app://auth/callback` for the new APK. The Google OAuth client still uses the Supabase HTTPS callback. Re-register the Android app in Firebase under `com.pingmee.app`; do not reuse the old Android config. Export no session credentials. Before switching, confirm the old app shows Backed up, then sign into the same account on the new install. This backup covers reminders and events, not all local utilities or device settings.
+
+### Email sign-in feedback
+The email-password form keeps the password masked during the request, shows
+a disabled “Signing in…” button with progress, and clears the password on
+completion. Duplicate submits are suppressed. For the password grant only,
+a typed provider `invalid_credentials` response opens an email-or-password
+dialog without distinguishing which credential is wrong. An unverified
+email, service/network failure, rate limit, or unrecognized response is
+handled separately. Neither provider error descriptions nor passwords are
+stored in UI state after the attempt or written to logs.
+
+Phone QA: submit a test account's wrong password, dismiss the dialog, check
+that the email remains and re-enter the password. Separately check airplane
+mode, an unconfirmed test account, and normal successful sign-in.

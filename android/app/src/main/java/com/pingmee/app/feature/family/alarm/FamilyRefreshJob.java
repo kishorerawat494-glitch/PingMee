@@ -65,9 +65,9 @@ public final class FamilyRefreshJob extends JobService {
                 final String owner=auth.familyOwner(),binding=auth.sessionBinding();
                 if((id!=PERIODIC_ID||FamilyPushSettings.consent(this,auth.familyOwner())!=null)&&!run.stopped&&auth.familyBackgroundSession(owner,binding)!=null&&!run.stopped){
                     if(id==PERIODIC_ID)FamilyPushSettings.renewIfStale(this,auth.familyOwner());
-                    FamilyAlarmReceiver.reconcile(getApplicationContext(),new FamilyGateway(auth,false,owner,binding),()->run.stopped||!binding.equals(auth.sessionBinding())||(id==PERIODIC_ID&&FamilyPushSettings.consent(this,auth.familyOwner())==null));
+                    FamilyAlarmReceiver.reconcile(getApplicationContext(),new FamilyGateway(auth,false,owner,binding),()->run.stopped||run.version!=generation.get()||!binding.equals(auth.sessionBinding())||(id==PERIODIC_ID&&FamilyPushSettings.consent(this,auth.familyOwner())==null));
                 }
-            }catch(Exception ignored){retry=!run.stopped&&!auth.familyOwner().isEmpty()&&(id!=PERIODIC_ID||FamilyPushSettings.consent(this,auth.familyOwner())!=null);}
+            }catch(Exception ignored){retry=!run.stopped&&run.version==generation.get()&&!auth.familyOwner().isEmpty()&&(id!=PERIODIC_ID||FamilyPushSettings.consent(this,auth.familyOwner())!=null);}
             finally{auth.close();}
             final boolean again=retry;
             new Handler(getMainLooper()).post(()->{

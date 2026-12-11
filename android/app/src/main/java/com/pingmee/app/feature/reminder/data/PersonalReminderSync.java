@@ -38,6 +38,12 @@ public final class PersonalReminderSync {
             catch(Exception failure){if(current.getAsBoolean())queue.fail(m,false,System.currentTimeMillis());return new Result(sent,true,conflict);}
             if(!current.getAsBoolean())return new Result(sent,false,conflict);
             if(Boolean.TRUE.equals(response.opt("ok"))){
+                // A legacy RPC may accept extra JSON keys without storing them.
+                // Do not acknowledge/remove the local queue entry without a field-level receipt.
+                if(m.task()!=null&&m.task().has("announcement_text")&&!announcementConfirmed(m.task(),response)){
+                    queue.fail(m,false,System.currentTimeMillis());
+                    return new Result(sent,true,conflict);
+                }
                 Object revision=response.opt("revision");
                 if(!(revision instanceof Integer||revision instanceof Long)||!queue.acknowledge(m,((Number)revision).longValue())){
                     queue.fail(m,true,System.currentTimeMillis());conflict=true;continue;
@@ -50,5 +56,10 @@ public final class PersonalReminderSync {
             }
         }
         return new Result(sent,queue.hasRetryableWork(),conflict);
+    }
+    static boolean announcementConfirmed(JSONObject task,JSONObject response){
+        var stored=response.optJSONObject("announcement_stored");
+        return stored!=null&&task.optString("language").equals(stored.opt("language"))&&
+            task.optString("announcement_text").equals(stored.opt("announcement_text"));
     }
 }

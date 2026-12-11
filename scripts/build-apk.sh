@@ -25,9 +25,9 @@ if [[ "$mode" == --compile ]]; then
   exit
 fi
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-bt="$sdk/build-tools/35.0.0"
+bt="$sdk/build-tools/36.0.0"
 if [[ ! -x "$bt/aapt2" || ! -x "$bt/apksigner" ]]; then
-  echo 'Install Android Build Tools 35.0.0 before verifying the debug APK.' >&2
+  echo 'Install Android Build Tools 36.0.0 before verifying the debug APK.' >&2
   exit 2
 fi
 "$gradle" --console=plain :app:assembleDebug

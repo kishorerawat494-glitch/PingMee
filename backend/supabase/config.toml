@@ -1,0 +1,11 @@
+project_id = "pingmee-local"
+
+# This isolated endpoint uses application HMAC guest credentials, not Supabase
+# access JWTs. All other functions keep their gateway verification defaults.
+[functions.pingmee-guest-speak]
+verify_jwt = false
+
+# Worker authenticated by an independent operator secret. Never expose it to
+# mobile/web clients. Existing owner confirmation remains Supabase-authenticated.
+[functions.pingmee-account-purge]
+verify_jwt = false

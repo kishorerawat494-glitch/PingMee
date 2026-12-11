@@ -3,6 +3,26 @@ import java.net.URI;
 /** Pure, dependency-free validation used by AuthGateway. */
 public final class AuthPolicy {
     private AuthPolicy(){}
+    public static final String PRODUCTION_PROJECT = "https://jqaxymcmurmrfxzcezfv.supabase.co";
+
+    /** Only the production endpoint or the exact, build-selected debug project may receive credentials. */
+    public static String projectEndpoint(String configuredUrl, String stagingUrl, boolean debug) {
+        if (configuredUrl == null || stagingUrl == null) return "";
+        String expected = PRODUCTION_PROJECT;
+        if (!stagingUrl.isEmpty()) {
+            if (!debug || PRODUCTION_PROJECT.equals(stagingUrl)
+                || !stagingUrl.matches("https://[a-z0-9]{20}\\.supabase\\.co")) return "";
+            expected = stagingUrl;
+        }
+        String candidate = configuredUrl.trim();
+        return candidate.equals(expected) || candidate.equals(expected + "/") ? expected : "";
+    }
+
+    public static URI realtimeEndpoint(String validatedProject, String encodedPublishableKey) {
+        return URI.create("wss://" + URI.create(validatedProject).getHost()
+            + "/realtime/v1/websocket?apikey=" + encodedPublishableKey + "&vsn=1.0.0");
+    }
+
     public static boolean callbackUri(String value){
         if(value==null||value.length()>2048)return false;
         try{

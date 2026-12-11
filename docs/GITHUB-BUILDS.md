@@ -1,6 +1,6 @@
 # PingMee builds on GitHub
 
-Open **Actions** → **PingMee APK** or **PingMee AAB** → **Run workflow**. Select `main`. Both workflows are manual; a code push alone does not start an APK or AAB build. Download the file and checksum under **Artifacts** after a successful run.
+Open **Actions** → **PingMee APK** or **PingMee AAB** → **Run workflow**. Select `main`. A push to `main` starts a QA APK without production secrets. Signed APKs and all AABs remain manual. Both workflows gate artifacts on native/locale preflight, backend Node tests, Android unit tests, Android test compilation, and release lint. Download the file and checksum under **Artifacts** after a successful run.
 
 - **APK → qa**: installs alongside the normal app as **PingMee QA** (`com.pingmee.app.qa`). It does not contain Firebase or Supabase configuration. It is not an update for installed PingMee.
 - **AAB → unsigned**: validates release packaging. It cannot be uploaded to Google Play as-is and does not have the mobile backend configuration.

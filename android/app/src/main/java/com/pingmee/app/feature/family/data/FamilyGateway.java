@@ -2,6 +2,7 @@ package com.pingmee.app.feature.family.data;
 
 
 import com.pingmee.app.feature.auth.AuthGateway;
+import com.pingmee.app.feature.auth.AuthPolicy;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -13,7 +14,7 @@ import org.json.JSONObject;
 import org.json.JSONTokener;
 
 public final class FamilyGateway {
-    public static final String PROJECT = "https://jqaxymcmurmrfxzcezfv.supabase.co";
+    public static final String PROJECT = AuthPolicy.PRODUCTION_PROJECT;
     private final AuthGateway auth;
     private final boolean allowRefresh;
     private final String expectedOwner, expectedBinding;
@@ -35,14 +36,14 @@ public final class FamilyGateway {
     }
     public synchronized String owner(){return session!=null&&!expectedBinding.isEmpty()&&expectedBinding.equals(auth.sessionBinding())&&expectedOwner.equals(session.owner())&&session.owner().equals(auth.familyOwner())?session.owner():"";}
 
-    public boolean configured(){return AuthGateway.STAGED_CLOUD_ENABLED&&PROJECT.equals(auth.projectEndpoint());}
+    public boolean configured(){return AuthGateway.STAGED_CLOUD_ENABLED&&!auth.projectEndpoint().isEmpty();}
     public Object call(String action, JSONObject args) throws Exception {
         if(!configured())throw new IOException("unavailable");
         String token=session().token();
         if(token.isEmpty())throw new IOException("unauthorized");
         boolean permanent=action.matches("code|rotate_code|join_code");
         JSONObject body=permanent?new JSONObject().put("p_action",action).put("p_args",args):new JSONObject().put("action",action).put("args",args);
-        HttpsURLConnection c=(HttpsURLConnection)new URL(PROJECT+"/rest/v1/rpc/"+(permanent?"pingmee_permanent_family_code":"pingmee_family_app_v2")).openConnection();
+        HttpsURLConnection c=(HttpsURLConnection)new URL(auth.projectEndpoint()+"/rest/v1/rpc/"+(permanent?"pingmee_permanent_family_code":"pingmee_family_app_v2")).openConnection();
         try {
             c.setRequestMethod("POST");c.setConnectTimeout(8000);c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);
@@ -108,7 +109,7 @@ public final class FamilyGateway {
         boolean get="GET".equals(method), remove="DELETE".equals(method), cover=COVER_BUCKET.equals(bucket);
         String type=cover?"image/webp":"image/jpeg";
         String suffix=get?"authenticated/"+bucket+"/"+path:remove?bucket:bucket+"/"+path;
-        HttpsURLConnection c=(HttpsURLConnection)new URL(PROJECT+"/storage/v1/object/"+suffix).openConnection();
+        HttpsURLConnection c=(HttpsURLConnection)new URL(auth.projectEndpoint()+"/storage/v1/object/"+suffix).openConnection();
         try {
             c.setRequestMethod(method);
             c.setConnectTimeout(8000);c.setReadTimeout(12000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);

@@ -3,6 +3,7 @@ package com.pingmee.app.feature.reminder.backup;
 import android.os.Handler;
 import android.os.Looper;
 import com.pingmee.app.feature.auth.AuthGateway;
+import com.pingmee.app.feature.auth.AuthPolicy;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.net.URLEncoder;
@@ -45,8 +46,8 @@ public final class TaskRealtime {
                 if(session==null){closeSocket();return;}
                 String acct=session.owner(),binding=auth.sessionBinding();
                 if(binding.isEmpty()||!auth.personalSyncCurrentV4(session)){closeSocket();return;}
-                URI backend=URI.create(auth.projectEndpoint());
-                if(!"https".equals(backend.getScheme())||!"jqaxymcmurmrfxzcezfv.supabase.co".equals(backend.getHost()))return;
+                String backend=auth.projectEndpoint();
+                if(backend.isEmpty())return;
                 String token=session.token();
                 if(token.isEmpty()||stopped||life!=epoch||!binding.equals(auth.sessionBinding())||!acct.equals(auth.backupOwner()))return;
                 WebSocketClient current=ws;
@@ -62,7 +63,7 @@ public final class TaskRealtime {
                 closeSocket();
                 connectAt=System.currentTimeMillis();
                 String key=URLEncoder.encode(auth.publishableKey(),StandardCharsets.UTF_8.name());
-                URI uri=URI.create("wss://"+backend.getHost()+"/realtime/v1/websocket?apikey="+key+"&vsn=1.0.0");
+                URI uri=AuthPolicy.realtimeEndpoint(backend,key);
                 String topic="realtime:pingmee.tasks."+acct;
                 WebSocketClient client=new WebSocketClient(uri){
                     @Override protected void onSetSSLParameters(SSLParameters p){p.setEndpointIdentificationAlgorithm("HTTPS");}

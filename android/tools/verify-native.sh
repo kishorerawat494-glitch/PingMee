@@ -13,7 +13,7 @@ pass(){ printf 'PASS %s\n' "$1"; }
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 if [[ -n "$SDK" && -s "$SDK/platforms/android-$ANDROID_PLATFORM/android.jar" ]]; then pass "SDK platform $ANDROID_PLATFORM"; else block "SDK platform $ANDROID_PLATFORM absent"; fi
 if [[ "$MODE" == --debug ]]; then
-  if [[ -n "$SDK" && -x "$SDK/build-tools/35.0.0/aapt2" ]]; then pass 'Build Tools 35.0.0 aapt2'; else block 'Build Tools 35.0.0 aapt2 absent'; fi
+  if [[ -n "$SDK" && -x "$SDK/build-tools/36.0.0/aapt2" ]]; then pass 'Build Tools 36.0.0 aapt2'; else block 'Build Tools 36.0.0 aapt2 absent'; fi
 fi
 JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 JAVA_SPEC=''

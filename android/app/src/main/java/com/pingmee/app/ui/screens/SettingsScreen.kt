@@ -21,6 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -31,9 +34,11 @@ import com.pingmee.app.feature.family.alarm.FamilyPushSettings.Status
 import com.pingmee.app.ui.AppLocale
 import com.pingmee.app.ui.NativeRoot
 import com.pingmee.app.ui.data.AppData
+import com.pingmee.app.ui.data.ProfileDetails
+import java.util.Locale
 import java.time.ZoneId
 
-private enum class ProfilePanel { Photo, Privacy, Appearance, Language, Voice, SignIn, Create }
+private enum class ProfilePanel { Photo, Edit, Account, Privacy, Appearance, Language, Voice, SignIn, Create }
 private enum class ProfileConfirm { RemovePhoto, DeleteAccount, Logout, CloudVoice, FamilyPush }
 private val heroShape = RoundedCornerShape(23.dp)
 private val panelShape = RoundedCornerShape(18.dp)
@@ -57,22 +62,33 @@ fun SettingsScreen(
     var confirm by remember(data?.scope) { mutableStateOf<ProfileConfirm?>(null) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var draft by remember(account?.scope) { mutableStateOf(ProfileDetails(languageTag = "en")) }
     var code by remember { mutableStateOf("") }
-    val authPanel = panel == ProfilePanel.SignIn || panel == ProfilePanel.Create
+    val authPanel = panel == ProfilePanel.Account || panel == ProfilePanel.SignIn || panel == ProfilePanel.Create
     val isCreating = panel == ProfilePanel.Create
+    val signingIn = panel == ProfilePanel.SignIn && message.signingIn
+    LaunchedEffect(message.signingIn) {
+        if (!message.signingIn && panel == ProfilePanel.SignIn) password = ""
+    }
     val profileTitle = stringResource(R.string.pm_profile_title)
 
     LaunchedEffect(account?.scope) {
-        if (account != null && (panel == ProfilePanel.SignIn || panel == ProfilePanel.Create)) {
+        if (account != null && (panel == ProfilePanel.Account || panel == ProfilePanel.SignIn || panel == ProfilePanel.Create)) {
+            val requested = account.profile.languageTag.takeIf { tag -> appLanguageChoices.any { it.first == tag } }
+                ?: draft.languageTag.takeIf { isCreating && appLanguageChoices.any { option -> option.first == it } }
             panel = null
             email = ""
             password = ""
             code = ""
+            if (requested != null) AppLocale.set(context, requested)
         }
-        if (account == null && (panel == ProfilePanel.Photo || panel == ProfilePanel.Privacy)) panel = null
+        if (account == null && (panel == ProfilePanel.Photo || panel == ProfilePanel.Privacy || panel == ProfilePanel.Edit)) panel = null
     }
     fun changeAuth(next: ProfilePanel) {
+        model.dismissWrongCredentials()
         password = ""
+        confirmation = ""
         code = ""
         panel = next
     }
@@ -86,8 +102,7 @@ fun SettingsScreen(
                     Icon(painterResource(R.drawable.pm_profile_back), stringResource(R.string.pm_back), tint = palette.ink)
                 }
             }
-            Text(profileTitle, Modifier.padding(horizontal = 62.dp), color = palette.ink, fontFamily = homeTitle,
-                style = MaterialTheme.typography.titleMedium)
+            PingMeePageHeading(profileTitle, Modifier.padding(horizontal = 62.dp), palette.ink)
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -104,7 +119,7 @@ fun SettingsScreen(
                             onClick = { panel = ProfilePanel.Photo }
                         ) else Modifier
                         Box(avatarAction) {
-                            ProfileAvatar(account?.email.orEmpty(), 60.dp, Color(0xFFE9C9F8), Color(0xFF42205C))
+                            ProfileAvatar(account?.let { it.profile.displayName.ifBlank { it.email } }.orEmpty(), 60.dp, Color(0xFFE9C9F8), Color(0xFF42205C))
                             if (account != null) {
                                 Surface(Modifier.align(Alignment.BottomEnd).size(24.dp),
                                     shape = CircleShape, color = heroText) {
@@ -113,7 +128,7 @@ fun SettingsScreen(
                             }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(stringResource(if (account == null) R.string.pm_profile_make_it_yours else R.string.pm_profile_your_account),
+                            Text(account?.profile?.displayName?.takeIf(String::isNotBlank) ?: stringResource(if (account == null) R.string.pm_profile_make_it_yours else R.string.pm_profile_your_account),
                                 color = heroText, fontFamily = homeTitle, fontSize = 17.sp)
                             Text(
                                 account?.email?.takeIf(String::isNotBlank) ?: when {
@@ -130,29 +145,42 @@ fun SettingsScreen(
                         }
                     }
                     if (account != null) {
-                        Button(onClick = { panel = ProfilePanel.Photo }, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                        Button(onClick = { draft = account.profile; panel = ProfilePanel.Edit }, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                             shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(
                                 containerColor = heroText.copy(alpha = .17f), contentColor = heroText)) {
                             Icon(painterResource(R.drawable.pm_profile_camera), null, Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.pm_profile_change_photo), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.pm_profile_edit), fontWeight = FontWeight.Bold)
                         }
                         if (photo.pending) LinearProgressIndicator(Modifier.fillMaxWidth(), color = heroText, trackColor = heroMuted.copy(alpha = .25f))
                     } else if (data?.configured == true) {
-                        Button(onClick = { changeAuth(ProfilePanel.SignIn) }, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                        Button(onClick = { changeAuth(ProfilePanel.Account) }, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                             shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(
                                 containerColor = heroText, contentColor = Color(0xFF42205C))) {
                             Text(stringResource(R.string.pm_sign_in), fontWeight = FontWeight.Bold)
-                        }
-                        TextButton(onClick = { changeAuth(ProfilePanel.Create) }, modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.textButtonColors(contentColor = heroText)) {
-                            Text(stringResource(R.string.pm_create_an_account))
                         }
                     }
                 }
             }
             if (message.text.isNotBlank() && panel == null) Text(message.text, color = palette.violet)
             if (account != null) {
+                val country = account.profile.country.takeIf { it in Locale.getISOCountries() }?.let {
+                    Locale.Builder().setRegion(it).build().getDisplayCountry(context.resources.configuration.locales[0])
+                }.orEmpty()
+                Surface(Modifier.fillMaxWidth(), shape = panelShape, color = palette.paper, border = BorderStroke(1.dp, outline)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(stringResource(R.string.pm_profile_personal_details), fontFamily = homeTitle,
+                            style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            ProfileDetailCell(R.string.pm_profile_phone_optional, account.profile.phone, Modifier.weight(1f))
+                            ProfileDetailCell(R.string.pm_email, account.profile.contactEmail.ifBlank { account.email }, Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            ProfileDetailCell(R.string.pm_profile_region, account.profile.region, Modifier.weight(1f))
+                            ProfileDetailCell(R.string.pm_profile_country, country, Modifier.weight(1f))
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ProfileShortcut(R.drawable.pm_nav_family, R.string.pm_family, R.string.pm_profile_family_caption,
                         palette, outline, Modifier.weight(1f)) { model.openRoute("family") }
@@ -162,6 +190,7 @@ fun SettingsScreen(
             }
             Text(stringResource(R.string.pm_profile_app_settings), color = palette.ink, fontFamily = homeTitle,
                 style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+            AlarmAccessWarnings(data, palette)
             Surface(Modifier.fillMaxWidth(), shape = panelShape, color = palette.paper, border = BorderStroke(1.dp, outline)) {
                 Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
                     ProfileLine(R.drawable.pm_home_moon, R.string.pm_profile_appearance,
@@ -171,6 +200,11 @@ fun SettingsScreen(
                         appLanguageName(localeTags) ?: stringResource(R.string.pm_system_default), palette,
                         modifier = Modifier.testTag("pingmee:settings:language")) { panel = ProfilePanel.Language }
                     HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp), color = outline)
+                    if (data?.notifications == false) {
+                        ProfileLine(R.drawable.pm_nav_tasks_approved, R.string.pm_home_notifications,
+                            stringResource(R.string.pm_enable), palette) { model.permissions() }
+                        HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp), color = outline)
+                    }
                     ProfileLine(R.drawable.ic_pingmee_mic, R.string.pm_voice,
                         stringResource(R.string.pm_profile_voice_caption), palette) { panel = ProfilePanel.Voice }
                     HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp), color = outline)
@@ -182,8 +216,10 @@ fun SettingsScreen(
 
     val current = panel
     if (current != null && (!authPanel || (data?.configured == true && account == null))
-        && (current != ProfilePanel.Photo && current != ProfilePanel.Privacy || account != null)) {
+        && (current != ProfilePanel.Photo && current != ProfilePanel.Privacy && current != ProfilePanel.Edit || account != null)) {
         val title = when (current) {
+            ProfilePanel.Edit -> R.string.pm_profile_edit
+            ProfilePanel.Account -> R.string.pm_profile_your_account
             ProfilePanel.Photo -> R.string.pm_profile_photo
             ProfilePanel.Privacy -> R.string.pm_profile_account_privacy
             ProfilePanel.Appearance -> R.string.pm_profile_appearance
@@ -192,8 +228,17 @@ fun SettingsScreen(
             ProfilePanel.SignIn -> R.string.pm_sign_in
             ProfilePanel.Create -> R.string.pm_create_account
         }
-        ProfileSheet(title, palette, dismiss = { panel = null; password = ""; code = "" }) {
+        ProfileSheet(title, palette, dismiss = { model.dismissWrongCredentials(); panel = null; password = ""; code = "" }) {
             when (current) {
+                ProfilePanel.Edit -> account?.let { user ->
+                    Text(user.email, color = palette.quiet)
+                    TextButton(onClick = { panel = ProfilePanel.Photo }) { Text(stringResource(R.string.pm_profile_change_photo)) }
+                    ProfileFields(draft, { draft = it }, signup = false)
+                    Button(onClick = { model.updateProfile(user.scope, draft); panel = null },
+                        enabled = validProfileDraft(draft), modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.pm_profile_save))
+                    }
+                }
                 ProfilePanel.Photo -> account?.let { user ->
                     Text(stringResource(R.string.pm_profile_photo_caption), color = palette.quiet)
                     photo.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -256,13 +301,22 @@ fun SettingsScreen(
                         }
                     }
                 }
-                ProfilePanel.SignIn, ProfilePanel.Create -> {
+                ProfilePanel.Account -> {
                     if (message.text.isNotBlank()) Text(message.text, color = palette.violet)
-                    if (!message.awaitingCode) OutlinedButton(onClick = { model.auth("google") }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { model.auth("google") }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.pm_continue_with_google))
                     }
+                    OutlinedButton(onClick = { changeAuth(ProfilePanel.SignIn) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.pm_profile_email_sign_in))
+                    }
+                    OutlinedButton(onClick = { changeAuth(ProfilePanel.Create) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.pm_create_account))
+                    }
+                }
+                ProfilePanel.SignIn, ProfilePanel.Create -> {
+                    if (message.text.isNotBlank()) Text(message.text, color = palette.violet)
                     OutlinedTextField(email, { email = it }, label = { Text(stringResource(R.string.pm_email)) },
-                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        enabled = !signingIn, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                     if (message.awaitingCode) {
                         OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) },
@@ -278,16 +332,32 @@ fun SettingsScreen(
                         }
                     } else {
                         OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.pm_password)) },
-                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            enabled = !signingIn, singleLine = true, modifier = Modifier.fillMaxWidth(),
                             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                        Button(onClick = { model.auth(if (isCreating) "signup" else "signin", email, password); password = "" },
-                            enabled = email.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(if (isCreating) R.string.pm_create_account else R.string.pm_sign_in))
+                        if (isCreating) {
+                            OutlinedTextField(confirmation, { confirmation = it },
+                                label = { Text(stringResource(R.string.pm_profile_confirm_password)) }, singleLine = true,
+                                modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                            if (confirmation.isNotEmpty() && confirmation != password)
+                                Text(stringResource(R.string.pm_profile_password_mismatch), color = MaterialTheme.colorScheme.error)
+                            ProfileFields(draft, { draft = it }, signup = true)
                         }
-                        TextButton(onClick = { changeAuth(if (isCreating) ProfilePanel.SignIn else ProfilePanel.Create) }) {
+                        AccountSubmitButton(
+                            signingIn = signingIn, creating = isCreating,
+                            valid = email.isNotBlank() && password.isNotBlank() &&
+                                (!isCreating || (password.length in 8..128 && password == confirmation && validProfileDraft(draft)))
+                        ) {
+                            if (isCreating) {
+                                model.signUp(email.trim(), password, draft)
+                                password = ""; confirmation = ""
+                            } else model.auth("signin", email.trim(), password)
+                        }
+                        TextButton(onClick = { changeAuth(if (isCreating) ProfilePanel.SignIn else ProfilePanel.Create) },
+                            enabled = !signingIn) {
                             Text(stringResource(if (isCreating) R.string.pm_use_an_existing_account else R.string.pm_create_an_account))
                         }
-                        if (!isCreating) TextButton(onClick = { model.auth("forgot_password", email) }, enabled = email.isNotBlank()) {
+                        if (!isCreating) TextButton(onClick = { model.auth("forgot_password", email) }, enabled = !signingIn && email.isNotBlank()) {
                             Text(stringResource(R.string.pm_forgot_password))
                         }
                     }
@@ -296,6 +366,9 @@ fun SettingsScreen(
         }
     }
 
+    if (panel == ProfilePanel.SignIn && message.wrongCredentials && account == null) {
+        WrongCredentialsDialog(model::dismissWrongCredentials)
+    }
     confirm?.let { action ->
         val (title, prompt, button) = when (action) {
             ProfileConfirm.RemovePhoto -> Triple(R.string.pm_photo_remove, R.string.pm_photo_remove_help, R.string.pm_photo_remove)
@@ -319,6 +392,34 @@ fun SettingsScreen(
     }
 }
 
+@Composable
+internal fun AccountSubmitButton(signingIn: Boolean, creating: Boolean, valid: Boolean, submit: () -> Unit) {
+    Button(onClick = submit, enabled = valid && !signingIn,
+        modifier = Modifier.fillMaxWidth().testTag("pingmee:auth:submit")) {
+        if (signingIn) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(stringResource(when {
+            signingIn -> R.string.pm_signing_in_progress
+            creating -> R.string.pm_create_account
+            else -> R.string.pm_sign_in
+        }), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
+@Composable
+internal fun WrongCredentialsDialog(dismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.pm_wrong_credentials_title)) },
+        text = { Text(stringResource(R.string.pm_wrong_credentials_help)) },
+        confirmButton = {
+            TextButton(onClick = dismiss) { Text(stringResource(R.string.pm_retry)) }
+        }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ProfileSheet(title: Int, palette: HomePalette, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -326,7 +427,7 @@ fun SettingsScreen(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
             .imePadding().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(title), Modifier.weight(1f), fontFamily = homeTitle, style = MaterialTheme.typography.headlineSmall)
+                PingMeePageHeading(stringResource(title), Modifier.weight(1f), palette.ink)
                 IconButton(onClick = dismiss) {
                     Icon(painterResource(R.drawable.pm_profile_close), stringResource(R.string.pm_close), tint = palette.ink)
                 }
@@ -375,5 +476,62 @@ fun SettingsScreen(
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Switch(value, set, enabled = enabled)
+    }
+}
+
+@Composable
+private fun ProfileDetailCell(label: Int, value: String, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private fun validProfileDraft(draft: ProfileDetails) = draft.displayName.isNotBlank() && draft.country.isNotBlank() &&
+    (draft.phone.isBlank() || draft.phone.filterNot { it in " ()-" }.matches(Regex("""\+[1-9][0-9]{6,14}"""))) &&
+    (draft.contactEmail.isBlank() || android.util.Patterns.EMAIL_ADDRESS.matcher(draft.contactEmail.trim()).matches())
+
+@Composable
+private fun ProfileFields(draft: ProfileDetails, change: (ProfileDetails) -> Unit, signup: Boolean) {
+    val locale = LocalContext.current.resources.configuration.locales[0]
+    val countries = remember(locale) {
+        val collator = java.text.Collator.getInstance(locale)
+        Locale.getISOCountries().map { it to Locale.Builder().setRegion(it).build().getDisplayCountry(locale) }
+            .sortedWith { first, second -> collator.compare(first.second, second.second) }
+    }
+    OutlinedTextField(draft.displayName, { change(draft.copy(displayName = it.take(60))) },
+        label = { Text(stringResource(R.string.pm_profile_display_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(draft.phone, { change(draft.copy(phone = it.take(32))) },
+        label = { Text(stringResource(R.string.pm_profile_phone_optional)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+    val country = countries.firstOrNull { it.first == draft.country }?.second
+    ProfileChoice(R.string.pm_profile_country, country, countries) { change(draft.copy(country = it)) }
+    if (signup) {
+        ProfileChoice(R.string.pm_app_language, appLanguageName(draft.languageTag), appLanguageChoices) {
+            change(draft.copy(languageTag = it))
+        }
+    } else {
+        Text(stringResource(R.string.pm_profile_local_details), style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(draft.region, { change(draft.copy(region = it.take(80))) },
+            label = { Text(stringResource(R.string.pm_profile_region)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(draft.contactEmail, { change(draft.copy(contactEmail = it.take(320))) },
+            label = { Text(stringResource(R.string.pm_profile_contact_email)) }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+    }
+}
+
+@Composable
+private fun ProfileChoice(label: Int, value: String?, options: List<Pair<String, String>>, choose: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(label), Modifier.weight(1f))
+            if (value != null) Text(value)
+        }
+        DropdownMenu(expanded, { expanded = false }, Modifier.heightIn(max = 280.dp)) {
+            options.forEach { (id, text) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = { expanded = false; choose(id) })
+            }
+        }
     }
 }

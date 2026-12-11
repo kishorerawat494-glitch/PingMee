@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,19 +29,30 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.ui.NativeRoot
+import com.pingmee.app.ui.LocalFloatingTabsInset
 import com.pingmee.app.ui.data.*
 import java.time.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable fun HomeScreen(route:String,state:AppData?,model:NativeRoot.Model,dark:Boolean){
     val palette=pingMeePalette(dark)
     val context=LocalContext.current
     val zone=ZoneId.systemDefault()
-    val local=LocalDate.now(zone)
-    val matching=remember(state?.tasks,route,local,zone){
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit){while(true){now=System.currentTimeMillis();delay(60_000L-now%60_000L)}}
+    val local=Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    var filter by rememberSaveable(route){mutableStateOf(route)}
+    val matching=remember(state?.tasks,filter,local,now,zone){
         state?.tasks.orEmpty().filter{task ->
             val day=Instant.ofEpochMilli(task.due).atZone(zone).toLocalDate()
-            when(route){"done"->task.status=="done";"upcoming"->task.status!="done"&&day>local;"important"->task.status!="done"&&day==local&&task.eventType.isEmpty()&&task.priority in setOf("High","Urgent");else->task.status!="done"&&day<=local}
+            val active=task.status!="done"
+            when(filter){
+                "done"->!active
+                "overdue"->active&&task.due<now
+                "upcoming"->active&&day>local
+                "important"->active&&task.priority in setOf("High","Urgent")
+                else->active&&day==local&&task.due>=now
+            }
         }.sortedWith(compareBy<NativeTask>{it.due}.thenBy{com.pingmee.app.feature.reminder.model.ReminderOrder.rank(it.category,it.priority)})
     }
     val haptics=LocalHapticFeedback.current
@@ -49,32 +62,34 @@ import java.time.*
     fun taskBusy(id:Long)=actions.any{it.group=="task"&&it.id==id.toString()}
     val refreshing by model.refreshing.collectAsStateWithLifecycle()
     val shape=RoundedCornerShape(18.dp)
-    val label=when(route){"important"->R.string.pm_home_important;else->R.string.pm_nav_tasks}
+    val label=R.string.pm_nav_tasks
     PullToRefreshBox(isRefreshing=refreshing,onRefresh=model::sync,
         modifier=Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(palette.top,palette.bottom)))
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))){
-        LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,top=6.dp,bottom=24.dp),
+        LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,top=6.dp,bottom=24.dp + LocalFloatingTabsInset.current),
             verticalArrangement=Arrangement.spacedBy(12.dp)){
                 item {
                     PingMeeBrandHeader(state,dark,model,palette)
-                    Text(stringResource(label),color=palette.ink,fontFamily=homeTitle,fontSize=40.sp,lineHeight=48.sp)
+                    PingMeePageHeading(stringResource(label),color=palette.ink)
                     Text(stringResource(R.string.pm_tasks_subtitle),color=palette.quiet,style=MaterialTheme.typography.bodyMedium)
                 }
                 item {
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        listOf("tasks" to R.string.pm_today,"upcoming" to R.string.pm_upcoming,"done" to R.string.pm_completed).forEach{(path,tabLabel)->
-                            FilterChip(selected=route==path,onClick={model.openRoute(path)},label={
-                                Text(stringResource(tabLabel),Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
-                            },shape=RoundedCornerShape(14.dp),colors=FilterChipDefaults.filterChipColors(
-                                containerColor=palette.paper,labelColor=palette.quiet,
-                                selectedContainerColor=palette.lilac,selectedLabelColor=palette.violet),
-                                modifier=Modifier.weight(1f).heightIn(min=48.dp)
-                                    .testTag(if(path=="tasks")"pingmee:tasks:today" else "pingmee:tab:$path"))
+                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        listOf("tasks" to R.string.pm_today,"overdue" to R.string.pm_overdue,
+                            "upcoming" to R.string.pm_upcoming,"done" to R.string.pm_completed,
+                            "important" to R.string.pm_home_important).forEach{(path,tabLabel)->
+                            FilterChip(selected=filter==path,onClick={
+                                filter=path
+                            },label={Text(stringResource(tabLabel))},shape=RoundedCornerShape(16.dp),
+                                colors=FilterChipDefaults.filterChipColors(containerColor=palette.paper,labelColor=palette.quiet,
+                                    selectedContainerColor=palette.lilac,selectedLabelColor=palette.violet),
+                                modifier=Modifier.testTag(if(path=="tasks")"pingmee:tasks:today" else "pingmee:tab:$path"))
                         }
                     }
                 }
-                if(route!="done")item{
-                    Button(onClick={model.beginEditor()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
+                if(filter!="done")item{
+                    Button(onClick={model.beginEditor()},enabled=state!=null&&actions.none{it.group=="editor"},
+                        modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
                         shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=palette.violet,
                             contentColor=if(dark)Color(0xFF271234) else Color.White)){
                         Icon(Icons.Default.Add,null)
@@ -82,20 +97,13 @@ import java.time.*
                         Text(stringResource(R.string.pm_home_add_task),fontWeight=FontWeight.Bold)
                     }
                 }
+                if(state.hasAlarmAccessWarning()) item { AlarmAccessWarnings(state,palette) }
                 if(state==null)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=palette.violet)}
                 else {
-                    if(route!="done"&&!state.notifications)item{
-                        Surface(shape=shape,color=palette.lilac,modifier=Modifier.fillMaxWidth()){
-                            Row(Modifier.padding(start=12.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically){
-                                Icon(painterResource(R.drawable.pm_home_bell),null,tint=palette.violet,modifier=Modifier.size(22.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.pm_notifications_are_off),Modifier.weight(1f),color=palette.ink)
-                                TextButton(onClick=model::permissions){Text(stringResource(R.string.pm_enable_alerts),color=palette.violet)}
-                            }
-                        }
-                    }
+                    if(filter!="done"&&!state.notifications)item { NotificationPermissionBanner(model,palette) }
                     item {
-                        val heading=when(route){
+                        val heading=when(filter){
+                            "overdue"->stringResource(R.string.pm_overdue)
                             "done"->stringResource(R.string.pm_completed)
                             "upcoming"->stringResource(R.string.pm_upcoming)
                             "important"->stringResource(R.string.pm_home_important)
@@ -108,7 +116,7 @@ import java.time.*
                             Column(Modifier.padding(24.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                                 Icon(painterResource(R.drawable.pm_summary_tasks),null,tint=palette.violet,modifier=Modifier.size(42.dp))
                                 Spacer(Modifier.height(10.dp))
-                                Text(stringResource(if(route=="done")R.string.pm_no_completed_reminders_yet else R.string.pm_no_reminders_here),
+                                Text(stringResource(if(filter=="done")R.string.pm_no_completed_reminders_yet else R.string.pm_no_reminders_here),
                                     color=palette.quiet,textAlign=TextAlign.Center,style=MaterialTheme.typography.bodyLarge)
                             }
                         }
@@ -131,35 +139,12 @@ import java.time.*
                                 Box(Modifier.padding(16.dp)){Text(if(swipe.dismissDirection==SwipeToDismissBoxValue.EndToStart)stringResource(R.string.pm_snooze_5_min) else stringResource(R.string.pm_complete))}
                             }}
                         ){
-                            Card(onClick={menu=task},modifier=Modifier.fillMaxWidth(),shape=shape,
-                                colors=CardDefaults.cardColors(containerColor=palette.paper),
-                                elevation=CardDefaults.cardElevation(defaultElevation=2.dp)){
-                                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically){
-                                        Box(Modifier.size(42.dp).background(palette.lilac,RoundedCornerShape(12.dp)),
-                                            contentAlignment=Alignment.Center){
-                                            ReminderArtwork(task,R.drawable.pm_summary_tasks,palette.violet,30)
-                                        }
-                                        Column(Modifier.weight(1f)){
-                                            Text(task.title,color=palette.ink,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-                                            Text(localizedOption(task.category)+" · "+localizedOption(task.priority)+
-                                                if(task.repeat!="Once")" · "+localizedOption(task.repeat) else "",
-                                                color=palette.quiet,style=MaterialTheme.typography.labelMedium)
-                                        }
-                                        val due=Instant.ofEpochMilli(task.due).atZone(zone)
-                                        Surface(shape=RoundedCornerShape(10.dp),color=palette.lilac){
-                                            val time=ReminderRepository.timeText(context,due.toLocalTime())
-                                            val dueLabel=if(due.toLocalDate()==local)time else
-                                                ReminderRepository.dateText(context,due.toLocalDate())+"\n"+time
-                                            Text(dueLabel,Modifier.widthIn(max=94.dp).padding(horizontal=8.dp,vertical=5.dp),
-                                                textAlign=TextAlign.Center,color=palette.violet,fontWeight=FontWeight.Bold,
-                                                style=MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                    if(task.notes.isNotEmpty())Text(task.notes,color=palette.quiet,style=MaterialTheme.typography.bodySmall)
-                                    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=8.dp),color=palette.violet)
-                                }
-                            }
+                            val due=Instant.ofEpochMilli(task.due).atZone(zone)
+                            val clock=ReminderRepository.timeText(context,due.toLocalTime())
+                            val dueLabel=if(due.toLocalDate()==local)clock else ReminderRepository.dateText(context,due.toLocalDate())+" · "+clock
+                            val click={ menu=task; Unit }
+                            val complete:(()->Unit)?=if(task.status=="done")null else ({model.taskAction(task,"complete")})
+                            StandaloneReminderCard(task,palette,dark,!busy,dueLabel,click,complete)
                         }
                     }
                 }

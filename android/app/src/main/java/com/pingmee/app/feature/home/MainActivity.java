@@ -1,4 +1,5 @@
 package com.pingmee.app.feature.home;
+import com.pingmee.app.R;
 
 
 import com.pingmee.app.feature.profile.ProfilePhoto;
@@ -31,6 +32,23 @@ import java.time.ZoneId;
 
 public final class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private ReminderStore db;
+    private final java.util.concurrent.ThreadPoolExecutor alarmRecoveryWorker=new java.util.concurrent.ThreadPoolExecutor(
+        1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1),
+        new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    private void queueAlarmRecovery(){
+        if(closed)return;
+        Context app=getApplicationContext();
+        alarmRecoveryWorker.execute(()->{
+            if(closed)return;
+            try(ReminderStore recovery=new ReminderStore(app)){
+                AlertEngine.reconcileOnAppResume(app,recovery);
+                runOnUiThread(()->{if(!closed&&foreground&&nativeUi!=null)nativeUi.refresh();});
+            }catch(RuntimeException failure){
+                android.util.Log.w("PingMeeAlerts","Alarm reconciliation deferred: "+failure.getClass().getSimpleName());
+            }
+        });
+    }
+
     private ReminderBackup backup;
     private TaskRealtime taskRealtime;
     private boolean taskRealtimeStarted;
@@ -52,7 +70,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     }
     private void refreshPersonalSync(){
         if(!closed&&backup!=null)backup.refresh(()->runOnUiThread(()->{if(!closed){updateTaskRealtime();render();}}),
-            ()->runOnUiThread(()->{if(!closed){AlertEngine.reconcile(this,db);render();}}));
+            ()->runOnUiThread(()->{if(!closed){queueAlarmRecovery();render();}}));
     }
     private android.content.SharedPreferences accountEnvelopePrefs;
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener accountEnvelopeListener=(prefs,key)->{
@@ -61,9 +79,10 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     };
     private void onAccountEnvelopeChanged(){
         if(closed)return;
+        if(auth!=null&&!photoPickBinding.equals(auth.sessionBinding())){photoPickTag=0;photoPickOwner="";photoPickBinding="";}
         invalidateVoiceContextIfChanged();
         closeDueReminder();
-        if(db!=null)AlertEngine.reconcile(this,db);
+        if(db!=null)queueAlarmRecovery();
         render();
     }
     private com.pingmee.app.ui.NativeRoot.Model nativeUi;
@@ -78,7 +97,8 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             JSONObject p=new JSONObject(getPreferences(0).getString("ui_settings","{}"));
             p.put("liveReminderAudio",consent).put("style",VoicePreferenceRules.style(style));
             if(getPreferences(0).edit().putString("ui_settings",p.toString()).commit()){
-                if(!consent)endLive();if(nativeUi!=null)nativeUi.preferencesChanged();
+                if(!consent){endLive();voiceWarmup.cancel();}else warmSpeakTransport();
+                if(nativeUi!=null)nativeUi.preferencesChanged();
             }
         }catch(Exception ignored){}
     }
@@ -89,13 +109,13 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             if(getPreferences(0).edit().putString("ui_settings",p.toString()).commit()&&nativeUi!=null)nativeUi.preferencesChanged();
         }catch(Exception ignored){}
     }
-    public void nativeReminderNotificationPermission(){
-        if(Build.VERSION.SDK_INT>=33&&!getPreferences(0).getBoolean("asked_notifications",false)){askFirstNotifications();return;}
-        Intent intent=new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName());
-        try{startActivity(intent);}catch(ActivityNotFoundException ignored){}
-    }
+    public void nativeReminderNotificationPermission(){askNotifications();}
     public void nativeStartLive(){startLive();}
     public void nativeStopSpeech(){endLive();}
+    public void nativeSpeakApproval(java.util.List<StructuredVoiceActions.Saved> saved,String operation,String language,String alarmStatus,int blocked){
+        LiveVoice voice=liveVoice;
+        if(foreground&&!closed&&voice!=null)voice.announceApproved(saved,operation,language,alarmStatus,blocked);
+    }
     public void nativeFamilyPush(boolean enabled){
         if(auth==null||!auth.status().optBoolean("signedIn",false)||!FamilyPushSettings.available(this))return;
         if(enabled){if(FamilyPushSettings.enable(this,auth.familyOwner())){FamilyPushSettings.refresh(this,auth);askFirstNotifications();}}
@@ -111,22 +131,99 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     private void refreshCloudProfile(){
         if(auth!=null)auth.syncProfile(()->runOnUiThread(()->{if(!closed)render();}));
     }
-    private void authMessage(AccountEvent event){
+    private void authMessage(AccountEvent event){authMessage(event,false);}
+    private final java.util.concurrent.atomic.AtomicReference<ReminderStore.GuestImportTicket> guestImport=new java.util.concurrent.atomic.AtomicReference<>();
+    private void captureGuestImport(){
+        if(auth==null||!"guest".equals(auth.liveSpeakOwner()))return;
+        try(ReminderStore local=new ReminderStore(this)){
+            guestImport.set(local.captureGuestImport());
+        }catch(RuntimeException unavailable){guestImport.set(null);}
+    }
+    private record GuestImportOffer(ReminderStore.GuestImportTicket ticket,String owner,String lease) {}
+    private GuestImportOffer pendingGuestImportOffer;
+    private void offerGuestImport(ReminderStore.GuestImportTicket ticket){
+        if(ticket==null||auth==null||closed||!auth.status().optBoolean("signedIn"))return;
+        final String owner=auth.familyOwner(),lease=auth.utilitySessionLeaseV3();
+        if(owner.isBlank()||!auth.localActionCurrent(owner,lease))return;
+        offerGuestImport(new GuestImportOffer(ticket,owner,lease));
+    }
+    private void offerGuestImport(GuestImportOffer offer){
+        if(offer==null)return;
+        final String owner=offer.owner(),lease=offer.lease();
+        final ReminderStore.GuestImportTicket ticket=offer.ticket();
+        if(closed||auth==null||!auth.localActionCurrent(owner,lease))return;
+        if(!foreground){pendingGuestImportOffer=offer;return;}
+        try{authWorker.execute(()->{
+            final java.util.List<ReminderStore.Reminder> rows;
+            try(ReminderStore local=new ReminderStore(this,owner,lease)){rows=local.guestImportCandidates(ticket);}
+            catch(RuntimeException unavailable){return;}
+            if(rows.isEmpty())return;
+            runOnUiThread(()->{
+                if(closed||!auth.localActionCurrent(owner,lease))return;
+                if(!foreground){pendingGuestImportOffer=offer;return;}
+                var shown=rows.subList(0,Math.min(50,rows.size()));
+                CharSequence[] labels=new CharSequence[shown.size()];
+                for(int i=0;i<shown.size();i++){
+                    var item=shown.get(i);
+                    labels[i]=item.title()+" · "+android.text.format.DateFormat.getDateFormat(this).format(new java.util.Date(item.due()))
+                        +" "+android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(item.due()));
+                }
+                boolean[] checks=new boolean[shown.size()];
+                var ctx=com.pingmee.app.ui.AppLocale.context(this);
+                var dialog=new android.app.AlertDialog.Builder(this).setTitle(ctx.getString(R.string.pm_guest_import_title))
+                    .setMultiChoiceItems(labels,checks,(d,which,selected)->checks[which]=selected)
+                    .setNegativeButton(ctx.getString(R.string.pm_guest_import_not_now),null)
+                    .setPositiveButton(ctx.getString(R.string.pm_guest_import_selected),(d,which)->{
+                        if(closed||!auth.localActionCurrent(owner,lease))return;
+                        java.util.List<Long> selected=new java.util.ArrayList<>();
+                        for(int i=0;i<checks.length;i++)if(checks[i])selected.add(shown.get(i).id());
+                        if(selected.isEmpty())return;
+                        try{authWorker.execute(()->{
+                            try(ReminderStore local=new ReminderStore(this,owner,lease)){
+                                for(long id:local.importGuestReminders(ticket,selected)){
+                                    if(!auth.localActionCurrent(owner,lease))break;
+                                    AlertEngine.schedule(this,local.get(id));
+                                }
+                                if(auth.localActionCurrent(owner,lease)){
+                                    refreshPersonalSync();
+                                    runOnUiThread(()->{if(!closed&&auth.localActionCurrent(owner,lease))render();});
+                                }
+                            }catch(RuntimeException failure){
+                                runOnUiThread(()->{if(!closed&&auth.localActionCurrent(owner,lease))
+                                    android.widget.Toast.makeText(this,ctx.getString(R.string.pm_action_unavailable_refresh_and_try_again),android.widget.Toast.LENGTH_SHORT).show();});
+                            }
+                        });}catch(java.util.concurrent.RejectedExecutionException closedHost){}
+                    }).create();
+                if(dialog.getWindow()!=null)dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                dialog.show();
+            });
+        });}catch(java.util.concurrent.RejectedExecutionException closedHost){}
+    }
+    private void authMessage(AccountEvent incoming,boolean passwordSignIn){
         final String binding=auth==null?"":auth.sessionBinding();
-        if(event==AccountEvent.SUCCESS&&(auth==null||!auth.status().optBoolean("signedIn")))return;
+        final AccountEvent event=incoming==AccountEvent.SUCCESS&&(auth==null||!auth.status().optBoolean("signedIn"))
+            ?AccountEvent.ACCOUNT_CHANGED:incoming;
+        if(event!=incoming&&!passwordSignIn)return;
         if(event==AccountEvent.SUCCESS){FamilyAlarmReceiver.pruneOtherOwners(this);refreshFamilyAlarms();FamilyPushSettings.refresh(this,auth);refreshCloudProfile();refreshPersonalSync();}
+        if(event==AccountEvent.PROFILE_SAVED)refreshCloudProfile();
         final boolean accountTransition=event.sessionChanged();
         runOnUiThread(()->{
             if(closed||auth==null)return;
-            if(!binding.equals(auth.sessionBinding())){invalidateVoiceContextIfChanged();return;}
+            if(!binding.equals(auth.sessionBinding())){
+                invalidateVoiceContextIfChanged();
+                if(passwordSignIn&&nativeUi!=null)nativeUi.accountEvent(AccountEvent.ACCOUNT_CHANGED,true);
+                return;
+            }
             invalidateVoiceContextIfChanged(accountTransition);
             if(accountTransition){if(taskRealtime!=null){taskRealtime.stop();taskRealtimeStarted=false;updateTaskRealtime();}closeDueReminder();com.pingmee.app.feature.widget.WidgetLifecycle.invalidate(this);}
             if(db!=null&&accountTransition){
                 closeDueReminder();
                 com.pingmee.app.feature.reminder.backup.ReminderBackupJob.cancel(this);
-                AlertEngine.reconcile(this,db);render();refreshPersonalSync();
+                queueAlarmRecovery();render();refreshPersonalSync();
             }
-            if(nativeUi!=null)nativeUi.accountEvent(event);
+            if(nativeUi!=null)nativeUi.accountEvent(event,passwordSignIn);
+            if(event==AccountEvent.SUCCESS){offerGuestImport(guestImport.getAndSet(null));warmSpeakTransport();}
+            else if(event==AccountEvent.SIGNED_OUT||event==AccountEvent.SIGNED_OUT_LOCAL_ONLY){guestImport.set(null);pendingGuestImportOffer=null;}
         });
     }
     private void handleLoginIntent(Intent intent){
@@ -134,6 +231,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         // Queue callbacks even when a refresh is underway; gateway clears the pending request only on successful exchange.
         try{authWorker.execute(()->{
             try{
+                if(guestImport.get()==null)captureGuestImport();
                 String state=auth.finish(intent);
                 if("recovery".equals(state))runOnUiThread(this::showPasswordRecovery);
                 else authMessage(AccountEvent.SUCCESS);
@@ -214,9 +312,21 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     private LiveVoice liveVoice;
     private volatile boolean foreground;
     private volatile int liveTag;
-    private boolean awaitingMicrophonePermission;
+    private final com.pingmee.app.feature.voice.SpeakTransportWarmup voiceWarmup=new com.pingmee.app.feature.voice.SpeakTransportWarmup();
+    private void warmSpeakTransport(){
+        if(!closed&&foreground&&auth!=null&&liveVoice==null&&liveReminderAudioAllowed()
+                &&auth.status().optBoolean("signedIn"))voiceWarmup.prepare(auth);
+    }
+    private static final int SPEAK_MIC_REQUEST=45;
+    private record PendingVoiceStart(String owner,String binding,int tag) {}
+    private PendingVoiceStart pendingVoiceStart;
+    private boolean microphoneRequestInFlight,microphoneGrantReady;
+    private void clearPendingVoiceStart(){
+        pendingVoiceStart=null;
+        microphoneGrantReady=false;
+    }
     private void endLive(){
-        awaitingMicrophonePermission=false;liveTag++;
+        clearPendingVoiceStart();liveTag++;
         if(liveVoice!=null){liveVoice.stop();liveVoice=null;}
     }
     private void showVoiceError(LiveVoiceState.Error error){
@@ -226,22 +336,50 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         if(nativeUi!=null)nativeUi.liveEvents(()->!closed).stage(LiveVoiceState.Stage.ENDED,"");
     }
     private void startLive() {
-        if(!foreground||closed||liveVoice!=null||awaitingMicrophonePermission)return;
+        if(!foreground||closed||liveVoice!=null||pendingVoiceStart!=null)return;
+        if(microphoneRequestInFlight){showVoiceEnded();return;}
         if(!GeminiSession.enabled(auth)){showVoiceError(LiveVoiceState.Error.SERVICE_UNAVAILABLE);return;}
         if(!liveReminderAudioAllowed()){showVoiceError(LiveVoiceState.Error.CONSENT_REQUIRED);return;}
-        final String voiceOwner=auth.familyOwner();
-        if(voiceOwner.isEmpty()||!auth.status().optBoolean("signedIn")){showVoiceError(LiveVoiceState.Error.SIGN_IN_REQUIRED);return;}
-        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
-            awaitingMicrophonePermission=true;
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},45);return;
+        final String voiceOwner=auth.liveSpeakOwner();
+        if(voiceOwner.isEmpty()){showVoiceError(LiveVoiceState.Error.SIGN_IN_REQUIRED);return;}
+        if("guest".equals(voiceOwner)){
+            try(ReminderStore guestDb=new ReminderStore(this,"guest",auth.utilitySessionLeaseV3())){
+                if(guestDb.guestSpeakRemaining()==0){showVoiceError(LiveVoiceState.Error.GUEST_LIMIT);return;}
+            }catch(RuntimeException unavailable){showVoiceError(LiveVoiceState.Error.SERVICE_UNAVAILABLE);return;}
         }
-        connectLive(voiceOwner,voiceBinding(),++liveTag);
+        final PendingVoiceStart start=new PendingVoiceStart(voiceOwner,voiceBinding(),++liveTag);
+        if(!hasSpeakMicPermission()){
+            pendingVoiceStart=start;
+            microphoneRequestInFlight=true;
+            try{requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},SPEAK_MIC_REQUEST);}
+            catch(RuntimeException failed){
+                microphoneRequestInFlight=false;clearPendingVoiceStart();
+                showVoiceError(LiveVoiceState.Error.MICROPHONE_PERMISSION);
+            }
+            return;
+        }
+        connectLive(start.owner(),start.binding(),start.tag());
+    }
+    private boolean hasSpeakMicPermission(){
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    private boolean isCurrentVoiceStart(PendingVoiceStart start){
+        return !closed&&auth!=null&&start.tag()==liveTag&&voiceBindingCurrent(start.binding())&&
+                auth.liveSpeakCurrent(start.owner(),start.binding())&&liveReminderAudioAllowed();
+    }
+    private void resumePermittedSpeak(){
+        if(!foreground||!microphoneGrantReady||pendingVoiceStart==null)return;
+        final PendingVoiceStart start=pendingVoiceStart;
+        clearPendingVoiceStart();
+        if(isCurrentVoiceStart(start)&&hasSpeakMicPermission()&&liveVoice==null){
+            connectLive(start.owner(),start.binding(),start.tag());
+        }else if(!closed){showVoiceEnded();}
     }
     private boolean liveReminderAudioAllowed(){
         try{return new JSONObject(getPreferences(0).getString("ui_settings","{}")).optBoolean("liveReminderAudio",false);}catch(org.json.JSONException invalid){return false;}
     }
     private void connectLive(String voiceOwner,String binding,int tag){
-        if(!voiceBindingCurrent(binding)){showVoiceError(LiveVoiceState.Error.SIGN_IN_REQUIRED);return;}
+        if(!auth.liveSpeakCurrent(voiceOwner,binding)){showVoiceError(LiveVoiceState.Error.SIGN_IN_REQUIRED);return;}
         if(!liveReminderAudioAllowed()){showVoiceError(LiveVoiceState.Error.CONSENT_REQUIRED);return;}
         String style="Auto";double rate=0.95;
         try{JSONObject prefs=new JSONObject(getPreferences(0).getString("ui_settings","{}"));style=VoicePreferenceRules.style(prefs.optString("style"));rate=prefs.optDouble("rate",0.95);}
@@ -251,9 +389,9 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                 auth.localActionCurrent(voiceOwner,lease)&&liveReminderAudioAllowed();
         StructuredVoiceActions structured=new StructuredVoiceActions(this,auth,voiceOwner,lease,ZoneId.systemDefault());
         LiveVoiceState events=nativeUi.liveEvents(active);
-        liveVoice=new LiveVoice(auth,"reminder","",voiceOwner,style,rate,active,(state,role,value)->runOnUiThread(()->{
+        liveVoice=new LiveVoice(this,auth,"reminder","",voiceOwner,style,rate,active,(state,role,value)->runOnUiThread(()->{
             if(tag!=liveTag)return;
-            if(!foreground||!voiceBindingCurrent(binding)||!voiceOwner.equals(auth.familyOwner())){endLive();return;}
+            if(!foreground||!voiceBindingCurrent(binding)||!auth.liveSpeakCurrent(voiceOwner,binding)){endLive();return;}
             if("done".equals(state)||"error".equals(state))liveVoice=null;
         }),structured,events,"MINIMAL");
         new Thread(liveVoice,"PingMee Live").start();
@@ -311,7 +449,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             }}catch(Exception ignored){}finally{runOnUiThread(()->{if(!closed)render();});}
         });}catch(java.util.concurrent.RejectedExecutionException ignored){}
     }
-    @Override public void onResume(){super.onResume();foreground=true;updateTaskRealtime();invalidateVoiceContextIfChanged();DueReminderScreen.resumed(this);AlertEngine.reconcile(this,db);render();refreshFamilyAlarms();FamilyPushSettings.refresh(this,auth);refreshCloudProfile();refreshAuth();showPasswordRecovery();authRefreshHandler.removeCallbacks(authRefreshTick);authRefreshHandler.postDelayed(authRefreshTick,60000L);backupHandler.removeCallbacks(backupTick);backupHandler.post(backupTick);}
+    @Override public void onResume(){super.onResume();foreground=true;com.pingmee.app.feature.auth.AccountDeparture.enqueue(this);com.pingmee.app.feature.auth.AccountDeparture.checkPurges(this);updateTaskRealtime();invalidateVoiceContextIfChanged();DueReminderScreen.resumed(this);queueAlarmRecovery();render();refreshFamilyAlarms();FamilyPushSettings.refresh(this,auth);refreshCloudProfile();refreshAuth();showPasswordRecovery();authRefreshHandler.removeCallbacks(authRefreshTick);authRefreshHandler.postDelayed(authRefreshTick,60000L);backupHandler.removeCallbacks(backupTick);backupHandler.post(backupTick);resumePermittedSpeak();warmSpeakTransport();GuestImportOffer offer=pendingGuestImportOffer;pendingGuestImportOffer=null;offerGuestImport(offer);}
     private final Handler authRefreshHandler=new Handler(Looper.getMainLooper());
     private final Runnable authRefreshTick=new Runnable(){public void run(){
         if(closed||!foreground)return;
@@ -334,7 +472,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                     if(closed||auth==null||!refreshedBinding.equals(auth.sessionBinding()))return;
                     invalidateVoiceContextIfChanged(true);closeDueReminder();com.pingmee.app.feature.widget.WidgetLifecycle.invalidate(this);
                     com.pingmee.app.feature.reminder.backup.ReminderBackupJob.cancel(this);
-                    if(db!=null)AlertEngine.reconcile(this,db);
+                    if(db!=null)queueAlarmRecovery();
                     render();
                     if(auth.status().optBoolean("signedIn")){refreshCloudProfile();refreshPersonalSync();}
                 });
@@ -354,17 +492,30 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                 authBusy=false;
                 if(closed||!foreground)return;
                 if(!ready){authMessage(feedback);return;}
-                try{auth.start();authMessage(AccountEvent.EXTERNAL_SIGN_IN);}
+                try{captureGuestImport();auth.start();authMessage(AccountEvent.EXTERNAL_SIGN_IN);}
                 catch(Exception e){authMessage(AccountEvent.GOOGLE_UNAVAILABLE);}
             });
         });}catch(java.util.concurrent.RejectedExecutionException e){authBusy=false;authMessage(AccountEvent.UNAVAILABLE);}
     }
+    public void nativeAccountSignUp(String email,String password,JSONObject profile){
+        changeAuth("signup",email,password,profile);
+    }
+    public void nativeUpdateProfile(String owner,String binding,JSONObject profile){
+        if(auth==null||!auth.localActionCurrent(owner,binding))return;
+        changeAuth("update_profile",owner,binding,profile);
+    }
     private void changeAuth(String action,String email,String password){
-        if(closed||!foreground||auth==null||!auth.configured()||authBusy){authMessage(AccountEvent.UNAVAILABLE);return;}
+        changeAuth(action,email,password,null);
+    }
+    private void changeAuth(String action,String email,String password,JSONObject profile){
+        final boolean passwordSignIn="signin".equals(action);
+        if(closed||!foreground||auth==null||!auth.configured()||authBusy){authMessage(AccountEvent.UNAVAILABLE,passwordSignIn);return;}
         authBusy=true;
+        if(passwordSignIn&&nativeUi!=null)nativeUi.emailSignInStarted();
         try{authWorker.execute(()->{
             AccountEvent result;
             try{
+                if("signin".equals(action)||"verify_signup".equals(action))captureGuestImport();
                 result=switch(action){
                     case "logout" -> {
                         if(!com.pingmee.app.feature.auth.AuthSessionGate.matches(password,auth.sessionBinding()))yield AccountEvent.ACCOUNT_CHANGED;
@@ -382,26 +533,34 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                     case "verify_signup" -> {auth.verifySignupCode(email,password);yield AccountEvent.SUCCESS;}
                     case "resend_signup" -> {auth.resendSignupCode(email);yield AccountEvent.RESEND_SENT;}
                     case "forgot_password" -> {auth.forgotPassword(email);yield AccountEvent.CHECK_EMAIL_RESET;}
-                    case "signin","signup" -> "check_email".equals(auth.email("signup".equals(action),email,password))?AccountEvent.CHECK_EMAIL_CODE:AccountEvent.SUCCESS;
+                    case "update_profile" -> auth.saveBoundProfileDetails(email,password,profile)?AccountEvent.PROFILE_SAVED:AccountEvent.ACCOUNT_CHANGED;
+                    case "signin","signup" -> "check_email".equals(auth.email("signup".equals(action),email,password,profile))?AccountEvent.CHECK_EMAIL_CODE:AccountEvent.SUCCESS;
                     default -> AccountEvent.UNAVAILABLE;
                 };
             }catch(AuthGateway.Rejected e){
-                result=AccountEvent.rejected(action,e.code);
+                result=passwordSignIn?AccountEvent.passwordRejection(e.code,e.passwordError):AccountEvent.rejected(action,e.code);
             }catch(IllegalArgumentException e){result=AccountEvent.INVALID_INPUT;}
              catch(Exception e){result="deletion_status".equals(action)||"delete_account".equals(action)?AccountEvent.DELETION_UNKNOWN:AccountEvent.NETWORK;}
             finally{authBusy=false;}
             if(("deletion_status".equals(action)||"delete_account".equals(action))&&!com.pingmee.app.feature.auth.AuthSessionGate.matches(password,auth.sessionBinding()))result=AccountEvent.ACCOUNT_CHANGED;
-            authMessage(result);
-        });}catch(java.util.concurrent.RejectedExecutionException e){authBusy=false;authMessage(AccountEvent.UNAVAILABLE);}
+            if("update_profile".equals(action)&&!auth.localActionCurrent(email,password))result=AccountEvent.ACCOUNT_CHANGED;
+            authMessage(result,passwordSignIn);
+        });}catch(java.util.concurrent.RejectedExecutionException e){authBusy=false;authMessage(AccountEvent.UNAVAILABLE,passwordSignIn);}
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putLong("pendingAlertTarget",alertTarget.get());Uri target=familyTarget.get();if(target!=null)b.putString("pendingFamilyTarget",target.toString());}
     @Override protected void onPause(){
         authRefreshHandler.removeCallbacks(authRefreshTick);
         backupHandler.removeCallbacks(backupTick);
         DueReminderScreen.paused(this);
-        foreground=false;updateTaskRealtime();
+        foreground=false;voiceWarmup.cancel();updateTaskRealtime();
         if(liveVoice!=null){endLive();showVoiceEnded();}
         super.onPause();
+    }
+    @Override protected void onStop(){
+        // The permission overlay may pause the Activity. A full background stop
+        // or Activity recreation invalidates the user's request to start speaking.
+        if(pendingVoiceStart!=null){endLive();showVoiceEnded();}
+        super.onStop();
     }
     private static final int PROFILE_PHOTO_REQUEST=6213;
     private String photoPickOwner="",photoPickBinding="";
@@ -461,7 +620,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         authRefreshHandler.removeCallbacks(authRefreshTick);
         if(accountEnvelopePrefs!=null)accountEnvelopePrefs.unregisterOnSharedPreferenceChangeListener(accountEnvelopeListener);
         backupHandler.removeCallbacks(backupTick);if(taskRealtime!=null)taskRealtime.close();if(backup!=null)backup.close();
-        closed=true;endLive();authWorker.shutdownNow();if(auth!=null)auth.close();db.close();
+        closed=true;endLive();voiceWarmup.close();alarmRecoveryWorker.shutdown();authWorker.shutdownNow();if(auth!=null)auth.close();db.close();
         super.onDestroy();
     }
     private void render(){
@@ -476,6 +635,10 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         }
         try{boolean privacy=new JSONObject(getPreferences(0).getString("ui_settings","{}")).optBoolean("privacy",false);com.pingmee.app.feature.widget.WidgetLifecycle.setPrivacy(this,privacy);}catch(Exception ignored){com.pingmee.app.feature.widget.WidgetLifecycle.invalidate(this);}
     }
+    @Override protected void onPostResume(){
+        super.onPostResume();
+        if(recoveryDialog==null||!recoveryDialog.isShowing())askFirstNotifications();
+    }
     private void askFirstNotifications(){
         // Never auto-open Settings or repeat a denied prompt.
         if(!foreground||Build.VERSION.SDK_INT<33
@@ -489,19 +652,31 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             && (!getPreferences(0).getBoolean("asked_notifications",false)||shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))){
             getPreferences(0).edit().putBoolean("asked_notifications",true).apply();
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);
-        }else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));
+        }else{
+            Intent settings=new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName());
+            try{startActivity(settings);}catch(ActivityNotFoundException ignored){}
+        }
     }
     @Override public void onRequestPermissionsResult(int request,String[] names,int[] results){
         super.onRequestPermissionsResult(request,names,results);
-        if(request==45){
-            boolean pending=awaitingMicrophonePermission;awaitingMicrophonePermission=false;
-            if(pending){
-                if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)showVoiceEnded();
+        if(request==SPEAK_MIC_REQUEST){
+            microphoneRequestInFlight=false;
+            final PendingVoiceStart start=pendingVoiceStart;
+            if(start==null)return; // closed Speak, signed out, went to background, or recreated
+            if(!isCurrentVoiceStart(start)){clearPendingVoiceStart();if(!closed)showVoiceEnded();return;}
+            if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED&&hasSpeakMicPermission()){
+                microphoneGrantReady=true;
+                // Android can issue the callback before onResume() after the dialog.
+                resumePermittedSpeak();
+            }else{
+                clearPendingVoiceStart();
+                if(results.length==0)showVoiceEnded();
                 else showVoiceError(LiveVoiceState.Error.MICROPHONE_PERMISSION);
             }
             return;
         }
-        AlertEngine.reconcile(this,db);render();
+        queueAlarmRecovery();render();
     }
     private String lastVoiceContextOwner="",lastVoiceContextBinding="";
     private String voiceBinding(){return auth==null?"":auth.sessionBinding();}
@@ -509,7 +684,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     private void invalidateVoiceContextIfChanged(){invalidateVoiceContextIfChanged(false);}
     private void invalidateVoiceContextIfChanged(boolean force){
         String owner=currentVoiceOwner(),binding=voiceBinding();if(!force&&owner.equals(lastVoiceContextOwner)&&binding.equals(lastVoiceContextBinding))return;
-        lastVoiceContextOwner=owner;lastVoiceContextBinding=binding;endLive();
+        lastVoiceContextOwner=owner;lastVoiceContextBinding=binding;endLive();voiceWarmup.cancel();
         alertTarget.set(0L);
     }
     private String currentVoiceOwner(){

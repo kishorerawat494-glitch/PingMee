@@ -38,8 +38,8 @@ public final class FamilyPushSettings {
         return registrationStatus(c,owner).name().toLowerCase(java.util.Locale.ROOT);
     }
     private static SharedPreferences revocations(Context c){return c.getSharedPreferences("family-push-revocations-v1",Context.MODE_PRIVATE);}
-    private static void rememberRevocation(Context c,String oldOwner,String id){
-        if(FamilyDeliveryPolicy.owned(oldOwner,oldOwner)&&FamilyDeliveryPolicy.registration(id))
+    private static boolean rememberRevocation(Context c,String oldOwner,String id){
+        return !(FamilyDeliveryPolicy.owned(oldOwner,oldOwner)&&FamilyDeliveryPolicy.registration(id))||
             revocations(c).edit().putString(id,oldOwner).commit();
     }
     public static synchronized boolean resetRequired(Context c){return prefs(c).getBoolean("resetToken",false);}
@@ -102,15 +102,17 @@ public final class FamilyPushSettings {
         try{JobScheduler js=c.getSystemService(JobScheduler.class);if(js!=null&&js.getPendingJob(JOB)==null)js.schedule(new JobInfo.Builder(JOB,new ComponentName(c.getPackageName(),SERVICE))
             .setPersisted(true).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setBackoffCriteria(30000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build());}catch(RuntimeException ignored){}
     }
-    public static synchronized void refresh(Context c,AuthGateway auth){
-        if(!AuthGateway.STAGED_CLOUD_ENABLED){FamilyRefreshJob.cancelPeriodic(c);return;}
-        String owner=auth.familyOwner();var p=prefs(c);String cached=p.getString("owner","");
+    public static synchronized boolean refresh(Context c,AuthGateway auth){
+        if(!AuthGateway.STAGED_CLOUD_ENABLED){FamilyRefreshJob.cancelPeriodic(c);return true;}
+        // A terminally revoked account retains an owner marker, but no usable session.
+        String owner=auth.utilityOwner();var p=prefs(c);String cached=p.getString("owner","");
         if(!cached.isEmpty()&&!FamilyDeliveryPolicy.owned(owner,cached)){
-            rememberRevocation(c,cached,p.getString("registration",""));
-            p.edit().clear().putBoolean("resetToken",true).commit();
+            if(!rememberRevocation(c,cached,p.getString("registration","")))return false;
+            if(!p.edit().clear().putBoolean("resetToken",true).commit())return false;
         }
         if(consent(c,owner)!=null)FamilyRefreshJob.ensurePeriodic(c);else FamilyRefreshJob.cancelPeriodic(c);
         if(consent(c,owner)!=null||resetRequired(c)||revocations(c).getAll().containsValue(owner))schedule(c);
+        return true;
     }
     /** Persist opt-out and revocation before logout. Server retry stays account scoped. */
     public static void disable(Context c,AuthGateway auth){

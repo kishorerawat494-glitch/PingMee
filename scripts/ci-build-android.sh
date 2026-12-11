@@ -8,17 +8,18 @@ kind="$1"; variant="$2"
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${PINGMEE_ARTIFACT_DIR:-$root/build/ci/$kind}"
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-if [[ -z "$sdk" || ! -d "$sdk/build-tools/35.0.0" ]]; then
-  echo "Install Android platform 36 and Build Tools 35.0.0 before running this script." >&2
+if [[ -z "$sdk" || ! -d "$sdk/build-tools/36.0.0" ]]; then
+  echo "Install Android platform 36 and Build Tools 36.0.0 before running this script." >&2
   exit 2
 fi
-tools="$sdk/build-tools/35.0.0"
+tools="$sdk/build-tools/36.0.0"
 umask 077
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/android"
 # Copy only the Gradle inputs. Never edit the original checkout or collect local SDK/signing settings.
-cp "$root/android/"{settings.gradle,gradle.properties,version.properties} "$work/android/"
+cp "$root/android/"{settings.gradle,gradle.properties,version.properties,gradlew} "$work/android/"
+cp -R "$root/android/gradle" "$work/android/"
 mkdir "$work/android/app"
 cp "$root/android/app/"{build.gradle,proguard-rules.pro} "$work/android/app/"
 cp -R "$root/android/app/"{src,libs} "$work/android/app/"
@@ -92,15 +93,27 @@ elif [[ "$variant" == qa ]]; then
 else
   task=assembleRelease; pattern='apk/release'; ext=apk
 fi
-env -u PINGMEE_KEYSTORE_B64 -u PINGMEE_STORE_PASSWORD -u PINGMEE_KEY_ALIAS -u PINGMEE_KEY_PASSWORD \
-  -u PINGMEE_SUPABASE_CONFIG_B64 -u PINGMEE_FIREBASE_CONFIG_B64 \
-  gradle -p "$work/android" --no-daemon "${extra[@]}" ":app:$task"
+run_gradle() {
+  env -u PINGMEE_KEYSTORE_B64 -u PINGMEE_STORE_PASSWORD -u PINGMEE_KEY_ALIAS -u PINGMEE_KEY_PASSWORD \
+    -u PINGMEE_SUPABASE_CONFIG_B64 -u PINGMEE_FIREBASE_CONFIG_B64 \
+    "$work/android/gradlew" -p "$work/android" --no-daemon "${extra[@]}" "$@"
+}
+# Run the same quality gates before an artifact can be packaged or signed.
+# Compile Android test sources so regressions at Java/Compose boundaries fail CI.
+run_gradle :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintRelease
+run_gradle ":app:$task"
 mapfile -t files < <(find "$work/android/app/build/outputs/$pattern" -maxdepth 1 -type f -name "*.$ext")
 [[ "${#files[@]}" == 1 ]] || { echo "Expected exactly one $ext output." >&2; exit 1; }
 artifact="${files[0]}"
 mkdir -p "$out"
 name="PingMee-$variant-${GITHUB_RUN_NUMBER:-local}.$ext"
 stage="$work/$name"
+mapping="$work/android/app/build/outputs/mapping/release/mapping.txt"
+mapping_name="${name%.*}-R8-mapping.txt"
+if [[ "$variant" != qa && ! -s "$mapping" ]]; then
+  echo "The release build did not produce a nonempty R8 mapping.txt for $name." >&2
+  exit 1
+fi
 if [[ "$variant" == release ]]; then
   key="$work/pingmee-signing.keystore"
   printf '%s' "$PINGMEE_KEYSTORE_B64" | base64 -d > "$key"
@@ -130,4 +143,8 @@ else
 fi
 cp "$stage" "$out/$name"
 (cd "$out" && sha256sum "$name" > "$name.sha256")
+if [[ "$variant" != qa ]]; then
+  cp "$mapping" "$out/$mapping_name"
+  (cd "$out" && sha256sum "$mapping_name" > "$mapping_name.sha256")
+fi
 printf 'Built %s\n' "$name"

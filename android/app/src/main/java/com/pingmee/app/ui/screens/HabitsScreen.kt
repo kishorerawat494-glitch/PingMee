@@ -88,11 +88,15 @@ internal fun HabitsScreen(store: NativeUtilityStore?, back: () -> Unit) = key(st
         if (day == null) emptyList() else snapshot?.rows.orEmpty()
             .sortedBy { it.archivedOn != null }.map { it to it.streak(day) }
     }
-    Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.pm_habits_title)) }, navigationIcon = {
-            TextButton(onClick = back) { Text(stringResource(R.string.pm_back)) }
-        })
-    }) { insets ->
+    val activeLocale = LocalConfiguration.current.locales[0]
+    val weekDates = remember(day, activeLocale) {
+        if (day == null) emptyList() else {
+            val first = WeekFields.of(activeLocale).firstDayOfWeek.value
+            val start = day.minusDays(((day.dayOfWeek.value - first + 7) % 7).toLong())
+            List(7) { start.plusDays(it.toLong()) }
+        }
+    }
+    Scaffold(topBar = { UtilityReviewHeader(R.string.pm_habits_title, R.drawable.pm_nav_habits, back) }) { insets ->
         LazyColumn(
             Modifier.padding(insets).fillMaxSize().imePadding(),
             contentPadding = PaddingValues(16.dp),
@@ -110,19 +114,34 @@ internal fun HabitsScreen(store: NativeUtilityStore?, back: () -> Unit) = key(st
             }
             if (snapshot != null && day != null) {
                 item {
-                    Button(onClick = { edit = HabitEdit(null, "", allDays) }, enabled = edit == null) {
+                    Button(onClick = { edit = HabitEdit(null, "", allDays) }, enabled = edit == null, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.pm_habits_add))
                     }
                     if (display.isEmpty()) Text(stringResource(R.string.pm_habits_empty))
                 }
                 items(display, key = { it.first.id }) { (habit, streak) ->
                     val busy = habit.id in busyRows
-                    Card(Modifier.fillMaxWidth()) {
+                    UtilityReviewCard {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(habit.title, style = MaterialTheme.typography.titleMedium)
                             Text(pluralStringResource(R.plurals.pm_habits_current, streak.current, streak.current))
                             Text(pluralStringResource(R.plurals.pm_habits_best, streak.best, streak.best))
                             if (habit.archivedOn == null) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    weekDates.forEach { date ->
+                                        val done = date in habit.completed
+                                        val colors = MaterialTheme.colorScheme
+                                        Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.small,
+                                            color = if (done) colors.primaryContainer else colors.surfaceVariant,
+                                            contentColor = if (done) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+                                            Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text(date.dayOfWeek.getDisplayName(TextStyle.NARROW_STANDALONE, activeLocale),
+                                                    style = MaterialTheme.typography.labelMedium)
+                                                Text(if (done) "✓" else "·", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                }
                                 val due = habit.scheduled(day)
                                 if (due) Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(checked = day in habit.completed, enabled = !busy, onCheckedChange = { checked ->

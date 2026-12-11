@@ -58,6 +58,7 @@ def stageUrl = stageRef.isEmpty() ? '' : "https://${stageRef}.supabase.co"
 android {
     namespace 'com.pingmee.app'
     compileSdk 36
+    buildToolsVersion '36.0.0'
     defaultConfig {
         applicationId 'com.pingmee.app'
         minSdk 26

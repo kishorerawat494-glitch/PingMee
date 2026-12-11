@@ -1,15 +1,24 @@
 package com.pingmee.app.feature.reminder.alarm;
 
 import com.pingmee.app.feature.reminder.data.ReminderStore;
+import com.pingmee.app.feature.widget.WidgetLifecycle;
 import android.content.*;
 
 public final class ReminderReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c,Intent i) {
         String action=i.getAction();
+        if (AlarmReconciliationBroadcast.matches(action)) {
+            Context app=c.getApplicationContext();
+            AlarmReconciliationBroadcast.dispatch(goAsync(), () -> {
+                try(ReminderStore db=new ReminderStore(app)) {
+                    AlertEngine.reconcileAfterSystemEvent(app,db);
+                }
+                WidgetLifecycle.invalidate(app);
+                WidgetLifecycle.refreshFromStoreNow(app);
+            });
+            return;
+        }
         try(ReminderStore db=new ReminderStore(c)) {
-            if(Intent.ACTION_BOOT_COMPLETED.equals(action)||Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
-                ||Intent.ACTION_TIME_CHANGED.equals(action)||Intent.ACTION_TIMEZONE_CHANGED.equals(action)
-                ||"android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED".equals(action)) { AlertEngine.reconcile(c,db); com.pingmee.app.feature.widget.WidgetLifecycle.invalidate(c); final PendingResult result=goAsync();com.pingmee.app.feature.widget.WidgetLifecycle.refreshFromStore(c,()->{if(result!=null)result.finish();});return; }
             ReminderStore.Reminder r=db.get(i.getLongExtra("id",-1));
             if(r==null||r.rev()!=i.getIntExtra("rev",-1)||r.state().equals("done"))return;
             if(AlarmMode.REMIND_AGAIN.equals(action)){
@@ -44,30 +53,30 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 for(var task:sameSlot)if(deliver(c,db,task,free))free=false;
             }else if(r.state().equals("notified")&&AlertEngine.DONE.equals(action)){
                 long now=System.currentTimeMillis();long next="Once".equals(r.repeat)?r.due():AlertEngine.nextAfter(r,Math.max(r.due(),now));
-                if(db.completeExplicit(r,i.getStringExtra("ws08_binding"),next,now)){AlertEngine.clear(c,r.id());if(!"Once".equals(r.repeat))AlertEngine.schedule(c,db.get(r.id()));}
+                boolean once="Once".equals(r.repeat);
+                if(db.completeExplicit(r,i.getStringExtra("ws08_binding"),next,now))
+                    AlertEngine.applyCommittedAlarmChange(c,db,r,r.rev()+1,next,once?"done":"pending",!once);
             }else if(r.state().equals("notified")&&AlertEngine.SNOOZE.equals(action)){
-                if(db.snooze(r,System.currentTimeMillis()+AlertEngine.SNOOZE_MS)){
-                    AlertEngine.clear(c,r.id());AlertEngine.schedule(c,db.get(r.id()));
-                }
+                long snooze=System.currentTimeMillis()+AlertEngine.SNOOZE_MS;
+                if(db.snooze(r,snooze))AlertEngine.applyCommittedAlarmChange(c,db,r,r.rev()+1,snooze,"pending",true);
             }
         }
     }
     private static boolean deliver(Context c,ReminderStore db,ReminderStore.Reminder r,boolean fullScreenSlot){
         if(AlertEngine.allowedFor(c,r)){
             if(db.transition(r,"notified"))try{
-                if(!r.eventType.isEmpty()&&!r.repeat.equals("Once")){
+                boolean used=AlertEngine.post(c,r,fullScreenSlot);
+                if(!r.repeat.equals("Once")){
                     var emitted=db.get(r.id());
-                    if(emitted!=null&&emitted.rev()==r.rev()&&AlertEngine.advance(c,db,emitted))return AlertEngine.post(c,r,fullScreenSlot);
-                }else {
-                    boolean used=AlertEngine.post(c,r,fullScreenSlot);
-                    if(!r.repeat.equals("Once"))AlertEngine.scheduleAt(c,r,AlertEngine.nextAfter(r,r.due()));
-                    return used;
+                    if(emitted!=null&&emitted.rev()==r.rev()&&"notified".equals(emitted.state()))
+                        AlertEngine.scheduleAt(c,emitted,AlertEngine.nextAfter(emitted,emitted.due()));
                 }
+                return used;
             }catch(SecurityException denied){AlertEngine.deliveryFailed(c,db,r);}
         }else {
             AlertDiagnostics.record(c,"blocked",r.due());
             if(r.repeat.equals("Once")){
-                if(db.transition(r,"missed"))AlertEngine.clear(c,r.id());
+                if(db.transition(r,"missed"))AlertEngine.applyCommittedAlarmChange(c,db,r,r.rev(),r.due(),"missed",false);
             }else AlertEngine.advance(c,db,r);
         }
         return false;

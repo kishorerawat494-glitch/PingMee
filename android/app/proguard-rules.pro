@@ -1,14 +1,9 @@
-# Java-WebSocket & slf4j
--keep class org.java_websocket.** { *; }
--dontwarn org.java_websocket.**
--keep class org.slf4j.** { *; }
--dontwarn org.slf4j.**
-
-# Firebase Messaging
--keep class com.google.firebase.messaging.** { *; }
--keep class com.pingmee.app.feature.family.push.FamilyMessagingService { *; }
--dontwarn com.google.firebase.messaging.**
-
+# The WebSocket client and org.json call sites use direct references. SLF4J is
+# bundled as its API only (no reflectively loaded logging provider).
+# The optional Firebase overlay registers both push services in its manifest,
+# so AGP supplies the component keep rules. FamilyPushSettings also addresses
+# FamilyTokenJob by its original fully-qualified ComponentName (base source set).
+-keepnames class com.pingmee.app.feature.family.push.FamilyTokenJob
 
 # Hide internal package structure by flattening obfuscated classes
 -repackageclasses 'o'

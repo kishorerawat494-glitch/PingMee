@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AlarmVoice resolves these clips by localized resource name and URI. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/pingmee_voice_en,@raw/pingmee_voice_hi,@raw/pingmee_voice_ru,@raw/pingmee_medicine_en,@raw/pingmee_medicine_hi,@raw/pingmee_medicine_ru,@raw/pingmee_preview_en,@raw/pingmee_preview_hi,@raw/pingmee_preview_ru" />

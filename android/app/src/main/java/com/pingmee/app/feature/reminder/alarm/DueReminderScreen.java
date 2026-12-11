@@ -122,12 +122,20 @@ public final class DueReminderScreen {
             if(recurrence!=0)addText(column,AppLocale.context(activity).getString(recurrence),14,muted,false,6);
         }
 
-        if (!event) {
+        if (!event||!"Once".equals(reminder.repeat)) {
             addAction(column, AppLocale.context(activity).getString(R.string.pm_done), 0xffe5d1ff, 0xff2a1746,
                 shortScreen ? 16 : 24,
                 () -> act(activity, dialog, reminder, AlertEngine.DONE, actionDispatched));
+        }
+        if(!event){
             addAction(column, AppLocale.context(activity).getString(R.string.pm_snooze_10_min), 0xff44335b, white, 8,
                 () -> act(activity, dialog, reminder, AlertEngine.SNOOZE, actionDispatched));
+        }
+        if(!locked){
+            PendingIntent note=LinkedNoteActivity.action(activity,reminder);
+            if(note!=null)addAction(column,AppLocale.context(activity).getString(R.string.pm_view_notes),0xff44335b,white,8,()->{
+                try{note.send();dialog.dismiss();}catch(PendingIntent.CanceledException ignored){}
+            });
         }
         if(event||!AlarmMode.applies(activity,reminder))addAction(column, AppLocale.context(activity).getString(R.string.pm_dismiss), 0xff352648, white, event?26:8, () -> {
             if (dialog.isShowing() && actionDispatched.compareAndSet(false, true)) dialog.dismiss();

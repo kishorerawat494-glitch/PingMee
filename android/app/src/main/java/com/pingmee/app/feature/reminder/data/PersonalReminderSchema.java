@@ -44,6 +44,42 @@ final class PersonalReminderSchema {
     }
     static final String ARCHIVE_RECOVERY_SQL="CREATE TABLE IF NOT EXISTS personal_reminder_archive_recovery(owner TEXT NOT NULL,resolution_id TEXT NOT NULL,copy_cloud_id TEXT NOT NULL,recovered_at INTEGER NOT NULL,PRIMARY KEY(owner,resolution_id),UNIQUE(owner,copy_cloud_id))";
     static void migrateArchive(SQLiteDatabase db){db.execSQL(ARCHIVE_RECOVERY_SQL);}
+    // v10 is device-only: no edits to reminders, cloud triggers, or outbox rows.
+    static final String ALARM_RECEIPT_SQL="CREATE TABLE IF NOT EXISTS alarm_schedule_receipt (reminder_id INTEGER PRIMARY KEY,owner TEXT NOT NULL,revision INTEGER NOT NULL,occurrence_due INTEGER NOT NULL,mode TEXT NOT NULL CHECK(mode IN ('pending','alarm-clock','exact','inexact')),confirmed INTEGER NOT NULL CHECK(confirmed IN (0,1) AND (confirmed=0 OR mode<>'pending')))";
+    static void migrateAlarmReceipts(SQLiteDatabase db){db.execSQL(ALARM_RECEIPT_SQL);}
+    private static final String[] VOICE_TABLES={"reminders","personal_reminder_outbox","personal_reminder_conflict_archive"};
+    static final String LANGUAGE_COLUMN=" ADD COLUMN language TEXT NOT NULL DEFAULT '' CHECK(length(language)<=56)";
+    static final String ANNOUNCEMENT_COLUMN=" ADD COLUMN announcement_text TEXT NOT NULL DEFAULT '' CHECK(length(announcement_text)<=240)";
+    static String voiceTrigger(String statement){
+        return statement.replace("snoozed_until ON reminders","snoozed_until,language,announcement_text ON reminders")
+            .replace("snoozed_until) VALUES","snoozed_until,language,announcement_text) VALUES")
+            .replace("NEW.snoozed_until);","NEW.snoozed_until,NEW.language,NEW.announcement_text);")
+            .replace("OLD.snoozed_until);","OLD.snoozed_until,OLD.language,OLD.announcement_text);");
+    }
+    /** v11: preserve records, revisions, existing queue entries and conflict archives. */
+    static void migrateVoice(SQLiteDatabase db){
+        for(String table:VOICE_TABLES){
+            if(!hasColumn(db,table,"language"))db.execSQL("ALTER TABLE "+table+LANGUAGE_COLUMN);
+            if(!hasColumn(db,table,"announcement_text"))db.execSQL("ALTER TABLE "+table+ANNOUNCEMENT_COLUMN);
+        }
+        for(String name:new String[]{"reminder_outbox_insert","reminder_outbox_update","reminder_outbox_delete"})db.execSQL("DROP TRIGGER IF EXISTS "+name);
+        for(String statement:MIGRATION)if(statement.startsWith("CREATE TRIGGER reminder_outbox_"))db.execSQL(voiceTrigger(statement));
+    }
+    static final String GUEST_SPEAK_SQL="CREATE TABLE IF NOT EXISTS guest_speak_operations (operation_id TEXT PRIMARY KEY NOT NULL,guest_scope TEXT NOT NULL,requested INTEGER NOT NULL CHECK(requested BETWEEN 1 AND 6),committed INTEGER NOT NULL DEFAULT -1 CHECK(committed BETWEEN -1 AND 5 AND committed<=requested),reminder_ids TEXT NOT NULL DEFAULT '',blocked INTEGER NOT NULL DEFAULT 0 CHECK(blocked BETWEEN 0 AND 6),acknowledged INTEGER NOT NULL DEFAULT 0 CHECK(acknowledged IN (0,1) AND (acknowledged=0 OR committed>=0)))";
+    static final String GUEST_ORIGIN_SQL="CREATE TABLE IF NOT EXISTS guest_reminder_origin(reminder_id INTEGER PRIMARY KEY NOT NULL,guest_scope TEXT NOT NULL)";
+    static final String GUEST_IMPORT_SQL="CREATE TABLE IF NOT EXISTS guest_reminder_import(source_id INTEGER PRIMARY KEY NOT NULL,owner TEXT NOT NULL,destination_id INTEGER NOT NULL UNIQUE)";
+    static final String GUEST_SPEAK_DEDUP_SQL="CREATE TABLE IF NOT EXISTS guest_speak_dedup(digest TEXT PRIMARY KEY NOT NULL CHECK(length(digest)=64))";
+    static final String GUEST_SPEAK_SALT_SQL="CREATE TABLE IF NOT EXISTS guest_speak_salt(id INTEGER PRIMARY KEY CHECK(id=1),salt TEXT NOT NULL CHECK(length(salt)=64))";
+    static final String GUEST_SPEAK_SEED_SQL="INSERT OR IGNORE INTO guest_speak_salt(id,salt) VALUES(1,lower(hex(randomblob(32))))";
+    static void migrateGuestSpeak(SQLiteDatabase db){
+        db.execSQL(GUEST_SPEAK_SQL);
+        db.execSQL(GUEST_ORIGIN_SQL);
+        db.execSQL(GUEST_IMPORT_SQL);
+        db.execSQL(GUEST_SPEAK_DEDUP_SQL);
+        db.execSQL(GUEST_SPEAK_SALT_SQL);
+        db.execSQL(GUEST_SPEAK_SEED_SQL);
+    }
+
     static void migrate(SQLiteDatabase db) {
         // SQLiteOpenHelper calls this inside its upgrade/create transaction.
         for(String statement : MIGRATION) db.execSQL(statement);

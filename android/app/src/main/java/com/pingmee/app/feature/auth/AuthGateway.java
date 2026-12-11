@@ -38,17 +38,10 @@ public final class AuthGateway {
         String b="",k="";
         try(InputStream stream=context.getAssets().open("supabase.properties")){
             Properties p=new Properties();p.load(stream);
-            URI uri=new URI(p.getProperty("url","").trim());
+            String endpoint=AuthPolicy.projectEndpoint(p.getProperty("url",""),
+                com.pingmee.app.BuildConfig.PINGMEE_VOICE_STAGE_URL, com.pingmee.app.BuildConfig.DEBUG);
             String pk=p.getProperty("publishableKey","").trim();
-            String host=uri.getHost();
-            if("https".equalsIgnoreCase(uri.getScheme())&&host!=null&&host.matches("[A-Za-z0-9][A-Za-z0-9.-]*\\.supabase\\.co")
-                &&uri.getPort()==-1&&uri.getUserInfo()==null&&uri.getRawFragment()==null&&uri.getRawQuery()==null
-                &&(uri.getPath().isEmpty()||uri.getPath().equals("/"))&&pk.matches("sb_publishable_[A-Za-z0-9_-]{16,160}")){
-                String endpoint="https://"+host;
-                String stage=com.pingmee.app.BuildConfig.PINGMEE_VOICE_STAGE_URL;
-                if(stage.isEmpty()||stage.equals(endpoint)){b=endpoint;k=pk;}
-
-            }
+            if(!endpoint.isEmpty()&&pk.matches("sb_publishable_[A-Za-z0-9_-]{16,160}")){b=endpoint;k=pk;}
         }catch(Exception ignored){}
         base=b;key=k;
         synchronized(AuthSessionGate.LOCK){
@@ -92,6 +85,35 @@ public final class AuthGateway {
         return details.put("_binding",store.getString("profile-binding",""));
         }
     }
+    public synchronized JSONObject signedInProfileDetails(String owner,String binding) throws Exception {
+        synchronized(AuthSessionGate.LOCK){
+            if(!status().optBoolean("signedIn")||!localActionCurrent(owner,binding)||!owner.equals(familyOwner()))return new JSONObject();
+            return new JSONObject(read(profileRecord(),"{}"));
+        }
+    }
+    public synchronized boolean saveBoundProfileDetails(String owner,String binding,JSONObject profile) throws Exception {
+        synchronized(AuthSessionGate.LOCK){
+            if(!status().optBoolean("signedIn")||!localActionCurrent(owner,binding)||!owner.equals(familyOwner()))return false;
+            return saveProfileDetails(validatedProfile(profile),sessionBinding());
+        }
+    }
+    private static JSONObject validatedProfile(JSONObject input) throws Exception {
+        JSONObject clean=new JSONObject();
+        for(String key:new String[]{"name","phone","country","region","contactEmail","languageTag"}){
+            String value=input.optString(key,"").trim();
+            int limit=switch(key){case "contactEmail" -> 320; case "region" -> 80; case "phone","languageTag" -> 32; case "country" -> 2; default -> 60;};
+            if(value.length()>limit||value.codePoints().anyMatch(Character::isISOControl))throw new IllegalArgumentException("Invalid profile");
+            if("country".equals(key)&&!java.util.Arrays.asList(java.util.Locale.getISOCountries()).contains(value))throw new IllegalArgumentException("Invalid country");
+            if("name".equals(key)&&value.isEmpty())throw new IllegalArgumentException("Invalid name");
+            if("contactEmail".equals(key)&&!value.isEmpty()&&!AuthPolicy.validEmail(value))throw new IllegalArgumentException("Invalid contact email");
+            if("phone".equals(key)&&!value.isEmpty()){
+                value=value.replaceAll("[ ()-]","");
+                if(!value.matches("^\\+[1-9][0-9]{6,14}$"))throw new IllegalArgumentException("Invalid phone");
+            }
+            clean.put(key,value);
+        }
+        return clean;
+    }
     public synchronized boolean saveProfileDetails(JSONObject data,String expectedBinding) throws Exception {
         synchronized(AuthSessionGate.LOCK){
         if(status().optBoolean("reauthRequired")||!AuthSessionGate.matches(expectedBinding,store.getString("profile-binding","")))return false;
@@ -118,7 +140,8 @@ public final class AuthGateway {
                 JSONObject remote=request("/rest/v1/rpc/pingmee_mobile_profile_v2","POST",token,new JSONObject());
                 if(remote.optLong("sync_revision",-1)<0)return;
                 // Only push an explicit edit; never overwrite cloud profile during initial hydration.
-                if(local.has("_pending")){
+                boolean seed=local.optBoolean("_signup_seed")&&remote.optLong("sync_revision",0)==0;
+                if(local.has("_pending")||seed){
                     String name=local.optString("name").trim(),country=local.optString("country").trim().toUpperCase(java.util.Locale.ROOT);
                     String phone=local.optString("phone").trim().replaceAll("[ ()-]","");
                     boolean validPhone=phone.matches("^\\+[1-9][0-9]{6,14}$");
@@ -137,6 +160,7 @@ public final class AuthGateway {
                     .put("country",remote.isNull("country_code")?"":remote.optString("country_code",""))
                     .put("phone",remote.isNull("contact_phone_e164")?"":remote.optString("contact_phone_e164",""))
                     .put("_revision",remote.optLong("sync_revision"));
+                for(String key:new String[]{"region","contactEmail","languageTag"})if(local.has(key))result.put(key,local.optString(key));
                 String oldPhone=local.optString("phone");
                 if(!oldPhone.isEmpty()&&!oldPhone.replaceAll("[ ()-]","").matches("^\\+[1-9][0-9]{6,14}$")&&result.optString("phone").isEmpty()){
                     result.put("phone",oldPhone).put("_localPhone",true);
@@ -159,7 +183,53 @@ public final class AuthGateway {
             }catch(Exception unavailable){return "";}
         }
     }
-    // First testing APK: staged cloud contracts are not deployed or accepted. Keep local journals.
+    /** Separate local guard; guest credentials are never read by Supabase auth/sync paths. */
+    public synchronized String liveSpeakOwner(){
+        synchronized(AuthSessionGate.LOCK){
+            if(!store.contains("account"))return "guest";
+            String owner=familyOwner();
+            return !owner.isEmpty()&&owner.equals(utilityOwner())&&status().optBoolean("signedIn",false)?owner:"";
+        }
+    }
+    public synchronized boolean liveSpeakCurrent(String owner,String binding){
+        return owner!=null&&!owner.isEmpty()&&owner.equals(liveSpeakOwner())&&binding!=null&&binding.equals(sessionBinding());
+    }
+    private String guestSpeakKey(String suffix){return "guest-speak-v1:"+base+":"+suffix;}
+    public synchronized String guestSpeakInstallation(String binding)throws Exception{
+        synchronized(AuthSessionGate.LOCK){
+            if(!liveSpeakCurrent("guest",binding))throw new IOException("Guest Speak scope changed");
+            String key=guestSpeakKey("installation");
+            String id=read(key,"");
+            if(canonicalTaskUuid(id))return id;
+            id=java.util.UUID.randomUUID().toString();
+            if(!put(key,id))throw new IOException("Guest identity not saved");
+            return id;
+        }
+    }
+    public synchronized String guestSpeakToken(String binding)throws Exception{
+        synchronized(AuthSessionGate.LOCK){
+            if(!liveSpeakCurrent("guest",binding))throw new IOException("Guest Speak scope changed");
+            return new JSONObject(read(guestSpeakKey("credential"),"{}")).optString("token");
+        }
+    }
+    public synchronized boolean saveGuestSpeakCredential(String binding,String id,String token)throws Exception{
+        synchronized(AuthSessionGate.LOCK){
+            if(!liveSpeakCurrent("guest",binding))return false;
+            String key=guestSpeakKey("credential");
+            String prior=new JSONObject(read(key,"{}")).optString("id");
+            // Never replay locally recorded reservations against a different server identity.
+            return (prior.isEmpty()||prior.equals(id))&&put(key,new JSONObject().put("id",id).put("token",token).toString());
+        }
+    }
+    public interface GuestSpeakAttestation { String token(String installationId) throws IOException; }
+    private volatile GuestSpeakAttestation guestIntegrity;
+    public void setGuestSpeakAttestation(GuestSpeakAttestation provider){guestIntegrity=provider;}
+    public String guestSpeakAttestation(String installationId)throws IOException{
+        GuestSpeakAttestation provider=guestIntegrity;
+        return provider==null?"":provider.token(installationId);
+    }
+
+    // Cloud contracts are enabled; requests still require a validated project and account.
     public static final boolean STAGED_CLOUD_ENABLED=true;
     private boolean utilityRetryRunning;
     private boolean utilityRetryRequested;
@@ -511,12 +581,21 @@ public final class AuthGateway {
     }
 
     public synchronized String email(boolean create,String email,String password) throws Exception{
+        return email(create,email,password,null);
+    }
+    public synchronized String email(boolean create,String email,String password,JSONObject profile) throws Exception{
         synchronized(AuthSessionGate.LOCK){
         if(!configured()||!AuthPolicy.validEmail(email)||!AuthPolicy.validPassword(create,password))
             throw new IllegalArgumentException("Invalid credentials");
         if(store.contains("account"))throw new IOException("Sign out before changing accounts");
         if(!store.edit().remove("pending").remove("recovery").commit())throw new IOException("Could not clear previous sign-in");
         JSONObject body=new JSONObject().put("email",email).put("password",password);
+        if(create&&profile!=null){
+            JSONObject clean=validatedProfile(profile);
+            body.put("data",new JSONObject().put("full_name",clean.optString("name"))
+                .put("phone",clean.optString("phone")).put("country",clean.optString("country"))
+                .put("pingmee_language",clean.optString("languageTag")).put("pingmee_new_profile",true));
+        }
         JSONObject result=request(create?"/auth/v1/signup":"/auth/v1/token?grant_type=password","POST","",body);
         if(create&&result.optString("access_token").isEmpty())return "check_email";
         saveSession(result,"",true,email);
@@ -544,7 +623,7 @@ public final class AuthGateway {
 
     public synchronized void forgotPassword(String email) throws Exception{
         synchronized(AuthSessionGate.LOCK){
-        if(!configured()||!AuthPolicy.validEmail(email)||store.contains("account")||exchanging)throw new IllegalArgumentException("Recovery unavailable");
+        if(!AuthPolicy.PRODUCTION_PROJECT.equals(base)||!AuthPolicy.validEmail(email)||store.contains("account")||exchanging)throw new IllegalArgumentException("Recovery unavailable");
         String verifier=newVerifier();
         JSONObject pending=new JSONObject().put("project",base).put("purpose","recovery").put("email",email)
             .put("verifier",verifier).put("at",System.currentTimeMillis());
@@ -624,8 +703,9 @@ public final class AuthGateway {
     // The expired/revoked account cannot access cloud APIs and must not become another user's guest data.
     private void invalidateRetainedSession(JSONObject previous)throws Exception{
         previous.remove("access");previous.remove("refresh");previous.put("expires",0);
-        if(!store.edit().putString("account",encrypt(previous.toString())).putString("profile-binding",AuthSessionGate.newBinding()).remove("pending").remove("recovery").commit())
+        if(!store.edit().putString("account",encrypt(previous.toString())).putString("profile-binding",AuthSessionGate.newBinding()).putString("departure-cleanup-boundary",DepartureCleanupPolicy.generation(System.currentTimeMillis())).remove("pending").remove("recovery").commit())
             throw new IOException("Could not invalidate session");
+        AccountDeparture.enqueue(ws08Application);
         com.pingmee.app.feature.widget.WidgetLifecycle.invalidate(ws08Application);
     }
     private synchronized void saveSession(JSONObject session) throws Exception{saveSession(session,"",true,"");}
@@ -647,17 +727,17 @@ public final class AuthGateway {
         JSONObject account=new JSONObject().put("project",base).put("id",id).put("email",email)
             .put("access",token).put("refresh",refresh).put("expires",System.currentTimeMillis()+ttl*1000);
         SharedPreferences.Editor edit=store.edit().putString("account",encrypt(account.toString()));
-        if(clearPending)edit.remove("pending").remove("recovery").putString("profile-binding",AuthSessionGate.newBinding()).putString("utility_guest_epoch",java.util.UUID.randomUUID().toString());
+        if(clearPending)edit.putString("departure-cleanup-boundary",DepartureCleanupPolicy.generation(System.currentTimeMillis())).remove("pending").remove("recovery").putString("profile-binding",AuthSessionGate.newBinding()).putString("utility_guest_epoch",java.util.UUID.randomUUID().toString());
         if(!edit.commit())
             throw new IOException("Could not save account");
-        if(clearPending)com.pingmee.app.feature.widget.WidgetLifecycle.invalidate(ws08Application);
+        if(clearPending){AccountDeparture.enqueue(ws08Application);com.pingmee.app.feature.widget.WidgetLifecycle.invalidate(ws08Application);}
         try{
             JSONObject meta=user.optJSONObject("user_metadata");
             if(meta!=null){
                 String pKey="profile-"+id;
                 String raw=read(pKey,"");
                 JSONObject profile=raw.isEmpty()?new JSONObject():new JSONObject(raw);
-                if(profile.has("_revision")||profile.has("_pending"))return;
+                if(profile.has("_revision")||profile.has("_pending")||profile.optBoolean("_signup_seed"))return;
                 boolean changed=false;
                 String mName=meta.optString("full_name",meta.optString("name","")).trim();
                 String mPhone=meta.optString("phone","").trim();
@@ -665,14 +745,20 @@ public final class AuthGateway {
                 if(!mName.isEmpty()&&profile.optString("name","").trim().isEmpty()){profile.put("name",mName);changed=true;}
                 if(!mPhone.isEmpty()&&profile.optString("phone","").trim().isEmpty()){profile.put("phone",mPhone);changed=true;}
                 if(!mCountry.isEmpty()&&profile.optString("country","").trim().isEmpty()){profile.put("country",mCountry);changed=true;}
-                if(changed)put(pKey,profile.toString());
+                String locale=meta.optString("pingmee_language","").trim();
+                if(!locale.isEmpty()&&locale.length()<=32&&profile.optString("languageTag").isEmpty()){profile.put("languageTag",locale);changed=true;}
+                if(changed){
+                    if(meta.optBoolean("pingmee_new_profile"))profile.put("_signup_seed",true);
+                    put(pKey,profile.toString());
+                }
             }
         }catch(Exception ignored){}
     }
 
     public synchronized void start() throws Exception{
         synchronized(AuthSessionGate.LOCK){
-        if(activity==null||base.isEmpty()||exchanging||store.contains("account"))throw new IOException("Sign-in not available");
+        // The staging applicationId is isolated; do not dispatch the production OAuth callback from it.
+        if(activity==null||!AuthPolicy.PRODUCTION_PROJECT.equals(base)||exchanging||store.contains("account"))throw new IOException("Sign-in not available");
         String verifier=newVerifier();
         String challenge=pkceChallenge(verifier);
         JSONObject pending=new JSONObject().put("project",base).put("purpose","google").put("verifier",verifier).put("at",System.currentTimeMillis());
@@ -686,7 +772,7 @@ public final class AuthGateway {
     }
 
     public boolean accepts(Intent intent){
-        if(intent==null||!Intent.ACTION_VIEW.equals(intent.getAction()))return false;
+        if(!AuthPolicy.PRODUCTION_PROJECT.equals(base)||intent==null||!Intent.ACTION_VIEW.equals(intent.getAction()))return false;
         Uri u=intent.getData();
         return u!=null&&callbackUri(u.toString());
     }
@@ -725,6 +811,10 @@ public final class AuthGateway {
     }
 
     public String sessionBinding(){return store.getString("profile-binding","");}
+    /** Quick local delivery guard: no networking, keystore reads, or auth worker creation. */
+    public static String deliveryBinding(Context context){
+        return context.getSharedPreferences("remindai-account",Context.MODE_PRIVATE).getString("profile-binding","");
+    }
     public synchronized boolean signOut(){return signOut(sessionBinding());}
     public synchronized boolean signOut(String expectedBinding){
         synchronized(AuthSessionGate.LOCK){
@@ -742,7 +832,9 @@ public final class AuthGateway {
                     token=saved.optString("access");
                 }
             }catch(Exception ignored){}
-            if(!store.edit().remove("account").remove("pending").remove("recovery").putString("profile-binding",AuthSessionGate.newBinding()).putString("utility_guest_epoch",java.util.UUID.randomUUID().toString()).commit())throw new IllegalStateException("Could not clear account");
+            if(!store.edit().remove("account").remove("pending").remove("recovery").putString("profile-binding",AuthSessionGate.newBinding()).putString("utility_guest_epoch",java.util.UUID.randomUUID().toString()).putString("departure-cleanup-boundary",DepartureCleanupPolicy.generation(System.currentTimeMillis())).commit())throw new IllegalStateException("Could not clear account");
+            // Keep encrypted owner-scoped records and outboxes for resuming sync on the same account.
+            AccountDeparture.enqueue(ws08Application);
             com.pingmee.app.feature.widget.WidgetLifecycle.invalidate(ws08Application);
         }
         if(token.isEmpty())return false;
@@ -812,12 +904,63 @@ public final class AuthGateway {
         // Persist only the validated receipt fields, never incidental server response metadata.
         JSONObject validated=new JSONObject().put("request_id",prior==null?receipt.optString("request_id"):prior.optString("request_id"))
             .put("status",state).put("requested_at",prior==null?receipt.optString("requested_at"):prior.optString("requested_at"));
+        validated.put("project",base);
         if(!put(receiptKey,validated.toString()))throw new IOException("Could not store deletion receipt; retry safely");
         return state;
     }
+    private static final String PURGE_PROOF="/rest/v1/rpc/pingmee_account_purge_completed";
+    /** Only a locally recorded owner receipt and a positive server proof authorize destructive device cleanup. */
+    void reconcileConfirmedPurges() throws Exception{
+        if(!configured()||!STAGED_CLOUD_ENABLED)return;
+        for(String field:store.getAll().keySet()){
+            if(!field.startsWith("deletion-receipt-"))continue;
+            String owner=field.substring("deletion-receipt-".length());
+            if(!canonicalTaskUuid(owner))continue;
+            final String original=read(field,"");
+            if(original.isEmpty())continue;
+            JSONObject receipt=new JSONObject(original);
+            if(!base.equals(receipt.optString("project"))||
+                AuthPolicy.queueReceiptState(receipt.optString("request_id"),receipt.optString("status"),receipt.optString("requested_at"))==null)continue;
+            if(!request(PURGE_PROOF,"POST","",new JSONObject().put("p_request",receipt.getString("request_id")),128).optBoolean("completed"))continue;
+            synchronized(this){synchronized(AuthSessionGate.LOCK){
+                if(!original.equals(read(field,"")))continue;
+                JSONObject session=new JSONObject(read("account","{}"));
+                if(owner.equals(session.optString("id"))&&base.equals(session.optString("project"))){
+                    if(!store.edit().remove("account").remove("pending").remove("recovery")
+                        .putString("profile-binding",AuthSessionGate.newBinding())
+                        .putString("utility_guest_epoch",java.util.UUID.randomUUID().toString())
+                        .putString("departure-cleanup-boundary",DepartureCleanupPolicy.generation(System.currentTimeMillis()))
+                        .commit())throw new IOException("Device cleanup pending");
+                }
+            }}
+            // Do not hold the auth lock while acquiring alarm/receiver locks.
+            try(com.pingmee.app.feature.reminder.data.ReminderStore db=new com.pingmee.app.feature.reminder.data.ReminderStore(ws08Application)){
+                com.pingmee.app.feature.reminder.alarm.AlertEngine.suspendInactive(ws08Application,db);
+                com.pingmee.app.feature.family.alarm.FamilyAlarmReceiver.purgeDepartedOwner(ws08Application,owner);
+                db.purgeInactiveAccount(owner,transaction->{
+                    synchronized(this){synchronized(AuthSessionGate.LOCK){
+                        try{
+                            if(!original.equals(read(field,""))||owner.equals(backupOwner()))return;
+                            transaction.run();
+                            SharedPreferences.Editor erase=store.edit()
+                                .remove("profile-"+owner).remove(utilityArchiveKey(owner)).remove(utilityEpochKey(owner))
+                                .remove("utility-v2-"+owner).remove("native-todos-v1-"+owner);
+                            for(String kind:new String[]{"notes","expenses","habits","focus"})erase.remove(nativeUtilityKey(owner,kind));
+                            if(!erase.remove(field).commit())throw new IllegalStateException("Device cleanup pending");
+                        }catch(Exception failure){throw new IllegalStateException("Device cleanup pending",failure);}
+                    }}
+                });
+            }
+            AccountDeparture.enqueue(ws08Application);
+            com.pingmee.app.feature.widget.WidgetLifecycle.invalidate(ws08Application);
+        }
+    }
     public static final class Rejected extends IOException {
         public final int code;
-        Rejected(int code){super("Request rejected");this.code=code;}
+        public final String passwordError;
+        Rejected(int code,String passwordError){
+            super("Request rejected");this.code=code;this.passwordError=passwordError;
+        }
     }
     public record BackupSession(String owner,String token){}
     public synchronized String backupOwner(){
@@ -936,16 +1079,43 @@ public final class AuthGateway {
                 try(OutputStream out=c.getOutputStream()){out.write(bytes);}
             }
             int code=c.getResponseCode();
-            if(code<200||code>=300)throw new Rejected(code);
+            if(code<200||code>=300){
+                String passwordError="";
+                if(suffix.equals("/auth/v1/token?grant_type=password")&&code>=400&&code<500&&code!=429&&code!=408)
+                    passwordError=passwordErrorCode(c);
+                throw new Rejected(code,passwordError);
+            }
             if(code==204||suffix.startsWith("/auth/v1/logout")||suffix.equals("/rest/v1/rpc/pingmee_register_push_device")||suffix.equals("/rest/v1/rpc/pingmee_unregister_push_device"))return new JSONObject();
             try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
                 byte[] chunk=new byte[2048];int n;
                 while((n=in.read(chunk))!=-1){if(buf.size()+n>maxBytes)throw new IOException("Response too large");buf.write(chunk,0,n);}
                 String raw=buf.toString("UTF-8");
                 if(suffix.equals("/rest/v1/rpc/pingmee_account_deletion_status")&&"null".equals(raw.trim()))return null;
+                if(suffix.equals(PURGE_PROOF)){
+                    if("true".equals(raw.trim()))return new JSONObject().put("completed",true);
+                    if("false".equals(raw.trim()))return new JSONObject().put("completed",false);
+                    throw new IOException("Invalid account completion proof");
+                }
                 return new JSONObject(raw);
             }
         }finally{c.disconnect();}
+    }
+
+    private static String passwordErrorCode(HttpsURLConnection c){
+        // Keep only a recognized machine code; never surface or store the server error description.
+        String header=c.getHeaderField("X-Sb-Error-Code");
+        if("invalid_credentials".equals(header)||"email_not_confirmed".equals(header))return header;
+        try(InputStream in=c.getErrorStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
+            if(in==null)return "";
+            byte[] chunk=new byte[512];
+            int n;
+            while((n=in.read(chunk))!=-1){
+                if(buf.size()+n>4096)return "";
+                buf.write(chunk,0,n);
+            }
+            String code=new JSONObject(buf.toString("UTF-8")).optString("error_code");
+            return "invalid_credentials".equals(code)||"email_not_confirmed".equals(code)?code:"";
+        }catch(IOException|org.json.JSONException ignored){return "";}
     }
 
     private static String url64(byte[] b){return Base64.encodeToString(b,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);}

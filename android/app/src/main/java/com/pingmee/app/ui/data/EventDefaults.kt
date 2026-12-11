@@ -1,9 +1,10 @@
 package com.pingmee.app.ui.data
 
-/** Defaults apply only to a new draft, never to an already saved occasion. */
+/** Birthday/anniversary always recur. Other saved occasions keep their chosen rule. */
 internal object EventDefaults {
-    fun repeatFor(kind: String): String = if (kind == "Birthday") "Yearly" else "Once"
+    fun requiresYearly(kind: String): Boolean = kind == "Birthday" || kind == "Anniversary"
+    fun repeatFor(kind: String): String = if (requiresYearly(kind)) "Yearly" else "Once"
 
     fun repeatAfterKindChange(kind: String, currentRepeat: String, editingSavedEvent: Boolean): String =
-        if (editingSavedEvent) currentRepeat else repeatFor(kind)
+        if (requiresYearly(kind)) "Yearly" else if (editingSavedEvent) currentRepeat else repeatFor(kind)
 }

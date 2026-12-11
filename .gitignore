@@ -68,3 +68,6 @@ __pycache__/
 *.aab.sha256
 /PingMee-*.patch
 /PingMee-*.zip
+
+# Private Windows helper distributed through Drive
+/PingMee-Push-Main.bat

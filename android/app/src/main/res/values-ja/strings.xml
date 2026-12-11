@@ -477,7 +477,7 @@
   <string name="pm_wrong_credentials_title">ログイン情報が正しくありません</string>
   <string name="pm_wrong_credentials_help">メールアドレスまたはパスワードが正しくありません。確認して再試行してください。</string>
   <string name="pm_email_not_confirmed">ログインする前にメールアドレスを確認してください。</string>
-  <string name="pm_speak_signal_detected">音を検出しました</string>
+  <string name="pm_speak_listening">聞き取り中</string>
   <string name="pm_speak_mic_paused">マイクは一時停止中</string>
   <string name="pm_missed_reminders">見逃したリマインダー</string>
   <string name="pm_guest_speak_blocked">音声でさらにリマインダーを保存するにはログインしてください。</string>

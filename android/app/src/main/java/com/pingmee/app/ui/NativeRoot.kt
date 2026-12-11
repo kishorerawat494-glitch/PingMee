@@ -92,7 +92,8 @@ object NativeRoot {
                      val undo:StructuredVoiceActions?=null,val canListen:Boolean=true,val failed:Boolean=false,
                      val reviewError:String="",val clarification:String="",
                      val capture:LiveVoiceState.Capture=LiveVoiceState.Capture.OFF,
-                     val checking:Boolean=false,val serverChecking:Boolean=false,val guestLimit:Boolean=false)
+                     val checking:Boolean=false,val serverChecking:Boolean=false,val guestLimit:Boolean=false,
+                     val hasMicSignal:Boolean=false)
     data class Families(val groups:List<Family> = emptyList(),val tasks:List<SharedReminder> = emptyList(),val selected:Family?=null,
                         val members:List<Member> = emptyList(),val code:String="",val loading:Boolean=false,val mediaRevision:Long=0)
     data class AccountMessage(val text:String="",val awaitingCode:Boolean=false,
@@ -550,7 +551,7 @@ object NativeRoot {
             voice.value=Voice(get(R.string.pm_starting_microphone),canListen=false)
             h.nativeStartLive()
         }
-        fun stopVoice(){dismissReview();host?.nativeStopSpeech();voice.update{it.copy(stage=get(R.string.pm_stopped),amplitude=0f,canListen=true,failed=false,capture=LiveVoiceState.Capture.OFF,checking=false,serverChecking=false,clarification="")}}
+        fun stopVoice(){dismissReview();host?.nativeStopSpeech();voice.update{it.copy(stage=get(R.string.pm_stopped),amplitude=0f,canListen=true,failed=false,capture=LiveVoiceState.Capture.OFF,checking=false,serverChecking=false,clarification="",hasMicSignal=false)}}
         fun voiceError(value:LiveVoiceState.Error){
             dismissReview()
             if(voice.value.guestLimit)return
@@ -563,7 +564,7 @@ object NativeRoot {
                 LiveVoiceState.Error.STYLE_UNAVAILABLE->R.string.pm_voice_style_unavailable
                 LiveVoiceState.Error.NETWORK,LiveVoiceState.Error.PROTOCOL,LiveVoiceState.Error.SERVICE_UNAVAILABLE->R.string.pm_online_voice_unavailable
             }
-            voice.update{it.copy(stage=get(label),amplitude=0f,canListen=true,failed=true,capture=LiveVoiceState.Capture.OFF,checking=false,serverChecking=false,clarification="",
+            voice.update{it.copy(stage=get(label),amplitude=0f,canListen=true,failed=true,capture=LiveVoiceState.Capture.OFF,checking=false,serverChecking=false,clarification="",hasMicSignal=false,
                 guestLimit=value==LiveVoiceState.Error.GUEST_LIMIT||value==LiveVoiceState.Error.SIGN_IN_REQUIRED)}
         }
         private fun showGuestLimit(saved:Int,blocked:Int){
@@ -590,11 +591,12 @@ object NativeRoot {
                 },canListen=ended,
                     capture=if(captureOff)LiveVoiceState.Capture.OFF else it.capture,
                     amplitude=if(captureOff)0f else it.amplitude,checking=!captureOff&&it.checking,
-                    serverChecking=stage==LiveVoiceState.Stage.PLANNING)}
+                    serverChecking=stage==LiveVoiceState.Stage.PLANNING,hasMicSignal=!captureOff&&it.hasMicSignal)}
             }
             override fun inputFeedback(state:LiveVoiceState.Capture,level:Float){
                 if(!scope.asBoolean)return
                 voice.update{if(it.canListen||it.failed)it else it.copy(capture=state,amplitude=level,
+                    hasMicSignal=it.hasMicSignal||state==LiveVoiceState.Capture.DETECTED,
                     clarification=if(state==LiveVoiceState.Capture.DETECTED&&it.capture==LiveVoiceState.Capture.READY)
                         "" else it.clarification)}
             }

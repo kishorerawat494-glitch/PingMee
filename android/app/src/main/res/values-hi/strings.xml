@@ -480,7 +480,7 @@
   <string name="pm_wrong_credentials_title">ईमेल या पासवर्ड गलत है</string>
   <string name="pm_wrong_credentials_help">ईमेल और पासवर्ड जाँचकर फिर कोशिश करें।</string>
   <string name="pm_email_not_confirmed">साइन इन करने से पहले अपना ईमेल सत्यापित करें।</string>
-  <string name="pm_speak_signal_detected">आवाज़ का संकेत मिला</string>
+  <string name="pm_speak_listening">सुन रहा है</string>
   <string name="pm_speak_mic_paused">माइक अभी रुका है</string>
   <string name="pm_missed_reminders">छूटे हुए रिमाइंडर</string>
   <string name="pm_guest_speak_blocked">Speak से और रिमाइंडर सेव करने के लिए साइन इन करें।</string>

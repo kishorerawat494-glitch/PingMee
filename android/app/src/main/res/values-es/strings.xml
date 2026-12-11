@@ -481,7 +481,7 @@
   <string name="pm_wrong_credentials_title">Credenciales incorrectas</string>
   <string name="pm_wrong_credentials_help">El correo o la contraseña no son correctos. Compruébalos y vuelve a intentarlo.</string>
   <string name="pm_email_not_confirmed">Confirma tu correo antes de iniciar sesión.</string>
-  <string name="pm_speak_signal_detected">Sonido detectado</string>
+  <string name="pm_speak_listening">Escuchando</string>
   <string name="pm_speak_mic_paused">Micrófono en pausa</string>
   <string name="pm_missed_reminders">Recordatorios omitidos</string>
   <string name="pm_guest_speak_blocked">Inicia sesión para guardar más recordatorios por voz.</string>

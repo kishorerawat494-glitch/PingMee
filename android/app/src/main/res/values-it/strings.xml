@@ -481,7 +481,7 @@
   <string name="pm_wrong_credentials_title">Credenziali non valide</string>
   <string name="pm_wrong_credentials_help">Email o password errata. Verifica entrambe e riprova.</string>
   <string name="pm_email_not_confirmed">Conferma il tuo indirizzo email prima di accedere.</string>
-  <string name="pm_speak_signal_detected">Suono rilevato</string>
+  <string name="pm_speak_listening">In ascolto</string>
   <string name="pm_speak_mic_paused">Microfono in pausa</string>
   <string name="pm_missed_reminders">Promemoria persi</string>
   <string name="pm_guest_speak_blocked">Accedi per salvare altri promemoria con la voce.</string>

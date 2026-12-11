@@ -492,7 +492,7 @@
   <string name="pm_wrong_credentials_title">بيانات تسجيل الدخول غير صحيحة</string>
   <string name="pm_wrong_credentials_help">البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقّق منهما وحاول مجددًا.</string>
   <string name="pm_email_not_confirmed">أكّد بريدك الإلكتروني قبل تسجيل الدخول.</string>
-  <string name="pm_speak_signal_detected">تم رصد صوت</string>
+  <string name="pm_speak_listening">جارٍ الاستماع</string>
   <string name="pm_speak_mic_paused">الميكروفون متوقف مؤقتًا</string>
   <string name="pm_missed_reminders">التذكيرات الفائتة</string>
   <string name="pm_guest_speak_blocked">سجّل الدخول لحفظ مزيد من التذكيرات بالصوت.</string>

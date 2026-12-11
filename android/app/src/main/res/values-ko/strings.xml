@@ -477,7 +477,7 @@
   <string name="pm_wrong_credentials_title">로그인 정보가 올바르지 않습니다</string>
   <string name="pm_wrong_credentials_help">이메일 또는 비밀번호가 올바르지 않습니다. 확인하고 다시 시도하세요.</string>
   <string name="pm_email_not_confirmed">로그인하기 전에 이메일을 인증하세요.</string>
-  <string name="pm_speak_signal_detected">소리가 감지됐어요</string>
+  <string name="pm_speak_listening">듣는 중</string>
   <string name="pm_speak_mic_paused">마이크 일시 중지</string>
   <string name="pm_missed_reminders">놓친 알림</string>
   <string name="pm_guest_speak_blocked">음성으로 알림을 더 저장하려면 로그인하세요.</string>

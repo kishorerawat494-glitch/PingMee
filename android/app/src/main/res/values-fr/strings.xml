@@ -481,7 +481,7 @@
   <string name="pm_wrong_credentials_title">Identifiants incorrects</string>
   <string name="pm_wrong_credentials_help">Adresse e-mail ou mot de passe incorrect. Vérifiez-les et réessayez.</string>
   <string name="pm_email_not_confirmed">Confirmez votre adresse e-mail avant de vous connecter.</string>
-  <string name="pm_speak_signal_detected">Son détecté</string>
+  <string name="pm_speak_listening">À l’écoute</string>
   <string name="pm_speak_mic_paused">Micro en pause</string>
   <string name="pm_missed_reminders">Rappels manqués</string>
   <string name="pm_guest_speak_blocked">Connectez-vous pour enregistrer plus de rappels à la voix.</string>

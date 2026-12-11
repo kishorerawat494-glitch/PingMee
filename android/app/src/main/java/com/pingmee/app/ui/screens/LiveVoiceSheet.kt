@@ -20,8 +20,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -47,13 +49,45 @@ private val speakInk = Color(0xFFFBEEFF)
 private val micInk = Color(0xFF42205C)
 private val micSurface = Color(0xFFEFDAFB)
 
-// Match the amplitude floor used to recognize speech in LiveVoice. Only the
-// mic glyph moves: the touch target, background rings and status stay still.
+// Match the mic signal floor used in LiveVoice. The touch target stays still.
 private const val SPEECH_AMPLITUDE_FLOOR = 0.014f
 internal fun speakMicScale(amplitude: Float, listening: Boolean): Float =
     if (listening && amplitude.isFinite() && amplitude > SPEECH_AMPLITUDE_FLOOR)
         1f + ((amplitude - SPEECH_AMPLITUDE_FLOOR) * 2.8f).coerceIn(0f, .24f)
     else 1f
+
+// A level visualizer, not a transcript or proof the reminder was understood.
+internal fun speakWaveformLevel(amplitude: Float, listening: Boolean): Float =
+    if (listening && amplitude.isFinite() && amplitude >= SPEECH_AMPLITUDE_FLOOR)
+        (.12f + (amplitude - SPEECH_AMPLITUDE_FLOOR) * 10f).coerceIn(0f, 1f)
+    else 0f
+
+@Composable
+private fun SpeakWaveform(amplitude: Float, listening: Boolean) {
+    val target = speakWaveformLevel(amplitude, listening)
+    val level by animateFloatAsState(target, tween(90), label = "speak waveform level")
+    Canvas(Modifier.width(144.dp).height(30.dp)) {
+        val middle = size.height / 2f
+        val stroke = 2.5.dp.toPx()
+        if (target == 0f) {
+            drawLine(
+                micSurface.copy(alpha = .45f), Offset(stroke, middle), Offset(size.width - stroke, middle),
+                strokeWidth = stroke, cap = StrokeCap.Round
+            )
+        } else {
+            val step = size.width / 10f
+            for (i in 1..9) {
+                val x = i * step
+                val envelope = 1f - kotlin.math.abs(i - 5) * .14f
+                val halfHeight = (.07f + level * .36f * envelope) * size.height
+                drawLine(
+                    micSurface, Offset(x, middle - halfHeight), Offset(x, middle + halfHeight),
+                    strokeWidth = stroke, cap = StrokeCap.Round
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun SpeakMicrophone(amplitude: Float, listening: Boolean, enabled: Boolean, label: String, act: () -> Unit) {
@@ -75,6 +109,7 @@ private fun SpeakMicrophone(amplitude: Float, listening: Boolean, enabled: Boole
                 tint = micInk
             )
         }
+        SpeakWaveform(amplitude, listening)
         Surface(color = micSurface, shape = RoundedCornerShape(14.dp)) {
             Text(label, Modifier.padding(horizontal = 15.dp, vertical = 8.dp), color = micInk,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
@@ -86,9 +121,10 @@ internal fun speakStatusResource(voice: NativeRoot.Voice): Int = when {
     voice.review != null -> R.string.pm_review_reminder
     voice.checking -> R.string.pm_checking_reminder
     voice.capture == LiveVoiceState.Capture.PAUSED -> R.string.pm_speak_mic_paused
-    voice.capture == LiveVoiceState.Capture.DETECTED -> R.string.pm_speak_signal_detected
+    voice.capture == LiveVoiceState.Capture.DETECTED -> R.string.pm_speak_listening
     voice.serverChecking -> R.string.pm_checking_reminder
-    voice.capture == LiveVoiceState.Capture.READY -> R.string.pm_speak_now
+    voice.capture == LiveVoiceState.Capture.READY ->
+        if (voice.hasMicSignal) R.string.pm_speak_listening else R.string.pm_speak_now
     !voice.canListen -> R.string.pm_connecting
     else -> R.string.pm_speak_a_reminder
 }

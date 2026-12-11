@@ -486,7 +486,7 @@
   <string name="pm_wrong_credentials_title">Неверные данные для входа</string>
   <string name="pm_wrong_credentials_help">Неверный адрес электронной почты или пароль. Проверьте их и попробуйте снова.</string>
   <string name="pm_email_not_confirmed">Подтвердите адрес электронной почты, прежде чем войти.</string>
-  <string name="pm_speak_signal_detected">Обнаружен звук</string>
+  <string name="pm_speak_listening">Слушаю</string>
   <string name="pm_speak_mic_paused">Микрофон на паузе</string>
   <string name="pm_missed_reminders">Пропущенные напоминания</string>
   <string name="pm_guest_speak_blocked">Войдите, чтобы сохранить больше напоминаний голосом.</string>

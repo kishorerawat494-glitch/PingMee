@@ -481,7 +481,7 @@
   <string name="pm_wrong_credentials_title">Wrong credentials</string>
   <string name="pm_wrong_credentials_help">The email or password is incorrect. Check both and try again.</string>
   <string name="pm_email_not_confirmed">Confirm your email before signing in.</string>
-  <string name="pm_speak_signal_detected">Sound detected</string>
+  <string name="pm_speak_listening">Listening</string>
   <string name="pm_speak_mic_paused">Mic paused</string>
   <string name="pm_missed_reminders">Missed Reminders</string>
   <string name="pm_guest_speak_blocked">Sign in to save more reminders with Speak.</string>

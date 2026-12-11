@@ -108,9 +108,14 @@ public final class AlarmVoiceService extends Service {
         Occurrence key=intent==null?null:new Occurrence(intent.getLongExtra("id",-1),intent.getIntExtra("rev",-1),intent.getStringExtra("binding"),intent.getData());
         if(!foreground)try{
             AlarmVoice.createChannel(this,AlarmVoice.PLAYBACK_CHANNEL,android.app.NotificationManager.IMPORTANCE_LOW);
-            startForeground(SERVICE_NOTIFICATION,new Notification.Builder(this,AlarmVoice.PLAYBACK_CHANNEL)
+            Notification alert=new Notification.Builder(this,AlarmVoice.PLAYBACK_CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle(getString(R.string.pm_alarm_mode))
-                .setVisibility(Notification.VISIBILITY_PRIVATE).setShowWhen(false).setOngoing(true).build());
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setShowWhen(false).setOngoing(true).build();
+            if(android.os.Build.VERSION.SDK_INT>=android.os.Build.VERSION_CODES.Q){
+                startForeground(SERVICE_NOTIFICATION,alert,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            }else{
+                startForeground(SERVICE_NOTIFICATION,alert);
+            }
             foreground=true;
         }catch(RuntimeException unavailable){
             ReminderStore.Reminder reminder=row(key);

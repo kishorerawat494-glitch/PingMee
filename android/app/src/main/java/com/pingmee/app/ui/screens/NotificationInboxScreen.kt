@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,7 +47,7 @@ fun NotificationInboxScreen(scope: AccountScope?, onBack: () -> Unit) {
         }
     }
     val values = entries
-    val locale = context.resources.configuration.locales[0]
+    val locale = LocalConfiguration.current.locales[0]
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         TextButton(onClick = onBack) { Text(stringResource(R.string.pm_back)) }
         PingMeePageHeading(stringResource(R.string.pm_home_notifications))

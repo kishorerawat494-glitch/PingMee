@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -52,6 +53,7 @@ fun SettingsScreen(
     model: NativeRoot.Model, back: () -> Unit
 ) {
     val context = LocalContext.current
+    val displayLocale = LocalConfiguration.current.locales[0]
     val localeTags = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags()
     val palette = pingMeePalette(prefs.dark)
     val canvas = if (prefs.dark) Color(0xFF1D1425) else Color(0xFFFAF8FC)
@@ -165,7 +167,7 @@ fun SettingsScreen(
             if (message.text.isNotBlank() && panel == null) Text(message.text, color = palette.violet)
             if (account != null) {
                 val country = account.profile.country.takeIf { it in Locale.getISOCountries() }?.let {
-                    Locale.Builder().setRegion(it).build().getDisplayCountry(context.resources.configuration.locales[0])
+                    Locale.Builder().setRegion(it).build().getDisplayCountry(displayLocale)
                 }.orEmpty()
                 Surface(Modifier.fillMaxWidth(), shape = panelShape, color = palette.paper, border = BorderStroke(1.dp, outline)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -493,7 +495,7 @@ private fun validProfileDraft(draft: ProfileDetails) = draft.displayName.isNotBl
 
 @Composable
 private fun ProfileFields(draft: ProfileDetails, change: (ProfileDetails) -> Unit, signup: Boolean) {
-    val locale = LocalContext.current.resources.configuration.locales[0]
+    val locale = LocalConfiguration.current.locales[0]
     val countries = remember(locale) {
         val collator = java.text.Collator.getInstance(locale)
         Locale.getISOCountries().map { it to Locale.Builder().setRegion(it).build().getDisplayCountry(locale) }

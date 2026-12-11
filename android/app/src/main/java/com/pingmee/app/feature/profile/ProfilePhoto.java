@@ -14,6 +14,7 @@ import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Base64;
+import androidx.annotation.RequiresApi;
 import com.pingmee.app.feature.auth.AuthGateway;
 import java.io.*;
 import java.net.URL;
@@ -63,7 +64,7 @@ public final class ProfilePhoto {
                     || !ProfilePhotoSizing.allowedDimensions(bounds.outWidth, bounds.outHeight)) {
                 throw new IOException("Unsupported photo");
             }
-            bitmap = Build.VERSION.SDK_INT >= 28 ? decodeModern(source, cover ? 1024 : ProfilePhotoSizing.MAX_EDGE) : decodeLegacy(source, bounds, cover ? 1024 : ProfilePhotoSizing.MAX_EDGE);
+            bitmap = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? decodeModern(source, cover ? 1024 : ProfilePhotoSizing.MAX_EDGE) : decodeLegacy(source, bounds, cover ? 1024 : ProfilePhotoSizing.MAX_EDGE);
             if (bitmap == null) throw new IOException("Unreadable photo");
             return cover ? coverWebP(bitmap) : compactJpeg(bitmap);
         } catch (ProfilePhotoSizing.SourceTooLarge error) {
@@ -75,6 +76,7 @@ public final class ProfilePhoto {
             if (source != null) source.delete();
         }
     }
+    @RequiresApi(Build.VERSION_CODES.P)
     private static Bitmap decodeModern(File source, int limit) throws IOException {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(source), (decoder, info, unused) -> {
             int w = info.getSize().getWidth(), h = info.getSize().getHeight();

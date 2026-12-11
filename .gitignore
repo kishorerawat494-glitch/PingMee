@@ -42,3 +42,29 @@ PingMee - Ready to Paste GitHub Value.txt
 
 # Local Kotlin Gradle diagnostics
 android/.kotlin/
+
+# Local IDE settings, caches and generated reports
+.idea/
+.vscode/
+.gradle/
+.kotlin/
+out/
+captures/
+*.iml
+__pycache__/
+*.py[cod]
+*.hprof
+*.tmp
+*.bak
+*.orig
+*.swp
+
+# Local signing material and release exports
+*.key
+*.pkcs12
+*.apks
+*.idsig
+*.apk.sha256
+*.aab.sha256
+/PingMee-*.patch
+/PingMee-*.zip

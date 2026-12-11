@@ -1,0 +1,60 @@
+name: PingMee signed review APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pingmee-signed-review-once.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pingmee-signed-review-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Run one signed PingMee test APK build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Verify native source and locales
+        run: bash scripts/build-apk.sh --check
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Run backend Edge Function tests
+        run: node --test backend/supabase/functions/*/*.test.mjs
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2 # v5.0.0
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+      - name: Run release quality gates, then build and sign APK
+        env:
+          PINGMEE_KEYSTORE_B64: ${{ secrets.PINGMEE_KEYSTORE_B64 }}
+          PINGMEE_STORE_PASSWORD: ${{ secrets.PINGMEE_STORE_PASSWORD }}
+          PINGMEE_KEY_ALIAS: ${{ secrets.PINGMEE_KEY_ALIAS }}
+          PINGMEE_KEY_PASSWORD: ${{ secrets.PINGMEE_KEY_PASSWORD }}
+          PINGMEE_SUPABASE_CONFIG_B64: ${{ secrets.PINGMEE_SUPABASE_CONFIG_B64 }}
+          PINGMEE_FIREBASE_CONFIG_B64: ${{ secrets.PINGMEE_FIREBASE_CONFIG_B64 }}
+        run: bash scripts/ci-build-apk.sh release
+      - name: Upload APK, checksums, and release R8 mapping
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: PingMee-Signed-Review-${{ github.run_number }}
+          path: build/ci/apk/
+          if-no-files-found: error
+          retention-days: 7

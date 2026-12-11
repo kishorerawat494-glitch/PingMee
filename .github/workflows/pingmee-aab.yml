@@ -25,21 +25,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
       - name: Verify native source and locales
         run: bash scripts/build-apk.sh --check
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Run backend Edge Function tests
         run: node --test backend/supabase/functions/*/*.test.mjs
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2 # v5.0.0
         with:
           gradle-version: '8.11.1'
           cache-disabled: true
@@ -62,7 +63,7 @@ jobs:
           PINGMEE_FIREBASE_CONFIG_B64: ${{ secrets.PINGMEE_FIREBASE_CONFIG_B64 }}
         run: bash scripts/ci-build-aab.sh release
       - name: Upload AAB, checksums, and release R8 mapping
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: PingMee-AAB-${{ github.run_number }}
           path: build/ci/aab/

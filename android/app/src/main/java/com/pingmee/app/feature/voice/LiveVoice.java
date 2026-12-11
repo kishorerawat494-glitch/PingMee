@@ -4,7 +4,9 @@ package com.pingmee.app.feature.voice;
 import com.pingmee.app.feature.auth.AuthGateway;
 import com.pingmee.app.BuildConfig;
 import com.pingmee.app.R;
+import android.Manifest;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.media.*;
 import android.media.audiofx.AcousticEchoCanceler;
 import android.os.SystemClock;
@@ -511,6 +513,8 @@ public final class LiveVoice implements Runnable {
         boolean reachedEnd=false;
         try{
             if(!allowed())throw new GeminiSession.Failure(LiveVoiceState.Error.CONSENT_REQUIRED);
+            if(app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
+                throw new GeminiSession.Failure(LiveVoiceState.Error.MICROPHONE_PERMISSION);
             if(events!=null)events.stage(LiveVoiceState.Stage.CONNECTING,"");
             if(replies!=null)replies.prepare();
             if("guest".equals(owner)&&actions!=null)actions.reconcileGuestBeforeSession(tokenRequest);
@@ -527,7 +531,13 @@ public final class LiveVoice implements Runnable {
             final int in=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
             final int out=AudioTrack.getMinBufferSize(24000,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
             if(in<=0||out<=0)throw new GeminiSession.Failure(LiveVoiceState.Error.AUDIO_UNAVAILABLE);
-            mic=new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(in,9600));
+            if(app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
+                throw new GeminiSession.Failure(LiveVoiceState.Error.MICROPHONE_PERMISSION);
+            try {
+                mic=new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(in,9600));
+            } catch(SecurityException denied) {
+                throw new GeminiSession.Failure(LiveVoiceState.Error.MICROPHONE_PERMISSION);
+            }
             if(AcousticEchoCanceler.isAvailable())try{echo=AcousticEchoCanceler.create(mic.getAudioSessionId());if(echo!=null)echo.setEnabled(true);}catch(RuntimeException ignored){}
             speaker=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
               .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
@@ -546,7 +556,13 @@ public final class LiveVoice implements Runnable {
             if(!allowed())throw new GeminiSession.Failure(LiveVoiceState.Error.CONSENT_REQUIRED);
             if(speaker!=null)player=playAudio();
             if(!allowed())throw new GeminiSession.Failure(LiveVoiceState.Error.CONSENT_REQUIRED);
-            mic.startRecording();
+            if(app.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
+                throw new GeminiSession.Failure(LiveVoiceState.Error.MICROPHONE_PERMISSION);
+            try {
+                mic.startRecording();
+            } catch(SecurityException denied) {
+                throw new GeminiSession.Failure(LiveVoiceState.Error.MICROPHONE_PERMISSION);
+            }
             if(stopped)return;if(remoteClosed)throw new GeminiSession.Failure(LiveVoiceState.Error.NETWORK);
             if(mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new GeminiSession.Failure(LiveVoiceState.Error.AUDIO_UNAVAILABLE);
             boolean listening=false;

@@ -100,7 +100,16 @@ run_gradle() {
 }
 # Run the same quality gates before an artifact can be packaged or signed.
 # Compile Android test sources so regressions at Java/Compose boundaries fail CI.
-run_gradle :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintRelease
+if ! run_gradle :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintRelease; then
+  # Gradle prints just the first lint error; the working copy is removed on exit.
+  # Emit only diagnostic lines (not the source excerpts or any packaged configs).
+  report="$(find "$work/android/app/build" -type f -name 'lint-results-release.txt' -print -quit 2>/dev/null || true)"
+  if [[ -n "$report" ]]; then
+    echo 'Release lint errors:'
+    grep -E ': Error: ' "$report" | sed "s|$work/android/||g" || true
+  fi
+  exit 1
+fi
 run_gradle ":app:$task"
 mapfile -t files < <(find "$work/android/app/build/outputs/$pattern" -maxdepth 1 -type f -name "*.$ext")
 [[ "${#files[@]}" == 1 ]] || { echo "Expected exactly one $ext output." >&2; exit 1; }

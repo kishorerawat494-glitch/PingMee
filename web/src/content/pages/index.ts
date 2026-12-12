@@ -1,5 +1,6 @@
 import {product} from './product';
 import {support} from './support';
+import {capabilities} from './capabilities';
 import type {Page} from '../schema';
 const about: Page = {
  slug:'about',eyebrow:'About PingMee',title:'A reminder app you can talk to.',description:'Learn what PingMee does and what you can try on the website.',
@@ -10,4 +11,4 @@ const about: Page = {
   {title:'Try the website demo first',paragraphs:['The interactive demo uses sample data. It does not require Google sign-in, open your microphone or set a real alarm.'],links:[['Try the demo','/demo/'],['Contact PingMee','/contact/']]}
  ]
 };
-export const pages = [...product,...support,about];
+export const pages = [...product,...capabilities,...support,about];

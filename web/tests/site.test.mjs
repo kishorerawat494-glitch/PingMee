@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {test} from 'node:test';
-const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/'];
+const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/'];
 const read=p=>readFile('dist/'+p,'utf8');
-test('all 12 routes have an independent, meaningful HTML page and canonical',async()=>{
+test('all 16 routes have an independent, meaningful HTML page and canonical',async()=>{
  const sitemap=await read('sitemap.xml');
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
@@ -42,4 +42,17 @@ test('legal contents and public contact links are usable without JavaScript',asy
  }
  assert.ok((await read('contact/index.html')).includes('subject=PingMee%20support'));
  assert.ok((await read('help/index.html')).includes('href="/contact/"'));
+});
+test('feature catalog links to every substantive feature and examples explain limits',async()=>{
+ const catalog=await read('features/index.html');
+ for(const slug of ['speak','reminders','planner','events','offline','family']){
+  assert.ok(catalog.includes('href="/'+slug+'/"'),slug);
+ }
+ for(const slug of ['speak','reminders','planner','events']){
+  const p=await read(slug+'/index.html');
+  assert.equal((p.match(/class="paper"/g)||[]).length,3);
+  assert.ok(p.includes('class="feature-example"'));
+  const scenario = {speak:'',reminders:'#manual',planner:'#planner',events:'#events'}[slug];
+  assert.ok(p.includes('href="/demo/'+scenario+'"'),slug);
+ }
 });

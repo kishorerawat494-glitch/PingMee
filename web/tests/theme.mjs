@@ -32,7 +32,7 @@ try {
  await picker(p).click();assert.equal(await body(p),night);
  await p.goto(origin+'/privacy/');await picker(p).waitFor();assert.equal(await picker(p).getAttribute('aria-checked'),'true');
  await p.reload();assert.equal(await root(p).getAttribute('data-theme'),'night');
- const checks=['/','/plans/','/privacy/','/demo/','/reminders/','/help/'];
+ const checks=['/','/plans/','/privacy/','/how-it-works/','/reminders/','/help/'];
  for(const width of [320,390,768,1024,1440]){
   await p.setViewportSize({width,height:900});
   for(const route of checks){

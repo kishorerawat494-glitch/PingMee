@@ -22,6 +22,6 @@ export function Document({title,description,path,children,script=false,notFound=
    {schema&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html: JSON.stringify(schema).replace(/</g,'\\u003c')}}/>}
   </>}
   <link rel="icon" href={site.logo} type="image/png"/><script src="/assets/theme.js"/><link rel="stylesheet" href="/assets/site.css"/>
-  {script&&<script type="module" src="/assets/demo.js"/>}
+  {script&&<script type="module" src="/assets/walkthrough.js"/>}
  </head><body><a href="#main" className="skip">Skip to content</a><Top path={path}/><main id="main">{children}</main><Footer/></body></html>;
 }

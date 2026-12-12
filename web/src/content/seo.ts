@@ -9,7 +9,7 @@ const links: Record<string, readonly [searchTitle: string, breadcrumb: string]> 
  '/events/':['Birthday, Anniversary and Event Reminders','Events'],
  '/family/':['Shared Family Reminders on Android','Family reminders'],
  '/offline/':['Offline Reminders and Alarms on Android','Offline reminders'],
- '/demo/':['Interactive Android Reminder App Demo','Interactive demo'],
+ '/how-it-works/':['How PingMee Works on Android','How it works'],
  '/guide/':['How to Set Your First Android Reminder','Getting started'],
  '/plans/':['Free Plan and Planned Plus Features','Plans'],
  '/help/':['Help With Alerts, Sync and Google Sign-In','Help'],

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {test} from 'node:test';
-const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/','/speak/multiple-voice-reminders/','/reminders/lock-screen-alerts/','/planner/plan-around-an-appointment/','/events/yearly-birthday-reminders/','/family/delivery-status/','/offline/test-offline-reminders/'];
+const routes=['/','/features/','/how-it-works/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/','/speak/multiple-voice-reminders/','/reminders/lock-screen-alerts/','/planner/plan-around-an-appointment/','/events/yearly-birthday-reminders/','/family/delivery-status/','/offline/test-offline-reminders/'];
 const read=p=>readFile('dist/'+p,'utf8');
 test('all 24 routes have an independent, meaningful HTML page and canonical',async()=>{
  const sitemap=await read('sitemap.xml');
@@ -10,7 +10,7 @@ test('all 24 routes have an independent, meaningful HTML page and canonical',asy
   assert.equal((html.match(/<h1[> ]/g)||[]).length,1,route);
   assert.ok(html.includes('rel="canonical" href="https://www.pingmeeapp.in'+route+'"'),route);
   assert.ok(sitemap.includes('<loc>https://www.pingmeeapp.in'+route+'</loc>'),route);
-  assert.equal(html.includes('src="/assets/demo.js"'),route==='/demo/');
+  assert.equal(html.includes('src="/assets/walkthrough.js"'),route==='/how-it-works/');
   for(const href of [...html.matchAll(/href="(\/[a-z][^"]*)"/g)].map(x=>x[1])){
    const p=href.split('#')[0];
    await stat('dist'+p+(p.endsWith('/')?'index.html':''));
@@ -53,7 +53,7 @@ test('feature catalog links to every substantive feature and examples explain li
   assert.ok((p.match(/class="paper"/g)||[]).length>=4,slug);
   assert.ok(p.includes('class="feature-example"'));
   const scenario = {speak:'',reminders:'#manual',planner:'#planner',events:'#events'}[slug];
-  assert.ok(p.includes('href="/demo/'+scenario+'"'),slug);
+  assert.ok(p.includes('href="/how-it-works/'+scenario+'"'),slug);
  }
 });
 test('feature pages include questions and plans do not advertise live checkout',async()=>{
@@ -82,7 +82,7 @@ test('all pages offer theme preference without third-party scripts',async()=>{
  assert.ok((await read('assets/theme.js')).includes('prefers-color-scheme'));
 });
 test('home hero has a layered hand grip and the demo stays unencumbered',async()=>{
- const h=await read('index.html'), d=await read('demo/index.html');
+ const h=await read('index.html'), d=await read('how-it-works/index.html');
  assert.ok(h.includes('class="held-phone"')&&h.includes('class="grip-back"')&&h.includes('class="grip-front"'));
  assert.ok(!d.includes('class="held-phone"'));
 });
@@ -128,4 +128,19 @@ test('six feature guides link to and from their parent, with correct breadcrumb 
   const data=JSON.parse(child.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
   assert.deepEqual(data.itemListElement.map(x=>new URL(x.item).pathname),['/','/features/',parent,route],route);
  }
+});
+
+test('product pages avoid Demo or Preview labels and preserve old walkthrough links',async()=>{
+ const sitemap=await read('sitemap.xml'), redirects=await read('_redirects');
+ assert.ok(sitemap.includes('/how-it-works/</loc>')&&!sitemap.includes('/demo/</loc>'));
+ for(const path of ['/demo','/demo/','/demo.html','/demo/index.html'])assert.ok(redirects.split('\n').includes(path+' /how-it-works/ 301'),path);
+ for(const route of routes){
+  const html=await read(route.slice(1)+'index.html');
+  const text=html.replace(/<script[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<[^>]+>/g,' ');
+  assert.doesNotMatch(text,/\b(?:demo|preview)\b/i,route);
+  assert.doesNotMatch(html,/(?:href|content)="[^"]*\/demo\/(?:#|")/i,route);
+  for(const [,desc] of html.matchAll(/(?:name="description"|property="og:title"|property="og:description") content="([^"]*)"/gi))assert.doesNotMatch(desc,/\b(?:demo|preview)\b/i,route);
+ }
+ const js=await read('assets/walkthrough.js');
+ assert.doesNotMatch(js,/PINGMEE DEMO|Illustrated product preview/i);
 });

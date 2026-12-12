@@ -11,13 +11,13 @@ const copy:Record<string,Copy>={
    'Use Planner to see what’s coming up, not to duplicate a task. Use Events for a date you want to keep, such as a birthday. Use Family when someone else is responsible for the action.'
   ],links:[['Set your first Android reminder','/guide/'],['Choose between personal and Family reminders','/family/']]}
  },
- demo:{
-  title:'Try the PingMee reminder app demo',
+ 'how-it-works':{
+  title:'How PingMee reminders work',
   description:'Explore five interactive sample flows for voice input, typed tasks, Planner, Family delivery and birthdays. No login or microphone needed.',
   section:{title:'Start with the walkthrough that answers your question',paragraphs:[
    'Want to know what happens after you speak? Start with Speak and follow the sample from review to alert. Want to know what another phone receives? Choose Family and compare the saved and delivered states.',
-   'The demo shows what each step means. To find out whether alerts work on your Android device, use the real-app test rather than this preview.'
-  ],links:[['Open the Family walkthrough','/demo/#family'],['Run a real alert test','/offline/test-offline-reminders/']]}
+   'The walkthrough shows what each step means. To find out whether alerts work on your Android device, use the real-app test rather than the example on this page.'
+  ],links:[['Open the Family walkthrough','/how-it-works/#family'],['Run a real alert test','/offline/test-offline-reminders/']]}
  },
  guide:{
   title:'Set and test your first Android reminder',
@@ -98,7 +98,7 @@ const copy:Record<string,Copy>={
   description:'Read the terms for PingMee accounts, reminder delivery, Family sharing, and the limitations of phone-based alerts.',
   section:{title:'Check delivery before relying on a shared reminder',paragraphs:[
    'If another person needs to act on a reminder, confirm that it reached them. A saved task on the sender’s device does not mean the recipient has seen it.',
-   'Keep an independent way to track anything that cannot be missed. The website demo uses sample data and does not create real alarms.'
+   'Keep an independent way to track anything that cannot be missed. The website walkthrough uses sample data and does not create real alarms.'
   ]}
  },
  'delete-account':{

@@ -30,7 +30,7 @@ const guides: Omit<Page,'slug'|'title'|'description'>[] = [
    {title:'Start with the date that cannot move',steps:['Open Friday in Planner and check if the appointment is already listed. Add it only if it is missing.','Add prep to the day you actually need to do it. A Thursday task belongs on Thursday even if it supports Friday.','Give travel time its own task if you want an alert before you leave.']},
    {title:'When plans change',paragraphs:['If the appointment moves to noon, edit the appointment once. Then review the leave-home reminder: you might move it later but leave the Thursday preparation in place. Check the new times before relying on the alerts.']},
    {title:'Which item belongs where?',paragraphs:['Use Planner to review your days, Tasks for individual actions, and Events for occasions such as birthdays. You do not need to recreate an existing reminder merely to find it on another day.']}
-  ],actions:[['Back to Planner','/planner/'],['Try the Planner demo','/demo/#planner']]
+  ],actions:[['Back to Planner','/planner/'],['See Planner in action','/how-it-works/#planner']]
  },
  {
   eyebrow:'Events guide',
@@ -50,7 +50,7 @@ const guides: Omit<Page,'slug'|'title'|'description'>[] = [
    {title:'When you change the time',paragraphs:['Edit the original assignment instead of creating another one. Ask the recipient to check the updated time after their phone syncs. Until you confirm the update, do not assume the earlier copy or alert was replaced.']},
    {title:'When you cancel',paragraphs:['Ask the recipient to check that the old assignment is no longer upcoming once their phone connects. If it is still there, tell them directly not to follow the old reminder while you check the connection.']},
    {title:'When it has arrived but did not ring',paragraphs:['That is an alert issue on the recipient’s phone, not necessarily a delivery issue. Use a short test on that phone to check notification and alarm access.'],links:[['Check alert settings','/reminders/lock-screen-alerts/']]}
-  ],actions:[['Back to Family','/family/'],['Try the Family demo','/demo/#family']]
+  ],actions:[['Back to Family','/family/'],['See Family reminders in action','/how-it-works/#family']]
  },
  {
   eyebrow:'Offline guide',

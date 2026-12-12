@@ -13,7 +13,7 @@ const about: Page = {
  sections:[
   {title:'Set reminders your way',paragraphs:['Speak when online voice assistance is available, or type a task yourself. Review the date and time before saving. A reminder already scheduled on your phone can alert offline, subject to Android’s alarm and notification settings.'],links:[['See how reminders work','/guide/'],['Check offline alerts','/offline/']]},
   {title:'Keep personal tasks separate from Family reminders',paragraphs:['Family sharing lets you choose who should receive a reminder. It does not publish your personal reminder list to the group.'],links:[['About Family sharing','/family/']]},
-  {title:'Try the website demo first',paragraphs:['The interactive demo uses sample data. It does not require Google sign-in, open your microphone or set a real alarm.'],links:[['Try the demo','/demo/'],['Contact PingMee','/contact/']]}
+  {title:'See how PingMee works',paragraphs:['The interactive walkthrough uses sample data. It does not require Google sign-in, open your microphone or set a real alarm.'],links:[['See how it works','/how-it-works/'],['Contact PingMee','/contact/']]}
  ]
 };
 export const pages = [...product,...capabilities,...support,about,plansPage,developerPage,...featureGuidePages].map(page=>applyEditorial({...page,...featureHelp[page.slug]}));

@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {readFile,stat} from 'node:fs/promises';
+import {test} from 'node:test';
+const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/'];
+const read=p=>readFile('dist/'+p,'utf8');
+test('all 10 routes have an independent, meaningful HTML page and canonical',async()=>{
+ const sitemap=await read('sitemap.xml');
+ for(const route of routes){
+  const html=await read(route.slice(1)+'index.html');
+  assert.equal((html.match(/<h1[> ]/g)||[]).length,1,route);
+  assert.ok(html.includes('rel="canonical" href="https://pingmeeapp.in'+route+'"'),route);
+  assert.ok(sitemap.includes('<loc>https://pingmeeapp.in'+route+'</loc>'),route);
+  assert.equal(html.includes('src="/assets/demo.js"'),route==='/demo/');
+  for(const href of [...html.matchAll(/href="(\/[a-z][^"]*)"/g)].map(x=>x[1])){
+   const p=href.split('#')[0];
+   await stat('dist'+p+(p.endsWith('/')?'index.html':''));
+  }
+ }
+});
+test('legal pages, privacy and support work in HTML and no fake store link',async()=>{
+ const h=await read('index.html'),p=await read('privacy/index.html'),d=await read('delete-account/index.html');
+ assert.ok(p.includes('Google Sign-In')&&p.includes('Supabase'));
+ assert.ok(d.includes('mailto:rawatkishore08@gmail.com')&&d.includes('without opening the app'));
+ assert.ok(!h.includes('play.google.com'));
+ assert.ok((await read('404.html')).includes('noindex'));
+});
+test('Cloudflare static deploy controls and no Astro',async()=>{
+ const h=await read('_headers'),r=await read('_redirects'),b=await read('robots.txt');
+ assert.ok(h.includes('microphone=()')&&h.includes("script-src 'self'"));
+ assert.ok(r.includes('/privacy.html /privacy/ 301')&&r.includes('/index.html / 301'));
+ assert.ok(b.includes('https://pingmeeapp.in/sitemap.xml'));
+ const packageJson=JSON.parse(await readFile('package.json'));
+ assert.ok(!Object.keys({...packageJson.dependencies,...packageJson.devDependencies}).some(p=>p.includes('astro')));
+});

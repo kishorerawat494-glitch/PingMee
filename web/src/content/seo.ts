@@ -28,10 +28,10 @@ for(const guide of featureGuides){
  guideParents.set(path,'/'+guide.parent+'/');
 }
 const featurePaths = new Set(['/speak/','/reminders/','/planner/','/events/','/family/','/offline/']);
-export const homeDescription = 'Set voice or typed reminders on Android, see your day in Planner, and share reminders with family. Scheduled personal reminders can alert offline.';
+export const homeDescription = 'PingMee is your personal reminder app for Android. Speak or type a task, check what’s scheduled in Planner, and share selected reminders with family.';
 export const shareImage = {path:'/media/pingmee-search-preview.jpg', width:1200, height:630, alt:'PingMee, your personal reminder. Voice reminders for Android.'} as const;
 export function searchTitle(path:string, fallback:string) {
- return path==='/' ? 'PingMee | Voice Reminder App for Android' : (links[path]?.[0] ?? fallback)+' | '+site.name;
+ return path==='/' ? 'PingMee | Your Personal Reminder for Android' : (links[path]?.[0] ?? fallback)+' | '+site.name;
 }
 export function crumbs(path:string) {
  if (!links[path]) return [];

@@ -257,3 +257,6 @@ body:has(.home-hero){
 }
 
 body:has(.home-hero){background-color:var(--paper)}
+
+/* Keep the brand line intact and smaller than the product name. */
+.home-hero .hero-copy h1 em{display:inline-block;font-size:.70em;letter-spacing:-.047em;line-height:1.14;margin-top:.12em}

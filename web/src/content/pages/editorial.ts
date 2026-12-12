@@ -172,9 +172,36 @@ const copy:Record<string,Copy>={
  },
 };
 
+// Use a different starting point for each reader’s task, not one sales template.
+const openings:Record<string,string>={
+ features:'Think about the reminder you need right now. Is it something you want to say before you forget, a date that comes around every year, or a task someone else agreed to do? Start there.',
+ 'how-it-works':'Start with a small task, like calling someone tomorrow. Follow it from spoken words to a reminder you can check, then see how the steps change when you’re planning for someone else. The examples don’t create real alerts.',
+ guide:'Before trusting an important reminder, set a harmless one for two minutes from now. You’ll see what saving looks like and what your Android phone actually does when the screen is locked.',
+ family:'You’re picking up the groceries, but someone else is collecting the kids. Use a personal reminder for your errand and send the pickup to the person who agreed to do it. Your own list stays separate.',
+ offline:'If you’re heading somewhere with poor reception, check which reminders are already scheduled on your phone. That’s different from creating a voice reminder online or expecting a new assignment to arrive.',
+ speak:'You remember to call the dentist just as you’re heading out the door. Say what you need and when, then glance at the result before saving. Type it instead if speaking isn’t convenient.',
+ reminders:'You saved a task and expect your phone to ring at 8. Is an alert actually scheduled? Check that first, then decide whether you need a notification, spoken audio, or both.',
+ planner:'Your Friday appointment is at 10:30, but you still need to pack the papers and leave on time. Give the lead-up its own tasks and keep the appointment where it belongs.',
+ events:'The birthday stays on the same date even when this year’s party moves. Keep the occasion in Events and the jobs that go with it, like ordering a cake, in Tasks.',
+ help:'Start with what you saw: nothing on the lock screen, a notification with no sound, a sign-in error, or a reminder missing on another phone. The right fix depends on what failed.',
+ privacy:'You can use PingMee to remember things without sharing every item with your family. This policy explains what stays on your phone, what an online feature needs, and how to ask us about your data.',
+ terms:'These terms explain your responsibilities when using PingMee and what your Android phone needs for alerts. For anything you cannot afford to miss, keep a separate reminder or backup.',
+ 'delete-account':'You don’t need to reinstall PingMee to request deletion. Use the email below, write from the address tied to your account, and keep your password and verification codes to yourself.',
+ contact:'You don’t need to write a long report. Tell us what you expected to happen, what actually happened, and which phone and app version you used.',
+ about:'PingMee is for the thoughts that show up at the wrong time: a call you need to make after work, the form you have to pack tonight, or an errand you agreed to share.',
+ plans:'If you only need to remember your own day, start with the core features. If your household has regular handoffs to coordinate, see what we’re considering for Plus. It isn’t on sale.',
+ developer:'Need to identify the app, reach the developer, or ask about your account? This page lists the Android package ID and the right links so you can go straight to what you need.',
+ 'speak/multiple-voice-reminders':'You have two things in mind, not one: call Riya tomorrow and pay the bill on Friday. Give each its own time, then make sure Speak leaves you with two separate reminders.',
+ 'reminders/lock-screen-alerts':'Your reminder is in Tasks, but the screen stayed dark. Start by checking whether the alert was scheduled. Then test what the phone shows and what it plays as two separate things.',
+ 'planner/plan-around-an-appointment':'The appointment moves to noon. Should packing the papers move too? Not necessarily. Keeping those tasks separate makes it easier to change only what needs changing.',
+ 'events/yearly-birthday-reminders':'You want to remember the birthday again next year, not order the same cake again. Set the date as a repeating event and the cake order as a one-time task.',
+ 'family/delivery-status':'You moved a pickup from 5 to 6. The title didn’t change, but the time did. Check the time on the other phone before assuming the edit reached the person doing the pickup.',
+ 'offline/test-offline-reminders':'Before leaving home, set two harmless reminders on the same phone. Try one connected and one offline. Keep the other settings the same so you can see what the connection really changes.',
+};
+
 export function applyEditorial(page:Page):Page{
  const edit=copy[page.slug];
- if(!edit) throw new Error('Missing page-specific SEO copy for '+page.slug);
+ if(!edit||!openings[page.slug]) throw new Error('Missing page-specific SEO copy for '+page.slug);
  const {section,...fields}=edit;
- return {...page,...fields,sections:[...(page.sections??[]),section]};
+ return {...page,...fields,intro:openings[page.slug],sections:[...(page.sections??[]),section]};
 }

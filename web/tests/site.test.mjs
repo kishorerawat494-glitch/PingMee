@@ -144,3 +144,17 @@ test('product pages avoid Demo or Preview labels and preserve old walkthrough li
  const js=await read('assets/walkthrough.js');
  assert.doesNotMatch(js,/PINGMEE DEMO|Illustrated product preview/i);
 });
+
+test('homepage leads with the exact brand tagline and every detail page has a distinct opening',async()=>{
+ const home=await read('index.html');
+ assert.ok(home.includes('<h1>PingMee<br/><em>Your Personal Reminder</em></h1>'));
+ assert.ok(home.includes('<title>PingMee | Your Personal Reminder for Android</title>'));
+ const leads=new Set();
+ for(const route of routes.filter(r=>r!=='/')){
+  const html=await read(route.slice(1)+'index.html');
+  const lead=html.match(/<p class="lead">([^<]+)<\/p>/)?.[1];
+  assert.ok(lead&&lead.length>45&&!leads.has(lead),route);
+  leads.add(lead);
+ }
+ assert.equal(leads.size,23);
+});

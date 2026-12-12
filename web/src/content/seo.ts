@@ -1,4 +1,5 @@
 import {site} from './site';
+import {featureGuides} from './feature-paths';
 
 const links: Record<string, readonly [searchTitle: string, breadcrumb: string]> = {
  '/features/':['Android Reminder App Features','Features'],
@@ -20,6 +21,12 @@ const links: Record<string, readonly [searchTitle: string, breadcrumb: string]> 
  '/developer/':['Developer Information and App ID','Developer'],
 };
 
+const guideParents = new Map<string, string>();
+for(const guide of featureGuides){
+ const path='/'+guide.parent+'/'+guide.child+'/';
+ links[path]=[guide.label,guide.label];
+ guideParents.set(path,'/'+guide.parent+'/');
+}
 const featurePaths = new Set(['/speak/','/reminders/','/planner/','/events/','/family/','/offline/']);
 export const homeDescription = 'Set voice or typed reminders on Android, see your day in Planner, and share reminders with family. Scheduled personal reminders can alert offline.';
 export const shareImage = {path:'/media/pingmee-search-preview.jpg', width:1200, height:630, alt:'PingMee, your personal reminder. Voice reminders for Android.'} as const;
@@ -28,7 +35,8 @@ export function searchTitle(path:string, fallback:string) {
 }
 export function crumbs(path:string) {
  if (!links[path]) return [];
- return [{name:'Home',href:'/'}, ...(featurePaths.has(path)?[{name:'Features',href:'/features/'}]:[]),{name:links[path][1],href:path}];
+ const parent=guideParents.get(path);
+ return [{name:'Home',href:'/'}, ...(featurePaths.has(path)||parent?[{name:'Features',href:'/features/'}]:[]), ...(parent?[{name:links[parent][1],href:parent}]:[]),{name:links[path][1],href:path}];
 }
 export function structuredData(path:string) {
  if(path==='/') return {'@context':'https://schema.org','@type':'WebSite',name:site.name,url:site.origin+'/'};

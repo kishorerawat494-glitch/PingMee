@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {test} from 'node:test';
-const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/'];
+const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/','/speak/multiple-voice-reminders/','/reminders/lock-screen-alerts/','/planner/plan-around-an-appointment/','/events/yearly-birthday-reminders/','/family/delivery-status/','/offline/test-offline-reminders/'];
 const read=p=>readFile('dist/'+p,'utf8');
-test('all 18 routes have an independent, meaningful HTML page and canonical',async()=>{
+test('all 24 routes have an independent, meaningful HTML page and canonical',async()=>{
  const sitemap=await read('sitemap.xml');
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
@@ -114,4 +114,17 @@ test('search and share markup is unique, matches visible breadcrumbs, and exclud
  }
  assert.ok((await stat('dist/media/pingmee-search-preview.jpg')).size<70000);
  assert.ok(!(await read('404.html')).includes('application/ld+json'));
+});
+test('six feature guides link to and from their parent, with correct breadcrumb order',async()=>{
+ const guides=routes.filter(p=>p.split('/').length===4);
+ assert.equal(guides.length,6);
+ for(const route of guides){
+  const parent='/'+route.split('/')[1]+'/';
+  const main=await read(parent.slice(1)+'index.html');
+  const child=await read(route.slice(1)+'index.html');
+  assert.ok(main.includes('id="related-feature-guides"')&&main.includes('href="'+route+'"'),route);
+  assert.ok(child.includes('href="'+parent+'"'),route);
+  const data=JSON.parse(child.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+  assert.deepEqual(data.itemListElement.map(x=>new URL(x.item).pathname),['/','/features/',parent,route],route);
+ }
 });

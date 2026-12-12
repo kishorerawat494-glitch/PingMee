@@ -76,7 +76,7 @@ test('homepage phone preview uses the original PingMee mark and tagline',async()
 test('all pages offer theme preference without third-party scripts',async()=>{
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
-  assert.ok(html.includes('src="/assets/theme.js"')&&html.includes('data-theme-picker'),route);
+  assert.ok(html.includes('src="/assets/theme.js"')&&html.includes('data-theme-switch')&&html.includes('role="switch"'),route);
  }
  assert.ok((await read('assets/theme.js')).includes('prefers-color-scheme'));
 });
@@ -91,4 +91,27 @@ test('public developer identity, working support fallback and scoped crawler hin
  assert.ok(c.includes('support@pingmeeapp.in')&&c.includes('mailto:rawatkishore08@gmail.com'));
  for(const agent of ['Claude-User','Google-Agent']) if(b.includes('User-agent: '+agent)) assert.ok(b.includes('User-agent: '+agent+'\nAllow: /'));
  assert.ok(!b.includes('User-agent: ClaudeBot')&&!b.includes('User-agent: Google-Extended'));
+});
+test('search and share markup is unique, matches visible breadcrumbs, and excludes error pages',async()=>{
+ const titles=new Set(), descriptions=new Set();
+ for(const route of routes){
+   const h=await read(route.slice(1)+'index.html'), title=h.match(/<title>([^<]+)<\/title>/)?.[1], desc=h.match(/<meta name="description" content="([^"]+)"/)?.[1];
+   assert.ok(title&&desc, route);
+   assert.ok(!titles.has(title)&&!descriptions.has(desc),route);
+   titles.add(title);descriptions.add(desc);
+   const raw=h.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1];
+   const data=JSON.parse(raw);
+   if(route==='/') assert.equal(data['@type'],'WebSite');
+   else{
+     assert.equal(data['@type'],'BreadcrumbList');
+     const crumbs=data.itemListElement;
+     assert.equal(crumbs.at(-1).item,'https://www.pingmeeapp.in'+route);
+     assert.ok(h.includes('aria-current="page">'+crumbs.at(-1).name+'</span>'),route);
+     if(['/speak/','/reminders/','/planner/','/events/','/family/','/offline/'].includes(route)) assert.equal(crumbs[1].item,'https://www.pingmeeapp.in/features/');
+   }
+   assert.ok(h.includes('https://www.pingmeeapp.in/media/pingmee-search-preview.jpg'),route);
+   assert.ok(!h.includes('noindex'),route);
+ }
+ assert.ok((await stat('dist/media/pingmee-search-preview.jpg')).size<70000);
+ assert.ok(!(await read('404.html')).includes('application/ld+json'));
 });

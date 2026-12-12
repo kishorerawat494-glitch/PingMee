@@ -9,7 +9,7 @@ if(process.env.CHROMIUM_MODULE){
  options={...options,executablePath:await c.executablePath(),args:c.args};
 }
 const browser=await chromium.launch(options);
-const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.ttf':'font/ttf'};
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.ttf':'font/ttf'};
 const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/'];
 const errors=[];
 async function wire(p){

@@ -7,7 +7,7 @@ const opts={headless:true};
 if(process.env.CHROMIUM_MODULE){const c=(await import(process.env.CHROMIUM_MODULE)).default;opts.executablePath=await c.executablePath();opts.args=c.args;}
 const browser=await chromium.launch(opts);
 const errors=[];
-const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.png':'image/png','.ttf':'font/ttf'};
+const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.ttf':'font/ttf'};
 async function wire(page){
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',async r=>{
@@ -19,18 +19,18 @@ async function wire(page){
 }
 async function shot(p,name){if(process.env.SCREENSHOTS){await mkdir(process.env.SCREENSHOTS,{recursive:true});await p.screenshot({path:process.env.SCREENSHOTS+'/'+name+'.png',fullPage:true});}}
 const root=p=>p.locator('html');
-const picker=p=>p.getByRole('combobox',{name:'Website theme'});
+const picker=p=>p.getByRole('switch',{name:'Night mode'});
 const body=p=>p.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor);
 try {
  const p=await browser.newPage({colorScheme:'light',viewport:{width:1440,height:900},reducedMotion:'reduce'});await wire(p);
  await p.goto(origin+'/'); await picker(p).waitFor();
- assert.equal(await picker(p).inputValue(),'system');
+ assert.equal(await picker(p).getAttribute('aria-checked'),'false');
  const day=await body(p);
  await p.emulateMedia({colorScheme:'dark'});
  const night=await body(p);assert.notEqual(night,day,'System responds to OS setting');
- await picker(p).selectOption('light');assert.equal(await body(p),day);
- await picker(p).selectOption('night');assert.equal(await body(p),night);
- await p.goto(origin+'/privacy/');await picker(p).waitFor();assert.equal(await picker(p).inputValue(),'night');
+ await picker(p).click();assert.equal(await body(p),day);
+ await picker(p).click();assert.equal(await body(p),night);
+ await p.goto(origin+'/privacy/');await picker(p).waitFor();assert.equal(await picker(p).getAttribute('aria-checked'),'true');
  await p.reload();assert.equal(await root(p).getAttribute('data-theme'),'night');
  const checks=['/','/plans/','/privacy/','/demo/','/reminders/','/help/'];
  for(const width of [320,390,768,1024,1440]){
@@ -41,11 +41,11 @@ try {
    assert.ok(await picker(p).isVisible());
    if(route==='/'){
     assert.ok(await p.locator('.hero-visual').evaluate(el=>{
-      const panel=el.getBoundingClientRect();
-      return [...el.querySelectorAll('.grip-back path,.grip-front path')].every(e=>{
-        const r=e.getBoundingClientRect();return r.left>=panel.left-1&&r.right<=panel.right+1&&r.top>=panel.top-1&&r.bottom<=panel.bottom+1;
-      });
-    }), 'Full hand grip should fit at '+width);
+      const panel=el.getBoundingClientRect(), phone=el.querySelector('.phone').getBoundingClientRect();
+      const pics=[...el.querySelectorAll('.grip-back,.grip-front')];
+      return pics.length===2 && pics.every(i=>i.complete&&i.naturalWidth>0)
+       && phone.left>=panel.left-1&&phone.right<=panel.right+1&&phone.top>=panel.top-1&&phone.bottom<=panel.bottom+1;
+    }), 'Correct photo grip and full phone should render at '+width);
    }
    if(width===390&&['/','/plans/'].includes(route) || width===1440&&['/','/privacy/'].includes(route))await shot(p,'night-'+width+'-'+(route.split('/')[1]||'home'));
   }
@@ -57,7 +57,7 @@ try {
   const a=lum(fg),b=lum(bg);return(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
  });
  assert.ok(contrast>=4.5,contrast);
- await picker(p).selectOption('system');await p.emulateMedia({colorScheme:'light'});
+ await p.getByRole('button',{name:'Use device theme'}).click();await p.emulateMedia({colorScheme:'light'});
  assert.equal(await root(p).getAttribute('data-theme'),null);assert.equal(await body(p),day);
  const nojs=await browser.newPage({javaScriptEnabled:false,colorScheme:'dark'});await wire(nojs);await nojs.goto(origin+'/privacy/');assert.equal(await body(nojs),night);assert.equal(await picker(nojs).count(),0);
  assert.deepEqual(errors,[]);

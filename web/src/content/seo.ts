@@ -1,0 +1,38 @@
+import {site} from './site';
+
+const links: Record<string, readonly [searchTitle: string, breadcrumb: string]> = {
+ '/features/':['Android Reminder App Features','Features'],
+ '/speak/':['Voice Reminders on Android','Voice reminders'],
+ '/reminders/':['Scheduled Reminders and Alarm Alerts on Android','Reminders and alerts'],
+ '/planner/':['Daily Task and Reminder Planner','Planner'],
+ '/events/':['Birthday, Anniversary and Event Reminders','Events'],
+ '/family/':['Shared Family Reminders on Android','Family reminders'],
+ '/offline/':['Offline Reminders and Alarms on Android','Offline reminders'],
+ '/demo/':['Interactive Android Reminder App Demo','Interactive demo'],
+ '/guide/':['How to Set Your First Android Reminder','Getting started'],
+ '/plans/':['Free Plan and Planned Plus Features','Plans'],
+ '/help/':['Help With Alerts, Sync and Google Sign-In','Help'],
+ '/about/':['About PingMee, the Android Reminder App','About'],
+ '/contact/':['Contact PingMee Support','Contact'],
+ '/privacy/':['Privacy Policy','Privacy policy'],
+ '/terms/':['Terms of Service','Terms of service'],
+ '/delete-account/':['How to Delete Your PingMee Account','Delete account'],
+ '/developer/':['Developer Information and App ID','Developer'],
+};
+
+const featurePaths = new Set(['/speak/','/reminders/','/planner/','/events/','/family/','/offline/']);
+export const homeDescription = 'Set voice or typed reminders on Android, see your day in Planner, and share reminders with family. Scheduled personal reminders can alert offline.';
+export const shareImage = {path:'/media/pingmee-search-preview.jpg', width:1200, height:630, alt:'PingMee, your personal reminder. Voice reminders for Android.'} as const;
+export function searchTitle(path:string, fallback:string) {
+ return path==='/' ? 'PingMee | Voice Reminder App for Android' : (links[path]?.[0] ?? fallback)+' | '+site.name;
+}
+export function crumbs(path:string) {
+ if (!links[path]) return [];
+ return [{name:'Home',href:'/'}, ...(featurePaths.has(path)?[{name:'Features',href:'/features/'}]:[]),{name:links[path][1],href:path}];
+}
+export function structuredData(path:string) {
+ if(path==='/') return {'@context':'https://schema.org','@type':'WebSite',name:site.name,url:site.origin+'/'};
+ const trail=crumbs(path);
+ if(!trail.length) return null;
+ return {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:trail.map((item,i)=>({'@type':'ListItem',position:i+1,name:item.name,item:site.origin+item.href}))};
+}

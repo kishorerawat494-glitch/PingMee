@@ -98,3 +98,19 @@ body{background:radial-gradient(ellipse at 11% 2%,#e9e1ff 0,transparent 37rem),v
 .preview-brand b{font-size:.95rem;letter-spacing:-.045em}
 .preview-brand small{font-size:.53rem;letter-spacing:0;color:#4f456c;font-weight:700}
 .hero .phone-main .orb{margin-top:17px}
+
+/* Static perspective for the homepage mockup; the interactive demo stays upright. */
+.hero-visual{perspective:1050px;perspective-origin:52% 45%}
+.hero-visual .phone{
+ transform:scale(.94) rotateX(7deg) rotateY(-16deg) rotateZ(-5deg);
+ transform-origin:50% 50%;
+ box-shadow:3px 1px 0 #221240,6px 2px 0 #443465,9px 3px 0 #21133d,
+   13px 25px 38px #1b0c4c78,0 40px 65px #20105247;
+}
+@media(max-width:900px){
+ .hero-visual .phone{transform:scale(.90) rotateX(4deg) rotateY(-10deg) rotateZ(-4deg)}
+}
+@media(max-width:680px){
+ .hero-visual{perspective:850px;padding-inline:16px}
+ .hero-visual .phone{transform:scale(.96) rotateX(3deg) rotateY(-7deg) rotateZ(-2.5deg);box-shadow:2px 1px 0 #2a1948,4px 2px 0 #463569,6px 3px 0 #241740,7px 18px 24px #23144d72}
+}

@@ -64,7 +64,7 @@ try {
  await p.goto(origin+'/reminders/');
  await p.getByRole('link',{name:'Try a sample reminder'}).click();
  assert.equal(new URL(p.url()).hash,'#manual');
- assert.equal(await p.getByRole('button',{name:'Save task',exact:true}).isVisible(),true);
+ await p.getByRole('button',{name:'Save task',exact:true}).waitFor({state:'visible'});
  await p.goto(origin+'/speak/');
  await p.locator('#feature-questions summary').first().click();
  assert.ok(await p.locator('#feature-questions details').first().evaluate(x=>x.open));

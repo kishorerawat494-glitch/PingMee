@@ -1,3 +1,13 @@
 import {product} from './product';
 import {support} from './support';
-export const pages = [...product,...support];
+import type {Page} from '../schema';
+const about: Page = {
+ slug:'about',eyebrow:'About PingMee',title:'A reminder app you can talk to.',description:'Learn what PingMee does and what you can try on the website.',
+ intro:'PingMee is an Android app for turning a spoken or typed instruction into a reminder you can review, schedule and find again.',
+ sections:[
+  {title:'Set reminders your way',paragraphs:['Speak when online voice assistance is available, or type a task yourself. Review the date and time before saving. A reminder already scheduled on your phone can alert offline, subject to Android’s alarm and notification settings.'],links:[['See how reminders work','/guide/'],['Check offline alerts','/offline/']]},
+  {title:'Keep personal tasks separate from Family reminders',paragraphs:['Family sharing lets you choose who should receive a reminder. It does not publish your personal reminder list to the group.'],links:[['About Family sharing','/family/']]},
+  {title:'Try the website demo first',paragraphs:['The interactive demo uses sample data. It does not require Google sign-in, open your microphone or set a real alarm.'],links:[['Try the demo','/demo/'],['Contact PingMee','/contact/']]}
+ ]
+};
+export const pages = [...product,...support,about];

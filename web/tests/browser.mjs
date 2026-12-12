@@ -9,8 +9,8 @@ if(process.env.CHROMIUM_MODULE){
  options={...options,executablePath:await c.executablePath(),args:c.args};
 }
 const browser=await chromium.launch(options);
-const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
-const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/'];
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.ttf':'font/ttf'};
+const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/'];
 const errors=[];
 async function wire(p){
  p.on('pageerror',e=>errors.push(e.message));
@@ -21,7 +21,7 @@ async function wire(p){
   try{
    const bytes=await readFile(path.join('dist',pathname));
    await route.fulfill({body:bytes,contentType:types[path.extname(pathname)]??'application/octet-stream',
-     headers:{'content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'"}});
+     headers:{'content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'"}});
   }catch(e){errors.push('Missing '+pathname);await route.fulfill({status:404,body:'not found'});}
  });
 }
@@ -34,13 +34,14 @@ try {
   assert.ok(await p.locator('h1').isVisible(),url);
   assert.ok(await p.locator('header img').evaluate(i=>i.complete&&i.naturalWidth>0));
   if(url==='/demo/')await p.getByRole('button',{name:'Review reminder'}).waitFor();
-  if(process.env.SCREENSHOTS&&['/','/demo/','/privacy/'].includes(url))await p.screenshot({path:process.env.SCREENSHOTS+'/desk-'+(url.split('/')[1]||'home')+'.png',fullPage:true});
+  if(process.env.SCREENSHOTS&&['/','/demo/','/privacy/','/terms/','/contact/'].includes(url))await p.screenshot({path:process.env.SCREENSHOTS+'/desk-'+(url.split('/')[1]||'home')+'.png',fullPage:true});
  }
+ await p.goto(origin+'/'); await p.evaluate(()=>document.fonts.ready); assert.ok(await p.evaluate(()=>document.fonts.check('700 24px Manrope')));
  for(const width of [320,390,768]){
   await p.setViewportSize({width,height:850});
   for(const url of routes){
    await p.goto(origin+url);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),url+' @ '+width);
-   if(process.env.SCREENSHOTS&&width===390&&['/','/demo/','/privacy/'].includes(url)){if(url==='/demo/')await p.getByRole('button',{name:'Review reminder'}).waitFor();await p.screenshot({path:process.env.SCREENSHOTS+'/mob-'+(url.split('/')[1]||'home')+'.png',fullPage:true});}
+   if(process.env.SCREENSHOTS&&width===390&&['/','/demo/','/privacy/','/terms/','/contact/'].includes(url)){if(url==='/demo/')await p.getByRole('button',{name:'Review reminder'}).waitFor();await p.screenshot({path:process.env.SCREENSHOTS+'/mob-'+(url.split('/')[1]||'home')+'.png',fullPage:true});}
   }
  }
  await p.goto(origin+'/demo/');
@@ -59,5 +60,5 @@ try {
  const noJs=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:840}});await wire(noJs);
  for(const url of ['/','/privacy/','/delete-account/','/demo/']){await noJs.goto(origin+url);assert.ok(await noJs.locator('h1').isVisible());}
  assert.ok(await noJs.getByText('What each walkthrough shows').isVisible());
- assert.deepEqual(errors,[]);console.log('Browser QA passed: 10 routes × 4 widths, Speak/Family/Planner/Tasks/Events, Play/Pause/Replay, legal and demo transcript without JavaScript, no missing or external assets.');
+ assert.deepEqual(errors,[]);console.log('Browser QA passed: 12 routes × 4 widths, Speak/Family/Planner/Tasks/Events, Play/Pause/Replay, legal and demo transcript without JavaScript, no missing or external assets.');
 }finally{await browser.close();}

@@ -3,6 +3,6 @@ export type Link = readonly [string,string];
 export type Page = {
  slug: string; eyebrow: string; title: string; description: string; summary?: string;
  intro?: string; sections?: Array<{title:string; paragraphs?:string[]; steps?:string[]; links?:Link[]}>;
- note?:string; date?:string; actions?:Link[]; type?:'features'|'demo'|'faq';
+ note?:string; date?:string; contents?:boolean; highlights?:string[]; actions?:Link[]; type?:'features'|'demo'|'faq';
 };
 export type Feature = {icon:IconName; title:string; description:string; link:Link};

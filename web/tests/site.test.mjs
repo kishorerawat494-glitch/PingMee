@@ -77,6 +77,7 @@ test('all pages offer theme preference without third-party scripts',async()=>{
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
   assert.ok(html.includes('src="/assets/theme.js"')&&html.includes('data-theme-switch')&&html.includes('role="switch"'),route);
+  assert.ok(html.includes('data-theme-options')&&html.includes('>Use device theme</button>')&&!html.includes('>Auto</button>'),route);
  }
  assert.ok((await read('assets/theme.js')).includes('prefers-color-scheme'));
 });

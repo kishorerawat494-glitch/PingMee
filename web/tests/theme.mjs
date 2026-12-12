@@ -50,6 +50,16 @@ try {
    if(width===390&&['/','/plans/'].includes(route) || width===1440&&['/','/privacy/'].includes(route))await shot(p,'night-'+width+'-'+(route.split('/')[1]||'home'));
   }
  }
+ for(const width of [320,390]){
+  await p.setViewportSize({width,height:844});
+  await p.goto(origin+'/');
+  await p.locator('summary[aria-label="Theme options"]').click();
+  assert.ok(await p.locator('.theme-popover').evaluate(el=>{
+   const r=el.getBoundingClientRect();
+   const top=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+   return r.left>=0&&r.right<=innerWidth&&el.contains(top);
+  }),'Theme options are visible and not clipped at '+width);
+ }
  await p.goto(origin+'/help/');
  const contrast=await p.evaluate(()=>{
   const e=document.querySelector('.faq summary'), bg=getComputedStyle(e.parentElement).backgroundColor, fg=getComputedStyle(e).color;
@@ -57,7 +67,14 @@ try {
   const a=lum(fg),b=lum(bg);return(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
  });
  assert.ok(contrast>=4.5,contrast);
- await p.getByRole('button',{name:'Use device theme'}).click();await p.emulateMedia({colorScheme:'light'});
+ const reset=p.getByRole('button',{name:'Use device theme'});
+ const options=p.locator('summary[aria-label="Theme options"]');
+ assert.equal(await reset.isVisible(),false);
+ await options.click();assert.equal(await reset.isVisible(),true);
+ await p.keyboard.press('Escape');assert.equal(await reset.isVisible(),false);
+ await options.click();await p.locator('h1').click();assert.equal(await reset.isVisible(),false);
+ await options.click();await reset.click();assert.equal(await reset.isVisible(),false);
+ await options.click();assert.equal(await reset.getAttribute('aria-pressed'),'true');await options.click();await p.emulateMedia({colorScheme:'light'});
  assert.equal(await root(p).getAttribute('data-theme'),null);assert.equal(await body(p),day);
  const nojs=await browser.newPage({javaScriptEnabled:false,colorScheme:'dark'});await wire(nojs);await nojs.goto(origin+'/privacy/');assert.equal(await body(nojs),night);assert.equal(await picker(nojs).count(),0);
  assert.deepEqual(errors,[]);

@@ -38,10 +38,8 @@ try {
  }
  await p.goto(origin+'/'); await p.evaluate(()=>document.fonts.ready); assert.ok(await p.evaluate(()=>document.fonts.check('700 24px Manrope')));
  assert.ok(await p.locator('.hero .preview-brand img').evaluate(img=>img.complete&&img.naturalWidth>0));
- assert.ok(await p.locator('.hero .preview-brand').evaluate(el=>{
-  const a=el.getBoundingClientRect(),b=document.querySelector('.hero-badge-bottom').getBoundingClientRect();
-  return a.bottom<=b.top || b.bottom<=a.top || a.right<=b.left || b.right<=a.left;
- }), 'The desktop hero badge must not cover the PingMee logo or wordmark');
+ assert.equal(await p.locator('.hero .hero-badge-bottom').count(),0,'No overlay may cover the phone');
+ assert.ok(await p.locator('.home-hero-visual').evaluate(el=>getComputedStyle(el).backgroundImage.includes('home-hero-studio.webp')));
  for(const width of [320,390,768,1024]){
   await p.setViewportSize({width,height:850});
   for(const url of routes){

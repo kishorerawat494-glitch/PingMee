@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {test} from 'node:test';
-const routes=['/','/features/','/how-it-works/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/','/speak/multiple-voice-reminders/','/reminders/lock-screen-alerts/','/planner/plan-around-an-appointment/','/events/yearly-birthday-reminders/','/family/delivery-status/','/offline/test-offline-reminders/'];
+const routes=['/','/features/','/faq/','/how-it-works/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/','/speak/multiple-voice-reminders/','/reminders/lock-screen-alerts/','/planner/plan-around-an-appointment/','/events/yearly-birthday-reminders/','/family/delivery-status/','/offline/test-offline-reminders/'];
 const read=p=>readFile('dist/'+p,'utf8');
-test('all 24 routes have an independent, meaningful HTML page and canonical',async()=>{
+test('all 25 routes have an independent, meaningful HTML page and canonical',async()=>{
  const sitemap=await read('sitemap.xml');
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
@@ -89,7 +89,7 @@ test('home hero has a layered hand grip and the demo stays unencumbered',async()
 test('public developer identity, working support fallback and scoped crawler hint',async()=>{
  const d=await read('developer/index.html'), c=await read('contact/index.html'), b=await read('robots.txt');
  assert.ok(d.includes('Kishore Rawat')&&d.includes('com.pingmee.app')&&d.includes('rawatkishore08@gmail.com'));
- assert.ok(c.includes('support@pingmeeapp.in')&&c.includes('mailto:rawatkishore08@gmail.com'));
+ assert.ok(c.includes('rawatkishore08@gmail.com')&&c.includes('mailto:rawatkishore08@gmail.com'));
  for(const agent of ['Claude-User','Google-Agent']) if(b.includes('User-agent: '+agent)) assert.ok(b.includes('User-agent: '+agent+'\nAllow: /'));
  assert.ok(!b.includes('User-agent: ClaudeBot')&&!b.includes('User-agent: Google-Extended'));
 });
@@ -156,5 +156,21 @@ test('homepage leads with the exact brand tagline and every detail page has a di
   assert.ok(lead&&lead.length>45&&!leads.has(lead),route);
   leads.add(lead);
  }
- assert.equal(leads.size,23);
+ assert.equal(leads.size,24);
+});
+
+test('trust pages show the support email without a decoder and use the same deletion target',async()=>{
+ const email='rawatkishore08@gmail.com';
+ const checks=['/','/privacy/','/developer/','/contact/','/delete-account/'];
+ for(const route of checks){
+  const p=await read(route.slice(1)+'index.html');
+  assert.ok(p.includes(email),route);
+  assert.ok(p.includes('<!--email_off-->'),route);
+ }
+ const p=await read('privacy/index.html'),d=await read('delete-account/index.html'),t=await read('terms/index.html'),h=await read('index.html');
+ for(const s of [p,d])assert.ok(s.includes('7 calendar days of confirming account ownership'));
+ for(const label of ['Kishore Rawat','Children’s privacy','How long we keep data','Security'])assert.ok(p.includes(label),label);
+ for(const label of ['Kishore Rawat','Ending use and closing your account','Responsibility for alerts','Applicable law and consumer rights'])assert.ok(t.includes(label),label);
+ assert.ok(h.includes('Coming soon to Google Play.')&&h.includes('/media/reminder-walkthrough.mp4')&&h.includes('/faq/'));
+ assert.ok(!(await read('contact/index.html')).includes('being set up'));
 });

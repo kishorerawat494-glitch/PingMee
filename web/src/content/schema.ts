@@ -1,6 +1,6 @@
 import type { IconName } from '../assets/icons';
 export type Link = readonly [string,string];
-export type Section={title:string; paragraphs?:string[]; steps?:string[]; links?:Link[]};
+export type Section={title:string; paragraphs?:string[]; bullets?:string[]; steps?:string[]; links?:Link[]};
 export type Page = {
  slug: string; eyebrow: string; title: string; description: string; summary?: string;
  intro?: string; sections?: Section[]; checks?:Link[]; questions?:Section[];

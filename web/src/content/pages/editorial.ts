@@ -3,6 +3,9 @@ import {site} from '../site';
 type Copy={title:string; description:string; section:Section; intro?:string};
 
 const copy:Record<string,Copy>={
+ faq:{title:'PingMee frequently asked questions',description:'Find out how Android reminders work offline, what Family members see, and how to get release updates or delete your account.',
+ section:{title:'What if I’m trying to fix a problem?',paragraphs:['If you already set a reminder and something didn’t happen as expected, start with the troubleshooting guide. It covers alerts that are silent, missing on a locked screen, or not reaching Family.'],links:[['Troubleshoot PingMee','/help/']]}},
+
  features:{
   title:'Reminders that fit how you plan your day',
   description:'Compare voice reminders, typed tasks, Planner, recurring events, offline alerts and shared Family reminders in PingMee for Android.',
@@ -174,6 +177,7 @@ const copy:Record<string,Copy>={
 
 // Use a different starting point for each reader’s task, not one sales template.
 const openings:Record<string,string>={
+ faq:'Can it remind you offline? Does your family see the rest of your list? Start here for short answers about using PingMee on Android.',
  features:'Think about the reminder you need right now. Is it something you want to say before you forget, a date that comes around every year, or a task someone else agreed to do? Start there.',
  'how-it-works':'Start with a small task, like calling someone tomorrow. Follow it from spoken words to a reminder you can check, then see how the steps change when you’re planning for someone else. The examples don’t create real alerts.',
  guide:'Before trusting an important reminder, set a harmless one for two minutes from now. You’ll see what saving looks like and what your Android phone actually does when the screen is locked.',

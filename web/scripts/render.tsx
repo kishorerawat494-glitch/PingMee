@@ -4,7 +4,13 @@ import {Document} from '../src/layouts/Document';import {routes} from '../src/pa
 const out='dist';
 const paths=routes.map(r=>r.path);if(new Set(paths).size!==paths.length)throw new Error('duplicate route');
 async function file(name:string,contents:string){await mkdir(dirname(join(out,name)),{recursive:true});await writeFile(join(out,name),contents)}
-const markup=(el:React.ReactNode)=>'<!doctype html>\n'+renderToStaticMarkup(el)+'\n';
+const markup=(el:React.ReactNode)=>{
+ const html=renderToStaticMarkup(el),start=html.indexOf('<body>');
+ const address=site.email.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ const publicMail=new RegExp('<a\\b[^>]*href="mailto:'+address+'[^"]*"[^>]*>[\\s\\S]*?</a>|'+address,'g');
+ // Keep the developer-approved support address readable without Cloudflare’s decoder.
+ return '<!doctype html>\n'+html.slice(0,start)+html.slice(start).replace(publicMail, m=>'<!--email_off-->'+m+'<!--/email_off-->')+'\n';
+};
 await cp('public',out,{recursive:true});
 await cp('src/styles/site.css',join(out,'assets/site.css'));
 for(const route of routes)await file(route.path.slice(1)+'index.html',markup(route.entry));

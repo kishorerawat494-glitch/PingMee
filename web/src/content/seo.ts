@@ -2,6 +2,7 @@ import {site} from './site';
 import {featureGuides} from './feature-paths';
 
 const links: Record<string, readonly [searchTitle: string, breadcrumb: string]> = {
+ '/faq/':['PingMee FAQ: Android Reminders, Family and Privacy','FAQ'],
  '/features/':['Android Reminder App Features','Features'],
  '/speak/':['Voice Reminders on Android','Voice reminders'],
  '/reminders/':['Scheduled Reminders and Alarm Alerts on Android','Reminders and alerts'],
@@ -29,7 +30,7 @@ for(const guide of featureGuides){
 }
 const featurePaths = new Set(['/speak/','/reminders/','/planner/','/events/','/family/','/offline/']);
 export const homeDescription = 'PingMee is your personal reminder app for Android. Speak or type a task, check what’s scheduled in Planner, and share selected reminders with family.';
-export const shareImage = {path:'/media/pingmee-search-preview.jpg', width:1200, height:630, alt:'PingMee, your personal reminder. Voice reminders for Android.'} as const;
+export const shareImage = {path:'/media/pingmee-search-preview.jpg', width:1200, height:630, alt:'PingMee, your personal reminder for Android.'} as const;
 export function searchTitle(path:string, fallback:string) {
  return path==='/' ? 'PingMee | Your Personal Reminder for Android' : (links[path]?.[0] ?? fallback)+' | '+site.name;
 }

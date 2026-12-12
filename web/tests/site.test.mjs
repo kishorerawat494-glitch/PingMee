@@ -50,7 +50,7 @@ test('feature catalog links to every substantive feature and examples explain li
  }
  for(const slug of ['speak','reminders','planner','events']){
   const p=await read(slug+'/index.html');
-  assert.equal((p.match(/class="paper"/g)||[]).length,3);
+  assert.ok((p.match(/class="paper"/g)||[]).length>=4,slug);
   assert.ok(p.includes('class="feature-example"'));
   const scenario = {speak:'',reminders:'#manual',planner:'#planner',events:'#events'}[slug];
   assert.ok(p.includes('href="/demo/'+scenario+'"'),slug);

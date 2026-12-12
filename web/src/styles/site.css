@@ -239,3 +239,21 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline-color:light-d
 }
 .top[data-home] .nav-demo:not([aria-current]){border-color:transparent}
 @media(min-width:1100px){.home-hero .hero-copy h1{font-size:clamp(3rem,4.55vw,4.5rem)}}
+
+/* Homepage canvas: softness behind the hero, neutral reading surface below it. */
+body:has(.home-hero){
+ background:
+  radial-gradient(ellipse 55% 460px at 19% 135px,light-dark(#e9e0ff,#382951) 0%,transparent 90%),
+  radial-gradient(ellipse 48% 500px at 87% 330px,light-dark(#f1e9e2,#2b213f) 0%,transparent 92%),
+  linear-gradient(180deg,light-dark(#faf8ff,#211934) 0, var(--paper) 940px);
+}
+@media(max-width:680px){
+ body:has(.home-hero){
+  background:
+   radial-gradient(ellipse 100% 410px at 0 155px,light-dark(#eee5ff,#392953),transparent 92%),
+   radial-gradient(ellipse 80% 360px at 100% 585px,light-dark(#f1e9e3,#30223e),transparent 96%),
+   linear-gradient(180deg,light-dark(#faf8ff,#231936) 0,var(--paper) 1050px);
+ }
+}
+
+body:has(.home-hero){background-color:var(--paper)}

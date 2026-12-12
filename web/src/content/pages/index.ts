@@ -1,4 +1,5 @@
 import {product} from './product';
+import {applyEditorial} from './editorial';
 import {featureGuidePages} from './feature-guides';
 import {support} from './support';
 import {capabilities} from './capabilities';
@@ -15,4 +16,4 @@ const about: Page = {
   {title:'Try the website demo first',paragraphs:['The interactive demo uses sample data. It does not require Google sign-in, open your microphone or set a real alarm.'],links:[['Try the demo','/demo/'],['Contact PingMee','/contact/']]}
  ]
 };
-export const pages = [...product,...capabilities,...support,about,plansPage,developerPage,...featureGuidePages].map(page=>({...page,...featureHelp[page.slug]}));
+export const pages = [...product,...capabilities,...support,about,plansPage,developerPage,...featureGuidePages].map(page=>applyEditorial({...page,...featureHelp[page.slug]}));

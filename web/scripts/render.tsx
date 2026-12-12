@@ -9,6 +9,10 @@ await cp('public',out,{recursive:true});
 await cp('src/styles/site.css',join(out,'assets/site.css'));
 for(const route of routes)await file(route.path.slice(1)+'index.html',markup(route.entry));
 await file('404.html',markup(<Document title="Page not found" description="This PingMee page could not be found." path="/404.html" notFound><section className="wrap interior"><h1>That page isn’t here.</h1><p>Try the homepage or the support guide.</p><Button link={['Go home','/']}/></section></Document>));
-await file('robots.txt','User-agent: *\nAllow: /\nSitemap: '+site.origin+'/sitemap.xml\n');
+let temporaryClaudeAccess='';
+// TEMP CLAUDE ACCESS 2026-12-13: only user-requested Claude and Google AI-agent page visits; expires 2026-12-20 01:40 IST.
+temporaryClaudeAccess='User-agent: Claude-User\nAllow: /\n\nUser-agent: Google-Agent\nAllow: /\n\n';
+// END TEMP CLAUDE ACCESS 2026-12-13
+await file('robots.txt','User-agent: *\nAllow: /\n\n'+temporaryClaudeAccess+'Sitemap: '+site.origin+'/sitemap.xml\n');
 await file('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+paths.map(p=>'<url><loc>'+site.origin+p+'</loc></url>').join('\n')+'\n</urlset>\n');
 await file('_redirects',['/index.html / 301', ...paths.filter(p=>p!=='/').map(p=>p.slice(0,-1)+'.html '+p+' 301')].join('\n')+'\n');

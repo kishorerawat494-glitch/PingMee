@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {test} from 'node:test';
-const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/'];
+const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/'];
 const read=p=>readFile('dist/'+p,'utf8');
-test('all 17 routes have an independent, meaningful HTML page and canonical',async()=>{
+test('all 18 routes have an independent, meaningful HTML page and canonical',async()=>{
  const sitemap=await read('sitemap.xml');
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
@@ -84,4 +84,11 @@ test('home hero has a layered hand grip and the demo stays unencumbered',async()
  const h=await read('index.html'), d=await read('demo/index.html');
  assert.ok(h.includes('class="held-phone"')&&h.includes('class="grip-back"')&&h.includes('class="grip-front"'));
  assert.ok(!d.includes('class="held-phone"'));
+});
+test('public developer identity, working support fallback and scoped crawler hint',async()=>{
+ const d=await read('developer/index.html'), c=await read('contact/index.html'), b=await read('robots.txt');
+ assert.ok(d.includes('Kishore Rawat')&&d.includes('com.pingmee.app')&&d.includes('rawatkishore08@gmail.com'));
+ assert.ok(c.includes('support@pingmeeapp.in')&&c.includes('mailto:rawatkishore08@gmail.com'));
+ for(const agent of ['Claude-User','Google-Agent']) if(b.includes('User-agent: '+agent)) assert.ok(b.includes('User-agent: '+agent+'\nAllow: /'));
+ assert.ok(!b.includes('User-agent: ClaudeBot')&&!b.includes('User-agent: Google-Extended'));
 });

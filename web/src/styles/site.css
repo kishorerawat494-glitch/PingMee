@@ -188,3 +188,7 @@ body{background:radial-gradient(ellipse at 11% 2%,light-dark(#e9e1ff,#31244c) 0,
 @media(max-width:970px){.held-phone{transform:scale(.80) rotateX(4deg) rotateY(-8deg) rotateZ(-4deg)}}
 @media(max-width:680px){.held-phone{margin-inline-end:17px;width:min(calc(100% - 37px),278px);transform:scale(.87) rotateX(2deg) rotateY(-5deg) rotateZ(-2deg)}}
 .orb{box-shadow:0 0 0 7px light-dark(#ecdbff,#524069),0 13px 24px #8b57b64a}
+.home-data{display:flex;align-items:center;justify-content:space-between;gap:22px;flex-wrap:wrap}
+.home-data>div{max-width:44rem}.home-data h2{font-size:clamp(1.65rem,3.2vw,2.7rem)}
+.home-data p:not(.eyebrow){margin-top:10px;color:var(--soft)}
+.home-data>a{display:inline-flex;gap:8px;align-items:center;color:var(--strong-link);font-weight:700;text-underline-offset:.18em}

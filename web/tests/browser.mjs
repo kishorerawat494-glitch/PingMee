@@ -10,7 +10,7 @@ if(process.env.CHROMIUM_MODULE){
 }
 const browser=await chromium.launch(options);
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.ttf':'font/ttf'};
-const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/'];
+const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/'];
 const errors=[];
 async function wire(p){
  p.on('pageerror',e=>errors.push(e.message));
@@ -75,5 +75,5 @@ try {
  const noJs=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:840}});await wire(noJs);
  for(const url of ['/','/privacy/','/delete-account/','/demo/']){await noJs.goto(origin+url);assert.ok(await noJs.locator('h1').isVisible());}
  assert.ok(await noJs.getByText('What each walkthrough shows').isVisible());
- assert.deepEqual(errors,[]);console.log('Browser QA passed: 17 routes × 5 widths, Speak/Family/Planner/Tasks/Events, Play/Pause/Replay, legal and demo transcript without JavaScript, no missing or external assets.');
+ assert.deepEqual(errors,[]);console.log('Browser QA passed: 18 routes × 5 widths, Speak/Family/Planner/Tasks/Events, Play/Pause/Replay, legal and demo transcript without JavaScript, no missing or external assets.');
 }finally{await browser.close();}

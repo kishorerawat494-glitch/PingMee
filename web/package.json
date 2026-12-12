@@ -1,0 +1,33 @@
+{
+  "name": "pingmee-website",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "npm run build && npm run preview",
+    "build": "vite build && node --import tsx scripts/render.tsx",
+    "check": "tsc --noEmit",
+    "preview": "vite preview",
+    "test": "node --test tests/site.test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "playwright": "1.66.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vite": "8.4.2"
+  }
+}

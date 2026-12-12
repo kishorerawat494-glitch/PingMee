@@ -114,3 +114,77 @@ body{background:radial-gradient(ellipse at 11% 2%,#e9e1ff 0,transparent 37rem),v
  .hero-visual{perspective:850px;padding-inline:16px}
  .hero-visual .phone{transform:scale(.96) rotateX(3deg) rotateY(-7deg) rotateZ(-2.5deg);box-shadow:2px 1px 0 #2a1948,4px 2px 0 #463569,6px 3px 0 #241740,7px 18px 24px #23144d72}
 }
+
+/* Site theme: readable lavender night surfaces, not a filter over the page. */
+:root{
+ color-scheme:light dark;
+ --ink:light-dark(#18132e,#f4efff);
+ --soft:light-dark(#4c4664,#cbc1e1);
+ --paper:light-dark(#f7f6ff,#181527);
+ --white:light-dark(#fff,#251e39);
+ --line:light-dark(#ded8f3,#51456c);
+ --purple:light-dark(#5a36b9,#c9b3ff);
+ --dark:light-dark(#2c195b,#eee5ff);
+ --lilac:light-dark(#ece5ff,#362750);
+ --lime:light-dark(#e6f2d2,#303e40);
+ --shadow:0 22px 64px light-dark(#28205c18,#0b07165c);
+ --strong-link:light-dark(#4d2599,#ddc9ff);
+ --solid-button:light-dark(#5430af,#af91fa);
+ --solid-button-ink:light-dark(#fff,#201434);
+}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-theme="night"]{color-scheme:dark}
+body{background:radial-gradient(ellipse at 11% 2%,light-dark(#e9e1ff,#31244c) 0,transparent 37rem),var(--paper)}
+.top{background:light-dark(#fcfbff,#221b34);border-bottom-color:var(--line)}
+.brand-type small{color:var(--soft)}
+.top nav .nav-demo{background:var(--lilac);border-color:var(--line);color:var(--strong-link)}
+.top nav .nav-demo:hover,.top nav .nav-demo[aria-current=page]{background:light-dark(#e7dcff,#48356a)}
+.theme-picker:not([hidden]){display:flex;align-items:center;min-height:36px;gap:4px;padding:3px 4px 3px 9px;border:1px solid var(--line);border-radius:999px;background:var(--white);color:var(--strong-link);flex:none}
+.theme-picker select{font:inherit;font-size:.8rem;font-weight:700;color:var(--ink);background:var(--white);border:0;border-radius:999px;padding:4px 3px;cursor:pointer}
+.theme-picker select:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline-color:light-dark(#7551bb,#d6bfff)}
+.skip{background:var(--white);color:var(--ink)}
+.eyebrow{color:var(--strong-link)}
+.eyebrow span{background:light-dark(#7751dc,#bd98ff);box-shadow:0 0 0 3px var(--lilac)}
+.button,.phone-action{background:var(--solid-button);border-color:var(--solid-button);color:var(--solid-button-ink)}
+.button:hover,.phone-action:hover{background:light-dark(#42248d,#c4abff);border-color:light-dark(#42248d,#c4abff)}
+.button.secondary{background:var(--white);border-color:var(--line);color:var(--strong-link)}
+.button.secondary:hover{background:var(--lilac)}
+.hero-copy h1 em,.hero-notes svg{color:var(--purple)}
+.hero-notes,.hero-notes li{color:var(--soft)}
+.hero-visual{background:radial-gradient(ellipse at 28% 15%,light-dark(#b8a0f7,#7760bc) 0,transparent 49%),linear-gradient(153deg,light-dark(#7558d0,#584097),light-dark(#38217c,#2e1c59) 89%)}
+.hero-badge,.workflow,.feature,.paper,.policy-contents,.feature-rail,.plan-card,.demo-panel,.scenario-list button,.demo-controls button,.transcript-list section{background:var(--white);border-color:var(--line);color:var(--ink)}
+.hero-badge small,.hero-badge svg{color:var(--purple)}
+.workflow li+li{border-color:var(--line)}
+.workflow li>span,.feature-icon{background:var(--lilac);color:var(--strong-link)}
+.feature:nth-child(even) .feature-icon{background:var(--lime);color:light-dark(#426237,#c9edab)}
+.feature a,.textlinks a,.breadcrumb,.policy-contents a,.feature-rail a{color:var(--strong-link)}
+.trust{border-color:var(--line)}
+.page-head{background:radial-gradient(ellipse at 100% 0,light-dark(#d9c8fc,#4b376d),transparent 62%),var(--lilac);border-color:var(--line)}
+.policy-summary,.feature-rail dl>div{background:var(--lilac);border-color:var(--line);color:var(--ink)}
+.policy-summary{border-left-color:var(--purple)}
+.feature-rail dt,.plan-label{color:var(--strong-link)}
+.plan-future{background:linear-gradient(150deg,var(--lilac),var(--white));border-color:var(--line)}
+.plan-future .plan-state{background:var(--lilac);color:var(--strong-link)}
+.plan-state{background:var(--lime);color:light-dark(#274326,#ceefb0)}
+.plan-card li svg{color:var(--purple)}
+.demo-stage{background:radial-gradient(ellipse at 44% 18%,light-dark(#fcedff,#493368),light-dark(#e2d1f5,#29213c) 82%)}
+.scenario-list button[aria-pressed=true],.demo-controls button:not(:disabled):hover{background:var(--lilac);border-color:var(--purple);color:var(--strong-link)}
+.scenario-list button small,.step-status,.product-video figcaption{color:var(--strong-link)}
+.phone-screen{background:linear-gradient(light-dark(#f8efff,#35284e),light-dark(#fbf7fc,#241d35) 78%)}
+.phone-tabs,.device-card,.preview-brand{background:var(--white);border-color:var(--line);color:var(--ink)}
+.phone-tabs>span,.phone-tabs button,.preview-brand small{color:var(--soft)}
+.phone-tabs .active,.device-card>svg{color:var(--purple)}
+.phone-tabs button:hover,.bubble,.demo-status-icon{background:var(--lilac);color:var(--strong-link)}
+.demo-status-icon.family{background:var(--lime);color:light-dark(#426237,#ceefb0)}
+.demo-status-icon.alert{background:var(--solid-button);color:var(--solid-button-ink)}
+@media(max-width:680px){.header-inner>nav{order:3}.theme-picker:not([hidden]){margin-block:4px}}
+
+/* The phone and the illustrated grip share one perspective, so they stay aligned. */
+.held-phone{position:relative;isolation:isolate;width:min(calc(100% - 49px),278px);margin-inline-end:13px;transform:scale(.91) rotateX(6deg) rotateY(-14deg) rotateZ(-5deg)}
+.hero-visual .held-phone .phone{width:100%;transform:none}
+.grip-back,.grip-front{position:absolute;inset-block-start:0;left:-10.17%;width:130.18%;height:100%;overflow:visible;pointer-events:none}
+.grip-back{z-index:0}.grip-front{z-index:2}
+.hero-visual .hero-badge-bottom{z-index:4}
+@media(max-width:970px){.held-phone{transform:scale(.80) rotateX(4deg) rotateY(-8deg) rotateZ(-4deg)}}
+@media(max-width:680px){.held-phone{margin-inline-end:17px;width:min(calc(100% - 37px),278px);transform:scale(.87) rotateX(2deg) rotateY(-5deg) rotateZ(-2deg)}}
+.orb{box-shadow:0 0 0 7px light-dark(#ecdbff,#524069),0 13px 24px #8b57b64a}

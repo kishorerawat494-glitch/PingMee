@@ -73,3 +73,15 @@ test('homepage phone preview uses the original PingMee mark and tagline',async()
  assert.ok(brand?.includes('src="/logos/pingmee.png"'));
  assert.ok(brand.includes('Your Personal Reminder'));
 });
+test('all pages offer theme preference without third-party scripts',async()=>{
+ for(const route of routes){
+  const html=await read(route.slice(1)+'index.html');
+  assert.ok(html.includes('src="/assets/theme.js"')&&html.includes('data-theme-picker'),route);
+ }
+ assert.ok((await read('assets/theme.js')).includes('prefers-color-scheme'));
+});
+test('home hero has a layered hand grip and the demo stays unencumbered',async()=>{
+ const h=await read('index.html'), d=await read('demo/index.html');
+ assert.ok(h.includes('class="held-phone"')&&h.includes('class="grip-back"')&&h.includes('class="grip-front"'));
+ assert.ok(!d.includes('class="held-phone"'));
+});

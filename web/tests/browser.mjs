@@ -10,7 +10,7 @@ if(process.env.CHROMIUM_MODULE){
 }
 const browser=await chromium.launch(options);
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.ttf':'font/ttf'};
-const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/'];
+const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/'];
 const errors=[];
 async function wire(p){
  p.on('pageerror',e=>errors.push(e.message));
@@ -34,14 +34,14 @@ try {
   assert.ok(await p.locator('h1').isVisible(),url);
   assert.ok(await p.locator('header img').evaluate(i=>i.complete&&i.naturalWidth>0));
   if(url==='/demo/')await p.getByRole('button',{name:'Review reminder'}).waitFor();
-  if(process.env.SCREENSHOTS&&['/','/demo/','/privacy/','/terms/','/contact/','/features/','/reminders/'].includes(url))await p.screenshot({path:process.env.SCREENSHOTS+'/desk-'+(url.split('/')[1]||'home')+'.png',fullPage:true});
+  if(process.env.SCREENSHOTS&&['/','/demo/','/privacy/','/terms/','/contact/','/features/','/reminders/','/plans/'].includes(url))await p.screenshot({path:process.env.SCREENSHOTS+'/desk-'+(url.split('/')[1]||'home')+'.png',fullPage:true});
  }
  await p.goto(origin+'/'); await p.evaluate(()=>document.fonts.ready); assert.ok(await p.evaluate(()=>document.fonts.check('700 24px Manrope')));
- for(const width of [320,390,768]){
+ for(const width of [320,390,768,1024]){
   await p.setViewportSize({width,height:850});
   for(const url of routes){
    await p.goto(origin+url);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),url+' @ '+width);
-   if(process.env.SCREENSHOTS&&width===390&&['/','/demo/','/privacy/','/terms/','/contact/','/features/','/reminders/'].includes(url)){if(url==='/demo/')await p.getByRole('button',{name:'Review reminder'}).waitFor();await p.screenshot({path:process.env.SCREENSHOTS+'/mob-'+(url.split('/')[1]||'home')+'.png',fullPage:true});}
+   if(process.env.SCREENSHOTS&&width===390&&['/','/demo/','/privacy/','/terms/','/contact/','/features/','/reminders/','/plans/'].includes(url)){if(url==='/demo/')await p.getByRole('button',{name:'Review reminder'}).waitFor();await p.screenshot({path:process.env.SCREENSHOTS+'/mob-'+(url.split('/')[1]||'home')+'.png',fullPage:true});}
   }
  }
  await p.goto(origin+'/demo/');
@@ -60,9 +60,15 @@ try {
  await p.getByRole('link',{name:'Try a sample reminder'}).click();
  assert.equal(new URL(p.url()).hash,'#manual');
  assert.equal(await p.getByRole('button',{name:'Save task',exact:true}).isVisible(),true);
+ await p.goto(origin+'/speak/');
+ await p.locator('#feature-questions summary').first().click();
+ assert.ok(await p.locator('#feature-questions details').first().evaluate(x=>x.open));
+ await p.goto(origin+'/plans/');
+ assert.ok(await p.getByText('Planned · not on sale').isVisible());
+ assert.equal(await p.locator('.plan-card').count(),2);
  await p.goto(origin+'/help/');await p.locator('summary').first().click();assert.ok(await p.locator('details').first().evaluate(x=>x.open));
  const noJs=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:840}});await wire(noJs);
  for(const url of ['/','/privacy/','/delete-account/','/demo/']){await noJs.goto(origin+url);assert.ok(await noJs.locator('h1').isVisible());}
  assert.ok(await noJs.getByText('What each walkthrough shows').isVisible());
- assert.deepEqual(errors,[]);console.log('Browser QA passed: 16 routes × 4 widths, Speak/Family/Planner/Tasks/Events, Play/Pause/Replay, legal and demo transcript without JavaScript, no missing or external assets.');
+ assert.deepEqual(errors,[]);console.log('Browser QA passed: 17 routes × 5 widths, Speak/Family/Planner/Tasks/Events, Play/Pause/Replay, legal and demo transcript without JavaScript, no missing or external assets.');
 }finally{await browser.close();}

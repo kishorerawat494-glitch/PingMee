@@ -1,9 +1,9 @@
 export const site = {
  name: 'PingMee', origin: 'https://www.pingmeeapp.in', email: 'rawatkishore08@gmail.com',
  logo: '/logos/pingmee.png',
- signature:'Voice reminders for Android',
- nav: [['Features','/features/'],['Try the demo','/demo/'],['Guide','/guide/'],['Help','/help/']],
- footer: [['About','/about/'],['Contact','/contact/'],['Family','/family/'],['Offline reminders','/offline/'],['Privacy','/privacy/'],['Terms','/terms/'],['Delete account','/delete-account/']],
+ signature:'Your Personal Reminder',
+ nav: [['Features','/features/'],['Demo','/demo/'],['Guide','/guide/'],['Plans','/plans/'],['Help','/help/']],
+ footer: [['About','/about/'],['Contact','/contact/'],['Plans','/plans/'],['Family','/family/'],['Offline reminders','/offline/'],['Privacy','/privacy/'],['Terms','/terms/'],['Delete account','/delete-account/']],
  home: { eyebrow:'Voice reminders for Android', headline:['Say it now.', 'Remember it later.'],
      intro:'Speak or type what you need to remember. Check the time, then let PingMee remind you when it’s due.',
      action:['See PingMee in action','/demo/'], secondary:['Read the guide','/guide/'],

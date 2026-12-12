@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {test} from 'node:test';
-const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/'];
+const routes=['/','/features/','/demo/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/'];
 const read=p=>readFile('dist/'+p,'utf8');
-test('all 16 routes have an independent, meaningful HTML page and canonical',async()=>{
+test('all 17 routes have an independent, meaningful HTML page and canonical',async()=>{
  const sitemap=await read('sitemap.xml');
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
@@ -55,4 +55,14 @@ test('feature catalog links to every substantive feature and examples explain li
   const scenario = {speak:'',reminders:'#manual',planner:'#planner',events:'#events'}[slug];
   assert.ok(p.includes('href="/demo/'+scenario+'"'),slug);
  }
+});
+test('feature pages include questions and plans do not advertise live checkout',async()=>{
+ for(const slug of ['speak','reminders','planner','events','offline','family']){
+  const html=await read(slug+'/index.html');
+  assert.ok(html.includes('Quick check')&&html.includes('id="feature-questions"'));
+  assert.ok((html.match(/<details /g)||[]).length>=2);
+ }
+ const html=await read('plans/index.html');
+ assert.ok(html.includes('PingMee Plus')&&html.includes('not on sale'));
+ assert.ok(!/stripe|checkout|Buy now/i.test(html));
 });

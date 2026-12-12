@@ -37,6 +37,11 @@ try {
   if(process.env.SCREENSHOTS&&['/','/demo/','/privacy/','/terms/','/contact/','/features/','/reminders/','/plans/'].includes(url))await p.screenshot({path:process.env.SCREENSHOTS+'/desk-'+(url.split('/')[1]||'home')+'.png',fullPage:true});
  }
  await p.goto(origin+'/'); await p.evaluate(()=>document.fonts.ready); assert.ok(await p.evaluate(()=>document.fonts.check('700 24px Manrope')));
+ assert.ok(await p.locator('.hero .preview-brand img').evaluate(img=>img.complete&&img.naturalWidth>0));
+ assert.ok(await p.locator('.hero .preview-brand').evaluate(el=>{
+  const a=el.getBoundingClientRect(),b=document.querySelector('.hero-badge-bottom').getBoundingClientRect();
+  return a.bottom<=b.top || b.bottom<=a.top || a.right<=b.left || b.right<=a.left;
+ }), 'The desktop hero badge must not cover the PingMee logo or wordmark');
  for(const width of [320,390,768,1024]){
   await p.setViewportSize({width,height:850});
   for(const url of routes){

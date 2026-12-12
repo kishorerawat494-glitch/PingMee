@@ -66,3 +66,10 @@ test('feature pages include questions and plans do not advertise live checkout',
  assert.ok(html.includes('PingMee Plus')&&html.includes('not on sale'));
  assert.ok(!/stripe|checkout|Buy now/i.test(html));
 });
+
+test('homepage phone preview uses the original PingMee mark and tagline',async()=>{
+ const h=await read('index.html');
+ const brand=h.match(/class="preview-brand"[\s\S]*?<\/span><\/div>/)?.[0];
+ assert.ok(brand?.includes('src="/logos/pingmee.png"'));
+ assert.ok(brand.includes('Your Personal Reminder'));
+});

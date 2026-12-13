@@ -241,3 +241,31 @@ test('all public walkthrough links work without scripts and social copy is disti
   assert.doesNotMatch(html,/Call Maa|₹650/,route);
  }
 });
+
+test('every searchable route has its own search intent and matching social tags', async()=>{
+ const {metadataFor}=await import('../src/content/seo.ts');
+ const fields=['intent','title','description','socialTitle','socialDescription'];
+ const seen=Object.fromEntries(fields.map(f=>[f,new Set()]));
+ for(const route of routes){
+  const h=await read(route.slice(1)+'index.html');
+  const meta=metadataFor(route);
+  for(const field of fields){assert.ok(meta[field].trim()&&!seen[field].has(meta[field]),route+' '+field);seen[field].add(meta[field]);}
+  assert.ok(meta.description.length<=175,route+' description');
+  for(const field of ['title','description','url','image']){
+    const og=h.match(new RegExp('property="og:'+field+'" content="([^"]+)"'))?.[1];
+    assert.ok(og,route+' '+field);
+    if(field==='url')assert.equal(og,'https://www.pingmeeapp.in'+route);
+    else assert.ok(h.includes('name="twitter:'+field+'" content="'+og+'"'),route+' '+field);
+  }
+  assert.doesNotMatch(h,/<meta name="keywords"/);
+ }
+});
+test('product overview links to owned procedures instead of duplicating them',async()=>{
+ const home=await read('index.html'), offline=await read('offline/index.html'), testGuide=await read('offline/test-offline-reminders/index.html');
+ assert.match(home,/Find the right next step/);
+ assert.ok(!offline.includes('Try a two-minute check')&&offline.includes('href="/offline/test-offline-reminders/"'));
+ assert.match(testGuide,/Establish a baseline while connected/);
+ const family=await read('family/index.html'), delivery=await read('family/delivery-status/index.html');
+ assert.ok(!family.includes('Check a new assignment on two phones')&&family.includes('/family/delivery-status/'));
+ assert.match(delivery,/Check a new assignment on two phones/);
+});

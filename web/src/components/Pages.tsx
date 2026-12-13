@@ -20,10 +20,10 @@ export function Home(){const h=site.home;return <><section className="hero wrap 
  <a href="/developer/"><Icon name="people" size={20}/><strong>{site.developer}</strong><small>PingMee developer</small></a>
  <a href={'mailto:'+site.email}><Icon name="arrow" size={20}/><strong>Support email</strong><small>{site.email}</small></a>
  </section>
- <section className="wrap section home-faq"><Eyebrow>Questions you might have</Eyebrow><h2>Before you set a reminder</h2><div className="home-faq-grid">
- <article><h3>Do I have to speak?</h3><p>No. Type a reminder when it’s easier or you want to keep the room quiet.</p><a href="/speak/">Voice and typed reminders</a></article>
- <article><h3>What if I lose internet?</h3><p>A scheduled personal alert can still work on your powered-on phone, depending on Android settings.</p><a href="/offline/">What works offline</a></article>
- <article><h3>Who sees a Family reminder?</h3><p>Share the reminder you choose, not the rest of your personal task list.</p><a href="/family/">How Family sharing works</a></article>
+ <section className="wrap section home-faq"><Eyebrow>Questions you might have</Eyebrow><h2>Find the right next step</h2><div className="home-faq-grid">
+ <article><h3>Setting up PingMee?</h3><p>Use a task you wouldn’t mind missing to see how an alert behaves on your own phone.</p><a href="/guide/">Set up your first reminder</a></article>
+ <article><h3>Taking your phone offline?</h3><p>Check what your phone can do on its own and what needs to reach another device.</p><a href="/offline/">What works offline</a></article>
+ <article><h3>Did a shared reminder change?</h3><p>Check the updated time on the recipient’s phone, not just the task title on yours.</p><a href="/family/delivery-status/">Check Family delivery</a></article>
  </div><a className="home-guide-link" href="/faq/">Read all FAQs <Icon name="arrow" size={15}/></a></section>
  </>}
 function PlanCards(){return <section aria-label="Compare plans" className="plan-grid">{plans.map(plan=><article className={'plan-card'+(plan.featured?' plan-future':'')} key={plan.name}><p className="plan-state">{plan.state}</p><h2>{plan.name}</h2><p className="plan-label">{plan.label}</p><p className="plan-description">{plan.description}</p><ul>{plan.items.map(item=><li key={item}><Icon name="task" size={17}/>{item}</li>)}</ul></article>)}</section>}

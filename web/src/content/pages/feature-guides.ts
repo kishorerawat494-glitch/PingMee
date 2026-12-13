@@ -5,7 +5,7 @@ const guides: Omit<Page,'slug'|'title'|'description'>[] = [
  {
   eyebrow:'Speak guide',
   intro:'If your version of Speak returns several tasks from one request, review them one by one. One correctly understood task does not mean the rest have been saved or scheduled.',
-  example:{label:'Try a clear instruction',headline:'“Call Riya tomorrow at 9 am, and pay the electricity bill Friday at 6 pm.”',detail:'Look for two separate tasks. Each should have the right action, date and time.'},
+  example:{label:'Try a clear instruction',headline:'“Call Jordan tomorrow at 9 am, and pay the electricity bill Friday at 6 pm.”',detail:'Look for two separate tasks. Each should have the right action, date and time.'},
   sections:[
    {title:'Give each action its own time',steps:['State the first action and when you want its reminder.','State the second action with its own day and time. Avoid making the app guess which time belongs to which action.','Review the resulting tasks. Resolve any missing time or incorrect name before saving.']},
    {title:'If part of the request is missing',paragraphs:['Open Tasks and check what was actually saved. Create only the missing task rather than repeating the whole request. If the app merged the actions or your version accepts one at a time, use a separate voice request or Add task.']},

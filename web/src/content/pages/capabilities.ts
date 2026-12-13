@@ -38,7 +38,7 @@ export const capabilities: Page[] = [
   slug:'events',eyebrow:'Events · Feature',title:'Keep important dates separate from errands.',
   description:'Use PingMee Events for birthdays, anniversaries and other occasions, and review when you want to be reminded.',
   intro:'Use Events for occasions tied to a date. Keep the preparation in Tasks so you can change it without changing the event.',
-  example:{label:'One date, two different needs',headline:'Riya’s birthday is on 14 March.',detail:'Keep the birthday in Events. Add “Order the cake” as a separate task a few days earlier.'},
+  example:{label:'One date, two different needs',headline:'Taylor’s birthday is on 14 March.',detail:'Keep the birthday in Events. Add “Order the cake” as a separate task a few days earlier.'},
   sections:[
    {title:'Choose the occasion, then check the date',steps:['Open Events and add an occasion.','Choose the type, such as Birthday or Anniversary, and enter the name and date.','Check the reminder time and repeat setting before saving. For an annual occasion, make sure the next occurrence is what you expect.']},
    {title:'A birthday is not an anniversary',paragraphs:['Keep the category specific so it remains easy to recognise later. For a one-time outing or ceremony, check that you haven’t turned on yearly repetition by mistake.']},

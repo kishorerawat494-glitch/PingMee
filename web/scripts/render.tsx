@@ -1,17 +1,21 @@
-import {mkdir,cp,writeFile} from 'node:fs/promises';import {dirname, join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {mkdir,cp,readFile,writeFile} from 'node:fs/promises';import {dirname, join} from 'node:path';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {Document} from '../src/layouts/Document';import {routes} from '../src/pages/routes';import {site} from '../src/content/site';import {Button} from '../src/components/Shared';
 const out='dist';
+const theme = await readFile('public/assets/theme.js');
+const themePath = '/assets/theme.'+createHash('sha256').update(theme).digest('hex').slice(0,12)+'.js';
 const paths=routes.map(r=>r.path);if(new Set(paths).size!==paths.length)throw new Error('duplicate route');
 async function file(name:string,contents:string){await mkdir(dirname(join(out,name)),{recursive:true});await writeFile(join(out,name),contents)}
 const markup=(el:React.ReactNode)=>{
- const html=renderToStaticMarkup(el),start=html.indexOf('<body>');
+ const html=renderToStaticMarkup(el).replace('src="/assets/theme.js"', 'src="'+themePath+'"'),start=html.indexOf('<body>');
  const address=site.email.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
  const publicMail=new RegExp('<a\\b[^>]*href="mailto:'+address+'[^"]*"[^>]*>[\\s\\S]*?</a>|'+address,'g');
  // Keep the developer-approved support address readable without Cloudflare’s decoder.
  return '<!doctype html>\n'+html.slice(0,start)+html.slice(start).replace(publicMail, m=>'<!--email_off-->'+m+'<!--/email_off-->')+'\n';
 };
 await cp('public',out,{recursive:true});
+await writeFile(join(out,themePath.slice(1)),theme);
 await cp('src/styles/site.css',join(out,'assets/site.css'));
 for(const route of routes)await file(route.path.slice(1)+'index.html',markup(route.entry));
 await file('404.html',markup(<Document title="Page not found" description="This PingMee page could not be found." path="/404.html" notFound><section className="wrap interior"><h1>That page isn’t here.</h1><p>Try the homepage or the support guide.</p><Button link={['Go home','/']}/></section></Document>));

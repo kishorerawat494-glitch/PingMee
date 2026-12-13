@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {test} from 'node:test';
@@ -76,7 +77,11 @@ test('homepage phone preview uses the original PingMee mark and tagline',async()
 test('all pages offer theme preference without third-party scripts',async()=>{
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
-  assert.ok(html.includes('src="/assets/theme.js"')&&html.includes('data-theme-switch')&&html.includes('role="switch"'),route);
+  const asset=html.match(/src="\/assets\/(theme\.[a-f0-9]{12}\.js)"/)?.[1];
+  assert.ok(asset&&html.includes('data-theme-switch')&&html.includes('role="switch"'),route);
+  assert.ok(!html.includes('src="/assets/theme.js"'),route);
+  const contents=await read('assets/'+asset);
+  assert.equal(asset,'theme.'+createHash('sha256').update(contents).digest('hex').slice(0,12)+'.js');
   assert.equal((html.match(/data-theme-switch/g)??[]).length,1,route);
   assert.ok(!html.includes('data-theme-options')&&!html.includes('data-theme-reset')&&!html.includes('>Auto</button>'),route);
  }

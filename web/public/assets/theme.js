@@ -28,7 +28,7 @@
   }
   apply();
   prefersDark.addEventListener?.('change', apply);
-  document.addEventListener('DOMContentLoaded', () => {
+  function bindThemeSwitch() {
     control = document.querySelector('[data-theme-switch]');
     if (!control) return;
     apply();
@@ -39,5 +39,10 @@
       theme = event.newValue || 'system';
       apply();
     });
-  });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindThemeSwitch, {once: true});
+  } else {
+    bindThemeSwitch();
+  }
 })();

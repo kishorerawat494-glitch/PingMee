@@ -40,6 +40,11 @@ try {
    await p.goto(origin+route);assert.equal(await body(p),night,route);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route+' '+width);
    assert.ok(await picker(p).isVisible());
+   const footer=p.locator('footer.site-footer');
+   assert.equal(await footer.count(),1);
+   assert.equal(await footer.getByRole('link',{name:'support@pingmeeapp.in'}).getAttribute('href'),'mailto:support@pingmeeapp.in');
+   assert.equal(await footer.getByRole('link',{name:'Delete account'}).getAttribute('href'),'/delete-account/');
+
    if(route==='/' && [320,390,1440].includes(width)){
     const use = p.locator('.home-use-cases');
     assert.equal(await use.locator('.use-case').count(),4);

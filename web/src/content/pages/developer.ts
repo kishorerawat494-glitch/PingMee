@@ -6,7 +6,8 @@ export const developerPage:Page = {
  intro:'PingMee is an Android app for voice and typed reminders, planning and sharing selected reminders with Family.',
  sections:[
   {title:'App identity',paragraphs:['Developer: '+site.developer,'Android application ID: '+site.androidAppId],links:[['About PingMee','/about/'],['Explore the features','/features/']]},
-  {title:'Developer contact',paragraphs:['Email the developer for app, privacy or account questions: '+site.email+'.'],links:[['Email '+site.developer,'mailto:'+site.email],['Support','/contact/']]},
+  {title:'Developer contact',paragraphs:['Email the developer for app, privacy or account questions: '+site.email+'.'],links:[['Email PingMee support','mailto:'+site.email],['Support','/contact/']]},
+  {title:'Website administration',paragraphs:['Report a broken website link, an outdated page or a domain issue to '+site.contact.admin+'.'],links:[['Email website administration','mailto:'+site.contact.admin]]},
   {title:'Privacy and account requests',paragraphs:['You can read the privacy policy and request account deletion without signing into the website. The website walkthrough uses sample data and does not record audio.'],links:[['Privacy Policy','/privacy/'],['Delete account','/delete-account/']]}
  ]
 };

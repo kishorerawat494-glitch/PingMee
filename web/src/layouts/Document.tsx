@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
-import {Top,Footer} from '../components/Shared';
+import {Top} from '../components/Shared';
+import {Footer} from '../components/Footer';
 import {site} from '../content/site';
 import {searchTitle,shareImage,structuredData} from '../content/seo';
 

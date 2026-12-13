@@ -1,14 +1,20 @@
+const supportEmail = 'support@pingmeeapp.in';
 export const site = {
- name: 'PingMee', origin: 'https://www.pingmeeapp.in', email: 'rawatkishore08@gmail.com',
+ name: 'PingMee', origin: 'https://www.pingmeeapp.in', email: supportEmail,
+ contact: {support:supportEmail,business:'business@pingmeeapp.in',enquiry:'enquiry@pingmeeapp.in',admin:'admin@pingmeeapp.in'},
  logo: '/logos/pingmee.png',
  signature:'Your Personal Reminder',
  developer:'Kishore Rawat', androidAppId:'com.pingmee.app',
  deletionTarget:'We aim to complete deletion within 7 calendar days of confirming account ownership.',
  nav: [['Features','/features/'],['How it works','/how-it-works/'],['Guide','/guide/'],['Plans','/plans/'],['Help','/help/']],
- footer: [['About','/about/'],['Support','/contact/'],['FAQ','/faq/'],['Developer','/developer/'],['Plans','/plans/'],['Family','/family/'],['Offline reminders','/offline/'],['Privacy','/privacy/'],['Terms','/terms/'],['Delete account','/delete-account/']],
+ footerGroups: [
+  {heading:'Product', links:[['Features','/features/'],['How it works','/how-it-works/'],['Plans','/plans/'],['Family','/family/'],['Offline alerts','/offline/']]},
+  {heading:'Support', links:[['Help center','/help/'],['Setup guide','/guide/'],['FAQ','/faq/'],['Contact support','/contact/']]},
+  {heading:'Company & privacy', links:[['About PingMee','/about/'],['Developer','/developer/'],['Privacy Policy','/privacy/'],['Terms of Use','/terms/'],['Delete account','/delete-account/']]},
+ ],
  home: { headline:['PingMee', 'Your Personal Reminder'],
      intro:'You remember the call now, but you need to make it tomorrow. Say or type the reminder, check the time, and get back to what you were doing.',
-     action:['Ask for launch updates','mailto:rawatkishore08@gmail.com?subject=PingMee%20Android%20launch%20updates'], secondary:['Watch a reminder','#home-reminder-film'],
+     action:['Ask for launch updates','mailto:'+supportEmail+'?subject=PingMee%20Android%20launch%20updates'], secondary:['Watch a reminder','#home-reminder-film'],
      quote:'“Call Maa tomorrow at 8 pm.”', sampleTitle:'Call Maa', sampleTime:'Tomorrow · 8:00 PM',
      example:{heading:'The appointment is at 10:30. Your first reminder is the night before.', detail:'Put your ID and papers by the door on Thursday, then leave at 9:45 on Friday. The Planner keeps those reminders separate from the appointment itself.', times:[['Thu · 8:00 pm','Pack your papers','Put your ID and appointment confirmation by the door.'],['Fri · 9:45 am','Leave home','Allow 45 minutes for the trip and arrival.'],['Fri · 10:30 am','Appointment','Keep the appointment at its original time.']]},
      workflow:[['01','Speak or type','Try “Call Maa tomorrow at 8 pm.” Or add the task without using the mic.'],['02','Check the details','Check the name, date and AM or PM before you save.'],['03','Save it','Check that the alert is scheduled. If Android needs a permission, the app can tell you before you rely on it.']],

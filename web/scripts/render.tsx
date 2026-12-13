@@ -12,8 +12,8 @@ const paths=routes.map(r=>r.path);if(new Set(paths).size!==paths.length)throw ne
 async function file(name:string,contents:string){await mkdir(dirname(join(out,name)),{recursive:true});await writeFile(join(out,name),contents)}
 const markup=(el:React.ReactNode)=>{
  const html=renderToStaticMarkup(el).replace('src="/assets/theme.js"', 'src="'+themePath+'"').replace('href="/assets/site.css"', 'href="'+cssPath+'"'),start=html.indexOf('<body>');
- const address=site.email.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
- const publicMail=new RegExp('<a\\b[^>]*href="mailto:'+address+'[^"]*"[^>]*>[\\s\\S]*?</a>|'+address,'g');
+ const address=Object.values(site.contact).map(email=>email.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
+ const publicMail=new RegExp('<a\\b[^>]*href="mailto:'+ '(?:'+address+')' +'[^"]*"[^>]*>[\\s\\S]*?</a>|'+address,'g');
  // Keep the developer-approved support address readable without Cloudflare’s decoder.
  return '<!doctype html>\n'+html.slice(0,start)+html.slice(start).replace(publicMail, m=>'<!--email_off-->'+m+'<!--/email_off-->')+'\n';
 };

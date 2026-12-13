@@ -21,7 +21,7 @@ test('all 25 routes have an independent, meaningful HTML page and canonical',asy
 test('legal pages, privacy and support work in HTML and no fake store link',async()=>{
  const h=await read('index.html'),p=await read('privacy/index.html'),d=await read('delete-account/index.html');
  assert.ok(p.includes('Google Sign-In')&&p.includes('Supabase'));
- assert.ok(d.includes('mailto:rawatkishore08@gmail.com')&&d.includes('without opening the app'));
+ assert.ok(d.includes('mailto:support@pingmeeapp.in')&&d.includes('without opening the app'));
  assert.ok(!h.includes('play.google.com'));
  assert.ok((await read('404.html')).includes('noindex'));
 });
@@ -97,10 +97,10 @@ test('home hero has a layered hand grip and the demo stays unencumbered',async()
  assert.ok(h.includes('class="held-phone"')&&h.includes('class="grip-back"')&&h.includes('class="grip-front"'));
  assert.ok(!d.includes('class="held-phone"'));
 });
-test('public developer identity, working support fallback and scoped crawler hint',async()=>{
+test('public developer identity, support inbox and scoped crawler hint',async()=>{
  const d=await read('developer/index.html'), c=await read('contact/index.html'), b=await read('robots.txt');
- assert.ok(d.includes('Kishore Rawat')&&d.includes('com.pingmee.app')&&d.includes('rawatkishore08@gmail.com'));
- assert.ok(c.includes('rawatkishore08@gmail.com')&&c.includes('mailto:rawatkishore08@gmail.com'));
+ assert.ok(d.includes('Kishore Rawat')&&d.includes('com.pingmee.app')&&d.includes('support@pingmeeapp.in'));
+ assert.ok(c.includes('support@pingmeeapp.in')&&c.includes('mailto:support@pingmeeapp.in'));
  for(const agent of ['Claude-User','Google-Agent']) if(b.includes('User-agent: '+agent)) assert.ok(b.includes('User-agent: '+agent+'\nAllow: /'));
  assert.ok(!b.includes('User-agent: ClaudeBot')&&!b.includes('User-agent: Google-Extended'));
 });
@@ -171,7 +171,7 @@ test('homepage leads with the exact brand tagline and every detail page has a di
 });
 
 test('trust pages show the support email without a decoder and use the same deletion target',async()=>{
- const email='rawatkishore08@gmail.com';
+ const email='support@pingmeeapp.in';
  const checks=['/','/privacy/','/developer/','/contact/','/delete-account/'];
  for(const route of checks){
   const p=await read(route.slice(1)+'index.html');
@@ -202,4 +202,26 @@ test('homepage feature examples are distinct and show the notice or status',asyn
  for(const example of ['Call Maa tomorrow at 8 pm.','9:45 am','Pending sync','Saved to this phone']){
   assert.ok(html.includes(example),example);
  }
+});
+
+test('all public routes share one footer and expose only the support address',async()=>{
+ for(const route of routes){
+  const html=await read(route.slice(1)+'index.html');
+  assert.equal((html.match(/<footer class="footer site-footer">/g)??[]).length,1,route);
+  assert.ok(!html.includes('@gmail.com')&&!html.includes('%40gmail.com'),route);
+  const footer=html.slice(html.indexOf('<footer'),html.indexOf('</footer>'));
+  for(const part of ['mailto:support@pingmeeapp.in','/help/','/privacy/','/terms/','/delete-account/']){
+   assert.ok(footer.includes(part),route+' '+part);
+  }
+ }
+});
+
+test('branded addresses appear by purpose without revealing the forwarding inbox',async()=>{
+ const contact=await read('contact/index.html'), developer=await read('developer/index.html');
+ for(const k of ['support','business','enquiry']){
+  assert.ok(contact.includes('mailto:'+k+'@pingmeeapp.in'),k);
+ }
+ assert.ok(developer.includes('mailto:admin@pingmeeapp.in'));
+ assert.ok(developer.includes('Website administration'));
+ for(const k of ['business','enquiry','admin'])assert.ok(!(await read('index.html')).includes(k+'@pingmeeapp.in'));
 });

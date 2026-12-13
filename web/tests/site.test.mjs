@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {test} from 'node:test';
-const routes=['/','/features/','/faq/','/how-it-works/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/','/speak/multiple-voice-reminders/','/reminders/lock-screen-alerts/','/planner/plan-around-an-appointment/','/events/yearly-birthday-reminders/','/family/delivery-status/','/offline/test-offline-reminders/'];
+const routes=['/','/features/','/faq/','/how-it-works/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/developer/','/speak/multiple-voice-reminders/','/reminders/lock-screen-alerts/','/planner/plan-around-an-appointment/','/events/yearly-birthday-reminders/','/family/delivery-status/','/offline/test-offline-reminders/'];
 const read=p=>readFile('dist/'+p,'utf8');
 test('all 25 routes have an independent, meaningful HTML page and canonical',async()=>{
  for(const route of routes){
@@ -55,15 +55,16 @@ test('feature catalog links to every substantive feature and examples explain li
   assert.ok(p.includes('href="/how-it-works/'+scenario+'"'),slug);
  }
 });
-test('feature pages include questions and plans do not advertise live checkout',async()=>{
+test('feature pages include questions and paid plans are not published',async()=>{
  for(const slug of ['speak','reminders','planner','events','offline','family']){
   const html=await read(slug+'/index.html');
   assert.ok(html.includes('Quick check')&&html.includes('id="feature-questions"'));
   assert.ok((html.match(/<details /g)||[]).length>=2);
  }
- const html=await read('plans/index.html');
- assert.ok(html.includes('PingMee Plus')&&html.includes('not on sale'));
- assert.ok(!/stripe|checkout|Buy now/i.test(html));
+ await assert.rejects(read('plans/index.html'),{code:'ENOENT'});
+ assert.match(await read('features/index.html'), /PingMee is free to use/);
+ for(const route of routes){const html=await read(route.slice(1)+'index.html');assert.doesNotMatch(html,/href="\/plans(?:\/|\.html|")|PingMee Plus/);}
+ for(const path of ['/plans','/plans/','/plans.html','/plans/index.html']) assert.ok((await read('_redirects')).split('\n').includes(path+' /features/ 302'));
 });
 
 test('homepage phone preview uses the original PingMee mark and tagline',async()=>{
@@ -165,7 +166,7 @@ test('homepage leads with the exact brand tagline and every detail page has a di
   assert.ok(lead&&lead.length>45&&!leads.has(lead),route);
   leads.add(lead);
  }
- assert.equal(leads.size,24);
+ assert.equal(leads.size,routes.length-1);
 });
 
 test('trust pages show the support email without a decoder and use the same deletion target',async()=>{
@@ -180,7 +181,7 @@ test('trust pages show the support email without a decoder and use the same dele
  for(const s of [p,d])assert.ok(s.includes('7 calendar days of confirming account ownership'));
  for(const label of ['Kishore Rawat','Children’s privacy','How long we keep data','Security'])assert.ok(p.includes(label),label);
  for(const label of ['Kishore Rawat','Ending use and closing your account','Responsibility for alerts','Applicable law and consumer rights'])assert.ok(t.includes(label),label);
- assert.ok(h.includes('Coming soon to Google Play.')&&h.includes('home-example-steps')&&h.includes('/faq/'));
+ assert.ok(!h.includes('Coming soon to Google Play.')&&!h.includes('home-trust')&&h.includes('home-example-steps')&&h.includes('/faq/'));
  assert.ok(!(await read('contact/index.html')).includes('being set up'));
 });
 
@@ -260,7 +261,7 @@ test('every searchable route has its own search intent and matching social tags'
 });
 test('product overview links to owned procedures instead of duplicating them',async()=>{
  const home=await read('index.html'), offline=await read('offline/index.html'), testGuide=await read('offline/test-offline-reminders/index.html');
- assert.match(home,/Find the right next step/);
+ assert.doesNotMatch(home,/Find the right next step/);
  assert.ok(!offline.includes('Try a two-minute check')&&offline.includes('href="/offline/test-offline-reminders/"'));
  assert.match(testGuide,/Establish a baseline while connected/);
  const family=await read('family/index.html'), delivery=await read('family/delivery-status/index.html');
@@ -281,10 +282,10 @@ test('homepage has a platform-neutral brand and only the real Android platform',
  assert.match(faq,/There is no iOS version available today\./);
 });
 
-test('sitemap lists the 16 priority canonicals, not every live route',async()=>{
+test('sitemap lists the 15 priority canonicals, not every live route',async()=>{
  const origin='https://www.pingmeeapp.in';
  const urls=[...(await read('sitemap.xml')).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
- const expected=['/','/features/','/how-it-works/','/guide/','/speak/','/reminders/','/planner/','/events/','/family/','/offline/','/plans/','/help/','/contact/','/privacy/','/terms/','/delete-account/'];
+ const expected=['/','/features/','/how-it-works/','/guide/','/speak/','/reminders/','/planner/','/events/','/family/','/offline/','/help/','/contact/','/privacy/','/terms/','/delete-account/'];
  assert.deepEqual(urls,expected.map(path=>origin+path));
  assert.ok(!urls.includes(origin+'/developer/'));
  assert.match(await read('developer/index.html'),/<h1>/);

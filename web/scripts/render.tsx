@@ -13,7 +13,7 @@ const paths=routes.map(r=>r.path);if(new Set(paths).size!==paths.length)throw ne
 const sitemapPaths=[
  '/', '/features/', '/how-it-works/', '/guide/',
  '/speak/', '/reminders/', '/planner/', '/events/', '/family/', '/offline/',
- '/plans/', '/help/', '/contact/', '/privacy/', '/terms/', '/delete-account/',
+ '/help/', '/contact/', '/privacy/', '/terms/', '/delete-account/',
 ];
 if(new Set(sitemapPaths).size!==sitemapPaths.length||sitemapPaths.some(path=>!paths.includes(path)))
  throw new Error('Invalid sitemap route');
@@ -38,4 +38,4 @@ temporaryClaudeAccess='User-agent: Claude-User\nAllow: /\n\nUser-agent: Google-A
 // END TEMP CLAUDE ACCESS 2026-12-13
 await file('robots.txt','User-agent: *\nAllow: /\n\n'+temporaryClaudeAccess+'Sitemap: '+site.origin+'/sitemap.xml\n');
 await file('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+sitemapPaths.map(p=>'<url><loc>'+site.origin+p+'</loc></url>').join('\n')+'\n</urlset>\n');
-await file('_redirects',['/index.html / 301', '/demo /how-it-works/ 301', '/demo/ /how-it-works/ 301', '/demo.html /how-it-works/ 301', '/demo/index.html /how-it-works/ 301', ...paths.filter(p=>p!=='/').map(p=>p.slice(0,-1)+'.html '+p+' 301')].join('\n')+'\n');
+await file('_redirects',['/index.html / 301', '/plans /features/ 302', '/plans/ /features/ 302', '/plans.html /features/ 302', '/plans/index.html /features/ 302', '/demo /how-it-works/ 301', '/demo/ /how-it-works/ 301', '/demo.html /how-it-works/ 301', '/demo/index.html /how-it-works/ 301', ...paths.filter(p=>p!=='/').map(p=>p.slice(0,-1)+'.html '+p+' 301')].join('\n')+'\n');

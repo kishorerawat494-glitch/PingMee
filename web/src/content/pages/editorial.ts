@@ -103,13 +103,6 @@ const copy:Record<string,Copy>={
  about:{
   title:'Meet PingMee, your personal reminder'
  },
- plans:{
-  title:'PingMee Free and planned Plus features',
-  section:{title:'When would Plus make a difference?',paragraphs:[
-   'If you mostly manage your own alerts or occasionally send one Family reminder, start with the core plan. Plus is being designed for households that have several people coordinating regular pickups, appointments or errands.',
-   'The proposal is a shared weekly view and recurring Family assignments. Plus is not on sale, and no price, release date or usage limit has been announced.'
-  ]}
- },
  developer:{
   title:'PingMee developer and Android app details',
   section:{title:'Check the app or report an issue',paragraphs:[
@@ -157,7 +150,6 @@ const openings:Record<string,string>={
  'delete-account':'You don’t need to reinstall PingMee to request deletion. Use the email below, write from the address tied to your account, and keep your password and verification codes to yourself.',
  contact:'You don’t need to write a long report. Tell us what you expected to happen, what actually happened, and which phone and app version you used.',
  about:'PingMee is for the thoughts that show up at the wrong time: a call you need to make after work, the form you have to pack tonight, or an errand you agreed to share.',
- plans:'If you only need to remember your own day, start with the core features. If your household has regular handoffs to coordinate, see what we’re considering for Plus. It isn’t on sale.',
  developer:'Need to identify the app, reach the developer, or ask about your account? This page lists the Android package ID and the right links so you can go straight to what you need.',
  'speak/multiple-voice-reminders':'You have two things in mind, not one: call Jordan tomorrow and pay the bill on Friday. Give each its own time, then make sure Speak leaves you with two separate reminders.',
  'reminders/lock-screen-alerts':'Your reminder is in Tasks, but the screen stayed dark. Start by checking whether the alert was scheduled. Then test what the phone shows and what it plays as two separate things.',
@@ -174,7 +166,7 @@ const sectionSelection: Record<string, readonly number[]> = {
 };
 const useEditorialSection = new Set([
  'faq','features','guide','family','offline','speak','reminders','planner','events',
- 'help','privacy','terms','delete-account','contact','plans','developer',
+ 'help','privacy','terms','delete-account','contact','developer',
  'speak/multiple-voice-reminders','reminders/lock-screen-alerts','planner/plan-around-an-appointment'
 ]);
 

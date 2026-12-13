@@ -33,7 +33,7 @@ try {
  await picker(p).click();assert.equal(await body(p),night);
  await p.goto(origin+'/privacy/');await picker(p).waitFor();assert.equal(await picker(p).getAttribute('aria-checked'),'true');
  await p.reload();assert.equal(await root(p).getAttribute('data-theme'),'night');
- const checks=['/','/plans/','/privacy/','/how-it-works/','/reminders/','/help/'];
+ const checks=['/','/features/','/privacy/','/how-it-works/','/reminders/','/help/'];
  for(const width of [320,390,768,1024,1440]){
   await p.setViewportSize({width,height:900});
   for(const route of checks){
@@ -69,7 +69,7 @@ try {
        && phone.left>=panel.left-1&&phone.right<=panel.right+1&&phone.top>=panel.top-1&&phone.bottom<=panel.bottom+1;
     }), 'Correct photo grip and full phone should render at '+width);
    }
-   if(width===390&&['/','/plans/'].includes(route) || width===1440&&['/','/privacy/'].includes(route))await shot(p,'night-'+width+'-'+(route.split('/')[1]||'home'));
+   if(width===390&&['/','/features/'].includes(route) || width===1440&&['/','/privacy/'].includes(route))await shot(p,'night-'+width+'-'+(route.split('/')[1]||'home'));
   }
  }
  for(const width of [320,390]){

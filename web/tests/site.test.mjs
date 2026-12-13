@@ -159,7 +159,7 @@ test('product pages avoid Demo or Preview labels and preserve old walkthrough li
 
 test('homepage leads with the exact brand tagline and every detail page has a distinct opening',async()=>{
  const home=await read('index.html');
- assert.ok(home.includes('<h1>PingMee<br/><em>Your Personal Reminder</em></h1>'));
+ assert.ok(home.includes('Remembered it at the <em>wrong time?</em>')&&home.includes('Your Personal Reminder'));
  assert.ok(home.includes('<title>PingMee - Your Personal Reminder</title>'));
  const leads=new Set();
  for(const route of routes.filter(r=>r!=='/')){
@@ -183,16 +183,16 @@ test('trust pages show the support email without a decoder and use the same dele
  for(const s of [p,d])assert.ok(s.includes('7 calendar days of confirming account ownership'));
  for(const label of ['Kishore Rawat','Children’s privacy','How long we keep data','Security'])assert.ok(p.includes(label),label);
  for(const label of ['Kishore Rawat','Ending use and closing your account','Responsibility for alerts','Applicable law and consumer rights'])assert.ok(t.includes(label),label);
- assert.ok(!h.includes('Coming soon to Google Play.')&&!h.includes('home-trust')&&h.includes('home-journey-grid')&&h.includes('/faq/'));
+ assert.ok(!h.includes('Coming soon to Google Play.')&&!h.includes('home-trust')&&h.includes('story-timeline')&&h.includes('/faq/'));
  assert.ok(!(await read('contact/index.html')).includes('being set up'));
 });
 
 test('homepage leads to one walkthrough and then real reminder situations',async()=>{
  const html=await read('index.html');
- assert.match(html,/class="button" href="#home-reminder-flow">See how it works/);
- assert.ok(html.indexOf('id="home-reminder-flow"')<html.indexOf('aria-label="Appointment reminder schedule"'));
- assert.ok(html.indexOf('id="home-use-cases"')<html.indexOf('aria-label="Appointment reminder schedule"'));
- for(const href of ['/speak/multiple-voice-reminders/','/planner/plan-around-an-appointment/','/family/','/offline/']){
+ assert.match(html,/class="button" href="#home-reminder-flow">See one reminder through/);
+ assert.ok(html.indexOf('id="home-reminder-flow"')<html.indexOf('id="home-first-reminder"'));
+ assert.ok(html.indexOf('id="home-use-cases"')<html.indexOf('id="home-first-reminder"'));
+ for(const href of ['/speak/','/planner/','/family/','/offline/']){
   assert.ok(html.slice(html.indexOf('class="feature-grid home-use-cases"')).includes('href="'+href+'"'),href);
  }
 });
@@ -200,7 +200,7 @@ test('homepage leads to one walkthrough and then real reminder situations',async
 test('homepage feature examples are distinct and show the notice or status',async()=>{
  const html=await read('index.html');
  assert.equal((html.match(/data-use-case=/g)??[]).length,4);
- for(const example of ['Remind me to call Alex tomorrow at 6 pm.','9:45 am','Evening medicine · 8:00 PM','Saved to this phone']){
+ for(const example of ['Remind me to call Alex tomorrow at 6 pm.','9:45 am','Evening medicine · 8:00 PM','Scheduled on this phone']){
   assert.ok(html.includes(example),example);
  }
 });
@@ -274,7 +274,7 @@ test('product overview links to owned procedures instead of duplicating them',as
 test('homepage has a platform-neutral brand and only the real Android platform',async()=>{
  const home=await read('index.html');
  assert.match(home,/<title>PingMee - Your Personal Reminder<\/title>/);
- assert.match(home,/class="lead">PingMee is a personal reminder app\./);
+ assert.match(home,/class="lead">You’re halfway out the door/);
  assert.match(home,/sizes="512x512"/);
  const nodes=JSON.parse(home.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1])['@graph'];
  const app=nodes.find(n=>n['@type']==='SoftwareApplication');

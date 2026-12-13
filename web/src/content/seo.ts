@@ -39,7 +39,7 @@ const featurePaths = new Set(['/speak/','/reminders/','/planner/','/events/','/f
 export const shareImage = {path:'/media/pingmee-search-preview.jpg', width:1200, height:630, alt:'PingMee, your personal reminder. Speak or type, plan ahead, and share reminders.'} as const;
 // Search intent is editorial, not a keyword meta tag. Each route owns one job.
 const pageMetadata: Record<string, readonly [intent:string,description:string,socialTitle:string,socialDescription:string]> = {
- "/": ["Find a personal reminder app", productSummary, brandTitle + " App", "Say what you need to remember, then check the time before you save."],
+ "/": ["Find a personal reminder app", productSummary, brandTitle + " App", "Turn a thought at the wrong time into a reminder for later. See how PingMee works."],
  "/features/": ["Compare PingMee features by job", "Explore PingMee’s voice and typed reminders, Planner, recurring events, offline alerts and shared Family reminders.", "Find the right PingMee feature", "See what each part of PingMee does, from voice input to alerts and Family reminders."],
  "/how-it-works/": ["See the app flow before installing", "Follow five examples for voice reminders, typed tasks, appointment planning, Family delivery and yearly birthdays.", "Five ways to use PingMee", "Follow a sample reminder from the first words to the scheduled alert."],
  "/guide/": ["Set and verify the first reminder", "Go from first setup to a test alert: create a reminder, verify scheduling, lock your screen, and check what Android allows.", "Set your first PingMee reminder", "Getting started? Set one reminder and check that your phone can alert you."],

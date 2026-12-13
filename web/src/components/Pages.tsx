@@ -5,13 +5,34 @@ import {crumbs} from '../content/seo';
 import {featureGuides} from '../content/feature-paths';
 import {ReminderUseCases} from './ReminderUseCases';
 import {ContactChannels} from './ContactChannels';
-import {homeJourney,pageFlow} from '../content/flow-navigation';
+import {pageFlow} from '../content/flow-navigation';
 export function FeatureGrid({full=false}:{full?:boolean}){return <div className={'feature-grid'+(full?' feature-grid-full':'')}>{(full?features:features.filter(f=>['/speak/','/planner/','/offline/','/family/'].includes(f.link[1]))).map(f=><article className="feature" key={f.title}><div className="feature-icon"><Icon name={f.icon}/></div><h3>{f.title}</h3><p>{f.description}</p><a href={f.link[1]}>{f.link[0]} <Icon name="arrow" size={16}/></a></article>)}</div>}
-export function Home(){const h=site.home;return <><section className="hero wrap home-hero"><div className="hero-copy"><h1>{h.headline[0]}<br/><em>{h.headline[1]}</em></h1><p className="lead">{h.intro}</p><div className="actions"><Button link={h.secondary}/><a className="home-guide-link" href={h.action[1]}>{h.action[0]} <Icon name="arrow" size={15}/></a></div></div><div className="hero-visual home-hero-visual"><Showcase/></div></section>
- <section className="wrap section home-journey" aria-labelledby="home-reminder-flow"><h2 id="home-reminder-flow" tabIndex={-1}>From remembering it to doing it</h2><ol className="home-journey-grid">{homeJourney.map(step=><li key={step.label}><strong>{step.label}</strong><p>{step.detail}</p><a href={step.link[1]}>{step.link[0]} <Icon name="arrow" size={15}/></a></li>)}</ol></section>
- <section className="wrap section" aria-labelledby="home-use-cases"><h2 id="home-use-cases">Give the next step its own reminder</h2><ReminderUseCases/><div className="actions"><Button link={['Explore all features','/features/']} secondary/></div></section>
- <section className="wrap section"><div className="example home-appointment"><div><Eyebrow>Planner in action</Eyebrow><h2>{h.example.heading}</h2><p>{h.example.detail}</p><a className="home-guide-link" href="/planner/plan-around-an-appointment/">Plan the time before an appointment <Icon name="arrow" size={15}/></a></div><ol aria-label="Appointment reminder schedule">{h.example.times.map(([time,title,note])=><li key={time}><small>{time}</small><div><strong>{title}</strong><p>{note}</p></div></li>)}</ol></div></section>
- </>}
+export function Home(){return <div className="story-home">
+ <section className="hero wrap home-hero story-hero" aria-labelledby="story-title">
+  <div className="hero-copy">
+   <p className="story-signature"><span>PingMee</span><span>Your Personal Reminder</span></p>
+   <h1 id="story-title">Remembered it at the <em>wrong time?</em></h1>
+   <p className="lead">You’re halfway out the door when you remember to call Alex. Say it or type it now. PingMee gives you a reminder you can check before you save.</p>
+   <div className="actions"><Button link={['See one reminder through','#home-reminder-flow']}/><a className="home-guide-link" href="#home-use-cases">Find your situation <Icon name="arrow" size={15}/></a></div>
+  </div>
+  <figure className="story-hero-figure"><div className="hero-visual home-hero-visual"><Showcase/></div><figcaption><span>On the phone</span> Call Alex · Tomorrow at 6 pm</figcaption></figure>
+ </section>
+ <section className="wrap section home-journey story-journey" aria-labelledby="home-reminder-flow">
+  <div className="story-section-head"><p className="story-kicker">ONE REMINDER, START TO FINISH</p><h2 id="home-reminder-flow" tabIndex={-1}>Get it out of your head.<br/>Put it on your day.</h2></div>
+  <ol className="story-timeline">
+   <li><span className="story-step-icon"><Icon name="mic" size={22}/></span><div><h3>Say it or type it</h3><p><q>{reminderExample.request}</q></p></div></li>
+   <li><span className="story-step-icon"><Icon name="calendar" size={22}/></span><div><h3>Check what PingMee picked up</h3><p>Call Alex, tomorrow at 6 pm. Fix the wording or time if it isn’t right.</p></div></li>
+   <li><span className="story-step-icon"><Icon name="bell" size={22}/></span><div><h3>Save and check the alert</h3><p>If you want the phone to alert you, check that it’s scheduled. Saving a task alone doesn’t set an alarm.</p></div></li>
+  </ol>
+  <a className="home-guide-link story-journey-link" href="/how-it-works/#speak">Follow the steps in the app <Icon name="arrow" size={16}/></a>
+ </section>
+ <section className="wrap section home-scenarios story-scenarios" aria-labelledby="home-use-cases">
+  <div className="story-section-head"><p className="story-kicker">WHEN A REMINDER HELPS</p><h2 id="home-use-cases" tabIndex={-1}>Different days need different reminders.</h2><p>Sometimes you need time to prepare. Sometimes someone else needs the nudge.</p></div>
+  <ReminderUseCases/>
+  <div className="actions"><Button link={['Explore all features','/features/']} secondary/></div>
+ </section>
+ <section className="wrap section story-final" aria-labelledby="home-first-reminder"><div><h2 id="home-first-reminder">Start with something small.</h2><p>Try “Put the bins out in two minutes.” Lock your phone and see what happens before you rely on an important alert.</p></div><Button link={['Set your first reminder','/guide/']}/></section>
+ </div>}
 function FeatureRail({page}:{page:Page}){return <aside className="feature-rail" aria-label="Feature checklist"><h2>Quick check</h2><dl>{page.checks?.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><details className="feature-page-index"><summary>On this page</summary><nav aria-label="On this page"><ol>{page.sections?.map((section,i)=><li key={section.title}><a href={'#section-'+(i+1)}>{section.title}</a></li>)}<li><a href="#feature-questions">Common questions</a></li></ol></nav></details></aside>}
 function RelatedGuides({slug}:{slug:string}){
  const entries=featureGuides.filter(g=>g.parent===slug);

@@ -48,7 +48,7 @@ try {
     const use = p.locator('.home-use-cases');
     assert.equal(await use.locator('.use-case').count(),4);
     assert.ok(await use.locator('.use-link').evaluateAll(es=>es.every(e=>e.getBoundingClientRect().height>=44)));
-    const primary = p.getByRole('link',{name:'See how it works',exact:true});
+    const primary = p.getByRole('link',{name:'See one reminder through',exact:true});
     await primary.click();
     assert.equal(new URL(p.url()).hash,'#home-reminder-flow');
     assert.ok(await p.locator('.home-journey h2').isVisible());

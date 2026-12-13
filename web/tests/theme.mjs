@@ -39,6 +39,18 @@ try {
    await p.goto(origin+route);assert.equal(await body(p),night,route);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route+' '+width);
    assert.ok(await picker(p).isVisible());
+   if(route==='/' && [320,390,1440].includes(width)){
+    const primary = p.getByRole('link',{name:'Watch a reminder',exact:true});
+    await primary.click();
+    assert.equal(new URL(p.url()).hash,'#home-reminder-film');
+    assert.ok(await p.locator('.home-walkthrough video').isVisible());
+    await picker(p).click();
+    assert.equal(await body(p),day);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await picker(p).click();
+    assert.equal(await body(p),night);
+   }
+
    if(route==='/'){
     assert.ok(await p.locator('.hero-visual').evaluate(el=>{
       const panel=el.getBoundingClientRect(), phone=el.querySelector('.phone').getBoundingClientRect();
@@ -53,12 +65,12 @@ try {
  for(const width of [320,390]){
   await p.setViewportSize({width,height:844});
   await p.goto(origin+'/');
-  await p.locator('summary[aria-label="Theme options"]').click();
-  assert.ok(await p.locator('.theme-popover').evaluate(el=>{
+  assert.equal(await picker(p).count(),1);
+  assert.equal(await p.getByLabel('Theme options').count(),0);
+  assert.ok(await picker(p).evaluate(el=>{
    const r=el.getBoundingClientRect();
-   const top=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-   return r.left>=0&&r.right<=innerWidth&&el.contains(top);
-  }),'Theme options are visible and not clipped at '+width);
+   return r.left>=0&&r.right<=innerWidth&&r.height>=44&&el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+  }), 'Single switch has an unobstructed mobile touch target at '+width);
  }
  await p.goto(origin+'/help/');
  const contrast=await p.evaluate(()=>{
@@ -67,15 +79,15 @@ try {
   const a=lum(fg),b=lum(bg);return(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
  });
  assert.ok(contrast>=4.5,contrast);
- const reset=p.getByRole('button',{name:'Use device theme'});
- const options=p.locator('summary[aria-label="Theme options"]');
- assert.equal(await reset.isVisible(),false);
- await options.click();assert.equal(await reset.isVisible(),true);
- await p.keyboard.press('Escape');assert.equal(await reset.isVisible(),false);
- await options.click();await p.locator('h1').click();assert.equal(await reset.isVisible(),false);
- await options.click();await reset.click();assert.equal(await reset.isVisible(),false);
- await options.click();assert.equal(await reset.getAttribute('aria-pressed'),'true');await options.click();await p.emulateMedia({colorScheme:'light'});
- assert.equal(await root(p).getAttribute('data-theme'),null);assert.equal(await body(p),day);
+ await picker(p).focus();
+ await p.keyboard.press('Space');assert.equal(await body(p),day);
+ assert.equal(await picker(p).getAttribute('aria-checked'),'false');
+ assert.equal(await picker(p).getAttribute('title'),'Switch to Night mode');
+ assert.equal(await p.locator('.theme-day').isVisible(),true);
+ assert.equal(await p.locator('.theme-night').isVisible(),false);
+ await p.keyboard.press('Enter');assert.equal(await body(p),night);
+ assert.equal(await p.locator('.theme-night').isVisible(),true);
+ assert.equal(await p.locator('.theme-day').isVisible(),false);
  const nojs=await browser.newPage({javaScriptEnabled:false,colorScheme:'dark'});await wire(nojs);await nojs.goto(origin+'/privacy/');assert.equal(await body(nojs),night);assert.equal(await picker(nojs).count(),0);
  assert.deepEqual(errors,[]);
  console.log('Theme QA passed: system change, saved override, reload/navigation, six pages × five widths, contrast, and no-JS fallback.');

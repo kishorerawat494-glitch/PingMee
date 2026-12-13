@@ -77,7 +77,8 @@ test('all pages offer theme preference without third-party scripts',async()=>{
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
   assert.ok(html.includes('src="/assets/theme.js"')&&html.includes('data-theme-switch')&&html.includes('role="switch"'),route);
-  assert.ok(html.includes('data-theme-options')&&html.includes('>Use device theme</button>')&&!html.includes('>Auto</button>'),route);
+  assert.equal((html.match(/data-theme-switch/g)??[]).length,1,route);
+  assert.ok(!html.includes('data-theme-options')&&!html.includes('data-theme-reset')&&!html.includes('>Auto</button>'),route);
  }
  assert.ok((await read('assets/theme.js')).includes('prefers-color-scheme'));
 });
@@ -173,4 +174,14 @@ test('trust pages show the support email without a decoder and use the same dele
  for(const label of ['Kishore Rawat','Ending use and closing your account','Responsibility for alerts','Applicable law and consumer rights'])assert.ok(t.includes(label),label);
  assert.ok(h.includes('Coming soon to Google Play.')&&h.includes('/media/reminder-walkthrough.mp4')&&h.includes('/faq/'));
  assert.ok(!(await read('contact/index.html')).includes('being set up'));
+});
+
+test('homepage leads to one walkthrough and then real reminder situations',async()=>{
+ const html=await read('index.html');
+ assert.match(html,/class="button" href="#home-reminder-film">Watch a reminder/);
+ assert.ok(html.indexOf('id="home-reminder-film"')<html.indexOf('aria-label="Appointment reminder schedule"'));
+ assert.ok(html.indexOf('aria-label="Appointment reminder schedule"')<html.indexOf('id="home-use-cases"'));
+ for(const href of ['/speak/','/planner/plan-around-an-appointment/','/family/delivery-status/','/offline/']){
+  assert.ok(html.slice(html.indexOf('class="feature-grid home-use-cases"')).includes('href="'+href+'"'),href);
+ }
 });

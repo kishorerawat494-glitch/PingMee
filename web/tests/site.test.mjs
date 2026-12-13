@@ -80,6 +80,11 @@ test('all pages offer theme preference without third-party scripts',async()=>{
   const asset=html.match(/src="\/assets\/(theme\.[a-f0-9]{12}\.js)"/)?.[1];
   assert.ok(asset&&html.includes('data-theme-switch')&&html.includes('role="switch"'),route);
   assert.ok(!html.includes('src="/assets/theme.js"'),route);
+  const css=html.match(/href="\/assets\/(site\.[a-f0-9]{12}\.css)"/)?.[1];
+  assert.ok(css,route);
+  assert.equal(css,'site.'+createHash('sha256').update(await read('assets/'+css)).digest('hex').slice(0,12)+'.css');
+  assert.ok(html.includes('class="theme-moon"')&&html.includes('class="theme-sun"'),route);
+  assert.ok(!html.includes('class="theme-label"'),route);
   const contents=await read('assets/'+asset);
   assert.equal(asset,'theme.'+createHash('sha256').update(contents).digest('hex').slice(0,12)+'.js');
   assert.equal((html.match(/data-theme-switch/g)??[]).length,1,route);

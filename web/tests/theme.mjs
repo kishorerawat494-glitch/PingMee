@@ -24,6 +24,7 @@ const body=p=>p.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor)
 try {
  const p=await browser.newPage({colorScheme:'light',viewport:{width:1440,height:900},reducedMotion:'reduce'});await wire(p);
  await p.goto(origin+'/'); await picker(p).waitFor();
+ assert.ok(await picker(p).locator('.theme-moon').isVisible());
  assert.equal(await picker(p).getAttribute('aria-checked'),'false');
  const day=await body(p);
  await p.emulateMedia({colorScheme:'dark'});
@@ -70,6 +71,7 @@ try {
   await p.setViewportSize({width,height:844});
   await p.goto(origin+'/');
   assert.equal(await picker(p).count(),1);
+  assert.equal((await picker(p).textContent()).trim(),'');
   assert.equal(await p.getByLabel('Theme options').count(),0);
   assert.ok(await picker(p).evaluate(el=>{
    const r=el.getBoundingClientRect();
@@ -87,11 +89,11 @@ try {
  await p.keyboard.press('Space');assert.equal(await body(p),day);
  assert.equal(await picker(p).getAttribute('aria-checked'),'false');
  assert.equal(await picker(p).getAttribute('title'),'Switch to Night mode');
- assert.equal(await p.locator('.theme-day').isVisible(),true);
- assert.equal(await p.locator('.theme-night').isVisible(),false);
+ assert.equal(await p.locator('.theme-moon').isVisible(),true);
+ assert.equal(await p.locator('.theme-sun').isVisible(),false);
  await p.keyboard.press('Enter');assert.equal(await body(p),night);
- assert.equal(await p.locator('.theme-night').isVisible(),true);
- assert.equal(await p.locator('.theme-day').isVisible(),false);
+ assert.equal(await p.locator('.theme-sun').isVisible(),true);
+ assert.equal(await p.locator('.theme-moon').isVisible(),false);
  const nojs=await browser.newPage({javaScriptEnabled:false,colorScheme:'dark'});await wire(nojs);await nojs.goto(origin+'/privacy/');assert.equal(await body(nojs),night);assert.equal(await picker(nojs).count(),0);
  assert.deepEqual(errors,[]);
  console.log('Theme QA passed: system change, saved override, reload/navigation, six pages × five widths, contrast, and no-JS fallback.');

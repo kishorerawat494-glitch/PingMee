@@ -51,7 +51,7 @@ try {
     const primary = p.getByRole('link',{name:'See how it works',exact:true});
     await primary.click();
     assert.equal(new URL(p.url()).hash,'#home-reminder-flow');
-    assert.ok(await p.locator('.home-walkthrough h2').isVisible());
+    assert.ok(await p.locator('.home-journey h2').isVisible());
     if(process.env.SCREENSHOTS) await use.screenshot({path:process.env.SCREENSHOTS+'/components-night-'+width+'.png'});
     await picker(p).click();
     assert.equal(await body(p),day);

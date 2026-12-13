@@ -183,7 +183,7 @@ test('trust pages show the support email without a decoder and use the same dele
  for(const s of [p,d])assert.ok(s.includes('7 calendar days of confirming account ownership'));
  for(const label of ['Kishore Rawat','Children’s privacy','How long we keep data','Security'])assert.ok(p.includes(label),label);
  for(const label of ['Kishore Rawat','Ending use and closing your account','Responsibility for alerts','Applicable law and consumer rights'])assert.ok(t.includes(label),label);
- assert.ok(!h.includes('Coming soon to Google Play.')&&!h.includes('home-trust')&&h.includes('home-example-steps')&&h.includes('/faq/'));
+ assert.ok(!h.includes('Coming soon to Google Play.')&&!h.includes('home-trust')&&h.includes('home-journey-grid')&&h.includes('/faq/'));
  assert.ok(!(await read('contact/index.html')).includes('being set up'));
 });
 
@@ -295,3 +295,5 @@ test('sitemap lists the 15 priority canonicals, not every live route',async()=>{
 });
 
 test('Home shows a parent medicine example, with no sync badge',async()=>{const h=await read('index.html');const card=h.match(/data-use-case="family"[\s\S]*?<\/article>/)?.[0];assert.match(card,/Evening medicine · 8:00 PM/);assert.match(card,/Recipient: Dad/);assert.doesNotMatch(card,/Pending sync|Feed the cat/);});
+
+test('public routes offer a focused next step and do not show pricing',async()=>{for(const route of routes.slice(1)){const h=await read(route.slice(1)+'index.html');assert.match(h,/class="next-path"/,route);assert.doesNotMatch(h,/PingMee Plus|href="\/plans\//,route);}});

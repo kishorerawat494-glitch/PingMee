@@ -407,3 +407,52 @@ body:has(.home-hero){background-color:var(--paper)}
 .held-photo-display .phone-main{min-height:0}
 html[data-theme=night] .held-photo-scene{--photo-light:.64;--photo-saturation:.83}
 
+
+/* Route-specific layouts share typography and controls, not a single page shape. */
+.page-flow{--flow-gap:clamp(18px,3.6vw,44px);padding-top:clamp(22px,4.2vw,60px)}
+.page-flow .page-head{margin-bottom:var(--flow-gap);padding:clamp(17px,4vw,44px);border-radius:clamp(15px,3vw,28px)}
+.page-flow .page-head h1{font-size:clamp(2.1rem,5.1vw,4.7rem);max-width:22ch;line-height:1.055}
+.page-flow .page-head .lead{max-width:62ch;font-size:clamp(1rem,2vw,1.13rem);margin-top:.8rem}
+.page-flow[data-reading=policy] .page-head,.page-flow[data-reading=support] .page-head{background:var(--white);border-bottom:4px solid var(--lilac)}
+.page-flow[data-reading=policy] .page-head h1,.page-flow[data-reading=support] .page-head h1{font-size:clamp(2rem,4.6vw,3.9rem)}
+.page-flow[data-reading=policy] .paper:not(.faq),.page-flow[data-reading=guide] .paper:not(.faq){background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:clamp(13px,3vw,25px) 0}
+.page-flow[data-reading=policy] .prose,.page-flow[data-reading=guide] .prose{gap:7px}
+.page-flow .paper p,.page-flow .paper li{font-size:1rem;line-height:1.65;max-width:72ch}
+.page-flow .paper ol li::marker{font-weight:750;color:var(--strong-link)}
+.page-flow .page-layout{display:grid;gap:var(--flow-gap);align-items:start;min-width:0}
+.page-flow .page-layout.with-rail{grid-template-columns:minmax(180px,245px) minmax(0,1fr)}
+.page-flow .page-layout>.policy-contents{position:sticky;top:20px}
+.page-flow .page-layout>.prose{min-width:0}
+.page-flow .feature-reading{gap:var(--flow-gap)}
+.page-flow .page-actions{padding-block:7px 2px;margin:0 0 14px}
+.page-flow .next-path{margin-top:clamp(24px,5vw,58px);border-top:1px solid var(--line);padding-top:clamp(15px,3vw,26px)}
+.next-path h2,.home-journey h2{font-family:var(--display-font);font-weight:400;font-size:clamp(1.65rem,3.5vw,2.65rem)}
+.next-path-grid,.home-journey-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.next-path-grid a,.home-journey-grid li{min-width:0;display:grid;gap:7px;border:1px solid var(--line);border-radius:16px;padding:clamp(14px,3vw,22px);color:var(--ink);background:var(--white)}
+.next-path-grid a{text-decoration:none}
+.next-path-grid a:hover{border-color:var(--purple);background:var(--lilac)}
+.next-path-grid a strong,.home-journey-grid a{color:var(--strong-link);display:inline-flex;align-items:center;gap:8px}
+.next-path-grid a svg,.home-journey-grid a svg{flex:none}
+.next-path-grid a span,.home-journey-grid p{color:var(--soft);line-height:1.52;font-size:.94rem}
+.home-journey-grid{grid-template-columns:repeat(3,minmax(0,1fr));padding:0;list-style:none}
+.home-journey-grid a{font-weight:700;line-height:1.35;text-underline-offset:3px}
+.home-journey-grid a svg{margin-left:auto}
+.page-flow .feature-grid-full{grid-template-columns:repeat(3,minmax(0,1fr))}
+.page-flow :is(section,[id]):target{scroll-margin-top:20px}
+@media(max-width:800px){
+ .page-flow .page-layout.with-rail{grid-template-columns:minmax(0,1fr);gap:10px}
+ .page-flow .page-layout>.policy-contents{position:static}
+ .page-flow .feature-grid-full{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:520px){
+ .next-path-grid,.home-journey-grid,.page-flow .feature-grid-full{grid-template-columns:minmax(0,1fr)}
+ .page-flow .page-head .eyebrow{margin-bottom:9px}
+ .page-flow .feature-rail dl{grid-template-columns:1fr}
+ .page-flow .product-walkthrough .paper{min-width:0}
+}
+
+.top nav .nav-demo:not([aria-current=page]){background:transparent;border-color:transparent;color:var(--soft)}
+.top nav .nav-demo:not([aria-current=page]):hover{color:var(--strong-link)}
+.page-flow .page-head h1[tabindex="-1"]:focus{outline:none}
+.feature-page-index summary{cursor:pointer;font-weight:750;min-height:42px;align-content:center}
+.feature-page-index nav{margin-block:2px 6px}

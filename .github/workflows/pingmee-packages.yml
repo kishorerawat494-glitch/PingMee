@@ -1,0 +1,32 @@
+name: PingMee APK + AAB
+run-name: PingMee APK + AAB (${{ inputs.mode }}) • ${{ github.ref_name }}
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'test: installable debug APK + unsigned AAB; release: signed APK + signed AAB'
+        required: true
+        type: choice
+        default: test
+        options:
+          - test
+          - release
+permissions:
+  contents: read
+jobs:
+  apk:
+    name: Build APK
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/native-qa.yml
+    with:
+      format: apk
+      build_type: ${{ inputs.mode == 'release' && 'release' || 'qa' }}
+    secrets: inherit
+  aab:
+    name: Build AAB
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/native-qa.yml
+    with:
+      format: aab
+      build_type: ${{ inputs.mode == 'release' && 'release' || 'unsigned' }}
+    secrets: inherit

@@ -78,6 +78,13 @@ class LiveTokenClientTest {
         }
     }
 
+    @Test fun accountRequiredIsNotRetriedAsAClockFormatError() {
+        assertThrows(LiveTokenClient.SignInRequired::class.java) {
+            issue { 401 to """{"error":"sign_in_required"}""" }
+        }
+        assertEquals(1, bodies.size)
+    }
+
     @Test fun revokedSessionCannotRetryOrUseReturnedToken() {
         for (reply in listOf(400 to unsupported, 200 to success)) {
             bodies.clear()

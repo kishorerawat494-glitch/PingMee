@@ -70,6 +70,7 @@ fun SpeakScreen(
     consumeTap: () -> Boolean,
     currentIdentity: suspend () -> LiveTokenClient.Identity?,
     onManualAdd: () -> Unit,
+    onSignIn: () -> Unit,
     languageTag: String,
     modifier: Modifier = Modifier,
 ) {
@@ -160,6 +161,7 @@ fun SpeakScreen(
             requesting -> R.string.voice_permission
             state == GeminiLiveSession.State.BufferFull -> R.string.voice_slow
             state == GeminiLiveSession.State.MicUnavailable -> R.string.voice_mic_error
+            state == GeminiLiveSession.State.SignInRequired -> R.string.voice_unavailable
             state == GeminiLiveSession.State.ManualOnly -> R.string.voice_offline
             state == GeminiLiveSession.State.Listening -> R.string.voice_listening
             state == GeminiLiveSession.State.Buffering -> R.string.voice_connecting
@@ -213,6 +215,11 @@ fun SpeakScreen(
                 shape = RoundedCornerShape(18.dp)) {
                 Text(it, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        if (state == GeminiLiveSession.State.SignInRequired) {
+            androidx.compose.material3.Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.auth_login))
             }
         }
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {

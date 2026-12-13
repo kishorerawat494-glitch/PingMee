@@ -74,6 +74,21 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
                     connection.outputStream.use { it.write(bytes) }
                 }
                 val status = connection.responseCode
+                if (status == 422 && path == "/auth/v1/signup" && body?.has("email") == false) {
+                    val disabled = runCatching {
+                        connection.errorStream?.bufferedReader()?.use { reader ->
+                            val buffer = CharArray(2048)
+                            var read = 0
+                            while (read < buffer.size) {
+                                val count = reader.read(buffer, read, buffer.size - read)
+                                if (count <= 0) break
+                                read += count
+                            }
+                            read > 0 && JSONObject(String(buffer, 0, read)).optString("error_code") == "anonymous_provider_disabled"
+                        }
+                    }.getOrNull()
+                    if (disabled == true) throw GuestSignInDisabled()
+                }
                 if (status !in 200..299) throw SupabaseHttpException(status)
                 if (status == 204 || status == 205) return@withContext null
                 val payload = connection.inputStream.use { stream ->
@@ -95,4 +110,5 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
         }
 }
 
+class GuestSignInDisabled : IOException("Anonymous sign-in disabled")
 class SupabaseHttpException(val status: Int) : IOException("Supabase request failed (HTTP $status)")

@@ -60,6 +60,7 @@ class LiveTokenClient(
         }
     }
 
+    internal class SignInRequired : IOException("Speak requires sign-in")
     private class UnsupportedContextFields : IOException("Unsupported Speak context")
 
     private suspend fun requestToken(identity: Identity, body: JSONObject): Token {
@@ -90,11 +91,13 @@ class LiveTokenClient(
 
     private fun parse(resultResponse: Response): Token =
         resultResponse.use { response ->
-            if (response.code == 400) {
+            if (response.code == 400 || response.code == 401) {
                 val error = response.body?.source()
                 if (error != null && !error.request(1025L)) {
                     val message = runCatching { JSONObject(error.readUtf8()) }.getOrNull()
-                    if (message?.optString("error") == "unknown_field") throw UnsupportedContextFields()
+                    val reason = message?.optString("error")
+                    if (response.code == 400 && reason == "unknown_field") throw UnsupportedContextFields()
+                    if (response.code == 401 && reason == "sign_in_required") throw SignInRequired()
                 }
             }
             if (!response.isSuccessful) throw IOException("Speak admission unavailable")

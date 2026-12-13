@@ -58,7 +58,7 @@ class GeminiLiveSession(
     private val auth: com.pingmee.app.data.AuthManager,
     private val rpc: com.pingmee.app.data.SupabaseRpc,
 ) {
-    enum class State { Idle, Starting, Buffering, Listening, BufferFull, MicUnavailable, ManualOnly }
+    enum class State { Idle, Starting, Buffering, Listening, BufferFull, MicUnavailable, ManualOnly, SignInRequired }
     private class BufferFull : IOException()
     private class MicUnavailable : IOException()
     private class PlaybackPacket(val pcm: ByteArray, val epoch: Int)
@@ -115,6 +115,8 @@ class GeminiLiveSession(
             return socket != null && !event.isClosed && !event.isSuccess
         }
 
+        var needsAccount = false
+            private set
         val ready = scope.async {
             try {
                 val user = currentIdentity()?.takeIf { it.owner == owner } ?: return@async null
@@ -128,7 +130,9 @@ class GeminiLiveSession(
                 if (setup != null && JSONObject(setup).has("setupComplete") && validContext()) user else null
             } catch (failure: CancellationException) {
                 throw failure
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                needsAccount = failure is com.pingmee.app.data.GuestSignInDisabled ||
+                    failure is LiveTokenClient.SignInRequired
                 null
             }
         }
@@ -183,6 +187,8 @@ class GeminiLiveSession(
             stream(owner, Locale.forLanguageTag(languageTag), currentIdentity)
         } catch (failure: CancellationException) {
             throw failure
+        } catch (_: LiveTokenClient.SignInRequired) {
+            mutableState.value = State.SignInRequired
         } catch (_: BufferFull) {
             mutableState.value = State.BufferFull
         } catch (_: MicUnavailable) {
@@ -215,7 +221,9 @@ class GeminiLiveSession(
             Connection(this, owner, locale, currentIdentity)
         }
         try {
-            val identity = connection.ready.await() ?: throw IOException("Speak setup unavailable")
+            val identity = connection.ready.await() ?: if (connection.needsAccount) {
+                throw LiveTokenClient.SignInRequired()
+            } else throw IOException("Speak setup unavailable")
             if (!connection.validContext() || repository.activeOwner.first() != owner) throw IOException("Speak context changed")
             val webSocket = requireNotNull(connection.socket)
             val incoming = connection.incoming

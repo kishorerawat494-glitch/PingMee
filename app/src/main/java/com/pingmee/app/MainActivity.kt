@@ -255,6 +255,7 @@ class MainActivity : ComponentActivity() {
                                         },
                                     )
                                     Page.SPEAK -> SpeakScreen(
+                                        onSignIn = ::openAccount,
                                         session = backend?.speak?.takeIf { preferences.speakEnabled },
                                         owner = owner,
                                         consumeTap = { (speakTapOwner == owner).also { speakTapOwner = null } },

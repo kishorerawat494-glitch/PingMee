@@ -9,6 +9,15 @@ const themePath = '/assets/theme.'+digest(theme)+'.js';
 const css = await readFile('src/styles/site.css');
 const cssPath = '/assets/site.'+digest(css)+'.css';
 const paths=routes.map(r=>r.path);if(new Set(paths).size!==paths.length)throw new Error('duplicate route');
+// The sitemap is a curated discovery list, not the complete route manifest.
+const sitemapPaths=[
+ '/', '/features/', '/how-it-works/', '/guide/',
+ '/speak/', '/reminders/', '/planner/', '/events/', '/family/', '/offline/',
+ '/plans/', '/help/', '/contact/', '/privacy/', '/terms/', '/delete-account/',
+];
+if(new Set(sitemapPaths).size!==sitemapPaths.length||sitemapPaths.some(path=>!paths.includes(path)))
+ throw new Error('Invalid sitemap route');
+
 async function file(name:string,contents:string){await mkdir(dirname(join(out,name)),{recursive:true});await writeFile(join(out,name),contents)}
 const markup=(el:React.ReactNode)=>{
  const html=renderToStaticMarkup(el).replace('src="/assets/theme.js"', 'src="'+themePath+'"').replace('href="/assets/site.css"', 'href="'+cssPath+'"'),start=html.indexOf('<body>');
@@ -28,5 +37,5 @@ let temporaryClaudeAccess='';
 temporaryClaudeAccess='User-agent: Claude-User\nAllow: /\n\nUser-agent: Google-Agent\nAllow: /\n\n';
 // END TEMP CLAUDE ACCESS 2026-12-13
 await file('robots.txt','User-agent: *\nAllow: /\n\n'+temporaryClaudeAccess+'Sitemap: '+site.origin+'/sitemap.xml\n');
-await file('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+paths.map(p=>'<url><loc>'+site.origin+p+'</loc></url>').join('\n')+'\n</urlset>\n');
+await file('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+sitemapPaths.map(p=>'<url><loc>'+site.origin+p+'</loc></url>').join('\n')+'\n</urlset>\n');
 await file('_redirects',['/index.html / 301', '/demo /how-it-works/ 301', '/demo/ /how-it-works/ 301', '/demo.html /how-it-works/ 301', '/demo/index.html /how-it-works/ 301', ...paths.filter(p=>p!=='/').map(p=>p.slice(0,-1)+'.html '+p+' 301')].join('\n')+'\n');

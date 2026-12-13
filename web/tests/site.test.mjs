@@ -5,12 +5,10 @@ import {test} from 'node:test';
 const routes=['/','/features/','/faq/','/how-it-works/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/plans/','/developer/','/speak/multiple-voice-reminders/','/reminders/lock-screen-alerts/','/planner/plan-around-an-appointment/','/events/yearly-birthday-reminders/','/family/delivery-status/','/offline/test-offline-reminders/'];
 const read=p=>readFile('dist/'+p,'utf8');
 test('all 25 routes have an independent, meaningful HTML page and canonical',async()=>{
- const sitemap=await read('sitemap.xml');
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
   assert.equal((html.match(/<h1[> ]/g)||[]).length,1,route);
   assert.ok(html.includes('rel="canonical" href="https://www.pingmeeapp.in'+route+'"'),route);
-  assert.ok(sitemap.includes('<loc>https://www.pingmeeapp.in'+route+'</loc>'),route);
   assert.ok(!html.includes('src="/assets/walkthrough.js"'),route);
   for(const href of [...html.matchAll(/href="(\/[a-z][^"]*)"/g)].map(x=>x[1])){
    const p=href.split('#')[0];
@@ -281,4 +279,14 @@ test('homepage has a platform-neutral brand and only the real Android platform',
  assert.ok(!app.offers&&!app.aggregateRating&&!app.downloadUrl);
  const faq=await read('faq/index.html');
  assert.match(faq,/There is no iOS version available today\./);
+});
+
+test('sitemap lists the 16 priority canonicals, not every live route',async()=>{
+ const origin='https://www.pingmeeapp.in';
+ const urls=[...(await read('sitemap.xml')).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
+ const expected=['/','/features/','/how-it-works/','/guide/','/speak/','/reminders/','/planner/','/events/','/family/','/offline/','/plans/','/help/','/contact/','/privacy/','/terms/','/delete-account/'];
+ assert.deepEqual(urls,expected.map(path=>origin+path));
+ assert.ok(!urls.includes(origin+'/developer/'));
+ assert.match(await read('developer/index.html'),/<h1>/);
+ assert.match(await read('index.html'),/href="\/developer\/"/);
 });

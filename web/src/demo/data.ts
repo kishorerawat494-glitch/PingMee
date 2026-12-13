@@ -3,15 +3,15 @@ export type Step={tab:string;mode:'speak'|'review'|'list'|'alert'|'family';title
 export type Scenario={id:string;title:string;summary:string;steps:Step[]};
 export const scenarios:Scenario[]=[
 {id:'speak',title:'Speak a reminder',summary:'Say a task, review the time, save it, then see a sample alert.',steps:[
- {tab:'Speak',mode:'speak',title:'Speak',body:'“Call Mum tomorrow at 8 pm.”',detail:'Sample voice request',primary:'Review reminder',icon:'mic'},
- {tab:'Speak',mode:'review',title:'Review reminder',body:'Call Mum',detail:'Tomorrow · 8:00 PM',primary:'Save reminder',icon:'bell'},
- {tab:'Tasks',mode:'list',title:'Tasks',body:'Call Mum',detail:'Tomorrow · 8:00 PM',primary:'Show sample alert',icon:'task'},
- {tab:'Home',mode:'alert',title:'Reminder due',body:'Call Mum',detail:'8:00 PM · Sample notification',primary:'Mark done',icon:'bell'},
- {tab:'Tasks',mode:'list',title:'Done',body:'Call Mum',detail:'Completed · Nothing else scheduled',icon:'task'},
+ {tab:'Speak',mode:'speak',title:'Speak',body:'“Call Maa tomorrow at 8 pm.”',detail:'Sample voice request',primary:'Review reminder',icon:'mic'},
+ {tab:'Speak',mode:'review',title:'Review reminder',body:'Call Maa',detail:'Tomorrow · 8:00 PM',primary:'Save reminder',icon:'bell'},
+ {tab:'Tasks',mode:'list',title:'Tasks',body:'Call Maa',detail:'Tomorrow · 8:00 PM',primary:'Show sample alert',icon:'task'},
+ {tab:'Home',mode:'alert',title:'Reminder due',body:'Call Maa',detail:'8:00 PM · Sample notification',primary:'Mark done',icon:'bell'},
+ {tab:'Tasks',mode:'list',title:'Done',body:'Call Maa',detail:'Completed · Nothing else scheduled',icon:'task'},
 ]},
 {id:'manual',title:'Type a task',summary:'Add a task by hand and see it appear in your personal list.',steps:[
- {tab:'Tasks',mode:'review',title:'Add task',body:'Pay electricity bill',detail:'Friday · 6:00 PM',primary:'Save task',icon:'task'},
- {tab:'Tasks',mode:'list',title:'Tasks',body:'Pay electricity bill',detail:'Friday · 6:00 PM · Saved',icon:'task'},
+ {tab:'Tasks',mode:'review',title:'Add task',body:'Pay ₹650 electricity bill',detail:'Friday · 6:00 PM',primary:'Save task',icon:'task'},
+ {tab:'Tasks',mode:'list',title:'Tasks',body:'Pay ₹650 electricity bill',detail:'Friday · 6:00 PM · Saved',icon:'task'},
 ]},
 {id:'planner',title:'Plan your week',summary:'Open Planner, pick a day and see what you need to do before an appointment.',steps:[
  {tab:'Planner',mode:'list',title:'This week',body:'Friday · Appointment',detail:'Three entries for Friday',primary:'Open Friday',icon:'calendar'},

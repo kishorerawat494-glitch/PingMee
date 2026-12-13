@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">Reminder cancelled.</string>
+    <string name="voice_receipt_completed">Reminder marked done.</string>
+    <string name="voice_receipt_family">Sent to Family · Delivery pending</string>
+    <string name="voice_receipt_updated">Reminder updated.</string>
+    <string name="voice_receipt_moved">Reminders moved · %1$d</string>
+    <string name="voice_receipt_saved">Reminders saved · %1$d</string>
+    <string name="voice_receipt_linked">Note linked</string>
+    <string name="voice_receipt_more">Some reminders need more detail.</string>
+    <string name="voice_receipt_failed">Some changes couldn’t be saved.</string>
+    <string name="voice_receipt_upcoming">Upcoming · %1$d</string>
+    <string name="voice_receipt_limit">Showing the first 20 reminders.</string>
+    <string name="voice_receipt_declined">No reminders moved.</string>
+    <string name="voice_receipt_review">Check Tasks or add the reminder manually.</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">أُلغي التذكير.</string>
+    <string name="voice_receipt_completed">تم تحديد التذكير كمكتمل.</string>
+    <string name="voice_receipt_family">أُرسل إلى العائلة · بانتظار التسليم</string>
+    <string name="voice_receipt_updated">تم تحديث التذكير.</string>
+    <string name="voice_receipt_moved">التذكيرات المنقولة · %1$d</string>
+    <string name="voice_receipt_saved">التذكيرات المحفوظة · %1$d</string>
+    <string name="voice_receipt_linked">تم ربط ملاحظة</string>
+    <string name="voice_receipt_more">تحتاج بعض التذكيرات إلى مزيد من التفاصيل.</string>
+    <string name="voice_receipt_failed">تعذّر حفظ بعض التغييرات.</string>
+    <string name="voice_receipt_upcoming">القادمة · %1$d</string>
+    <string name="voice_receipt_limit">يتم عرض أول 20 تذكيرًا.</string>
+    <string name="voice_receipt_declined">لم يتم نقل أي تذكير.</string>
+    <string name="voice_receipt_review">راجع المهام أو أضف التذكير يدويًا.</string>
+</resources>

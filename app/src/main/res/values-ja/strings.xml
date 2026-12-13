@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">ホーム</string>
+    <string name="nav_tasks">タスク</string>
+    <string name="nav_speak">話す</string>
+    <string name="nav_planner">予定表</string>
+    <string name="nav_events">イベント</string>
+    <string name="reminder_alerts">リマインダー通知</string>
+    <string name="done">完了</string>
+    <string name="snooze">スヌーズ</string>
+    <string name="view_notes">メモを見る</string>
+    <string name="snooze_ten">10分後に再通知</string>
+    <string name="reminder_due">リマインダーの時間です</string>
+    <string name="visual_reminders">サイレント通知</string>
+    <string name="spoken_reminders">音声リマインダー</string>
+    <string name="alarm_action_failed">リマインダーを更新できませんでした。</string>
+    <string name="personal_speech">リマインダーです。%1$s。</string>
+    <string name="personal_speech_named">%1$sさん、%2$s</string>
+    <string name="family_speech">家族からのリマインダーです。%1$s。</string>
+    <string name="family_speech_sender">%1$sさんからのリマインダーです。%2$s。</string>
+    <string name="family_speech_relation">%2$sの%1$sさんからのリマインダーです。%3$s。</string>
+    <string name="alarm_exact_saved">保存済み · 正確なアラームを設定しました</string>
+    <string name="alarm_not_exact">保存済み · 正確なアラームは未設定です。%1$s</string>
+    <string name="alarm_inexact">正確なアラームが許可されていないため、通知が遅れるか届かない場合があります。</string>
+    <string name="alarm_blocked">通知がオフです。</string>
+    <string name="alarm_failure">アラームを設定できません。時刻と設定を確認してください。</string>
+    <string name="open_settings">設定</string>
+    <string name="missed_reminders">見逃したリマインダー</string>
+    <string name="event_day_notifications">イベント当日の通知</string>
+    <string name="event_today">今日のイベント</string>
+</resources>

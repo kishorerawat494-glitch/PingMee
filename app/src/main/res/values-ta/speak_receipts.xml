@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">நினைவூட்டல் ரத்து செய்யப்பட்டது.</string>
+    <string name="voice_receipt_completed">நினைவூட்டல் முடிந்தது.</string>
+    <string name="voice_receipt_family">குடும்பத்திற்கு அனுப்பப்பட்டது · இன்னும் சென்றடையவில்லை</string>
+    <string name="voice_receipt_updated">நினைவூட்டல் புதுப்பிக்கப்பட்டது.</string>
+    <string name="voice_receipt_moved">மாற்றிய நினைவூட்டல்கள் · %1$d</string>
+    <string name="voice_receipt_saved">சேமித்த நினைவூட்டல்கள் · %1$d</string>
+    <string name="voice_receipt_linked">குறிப்பு இணைக்கப்பட்டது</string>
+    <string name="voice_receipt_more">சில நினைவூட்டல்களுக்கு மேலும் விவரம் தேவை.</string>
+    <string name="voice_receipt_failed">சில மாற்றங்களைச் சேமிக்க முடியவில்லை.</string>
+    <string name="voice_receipt_upcoming">வரவிருப்பவை · %1$d</string>
+    <string name="voice_receipt_limit">முதல் 20 நினைவூட்டல்கள் காட்டப்படுகின்றன.</string>
+    <string name="voice_receipt_declined">நினைவூட்டல்கள் நகர்த்தப்படவில்லை.</string>
+    <string name="voice_receipt_review">பணிகளைப் பார்க்கவும் அல்லது நீங்களே நினைவூட்டலைச் சேர்க்கவும்.</string>
+</resources>

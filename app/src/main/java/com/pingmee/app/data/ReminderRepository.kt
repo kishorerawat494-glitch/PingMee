@@ -1,0 +1,481 @@
+package com.pingmee.app.data
+
+import android.content.Context
+import androidx.room.withTransaction
+import com.pingmee.app.alarm.AlarmReceiver
+import com.pingmee.app.alarm.AlarmScheduleReceipt
+import com.pingmee.app.alarm.AlarmScheduler
+import com.pingmee.app.alarm.NotificationHelper
+import com.pingmee.app.alarm.TtsEngine
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+class ReminderRepository(
+    private val context: Context,
+    private val database: PingMeeDatabase,
+    private val prefs: UserPrefs,
+    private val scheduler: AlarmScheduler,
+) {
+    private val lock = Mutex()
+    private val dao = database.reminders()
+    private val notes = database.quickNotes()
+    private val eventNotices = context.getSharedPreferences("event_day_notices", Context.MODE_PRIVATE)
+    val activeOwner = prefs.settings.map { it.activeAuthId ?: GUEST_OWNER }.distinctUntilChanged()
+    fun reminders(owner: String) = dao.observeAll(owner)
+    fun pendingSync(owner: String) = dao.pendingSync(owner)
+
+    private suspend fun persist(item: Reminder, insert: Boolean = false, delete: Boolean = false,
+                                linkedNote: QuickNote? = null, enqueue: Boolean = true) {
+        database.withTransaction {
+            when {
+                delete -> dao.delete(item.id)
+                insert -> dao.insert(item)
+                else -> dao.update(item)
+            }
+            if (linkedNote != null) {
+                require(linkedNote.owner == item.owner && linkedNote.reminderId == item.id)
+                require(linkedNote.content.length in 1..500 && notes.find(linkedNote.id) == null)
+                notes.save(linkedNote)
+            }
+            if (item.owner != GUEST_OWNER) {
+                val state = dao.sync(item.owner, item.id) ?: PersonalSync(item.owner, item.id)
+                dao.track(state.copy(pending = true))
+            }
+        }
+        if (enqueue && item.owner != GUEST_OWNER) PersonalSyncWorker.enqueue(context, item.owner)
+    }
+
+    suspend fun hasActiveAlert(id: String, revision: Long): Boolean = lock.withLock {
+        current(id)?.let { it.revision == revision && it.notified && !it.done } == true
+    }
+
+    suspend fun create(reminder: Reminder, linkedNote: QuickNote? = null): AlarmScheduleReceipt = lock.withLock {
+        UUID.fromString(reminder.id)
+        require(reminder.owner == activeOwner.first())
+        val current = dao.find(reminder.id)
+        if (current != null) {
+            require(current.owner == reminder.owner)
+            return@withLock if (current.done || current.notified || current.missed) {
+                AlarmScheduleReceipt.BLOCKED
+            } else schedule(current)
+        }
+        require(reminder.title.isNotBlank() && reminder.title.length <= 120)
+        require(reminder.notes.length <= 1000)
+        require(reminder.dueAt > System.currentTimeMillis())
+        require(dao.sync(reminder.owner, reminder.id) == null)
+        persist(reminder, insert = true, linkedNote = linkedNote)
+        schedule(reminder)
+    }
+
+    suspend fun edit(updated: Reminder): AlarmScheduleReceipt? = lock.withLock {
+        val current = current(updated.id)?.takeIf { !it.done && it.revision == updated.revision && it.owner == updated.owner }
+            ?: return@withLock null
+        require(updated.title.isNotBlank() && updated.title.length <= 120)
+        require(updated.notes.length <= 1000)
+        require(updated.dueAt > System.currentTimeMillis())
+        val sameCategory = current.category == updated.category
+        val next = updated.copy(
+            revision = current.revision + 1, notified = false, missed = false,
+            eventCategory = current.eventCategory.takeIf { sameCategory },
+            advanceDays = if (sameCategory && current.anchorAt == updated.anchorAt) current.advanceDays else 0,
+            cloudAlarm = current.cloudAlarm?.copy(followupAt = 0, snoozedUntil = 0),
+        )
+        persist(next)
+        clear(current)
+        clearEventNotice(current)
+        schedule(next)
+    }
+
+    suspend fun fire(id: String, revision: Long): Unit = lock.withLock {
+        var reminder = current(id)?.takeIf {
+            !it.done && !it.missed && it.revision == revision
+        } ?: return@withLock
+        val now = System.currentTimeMillis()
+        if (reminder.notified) {
+            val nextDue = reminder.nextAfter(reminder.dueAt)
+            if (nextDue <= 0) return@withLock
+            if (now - nextDue >= ALERT_WINDOW_MS) {
+                restoreLocked(reminder.owner)
+                return@withLock
+            }
+            if (now < nextDue) {
+                rearmNotified(reminder, now)
+                return@withLock
+            }
+            val next = reminder.rollTo(nextDue)
+            persist(next)
+            clear(reminder)
+            reminder = next
+        }
+        if (now < reminder.dueAt) {
+            schedule(reminder)
+            return@withLock
+        }
+        if (now - reminder.dueAt >= ALERT_WINDOW_MS) {
+            restoreLocked(reminder.owner)
+            return@withLock
+        }
+        val settings = prefs.settings.first()
+        if (!NotificationHelper.show(context, reminder, notes.hasLinked(id), settings.privateOnLockScreen)) {
+            return@withLock
+        }
+        val delivered = reminder.copy(notified = true)
+        persist(delivered)
+        scheduleRepeat(delivered)
+        rearmNotified(delivered, now)
+        if (settings.spokenAlertsEnabled) TtsEngine.enqueue(context, reminder)
+    }
+
+    private fun scheduleRepeat(reminder: Reminder) {
+        scheduler.repeatAlert(AlarmReceiver.intent(context, reminder, AlarmReceiver.REPEAT_ALERT))
+    }
+
+    suspend fun repeatAlert(id: String, revision: Long): Unit = lock.withLock {
+        val reminder = current(id)?.takeIf {
+            it.revision == revision && it.notified && !it.done && !it.missed
+        } ?: return@withLock
+        val now = System.currentTimeMillis()
+        val successor = reminder.nextAfter(reminder.dueAt)
+        if (now < reminder.dueAt || (successor > 0 && now >= successor)) return@withLock
+        val settings = prefs.settings.first()
+        if (NotificationHelper.show(context, reminder, notes.hasLinked(id), settings.privateOnLockScreen)) {
+            scheduleRepeat(reminder)
+            if (settings.spokenAlertsEnabled) TtsEngine.enqueue(context, reminder)
+        }
+    }
+
+    suspend fun finish(id: String, revision: Long, snooze: Boolean) = lock.withLock {
+        val reminder = current(id)?.takeIf { !it.done && it.revision == revision } ?: return@withLock false
+        val now = System.currentTimeMillis()
+        val nextAt = when {
+            snooze -> now + 600_000L
+            else -> reminder.nextAfter(maxOf(reminder.dueAt, now))
+        }
+        val next = reminder.copy(
+            dueAt = if (nextAt > 0) nextAt else reminder.dueAt,
+            revision = reminder.revision + 1,
+            done = nextAt <= 0,
+            notified = false,
+            missed = false,
+        )
+        persist(next)
+        clear(reminder)
+        if (!next.done) schedule(next) else scheduleEventNotice(next)
+        true
+    }
+
+    suspend fun cancel(id: String, revision: Long): Boolean = lock.withLock {
+        val reminder = current(id)?.takeIf { it.revision == revision } ?: return@withLock false
+        persist(reminder, delete = true)
+        clear(reminder)
+        clearEventNotice(reminder)
+        eventNotices.edit().remove(reminder.id).apply()
+        true
+    }
+
+    suspend fun switchOwner(authId: String?, profileId: Long?, importIds: Set<String> = emptySet(), name: String? = null,
+                            noteIds: Set<String> = emptySet()): Unit = lock.withLock {
+        val previous = activeOwner.first()
+        val next = authId ?: GUEST_OWNER
+        if (previous == next) return@withLock
+        require((importIds.isEmpty() && noteIds.isEmpty()) || (previous == GUEST_OWNER && authId != null))
+        val priorAlerts = dao.active(previous)
+        fun copyId(id: String) = UUID.nameUUIDFromBytes("$next:$id".toByteArray(Charsets.UTF_8)).toString()
+        database.withTransaction {
+            for (id in importIds) {
+                val guest = dao.find(id)?.takeIf { it.owner == GUEST_OWNER } ?: continue
+                val target = copyId(id)
+                if (dao.find(target) == null && dao.sync(next, target) == null) {
+                    persist(guest.copy(id = target, owner = next, revision = 1, notified = false), insert = true, enqueue = false)
+                }
+            }
+            for (id in noteIds) {
+                val guest = notes.find(id)?.takeIf { it.owner == GUEST_OWNER } ?: continue
+                val link = guest.reminderId?.takeIf { it in importIds }?.let { copyId(it) }
+                    ?.takeIf { dao.find(it)?.owner == next }
+                notes.importCopy(guest.copy(id = copyId("note:$id"), owner = next, reminderId = link))
+            }
+        }
+        priorAlerts.forEach { clear(it) }
+        dao.occasions(previous).forEach(::clearEventNotice)
+        NotificationHelper.dismiss(context, "missed")
+        prefs.setActiveProfile(profileId, authId, name)
+        if (authId != null) PersonalSyncWorker.enqueue(context, authId)
+        restoreLocked(next)
+    }
+
+    suspend fun eraseDeletedOwner(owner: String) = lock.withLock {
+        require(UUID.fromString(owner).toString() == owner)
+        dao.active(owner).forEach { clear(it) }
+        dao.occasions(owner).forEach {
+            clearEventNotice(it)
+            eventNotices.edit().remove(it.id).apply()
+        }
+        database.withTransaction {
+            notes.deleteOwner(owner)
+            dao.deleteOwner(owner)
+            dao.clearSync(owner)
+        }
+        if (activeOwner.first() == owner) {
+            NotificationHelper.dismiss(context, "missed")
+            prefs.setActiveProfile(null, null)
+            restoreLocked(GUEST_OWNER)
+        }
+    }
+
+    suspend fun restore(expectedOwner: String, additionalMissed: Int): Boolean = lock.withLock {
+        if (activeOwner.first() != expectedOwner) return@withLock false
+        restoreLocked(expectedOwner, additionalMissed)
+    }
+
+    internal suspend fun outbound(owner: String, after: String): List<PersonalSync> = lock.withLock {
+        if (owner != activeOwner.first() || owner == GUEST_OWNER) return@withLock emptyList()
+        database.withTransaction {
+            dao.outbound(owner, after).map { state ->
+                if (state.mutationId != null) return@map state
+                val item = dao.find(state.reminderId)
+                check(item == null || item.owner == owner)
+                if (item == null && state.cloudRevision == 0L) {
+                    // Created and deleted offline, before any request could leave the phone.
+                    state.copy(pending = false).also { dao.track(it) }
+                } else {
+                    state.copy(mutationId = UUID.randomUUID().toString(), sent = item).also { dao.track(it) }
+                }
+            }
+        }
+    }
+
+    // Only discard the submitted image on a definitive validation failure, never on timeout.
+    internal suspend fun reject(change: PersonalSync) = lock.withLock {
+        if (activeOwner.first() == change.owner && dao.sync(change.owner, change.reminderId) == change) {
+            dao.track(change.copy(mutationId = null, sent = null))
+        }
+    }
+
+    internal suspend fun acknowledge(change: PersonalSync, revision: Long) = lock.withLock {
+        if (activeOwner.first() != change.owner) return@withLock
+        database.withTransaction {
+            val state = dao.sync(change.owner, change.reminderId) ?: return@withTransaction
+            if (state.mutationId != change.mutationId) return@withTransaction
+            val edited = dao.find(change.reminderId) != change.sent
+            dao.track(PersonalSync(change.owner, change.reminderId, revision, pending = edited))
+        }
+    }
+
+    internal suspend fun mergeSnapshot(owner: String, records: List<PersonalTaskRecord>, conflicts: Set<String>) =
+        lock.withLock {
+            if (activeOwner.first() != owner || owner == GUEST_OWNER) return@withLock
+            val language = prefs.settings.first().languageTag
+            val replaced = mutableListOf<Reminder>()
+            val restored = mutableListOf<Reminder>()
+            database.withTransaction {
+                for (record in records) {
+                    val state = dao.sync(owner, record.id) ?: PersonalSync(owner, record.id)
+                    if (record.revision <= state.cloudRevision) continue
+                    val old = dao.find(record.id)
+                    check(old == null || old.owner == owner)
+                    var next = record.task?.toLocal(owner, record.id, (old?.revision ?: 0) + 1, language)
+                    if (next != null && next.eventCategory != null && old != null &&
+                        next.category == old.category && next.title == old.title && next.announcementText.isBlank()) {
+                        next = next.copy(announcementText = old.announcementText, languageTag = old.languageTag)
+                    }
+                    if (state.pending) {
+                        // An in-flight write may already be visible. Its idempotent receipt decides.
+                        if (state.mutationId == null || record.id in conflicts) {
+                            dao.track(state.copy(
+                                mutationId = null, sent = null, conflictRevision = record.revision, remote = next,
+                            ))
+                        }
+                        continue
+                    }
+                    // A cloud-only revision change must not cancel an unanswered local alert.
+                    if (sameActiveAlert(old, next)) {
+                        dao.track(PersonalSync(owner, record.id, record.revision))
+                        continue
+                    }
+                    if (old != null) replaced.add(old)
+                    when {
+                        next == null -> if (old != null) dao.delete(record.id)
+                        old == null -> dao.insert(next)
+                        else -> dao.update(next)
+                    }
+                    if (next != null) restored.add(next)
+                    dao.track(PersonalSync(owner, record.id, record.revision))
+                }
+            }
+            replaced.forEach(::clear)
+            replaced.forEach(::clearEventNotice)
+            restored.forEach(::scheduleEventNotice)
+            val now = System.currentTimeMillis()
+            val missedRecurring = restored.count { it.notified && !it.done && !it.missed && rearmNotified(it, now) }
+            val pending = restored.filter { !it.done && !it.missed && !it.notified }
+            if (missedRecurring > 0 || pending.any { it.dueAt <= now }) restoreLocked(owner, missedRecurring)
+            else pending.forEach { schedule(it) }
+        }
+
+    private fun sameActiveAlert(local: Reminder?, remote: Reminder?): Boolean =
+        local != null && local.notified && !local.done && !local.missed && remote?.copy(revision = local.revision) == local
+
+    suspend fun resolveConflict(conflict: PersonalSync, local: Reminder?, useCloud: Boolean) = lock.withLock {
+        val owner = conflict.owner
+        val id = conflict.reminderId
+        val revision = requireNotNull(conflict.conflictRevision)
+        check(activeOwner.first() == owner && owner != GUEST_OWNER)
+        check(dao.sync(owner, id) == conflict && dao.find(id) == local)
+        check(local == null || local.owner == owner)
+        val next = conflict.remote?.copy(revision = (local?.revision ?: 0) + 1)
+        val replaceLocal = useCloud && !sameActiveAlert(local, next)
+        val copy = if (!useCloud && next == null && local != null) {
+            local.copy(id = UUID.randomUUID().toString(), revision = 1)
+        } else null
+        database.withTransaction {
+            if (copy != null) {
+                dao.insert(copy)
+                notes.relink(owner, id, copy.id)
+                dao.delete(id)
+                dao.track(PersonalSync(owner, copy.id, pending = true))
+            }
+            if (replaceLocal) {
+                when {
+                    next == null -> dao.delete(id)
+                    local == null -> dao.insert(next)
+                    else -> dao.update(next)
+                }
+            }
+            dao.track(PersonalSync(owner, id, revision, pending = !useCloud && next != null))
+        }
+        if (replaceLocal || copy != null) {
+            local?.let {
+                clear(it)
+                clearEventNotice(it)
+            }
+            restoreLocked(owner)
+        }
+        if (!useCloud) PersonalSyncWorker.enqueue(context, owner)
+    }
+
+    private suspend fun current(id: String): Reminder? {
+        val owner = activeOwner.first()
+        return dao.find(id)?.takeIf { it.owner == owner }
+    }
+
+    private suspend fun restoreLocked(owner: String, additionalMissed: Int = 0): Boolean {
+        val now = System.currentTimeMillis()
+        dao.occasions(owner).forEach(::scheduleEventNotice)
+        val missedRecurring = dao.notifiedRecurring(owner).count { rearmNotified(it, now) }
+        val (missed, future) = dao.pending(owner).partition { it.dueAt <= now }
+        future.forEach { schedule(it) }
+        val count = missed.size + missedRecurring + additionalMissed
+        if (count == 0) return false
+        val shown = NotificationHelper.showMissed(context, count)
+        missed.forEach { reminder ->
+            val nextDue = reminder.nextAfter(now)
+            clear(reminder)
+            if (nextDue > 0) {
+                val next = reminder.rollTo(nextDue)
+                persist(next, enqueue = false)
+                schedule(next)
+            } else {
+                persist(reminder.copy(missed = true), enqueue = false)
+            }
+        }
+        if (missed.isNotEmpty() && owner != GUEST_OWNER) PersonalSyncWorker.enqueue(context, owner)
+        return shown
+    }
+
+    private fun Reminder.nextAfter(now: Long) = if (advanceDays > 0 && repeatRule == "Yearly") {
+        WallClockCalculator.eventAlert(anchorAt, advanceDays, zone, now, annual = true)
+    } else WallClockCalculator.next(anchorAt, repeatRule, zone, now)
+
+    private fun Reminder.rollTo(nextDue: Long) = copy(
+        dueAt = nextDue, revision = revision + 1, notified = false,
+        cloudAlarm = cloudAlarm?.copy(followupAt = 0, snoozedUntil = 0),
+    )
+
+    // Keep Done and Snooze valid until the next occurrence actually takes over.
+    private suspend fun rearmNotified(reminder: Reminder, now: Long): Boolean {
+        val nextDue = reminder.nextAfter(reminder.dueAt)
+        if (nextDue <= 0) return false
+        if (now - nextDue >= ALERT_WINDOW_MS) {
+            val next = reminder.rollTo(reminder.nextAfter(now))
+            persist(next)
+            clear(reminder)
+            schedule(next)
+            return true
+        }
+        scheduler.schedule(
+            maxOf(nextDue, now + 1_000),
+            AlarmReceiver.intent(context, reminder, AlarmReceiver.FIRE),
+            NotificationHelper.allowed(context),
+        )
+        return false
+    }
+
+    private fun schedule(reminder: Reminder): AlarmScheduleReceipt {
+        scheduleEventNotice(reminder)
+        return scheduler.schedule(
+            reminder.dueAt,
+            AlarmReceiver.intent(context, reminder, AlarmReceiver.FIRE),
+            NotificationHelper.allowed(context),
+        )
+    }
+
+    suspend fun fireEventDay(id: String): Unit = lock.withLock {
+        val reminder = current(id)?.takeIf { it.keepsEventNotice() }
+            ?: return@withLock
+        val now = Instant.now()
+        val zone = ZoneId.of(reminder.zone)
+        val local = now.atZone(zone)
+        val date = nextEventNotice(reminder, zone, local.toLocalDate())
+        if (date != null && date == local.toLocalDate() && now.toEpochMilli() >= eventNoticeAt(date, zone)) {
+            val settings = prefs.settings.first()
+            if (NotificationHelper.showEventDay(context, reminder, settings.languageTag, settings.privateOnLockScreen)) {
+                eventNotices.edit().putLong(reminder.id, date.toEpochDay()).apply()
+            } else return@withLock
+        }
+        scheduleEventNotice(reminder)
+    }
+
+    private fun scheduleEventNotice(reminder: Reminder) {
+        if (!reminder.keepsEventNotice()) return
+        val now = Instant.now()
+        val zone = ZoneId.of(reminder.zone)
+        val date = nextEventNotice(reminder, zone, now.atZone(zone).toLocalDate()) ?: return
+        scheduler.schedule(
+            maxOf(eventNoticeAt(date, zone), now.toEpochMilli() + 1_000),
+            AlarmReceiver.eventDayIntent(context, reminder.id),
+            NotificationHelper.eventDayAllowed(context),
+        )
+    }
+
+    // Completing the regular one-time alert does not remove the calendar event.
+    private fun Reminder.keepsEventNotice() = isOccasion() && (!done || repeatRule == "Once")
+
+    private fun nextEventNotice(reminder: Reminder, zone: ZoneId, today: LocalDate): LocalDate? {
+        val earliest = if (eventNotices.getLong(reminder.id, Long.MIN_VALUE) == today.toEpochDay()) today.plusDays(1) else today
+        return WallClockCalculator.eventDateOnOrAfter(reminder.anchorAt, reminder.repeatRule, zone, earliest)
+    }
+
+    private fun eventNoticeAt(date: LocalDate, zone: ZoneId): Long =
+        date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+
+    private fun clearEventNotice(reminder: Reminder) {
+        if (!reminder.isOccasion()) return
+        scheduler.cancel(AlarmReceiver.eventDayIntent(context, reminder.id))
+        NotificationHelper.dismiss(context, "event-day:${reminder.id}")
+    }
+
+    private fun clear(reminder: Reminder) {
+        scheduler.cancel(AlarmReceiver.intent(context, reminder, AlarmReceiver.REPEAT_ALERT))
+        scheduler.cancel(AlarmReceiver.intent(context, reminder, AlarmReceiver.FIRE))
+        NotificationHelper.dismiss(context, reminder.id)
+        TtsEngine.cancel(reminder.id, reminder.revision)
+    }
+}

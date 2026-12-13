@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">முகப்பு</string>
+    <string name="nav_tasks">பணிகள்</string>
+    <string name="nav_speak">பேசு</string>
+    <string name="nav_planner">திட்டம்</string>
+    <string name="nav_events">நிகழ்வுகள்</string>
+    <string name="reminder_alerts">நினைவூட்டல் அறிவிப்புகள்</string>
+    <string name="done">முடிந்தது</string>
+    <string name="snooze">ஒத்திவை</string>
+    <string name="view_notes">குறிப்புகளைப் பார்</string>
+    <string name="snooze_ten">10 நிமிடங்கள் ஒத்திவை</string>
+    <string name="reminder_due">நினைவூட்டல் நேரம்</string>
+    <string name="visual_reminders">ஒலியற்ற அறிவிப்புகள்</string>
+    <string name="spoken_reminders">குரல் நினைவூட்டல்கள்</string>
+    <string name="alarm_action_failed">நினைவூட்டலைப் புதுப்பிக்க முடியவில்லை.</string>
+    <string name="personal_speech">உங்கள் நினைவூட்டல். %1$s.</string>
+    <string name="personal_speech_named">%1$s, %2$s</string>
+    <string name="family_speech">குடும்ப நினைவூட்டல். %1$s.</string>
+    <string name="family_speech_sender">%1$s அனுப்பிய நினைவூட்டல். %2$s.</string>
+    <string name="family_speech_relation">உங்கள் %2$s %1$s அனுப்பிய நினைவூட்டல். %3$s.</string>
+    <string name="alarm_exact_saved">சேமிக்கப்பட்டது · துல்லிய அலாரம் அமைக்கப்பட்டது</string>
+    <string name="alarm_not_exact">சேமிக்கப்பட்டது · துல்லிய அலாரம் அமைக்கப்படவில்லை. %1$s</string>
+    <string name="alarm_inexact">துல்லிய அலாரத்திற்கு அனுமதி இல்லை. அறிவிப்பு தாமதமாகலாம் அல்லது வராமல் போகலாம்.</string>
+    <string name="alarm_blocked">அறிவிப்புகள் முடக்கப்பட்டுள்ளன.</string>
+    <string name="alarm_failure">அலாரத்தை அமைக்க முடியவில்லை. நேரத்தையும் அமைப்புகளையும் சரிபார்க்கவும்.</string>
+    <string name="open_settings">அமைப்புகள்</string>
+    <string name="missed_reminders">தவறிய நினைவூட்டல்கள்</string>
+    <string name="event_day_notifications">நிகழ்வு நாள் அறிவிப்புகள்</string>
+    <string name="event_today">இன்றைய நிகழ்வு</string>
+</resources>

@@ -1,0 +1,330 @@
+package com.pingmee.app.ui.auth
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import android.os.PowerManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.pingmee.app.R
+import java.util.Locale
+
+enum class SetupAccess { AVAILABLE, REQUEST, SETTINGS }
+
+val OnboardingLanguageTags: List<String> = listOf(
+    "en", "hi-IN", "ta-IN", "es", "fr", "ar", "ja", "ko", "ru", "de", "it", "pt", "id",
+)
+
+@Composable
+fun OnboardingScreen(
+    languageTag: String,
+    notificationAccess: SetupAccess,
+    onLanguageChange: (String) -> Unit,
+    onEnableNotifications: () -> Unit,
+    onExactAlarms: () -> Unit,
+    onFullScreen: () -> Unit,
+    onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    BackHandler(enabled = step > 0) { step-- }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(key(step) { rememberScrollState() })
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) page@{
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painterResource(R.drawable.pingmee_auth_mark),
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Text(
+                        stringResource(R.string.app_name),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontFamily = FontFamily.Serif,
+                    )
+                    if (step > 0) TextButton(onClick = onContinue) { Text(stringResource(R.string.tour_skip)) }
+                }
+                if (step > 0) {
+                    TourSlide(step - 1)
+                    return@page
+                }
+                Text(stringResource(R.string.tour_setup), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
+                Text(
+                    stringResource(R.string.tour_setup_hint),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val health = rememberAlarmHealth()
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        SetupRow(
+                            stringResource(R.string.tour_notifications),
+                            stringResource(R.string.tour_notifications_hint),
+                            notificationAccess, stringResource(R.string.tour_allow), onEnableNotifications,
+                        )
+                        HorizontalDivider()
+                        SetupRow(stringResource(R.string.tour_exact), stringResource(R.string.tour_exact_hint),
+                            health.exact.asSetupAccess(), stringResource(R.string.tour_configure), onExactAlarms)
+                        HorizontalDivider()
+                        SetupRow(stringResource(R.string.tour_fullscreen), stringResource(R.string.tour_fullscreen_hint),
+                            health.fullScreen.asSetupAccess(), stringResource(R.string.tour_configure), onFullScreen)
+                    }
+                }
+                Text(stringResource(R.string.tour_mic),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                ReminderLanguagePicker(languageTag, onLanguageChange)
+            }
+
+            Surface(tonalElevation = 1.dp) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (step > 0) OutlinedButton(onClick = { step-- }) { Text(stringResource(R.string.tour_back)) }
+                        Button(onClick = { if (step == 3) onContinue() else step++ }, modifier = Modifier.weight(1f)) {
+                            Text(if (step == 3) stringResource(R.string.tour_start) else stringResource(R.string.tour_continue))
+                        }
+                    }
+                    if (step == 0) TextButton(onClick = { step = 1 }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.tour_later)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TourSlide(index: Int) {
+    val title = listOf(stringResource(R.string.tour_say), stringResource(R.string.tour_plan), stringResource(R.string.tour_share))[index]
+    val description = listOf(
+        stringResource(R.string.tour_say_hint),
+        stringResource(R.string.tour_plan_hint),
+        stringResource(R.string.tour_share_hint),
+    )[index]
+    val example = listOf(stringResource(R.string.tour_medicine), stringResource(R.string.tour_friday), stringResource(R.string.tour_vitamins))[index]
+    val detail = listOf(stringResource(R.string.tour_evening), stringResource(R.string.tour_agenda), stringResource(R.string.tour_father))[index]
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(stringResource(R.string.tour_example), style = MaterialTheme.typography.labelLarge)
+            Text(example, style = MaterialTheme.typography.headlineSmall)
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+                Text(detail, Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(3) {
+            Box(Modifier.width(if (it == index) 24.dp else 8.dp).height(8.dp)
+                .background(if (it == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+        }
+        Text(stringResource(R.string.tour_step, index + 1), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium)
+    }
+    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
+    Text(description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+fun ReminderLanguagePicker(
+    languageTag: String,
+    onLanguageChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.tour_language), style = MaterialTheme.typography.titleMedium)
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(languageName(languageTag))
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                OnboardingLanguageTags.forEach { tag ->
+                    DropdownMenuItem(
+                        text = { Text(languageName(tag)) },
+                        onClick = {
+                            expanded = false
+                            onLanguageChange(tag)
+                        },
+                    )
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.tour_language_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun rememberAlarmHealth(): AlarmHealth {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var health by remember(context) { mutableStateOf(readAlarmHealth(context)) }
+    DisposableEffect(context, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) health = readAlarmHealth(context)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return health
+}
+
+@Composable
+fun AlarmHealthCard(
+    onExactAlarms: () -> Unit,
+    onFullScreen: () -> Unit,
+    onBatterySettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val health = rememberAlarmHealth()
+    Card(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                stringResource(R.string.tour_reliability),
+                Modifier.semantics { heading() }.padding(bottom = 4.dp),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            SetupRow(
+                stringResource(R.string.tour_exact),
+                if (health.exact) stringResource(R.string.tour_exact_on)
+                else stringResource(R.string.tour_exact_off),
+                health.exact.asSetupAccess(), stringResource(R.string.tour_allow), onExactAlarms,
+            )
+            HorizontalDivider()
+            SetupRow(
+                stringResource(R.string.tour_fullscreen),
+                if (health.fullScreen) stringResource(R.string.tour_full_on)
+                else stringResource(R.string.tour_full_off),
+                health.fullScreen.asSetupAccess(), stringResource(R.string.tour_allow), onFullScreen,
+            )
+            HorizontalDivider()
+            SetupRow(
+                stringResource(R.string.tour_background),
+                if (health.batteryUnrestricted) stringResource(R.string.tour_battery_off)
+                else stringResource(R.string.tour_battery_on),
+                health.batteryUnrestricted.asSetupAccess(), stringResource(R.string.tour_allow), onBatterySettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetupRow(
+    title: String,
+    description: String,
+    access: SetupAccess,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        when (access) {
+            SetupAccess.AVAILABLE -> Text(
+                stringResource(R.string.tour_allowed),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            SetupAccess.REQUEST, SetupAccess.SETTINGS -> {
+                val label = if (access == SetupAccess.SETTINGS) stringResource(R.string.tour_settings) else actionLabel
+                val action = stringResource(R.string.tour_action, label, title)
+                TextButton(
+                    onClick = onAction,
+                    modifier = Modifier.widthIn(max = 144.dp).semantics { contentDescription = action },
+                ) { Text(label) }
+            }
+        }
+    }
+}
+
+private fun Boolean.asSetupAccess() = if (this) SetupAccess.AVAILABLE else SetupAccess.SETTINGS
+
+private fun languageName(tag: String): String {
+    val locale = Locale.forLanguageTag(tag)
+    return locale.getDisplayLanguage(locale).replaceFirstChar {
+        if (it.isLowerCase()) it.titlecase(locale) else it.toString()
+    }.ifBlank { "English" }
+}
+
+private data class AlarmHealth(
+    val exact: Boolean,
+    val fullScreen: Boolean,
+    val batteryUnrestricted: Boolean,
+)
+
+private fun readAlarmHealth(context: Context) = AlarmHealth(
+    exact = Build.VERSION.SDK_INT < 31 ||
+        context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true,
+    fullScreen = Build.VERSION.SDK_INT < 34 ||
+        context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true,
+    batteryUnrestricted = context.getSystemService(PowerManager::class.java)
+        ?.isIgnoringBatteryOptimizations(context.packageName) == true,
+)

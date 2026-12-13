@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">Accueil</string>
+    <string name="nav_tasks">Tâches</string>
+    <string name="nav_speak">Parler</string>
+    <string name="nav_planner">Agenda</string>
+    <string name="nav_events">Événements</string>
+    <string name="reminder_alerts">Alertes de rappel</string>
+    <string name="done">Terminé</string>
+    <string name="snooze">Reporter</string>
+    <string name="view_notes">Voir les notes</string>
+    <string name="snooze_ten">Reporter de 10 minutes</string>
+    <string name="reminder_due">Rappel en cours</string>
+    <string name="visual_reminders">Alertes silencieuses</string>
+    <string name="spoken_reminders">Rappels vocaux</string>
+    <string name="alarm_action_failed">Échec de la mise à jour du rappel.</string>
+    <string name="personal_speech">Votre rappel. %1$s.</string>
+    <string name="personal_speech_named">%1$s, %2$s</string>
+    <string name="family_speech">Rappel familial. %1$s.</string>
+    <string name="family_speech_sender">Rappel de %1$s. %2$s.</string>
+    <string name="family_speech_relation">Rappel de %1$s, votre %2$s. %3$s.</string>
+    <string name="alarm_exact_saved">Enregistré · Alarme exacte programmée</string>
+    <string name="alarm_not_exact">Enregistré · Alarme exacte non programmée. %1$s</string>
+    <string name="alarm_inexact">Accès aux alarmes exactes désactivé. L’alerte peut être tardive ou manquée.</string>
+    <string name="alarm_blocked">Les notifications sont désactivées.</string>
+    <string name="alarm_failure">Impossible de programmer l’alarme. Vérifiez l’heure et les paramètres.</string>
+    <string name="open_settings">Réglages</string>
+    <string name="missed_reminders">Rappels manqués</string>
+    <string name="event_day_notifications">Notifications le jour de l’événement</string>
+    <string name="event_today">Événement du jour</string>
+</resources>

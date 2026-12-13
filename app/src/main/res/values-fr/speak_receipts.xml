@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">Rappel annulé.</string>
+    <string name="voice_receipt_completed">Rappel terminé.</string>
+    <string name="voice_receipt_family">Envoyé à la famille · En attente de livraison</string>
+    <string name="voice_receipt_updated">Rappel mis à jour.</string>
+    <string name="voice_receipt_moved">Rappels déplacés · %1$d</string>
+    <string name="voice_receipt_saved">Rappels enregistrés · %1$d</string>
+    <string name="voice_receipt_linked">Note associée</string>
+    <string name="voice_receipt_more">Certains rappels nécessitent des précisions.</string>
+    <string name="voice_receipt_failed">Certains changements n’ont pas été enregistrés.</string>
+    <string name="voice_receipt_upcoming">À venir · %1$d</string>
+    <string name="voice_receipt_limit">Affichage des 20 premiers rappels.</string>
+    <string name="voice_receipt_declined">Aucun rappel déplacé.</string>
+    <string name="voice_receipt_review">Vérifiez les tâches ou ajoutez le rappel manuellement.</string>
+</resources>

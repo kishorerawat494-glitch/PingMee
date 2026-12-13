@@ -1,0 +1,105 @@
+package com.pingmee.app.ui.utilities
+
+import java.math.BigDecimal
+import java.math.MathContext
+import kotlin.math.abs
+
+internal val converterUnits = linkedMapOf(
+    "Length" to mapOf("mm" to 0.001, "cm" to 0.01, "m" to 1.0, "km" to 1000.0,
+        "in" to 0.0254, "ft" to 0.3048, "yd" to 0.9144, "mi" to 1609.344),
+    "Area" to mapOf("cm²" to 0.0001, "m²" to 1.0, "km²" to 1e6, "ft²" to 0.09290304,
+        "yd²" to 0.83612736, "acre" to 4046.8564224, "ha" to 10000.0),
+    "Volume" to mapOf("mL" to 0.001, "L" to 1.0, "m³" to 1000.0, "US gal" to 3.785411784,
+        "US fl oz" to 0.0295735295625),
+    "Mass" to mapOf("mg" to 1e-6, "g" to 0.001, "kg" to 1.0, "t" to 1000.0,
+        "oz" to 0.028349523125, "lb" to 0.45359237),
+    "Temperature" to mapOf("°C" to 1.0, "°F" to 1.0, "K" to 1.0),
+    "Speed" to mapOf("m/s" to 1.0, "km/h" to 1 / 3.6, "mph" to 0.44704, "knot" to 1.852 / 3.6),
+    "Time" to mapOf("s" to 1.0, "min" to 60.0, "h" to 3600.0, "day" to 86400.0, "week" to 604800.0),
+    "Data" to mapOf("B" to 1.0, "KB" to 1e3, "MB" to 1e6, "GB" to 1e9, "TB" to 1e12,
+        "KiB" to 1024.0, "MiB" to 1048576.0, "GiB" to 1073741824.0),
+)
+
+internal fun convertUnit(amount: Double, category: String, from: String, to: String): Double {
+    val units = converterUnits[category] ?: return Double.NaN
+    if (!amount.isFinite() || from !in units || to !in units) return Double.NaN
+    if (category != "Temperature") {
+        return if (amount < 0) Double.NaN else amount * (units.getValue(from) / units.getValue(to))
+    }
+    val kelvin = when (from) {
+        "°F" -> (amount - 32) * 5 / 9 + 273.15
+        "°C" -> amount + 273.15
+        else -> amount
+    }
+    if (kelvin < -1e-9) return Double.NaN
+    val celsius = kelvin.coerceAtLeast(0.0) - 273.15
+    return when (to) {
+        "°F" -> celsius * 9 / 5 + 32
+        "°C" -> celsius
+        else -> kelvin.coerceAtLeast(0.0)
+    }
+}
+
+internal fun displayNumber(value: Double): String {
+    if (!value.isFinite()) return "Error"
+    val rounded = BigDecimal.valueOf(value).round(MathContext(12)).stripTrailingZeros()
+    return if (abs(value) in 0.000001..999999999999.0) rounded.toPlainString() else rounded.toString()
+}
+
+internal data class Calculation(
+    val display: String = "0",
+    val expression: String = "",
+    val left: Double? = null,
+    val operator: String = "",
+    val right: Double? = null,
+    val fresh: Boolean = true,
+) {
+    fun press(key: String): Calculation {
+        if (key == "AC") return Calculation()
+        val digit = key.length == 1 && (key[0].isDigit() || key == ".")
+        val number = display.toDoubleOrNull() ?: return if (digit) Calculation().press(key) else Calculation()
+        if (digit) {
+            if (fresh) {
+                val initial = if (left == null) Calculation() else this
+                return initial.copy(display = if (key == ".") "0." else key, fresh = false)
+            }
+            if ('E' in display || (key == "." && '.' in display) || display.length >= 15) return this
+            val prefix = if (display == "0" && key != ".") "" else display
+            return copy(display = prefix + key)
+        }
+        if (key == "DEL") {
+            if (fresh || 'E' in display) return this
+            return copy(display = display.dropLast(1).takeIf { it.toDoubleOrNull() != null } ?: "0")
+        }
+        if (key == "±" || key == "%") {
+            val value = displayNumber(if (key == "±") -number else number / 100)
+            return (if (left == null) Calculation() else this).copy(display = value, fresh = false)
+        }
+        val a = left ?: number
+        val b = right ?: number
+        val result = when (operator) {
+            "+" -> a + b
+            "−" -> a - b
+            "×" -> a * b
+            "÷" -> if (b == 0.0) Double.NaN else a / b
+            else -> number
+        }
+        if (key == "=") {
+            if (operator.isEmpty()) return this
+            return Calculation(displayNumber(result), "${displayNumber(a)} $operator ${displayNumber(b)} =", operator = operator, right = b)
+        }
+        val base = if (left != null && !fresh) result else a
+        if (!base.isFinite()) return Calculation("Error")
+        return Calculation(displayNumber(base), "${displayNumber(base)} $key", base, key)
+    }
+}
+
+// Repeated labels match in occurrence order, so moving one item never checks a different item.
+internal fun reorderedChecks(previous: String, checked: Set<Int>, content: String): String {
+    val positions = mutableMapOf<String, ArrayDeque<Int>>()
+    previous.lines().forEachIndexed { index, text -> positions.getOrPut(text.trim()) { ArrayDeque() }.addLast(index) }
+    return content.lines().mapIndexedNotNull { index, line ->
+        val oldIndex = positions[line.trim()]?.removeFirstOrNull()
+        index.takeIf { oldIndex != null && oldIndex in checked }
+    }.joinToString(",")
+}

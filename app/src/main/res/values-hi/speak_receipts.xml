@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">रिमाइंडर रद्द हुआ।</string>
+    <string name="voice_receipt_completed">रिमाइंडर पूरा हुआ।</string>
+    <string name="voice_receipt_family">परिवार को भेजा गया · डिलीवरी बाकी है</string>
+    <string name="voice_receipt_updated">रिमाइंडर बदला गया।</string>
+    <string name="voice_receipt_moved">बदले गए रिमाइंडर · %1$d</string>
+    <string name="voice_receipt_saved">सेव किए गए रिमाइंडर · %1$d</string>
+    <string name="voice_receipt_linked">नोट जोड़ा गया</string>
+    <string name="voice_receipt_more">कुछ रिमाइंडर की और जानकारी चाहिए।</string>
+    <string name="voice_receipt_failed">कुछ बदलाव सेव नहीं हुए।</string>
+    <string name="voice_receipt_upcoming">आने वाले · %1$d</string>
+    <string name="voice_receipt_limit">पहले 20 रिमाइंडर दिख रहे हैं।</string>
+    <string name="voice_receipt_declined">कोई रिमाइंडर नहीं बदला।</string>
+    <string name="voice_receipt_review">काम देखें या खुद रिमाइंडर जोड़ें।</string>
+</resources>

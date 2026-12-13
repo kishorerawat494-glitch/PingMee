@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">リマインダーをキャンセルしました。</string>
+    <string name="voice_receipt_completed">リマインダーを完了しました。</string>
+    <string name="voice_receipt_family">家族に送信済み · 配信待ち</string>
+    <string name="voice_receipt_updated">リマインダーを更新しました。</string>
+    <string name="voice_receipt_moved">移動したリマインダー · %1$d</string>
+    <string name="voice_receipt_saved">保存したリマインダー · %1$d</string>
+    <string name="voice_receipt_linked">メモをリンクしました</string>
+    <string name="voice_receipt_more">一部のリマインダーに詳細が必要です。</string>
+    <string name="voice_receipt_failed">一部の変更を保存できませんでした。</string>
+    <string name="voice_receipt_upcoming">今後の予定 · %1$d</string>
+    <string name="voice_receipt_limit">最初の20件を表示しています。</string>
+    <string name="voice_receipt_declined">移動したリマインダーはありません。</string>
+    <string name="voice_receipt_review">タスクを確認するか、手動でリマインダーを追加してください。</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">Promemoria annullato.</string>
+    <string name="voice_receipt_completed">Promemoria completato.</string>
+    <string name="voice_receipt_family">Inviato alla famiglia · Consegna in attesa</string>
+    <string name="voice_receipt_updated">Promemoria aggiornato.</string>
+    <string name="voice_receipt_moved">Promemoria spostati · %1$d</string>
+    <string name="voice_receipt_saved">Promemoria salvati · %1$d</string>
+    <string name="voice_receipt_linked">Nota collegata</string>
+    <string name="voice_receipt_more">Servono più dettagli per alcuni promemoria.</string>
+    <string name="voice_receipt_failed">Alcune modifiche non sono state salvate.</string>
+    <string name="voice_receipt_upcoming">In programma · %1$d</string>
+    <string name="voice_receipt_limit">Sono mostrati i primi 20 promemoria.</string>
+    <string name="voice_receipt_declined">Nessun promemoria spostato.</string>
+    <string name="voice_receipt_review">Controlla le attività o aggiungi il promemoria manualmente.</string>
+</resources>

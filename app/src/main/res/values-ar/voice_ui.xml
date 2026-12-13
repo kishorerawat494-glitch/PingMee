@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">تأكيد تغييرات التذكيرات</string>
+    <string name="voice_confirm">تأكيد</string>
+    <string name="voice_cancel">إلغاء</string>
+    <string name="voice_unavailable">الإدخال الصوتي غير متاح. يمكنك كتابة تذكير.</string>
+    <string name="voice_denied">اسمح باستخدام الميكروفون في الإعدادات للتحدث.</string>
+    <string name="voice_permission">اسمح باستخدام الميكروفون لإملاء تذكير.</string>
+    <string name="voice_slow">توقف التسجيل بسبب بطء الاتصال. حاول مرة أخرى.</string>
+    <string name="voice_mic_error">تعذر تشغيل الميكروفون. تحقق من الأذونات وحاول مرة أخرى.</string>
+    <string name="voice_offline">تعذر الاتصال. تحقق من اتصالك أو اكتب تذكيرًا.</string>
+    <string name="voice_listening">أستمع إليك</string>
+    <string name="voice_connecting">أستمع إليك · جارٍ الاتصال</string>
+    <string name="voice_starting">جارٍ تشغيل الميكروفون</string>
+    <string name="voice_prompt">قل ما تريد أن تتذكره ومتى.</string>
+    <string name="voice_stop">إيقاف الاستماع</string>
+    <string name="voice_retry">إعادة المحاولة</string>
+    <string name="voice_start">بدء التحدث</string>
+    <string name="voice_type">الكتابة بدلًا من التحدث</string>
+</resources>

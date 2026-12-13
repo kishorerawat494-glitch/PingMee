@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">Confirm reminder changes</string>
+    <string name="voice_confirm">Confirm</string>
+    <string name="voice_cancel">Cancel</string>
+    <string name="voice_unavailable">Speak is unavailable. You can still type a reminder.</string>
+    <string name="voice_denied">Allow microphone access in Settings to use Speak.</string>
+    <string name="voice_permission">Allow microphone access to say a reminder.</string>
+    <string name="voice_slow">Recording stopped because the connection was too slow. Try again.</string>
+    <string name="voice_mic_error">The microphone could not start. Check access and try again.</string>
+    <string name="voice_offline">Could not connect. Check your connection or type a reminder.</string>
+    <string name="voice_listening">Listening</string>
+    <string name="voice_connecting">Listening · Connecting</string>
+    <string name="voice_starting">Starting microphone</string>
+    <string name="voice_prompt">Say what you want to remember and when.</string>
+    <string name="voice_stop">Stop listening</string>
+    <string name="voice_retry">Try again</string>
+    <string name="voice_start">Start speaking</string>
+    <string name="voice_type">Type instead</string>
+</resources>

@@ -11,7 +11,7 @@ function Demo(){
  function move(to:number){setPlaying(false);setStep(Math.min(last,Math.max(0,to)))}
  return <div className="demo-shell"><aside className="demo-panel"><p className="eyebrow"><span/> Choose a walkthrough</p><div className="scenario-list">{scenarios.map((s,i)=><button key={s.id} type="button" aria-pressed={i===selected} onClick={()=>jump(i)}><small>{String(i+1).padStart(2,'0')}</small>{s.title}<Icon name="arrow" size={16}/></button>)}</div><p className="fine">{scenario.summary}</p></aside>
  <section className="demo-stage" aria-label="Interactive sample phone"><Phone active={current.tab} clock={current.mode==='alert'?'8:00':'7:42'} ontab={t=>{const i=scenarios.findIndex(s=>s.id===byTab[t]);if(i>=0)jump(i)}}>
- <div className="demo-phone-view" key={scenario.id+'-'+step}><div className="phone-heading"><small>✦ &nbsp; PINGMEE DEMO</small><strong>{current.title}</strong></div>
+ <div className="demo-phone-view" key={scenario.id+'-'+step}><div className="phone-heading"><small>✦ &nbsp; PINGMEE</small><strong>{current.title}</strong></div>
  {current.mode==='speak'?<><div className="orb"><Icon name="mic" size={35}/></div><Wave animate={playing}/><div className="bubble">{current.body}</div><span className="phone-footnote">{current.detail}</span></>:<>
  <div className={'demo-status-icon '+current.mode}><Icon name={current.icon} size={36}/></div>
  <div className={'device-card '+(current.mode==='alert'?'alarm':'')}><Icon name={current.icon} size={22}/><div><strong>{current.body}</strong><small>{current.detail}</small></div></div>

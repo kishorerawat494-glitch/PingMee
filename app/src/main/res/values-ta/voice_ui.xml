@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">நினைவூட்டல் மாற்றங்களை உறுதிப்படுத்தவும்</string>
+    <string name="voice_confirm">உறுதிப்படுத்து</string>
+    <string name="voice_cancel">ரத்துசெய்</string>
+    <string name="voice_unavailable">இப்போது குரல் வசதி கிடைக்கவில்லை. நினைவூட்டலைத் தட்டச்சு செய்யலாம்.</string>
+    <string name="voice_denied">பேசுவதற்கு அமைப்புகளில் மைக்ரோஃபோன் அனுமதியை வழங்கவும்.</string>
+    <string name="voice_permission">நினைவூட்டலைச் சொல்ல மைக்ரோஃபோன் அனுமதியை வழங்கவும்.</string>
+    <string name="voice_slow">இணைப்பு மெதுவாக இருந்ததால் பதிவு நிறுத்தப்பட்டது. மீண்டும் முயலவும்.</string>
+    <string name="voice_mic_error">மைக்ரோஃபோனைத் தொடங்க முடியவில்லை. அனுமதியைச் சரிபார்த்து மீண்டும் முயலவும்.</string>
+    <string name="voice_offline">இணைக்க முடியவில்லை. இணைப்பைச் சரிபார்க்கவும் அல்லது நினைவூட்டலைத் தட்டச்சு செய்யவும்.</string>
+    <string name="voice_listening">கேட்கிறோம்</string>
+    <string name="voice_connecting">கேட்கிறோம் · இணைக்கிறது</string>
+    <string name="voice_starting">மைக்ரோஃபோன் தொடங்குகிறது</string>
+    <string name="voice_prompt">எதை எப்போது நினைவூட்ட வேண்டும் என்று சொல்லுங்கள்.</string>
+    <string name="voice_stop">கேட்பதை நிறுத்து</string>
+    <string name="voice_retry">மீண்டும் முயலவும்</string>
+    <string name="voice_start">பேசத் தொடங்கவும்</string>
+    <string name="voice_type">தட்டச்சு செய்யவும்</string>
+</resources>

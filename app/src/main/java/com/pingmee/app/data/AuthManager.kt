@@ -1,0 +1,468 @@
+package com.pingmee.app.data
+
+import android.content.Context
+import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.io.IOException
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Locale
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+class AuthManager(context: Context, private val client: SupabaseClient, private val prefs: UserPrefs) {
+    // An explicit choice is required before any existing local records acquire an account owner.
+    class VerifiedSession internal constructor(
+        val authUserId: String,
+        val accessToken: String,
+        internal val generation: Long,
+    )
+    data class Profile(
+        val userId: Long,
+        val displayName: String,
+        val countryCode: String?,
+        val phoneNumber: String? = null,
+    )
+    data class DeletionReceipt(val owner: String, val requestId: String)
+    enum class SignupResult { VERIFY_EMAIL, SIGNED_IN }
+    sealed interface CallbackResult {
+        data object SIGNED_IN : CallbackResult
+        data object PASSWORD_RECOVERY : CallbackResult
+        data object IGNORED : CallbackResult
+        class Reauthenticated(val owner: String, val choices: Map<String, String>) : CallbackResult
+    }
+
+    private val app = context.applicationContext
+    private val callbackUri = Uri.parse("${app.packageName}://auth/callback")
+    private val authStorage = app.getSharedPreferences("pingmee-auth-v1", Context.MODE_PRIVATE)
+    private val mutex = Mutex()
+    private var signingOut = false
+    private var generation = 0L
+    @Volatile private var verifiedGate: Pair<String, Long>? = null
+    @Volatile private var guestGate: String? = null
+
+    suspend fun signIn(email: String, password: String) = locked {
+        checkCanSignIn()
+        saveSession(client.post(
+            "/auth/v1/token?grant_type=password",
+            JSONObject().put("email", validatedEmail(email)).put("password", validatedPassword(password)),
+        ).asObject(), anonymous = false)
+        Unit
+    }
+
+    suspend fun signUp(
+        name: String,
+        email: String,
+        password: String,
+        confirmPassword: String,
+        countryCode: String,
+        phone: String? = null,
+    ): SignupResult = locked {
+        checkCanSignIn()
+        val displayName = name.trim()
+        require(displayName.length in 1..60 && displayName.none { Character.isISOControl(it) })
+        require(password.length >= 8 && password == confirmPassword)
+        val country = countryCode.trim().uppercase(Locale.ROOT)
+        require(country in Locale.getISOCountries())
+        val normalizedPhone = phone?.trim()?.takeIf { it.isNotEmpty() }
+        require(normalizedPhone == null || normalizedPhone.matches(Regex("\\+[1-9][0-9]{6,14}")))
+        val metadata = JSONObject().put("display_name", displayName).put("name", displayName).put("country_code", country)
+        if (normalizedPhone != null) metadata.put("phone", normalizedPhone)
+        val response = client.post(
+            "/auth/v1/signup",
+            JSONObject().put("email", validatedEmail(email))
+                .put("password", validatedPassword(password)).put("data", metadata),
+        ).asObject()
+        if (response.optString("access_token").isBlank()) {
+            SignupResult.VERIFY_EMAIL
+        } else {
+            saveSession(response, anonymous = false)
+            SignupResult.SIGNED_IN
+        }
+    }
+
+    suspend fun verifySignupCode(email: String, code: String) = locked {
+        checkCanSignIn()
+        require(code.matches(Regex("[0-9]{6}")))
+        saveSession(client.post(
+            "/auth/v1/verify",
+            JSONObject().put("type", "email").put("email", validatedEmail(email)).put("token", code),
+        ).asObject(), anonymous = false)
+        Unit
+    }
+
+    suspend fun resendSignupCode(email: String) = locked {
+        checkCanSignIn()
+        client.post(
+            "/auth/v1/resend",
+            JSONObject().put("type", "signup").put("email", validatedEmail(email)),
+        )
+        Unit
+    }
+
+    suspend fun beginGoogleSignIn(): Uri = locked {
+        checkCanSignIn()
+        googleAuthorization(newChallenge("sign_in"))
+    }
+
+    suspend fun beginGoogleReauthentication(expectedOwner: String, choices: Map<String, String>): Uri = locked {
+        check(!signingOut && session(anonymous = false)?.getString("id") == expectedOwner)
+        googleAuthorization(newChallenge("reauthenticate", expectedOwner, JSONObject(choices)))
+    }
+
+    private fun googleAuthorization(challenge: String): Uri =
+        client.authUri("/auth/v1/authorize").buildUpon()
+            .appendQueryParameter("provider", "google")
+            .appendQueryParameter("prompt", "select_account")
+            .appendQueryParameter("redirect_to", callbackUri.toString())
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "s256")
+            .build()
+
+    suspend fun requestPasswordReset(email: String) = locked {
+        checkCanSignIn()
+        val address = validatedEmail(email)
+        write(RECOVERY, null)
+        val challenge = newChallenge("recover")
+        val redirect = Uri.encode(callbackUri.toString())
+        client.post(
+            "/auth/v1/recover?redirect_to=$redirect",
+            JSONObject().put("email", address)
+                .put("code_challenge", challenge).put("code_challenge_method", "s256"),
+        )
+        Unit
+    }
+
+    suspend fun completeAuthCallback(uri: Uri): CallbackResult = locked {
+        if (signingOut || uri.scheme != callbackUri.scheme ||
+            uri.encodedAuthority != callbackUri.encodedAuthority || uri.encodedPath != callbackUri.encodedPath ||
+            uri.fragment != null || uri.toString().length > 2048
+        ) return@locked CallbackResult.IGNORED
+        val codes = uri.getQueryParameters("code")
+        if (codes.size != 1 || codes.single().isBlank()) return@locked CallbackResult.IGNORED
+        val pending = read(PKCE) ?: return@locked CallbackResult.IGNORED
+        val age = System.currentTimeMillis() - pending.getLong("startedAt")
+        val purpose = pending.optString("purpose", "sign_in")
+        val limit = if (purpose == "recover") 3_600_000L else 600_000L
+        if (age !in 0L..limit) {
+            write(PKCE, null)
+            return@locked CallbackResult.IGNORED
+        }
+        val currentOwner = read(ACCOUNT)?.getString("id")
+        val expectedOwner = pending.optString("owner").takeIf(String::isNotEmpty)
+        if (currentOwner != expectedOwner) return@locked CallbackResult.IGNORED
+        write(PKCE, null)
+        val result = client.post(
+            "/auth/v1/token?grant_type=pkce",
+            JSONObject().put("auth_code", codes.single()).put("code_verifier", pending.getString("verifier")),
+        ).asObject()
+        when (purpose) {
+            "recover" -> {
+                val recovery = validatedSession(result, anonymous = false)
+                val localExpiry = minOf(recovery.getLong("expiresAt"), System.currentTimeMillis() + 600_000L)
+                write(RECOVERY, recovery.put("expiresAt", localExpiry).apply { remove("refresh") })
+                CallbackResult.PASSWORD_RECOVERY
+            }
+            "reauthenticate" -> {
+                val plan = pending.getJSONObject("choices")
+                saveSession(result, anonymous = false, expectedOwner = requireNotNull(expectedOwner))
+                verifiedGate = expectedOwner to generation
+                CallbackResult.Reauthenticated(expectedOwner, plan.keys().asSequence().associateWith { plan.getString(it) })
+            }
+            else -> {
+                saveSession(result, anonymous = false)
+                CallbackResult.SIGNED_IN
+            }
+        }
+    }
+
+    suspend fun resetPassword(password: String, confirmation: String) = locked {
+        checkCanSignIn()
+        require(password.length in 8..128 && password == confirmation)
+        val recovery = read(RECOVERY)?.takeIf { it.getLong("expiresAt") > System.currentTimeMillis() }
+            ?: throw IOException("Expired password recovery session")
+        val accessToken = recovery.getString("access")
+        val updated = client.updateUser(JSONObject().put("password", password), accessToken).asObject()
+        check(updated.getString("id") == recovery.getString("id"))
+        withContext(NonCancellable) {
+            write(RECOVERY, null)
+            try {
+                client.post("/auth/v1/logout?scope=local", JSONObject(), accessToken)
+            } catch (_: IOException) {
+                // Recovery is removed locally and its token is never admitted as an app session.
+            }
+        }
+        Unit
+    }
+
+    suspend fun hasPasswordRecovery(): Boolean = locked {
+        read(ACCOUNT) == null && (read(RECOVERY)?.getLong("expiresAt") ?: 0L) > System.currentTimeMillis()
+    }
+
+    suspend fun abandonPasswordRecovery() = locked { write(RECOVERY, null) }
+
+    suspend fun reauthenticatePassword(password: String): VerifiedSession = locked {
+        check(!signingOut)
+        val current = requireNotNull(session(anonymous = false))
+        val user = client.get("/auth/v1/user", current.getString("access")).asObject()
+        val result = client.post(
+            "/auth/v1/token?grant_type=password",
+            JSONObject().put("email", validatedEmail(user.getString("email")))
+                .put("password", validatedPassword(password)),
+        ).asObject()
+        val verified = saveSession(result, anonymous = false, expectedOwner = current.getString("id")).verified()
+        verifiedGate = verified.authUserId to verified.generation
+        verified
+    }
+
+    private fun newChallenge(purpose: String, owner: String? = null, choices: JSONObject? = null): String {
+        val verifier = Base64.encodeToString(ByteArray(32).also(SecureRandom()::nextBytes), URL_FLAGS)
+        val challenge = Base64.encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.UTF_8)), URL_FLAGS,
+        )
+        write(PKCE, JSONObject().put("verifier", verifier).put("purpose", purpose)
+            .put("startedAt", System.currentTimeMillis()).put("owner", owner).put("choices", choices))
+        return challenge
+    }
+
+    // Anonymous credentials never enter verifiedSession or acquire a numeric Family profile.
+    suspend fun guestSpeakIdentity(trialEndsAt: Long): com.pingmee.app.speak.LiveTokenClient.Identity? = locked {
+        if (signingOut || read(ACCOUNT) != null || System.currentTimeMillis() >= trialEndsAt) return@locked null
+        val guest = session(anonymous = true) ?: saveSession(
+            client.post("/auth/v1/signup", JSONObject().put("data", JSONObject())).asObject(), anonymous = true,
+        )
+        val id = guest.getString("id")
+        val serverDeadline = guest.optLong("trialEndsAt", trialEndsAt)
+        prefs.applyGuestTrialDeadline(serverDeadline)
+        val expires = minOf(guest.getLong("expiresAt"), trialEndsAt, serverDeadline)
+        if (System.currentTimeMillis() >= expires) return@locked null
+        guestGate = id
+        com.pingmee.app.speak.LiveTokenClient.Identity(id, guest.getString("access"), owner = GUEST_OWNER) {
+            guestGate == id && System.currentTimeMillis() < expires
+        }
+    }
+
+    suspend fun verifiedSession(): VerifiedSession? = locked {
+        if (signingOut) return@locked null
+        try {
+            session(anonymous = false)?.verified().also {
+                verifiedGate = it?.let { result -> result.authUserId to result.generation }
+            }
+        } catch (failure: Exception) {
+            verifiedGate = null
+            throw failure
+        }
+    }
+
+    suspend fun hasStoredAccount(): Boolean = locked { read(ACCOUNT) != null }
+
+    fun isCurrentVerifiedSession(session: VerifiedSession): Boolean {
+        val gate = verifiedGate ?: return false
+        return gate.first == session.authUserId && gate.second == session.generation
+    }
+
+    suspend fun readProfile(): Profile? = locked {
+        if (signingOut) return@locked null
+        val account = session(anonymous = false) ?: return@locked null
+        val result = client.post("/rest/v1/rpc/pingmee_mobile_profile_v2", JSONObject(), account.getString("access")).asObject()
+        val userId = result.optString("user_id").toLongOrNull()?.takeIf { it > 0 }
+            ?: throw IOException("PingMee profile has no numeric user ID")
+        Profile(
+            userId, result.optString("display_name", ""),
+            (result.opt("country_code") as? String)?.ifBlank { null },
+            (result.opt("contact_phone_e164") as? String)?.ifBlank { null },
+        )
+    }
+
+    suspend fun rememberDeletionRequest(expectedOwner: String, requestId: String) = locked {
+        check(read(ACCOUNT)?.getString("id") == expectedOwner && !signingOut)
+        val requests = read(DELETION_RECEIPTS) ?: JSONObject()
+        requests.put(expectedOwner, UUID.fromString(requestId).toString())
+        write(DELETION_RECEIPTS, requests)
+    }
+
+    suspend fun deletionReceipts(): List<DeletionReceipt> = locked {
+        val requests = read(DELETION_RECEIPTS) ?: return@locked emptyList()
+        requests.keys().asSequence().map { DeletionReceipt(it, requests.getString(it)) }.toList()
+    }
+
+    suspend fun clearDeletedAccount(receipt: DeletionReceipt) = locked {
+        val requests = read(DELETION_RECEIPTS) ?: return@locked
+        if (requests.optString(receipt.owner) != receipt.requestId) return@locked
+        if (read(ACCOUNT)?.getString("id") == receipt.owner) {
+            verifiedGate = null
+            generation++
+            write(ACCOUNT, null)
+            write(PKCE, null)
+        }
+        requests.remove(receipt.owner)
+        write(DELETION_RECEIPTS, requests)
+    }
+
+    // Cleanup runs after credential admission closes and before the verified session is discarded.
+    suspend fun signOut(cleanup: suspend (VerifiedSession) -> Unit): Boolean {
+        val account = withContext(NonCancellable) {
+            locked {
+                check(!signingOut)
+                val stored = read(ACCOUNT)?.verified() ?: return@locked null
+                signingOut = true
+                verifiedGate = null
+                generation++
+                stored
+            }
+        } ?: return true
+        try {
+            cleanup(account)
+            return withContext(NonCancellable) {
+                locked { write(ACCOUNT, null); write(PKCE, null) }
+                try {
+                    client.post("/auth/v1/logout?scope=local", JSONObject(), account.accessToken)
+                    true
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (_: IOException) {
+                    false
+                }
+            }
+        } finally {
+            withContext(NonCancellable) { locked { signingOut = false } }
+        }
+    }
+
+    private suspend fun session(anonymous: Boolean): JSONObject? {
+        val key = if (anonymous) GUEST else ACCOUNT
+        val stored = read(key) ?: return null
+        if (stored.getLong("expiresAt") > System.currentTimeMillis() + 120_000L) return stored
+        return try {
+            saveSession(client.post(
+                "/auth/v1/token?grant_type=refresh_token",
+                JSONObject().put("refresh_token", stored.getString("refresh")),
+            ).asObject(), anonymous, expectedOwner = stored.getString("id"))
+        } catch (error: SupabaseHttpException) {
+            if (anonymous && error.status in setOf(400, 401, 403)) {
+                write(key, null)
+                null
+            } else {
+                // Keep ownership until sign-out cleanup can recover the account's local records.
+                throw error
+            }
+        }
+    }
+
+    private suspend fun saveSession(
+        result: JSONObject,
+        anonymous: Boolean,
+        expectedOwner: String? = null,
+    ): JSONObject = validatedSession(result, anonymous, expectedOwner).also {
+        write(if (anonymous) GUEST else ACCOUNT, it)
+    }
+
+    private suspend fun validatedSession(
+        result: JSONObject,
+        anonymous: Boolean,
+        expectedOwner: String? = null,
+    ): JSONObject {
+        val access = result.getString("access_token")
+        val refresh = result.getString("refresh_token")
+        require(access.length in 20..12000 && refresh.length in 8..2000)
+        val user = client.get("/auth/v1/user", access).asObject()
+        val id = UUID.fromString(user.getString("id")).toString()
+        require(expectedOwner == null || id == expectedOwner)
+        require(user.optBoolean("is_anonymous", false) == anonymous)
+        if (!anonymous) require((user.opt("email_confirmed_at") as? String)?.isNotBlank() == true)
+        val ttl = result.optLong("expires_in", 3600).coerceIn(1L, 86400L)
+        val session = JSONObject().put("id", id).put("access", access).put("refresh", refresh)
+            .put("expiresAt", System.currentTimeMillis() + ttl * 1000L)
+        if (anonymous) {
+            val createdAt = java.time.Instant.parse(user.getString("created_at")).toEpochMilli()
+            session.put("trialEndsAt", createdAt + UserPrefs.GUEST_TRIAL_MS)
+        }
+        return session
+    }
+
+    private fun checkCanSignIn() {
+        check(!signingOut && read(ACCOUNT) == null) { "Sign out of the current account first" }
+    }
+
+    private fun validatedEmail(value: String): String = value.trim().also {
+        require(it.length <= 254 && it.none { char -> Character.isISOControl(char) } &&
+            it.matches(Regex("[^\\s@]+@[^\\s@]+[.][^\\s@]+")))
+    }
+
+    private fun validatedPassword(password: String): String = password.also { require(it.length in 1..128) }
+
+    private fun JSONObject.verified() = VerifiedSession(getString("id"), getString("access"), generation)
+
+    private fun Any?.asObject() = this as? JSONObject ?: throw IOException("Invalid Supabase response")
+
+    private suspend fun <T> locked(block: suspend () -> T): T = mutex.withLock {
+        withContext(Dispatchers.IO) { block() }
+    }
+
+    private fun read(name: String): JSONObject? {
+        val value = authStorage.getString(storageKey(name), null) ?: return null
+        val packed = Base64.decode(value, Base64.NO_WRAP)
+        require(packed.size > IV_BYTES)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, packed.copyOfRange(0, IV_BYTES)))
+        cipher.updateAAD(storageKey(name).toByteArray(Charsets.UTF_8))
+        return JSONObject(cipher.doFinal(packed, IV_BYTES, packed.size - IV_BYTES).toString(Charsets.UTF_8))
+    }
+
+    private fun write(name: String, value: JSONObject?) {
+        if (name == ACCOUNT || name == GUEST) guestGate = null
+        val preferenceKey = storageKey(name)
+        val edit = authStorage.edit()
+        if (value == null) {
+            edit.remove(preferenceKey)
+        } else {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+            check(cipher.iv.size == IV_BYTES)
+            cipher.updateAAD(preferenceKey.toByteArray(Charsets.UTF_8))
+            val packed = cipher.iv + cipher.doFinal(value.toString().toByteArray(Charsets.UTF_8))
+            edit.putString(preferenceKey, Base64.encodeToString(packed, Base64.NO_WRAP))
+        }
+        if (!edit.commit()) throw IOException("Could not store PingMee session")
+    }
+
+    private fun storageKey(name: String): String = client.projectOrigin + ":" + name
+
+    private fun secretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder(
+                KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build())
+            generateKey()
+        }
+    }
+
+    private companion object {
+        const val ACCOUNT = "account"
+        const val GUEST = "anonymous"
+        const val PKCE = "pkce"
+        const val RECOVERY = "recovery"
+        const val DELETION_RECEIPTS = "deletion_receipts"
+        const val KEY_ALIAS = "pingmee.supabase.auth.v1"
+        const val IV_BYTES = 12
+        const val URL_FLAGS = Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE
+    }
+}

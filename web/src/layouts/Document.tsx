@@ -8,15 +8,7 @@ export function Document({title,description,path,children,script=false,notFound=
  const meta=notFound?null:metadataFor(path);
  const fullTitle=meta?.title??(title+' | '+site.name);
  const url=site.origin+path;
- const existingSchema=notFound?null:structuredData(path);
- // Do not claim an incorporated company, store offer or reviews before verification.
- const schema=path==='/'&&!notFound?{
-  '@context':'https://schema.org',
-  '@graph':[
-   {'@type':'Person','@id':site.origin+'/developer/#publisher',name:site.developer,url:site.origin+'/developer/'},
-   {'@type':'WebSite','@id':site.origin+'/#website',name:site.name,url, publisher:{'@id':site.origin+'/developer/#publisher'}}
-  ]
- }:existingSchema;
+ const schema=notFound?null:structuredData(path);
  return <html lang="en"><head>
   <meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="description" content={meta?.description??description}/><meta name="theme-color" content="#f7f6ff"/><title>{fullTitle}</title>
@@ -31,7 +23,7 @@ export function Document({title,description,path,children,script=false,notFound=
    <meta name="twitter:image" content={site.origin+shareImage.path}/><meta name="twitter:image:alt" content={shareImage.alt}/>
    {schema&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html: JSON.stringify(schema).replace(/</g,'\\u003c')}}/>}
   </>}
-  <link rel="icon" href={site.logo} type="image/png"/><script src="/assets/theme.js"/><link rel="stylesheet" href="/assets/site.css"/>
+  <link rel="icon" href={site.logo} type="image/png" sizes="512x512"/><script src="/assets/theme.js"/><link rel="stylesheet" href="/assets/site.css"/>
   {script&&<script type="module" src="/assets/walkthrough.js"/>}
  </head><body><a href="#main" className="skip">Skip to content</a><Top path={path}/><main id="main" tabIndex={-1}>{children}</main><Footer/></body></html>;
 }

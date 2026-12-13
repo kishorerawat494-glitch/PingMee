@@ -1,4 +1,6 @@
 const supportEmail = 'support@pingmeeapp.in';
+export const brandTitle = 'PingMee - Your Personal Reminder';
+export const productSummary = 'PingMee is a personal reminder app. Speak or type a reminder, see what’s coming up in Planner, and share selected reminders with family.';
 export const reminderExample = { request:'Remind me to call Alex tomorrow at 6 pm.', task:'Call Alex', when:'Tomorrow · 6:00 PM' } as const;
 export const site = {
  name: 'PingMee', origin: 'https://www.pingmeeapp.in', email: supportEmail,
@@ -14,7 +16,7 @@ export const site = {
   {heading:'Company & privacy', links:[['About PingMee','/about/'],['Developer','/developer/'],['Privacy Policy','/privacy/'],['Terms of Use','/terms/'],['Delete account','/delete-account/']]},
  ],
  home: { headline:['PingMee', 'Your Personal Reminder'],
-     intro:'You remember the call now, but you need to make it tomorrow. Say or type the reminder, check the time, and get back to what you were doing.',
+     intro:productSummary,
      action:['Ask for launch updates','mailto:'+supportEmail+'?subject=PingMee%20Android%20launch%20updates'], secondary:['See how it works','#home-reminder-flow'],
      quote:'“'+reminderExample.request+'”', sampleTitle:reminderExample.task, sampleTime:reminderExample.when,
      example:{heading:'The appointment is at 10:30. Your first reminder is the night before.', detail:'Put your ID and papers by the door on Thursday, then leave at 9:45 on Friday. The Planner keeps those reminders separate from the appointment itself.', times:[['Thu · 8:00 pm','Pack your papers','Put your ID and appointment confirmation by the door.'],['Fri · 9:45 am','Leave home','Allow 45 minutes for the trip and arrival.'],['Fri · 10:30 am','Appointment','Keep the appointment at its original time.']]},

@@ -113,7 +113,7 @@ test('search and share markup is unique, matches visible breadcrumbs, and exclud
    titles.add(title);descriptions.add(desc);
    const raw=h.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1];
    const data=JSON.parse(raw);
-   if(route==='/') assert.deepEqual(data['@graph'].map(x=>x['@type']),['Person','WebSite']);
+   if(route==='/') assert.deepEqual(data['@graph'].map(x=>x['@type']),['Person','WebSite','SoftwareApplication']);
    else{
      assert.equal(data['@type'],'BreadcrumbList');
      const crumbs=data.itemListElement;
@@ -159,7 +159,7 @@ test('product pages avoid Demo or Preview labels and preserve old walkthrough li
 test('homepage leads with the exact brand tagline and every detail page has a distinct opening',async()=>{
  const home=await read('index.html');
  assert.ok(home.includes('<h1>PingMee<br/><em>Your Personal Reminder</em></h1>'));
- assert.ok(home.includes('<title>PingMee | Your Personal Reminder for Android</title>'));
+ assert.ok(home.includes('<title>PingMee - Your Personal Reminder</title>'));
  const leads=new Set();
  for(const route of routes.filter(r=>r!=='/')){
   const html=await read(route.slice(1)+'index.html');
@@ -268,4 +268,17 @@ test('product overview links to owned procedures instead of duplicating them',as
  const family=await read('family/index.html'), delivery=await read('family/delivery-status/index.html');
  assert.ok(!family.includes('Check a new assignment on two phones')&&family.includes('/family/delivery-status/'));
  assert.match(delivery,/Check a new assignment on two phones/);
+});
+
+test('homepage has a platform-neutral brand and only the real Android platform',async()=>{
+ const home=await read('index.html');
+ assert.match(home,/<title>PingMee - Your Personal Reminder<\/title>/);
+ assert.match(home,/class="lead">PingMee is a personal reminder app\./);
+ assert.match(home,/sizes="512x512"/);
+ const nodes=JSON.parse(home.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1])['@graph'];
+ const app=nodes.find(n=>n['@type']==='SoftwareApplication');
+ assert.equal(app.operatingSystem,'Android');
+ assert.ok(!app.offers&&!app.aggregateRating&&!app.downloadUrl);
+ const faq=await read('faq/index.html');
+ assert.match(faq,/There is no iOS version available today\./);
 });

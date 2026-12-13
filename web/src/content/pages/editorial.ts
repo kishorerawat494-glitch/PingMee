@@ -101,7 +101,7 @@ const copy:Record<string,Copy>={
   ],links:[['Find an alert fix before emailing','/help/']]}
  },
  about:{
-  title:'Meet PingMee, your personal reminder for Android'
+  title:'Meet PingMee, your personal reminder'
  },
  plans:{
   title:'PingMee Free and planned Plus features',

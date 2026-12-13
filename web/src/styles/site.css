@@ -303,3 +303,28 @@ body:has(.home-hero){background-color:var(--paper)}
  .home-use-cases{grid-template-columns:1fr}
  .home-appointment li{grid-template-columns:1fr;gap:4px}
 }
+
+/* Reminder examples are UI illustrations, not decorative feature tiles. */
+.home-use-cases .use-case{--case-ink:var(--strong-link);--case-surface:var(--lilac);display:grid;grid-template-rows:auto auto 1fr auto auto;gap:10px;border-radius:24px;border-block-start-color:color-mix(in srgb,var(--case-ink) 55%,var(--line));background:var(--white)}
+.home-use-cases .use-case[data-use-case="planner"]{--case-ink:light-dark(#30545e,#b5e3ef);--case-surface:light-dark(#e7f3f5,#263945)}
+.home-use-cases .use-case[data-use-case="family"]{--case-ink:light-dark(#43592d,#cde5b4);--case-surface:light-dark(#eef4df,#303a2c)}
+.home-use-cases .use-case[data-use-case="offline"]{--case-ink:light-dark(#744b20,#ffdab0);--case-surface:light-dark(#fff1de,#423227)}
+.use-case .use-category{display:flex;align-items:center;gap:9px;font-size:.79rem;font-weight:750;color:var(--case-ink)}
+.use-case .use-category .feature-icon{padding:8px;border-radius:11px;margin:0;background:var(--case-surface);color:var(--case-ink)}
+.use-case h3{font-size:clamp(1.13rem,2vw,1.43rem)}
+.use-case .use-example{margin-top:3px;padding:10px 12px;border-radius:13px;background:var(--case-surface);color:var(--case-ink);display:grid;gap:7px;font-size:.85rem;line-height:1.4}
+.use-example .use-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:22px}
+.use-line>svg{flex:none}
+.use-line-result{justify-content:space-between;padding-block-start:7px;border-block-start:1px solid color-mix(in srgb,currentColor 23%,transparent)}
+.use-line-time time{min-width:4.4rem;font-size:.76rem;font-variant-numeric:tabular-nums;font-weight:750}
+.use-example small{font-size:.76rem}
+.use-status{display:inline-flex;align-items:center;gap:5px;font-weight:750}
+.use-status i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.home-use-cases .use-link,.feature-grid-full .feature>a{justify-content:space-between;width:100%;border-block-start:1px solid var(--line);padding-block:8px;text-decoration:none;color:var(--strong-link)}
+.home-use-cases .use-link:hover,.feature-grid-full .feature>a:hover{text-decoration:underline}
+.use-link svg,.feature-grid-full .feature>a svg{flex:none}
+.feature-grid-full .feature{min-height:0;padding:clamp(17px,3vw,25px)}
+.feature-grid-full .feature>a{min-height:44px;margin-top:auto}
+.home-hero .button,.home-hero .home-guide-link{min-height:44px}
+.home-walkthrough figure{padding:8px;border:1px solid var(--line);border-radius:23px;background:var(--white)}
+.home-walkthrough figcaption{padding:0 6px 3px}

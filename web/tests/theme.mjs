@@ -40,17 +40,21 @@ try {
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route+' '+width);
    assert.ok(await picker(p).isVisible());
    if(route==='/' && [320,390,1440].includes(width)){
+    const use = p.locator('.home-use-cases');
+    assert.equal(await use.locator('.use-case').count(),4);
+    assert.ok(await use.locator('.use-link').evaluateAll(es=>es.every(e=>e.getBoundingClientRect().height>=44)));
     const primary = p.getByRole('link',{name:'Watch a reminder',exact:true});
     await primary.click();
     assert.equal(new URL(p.url()).hash,'#home-reminder-film');
     assert.ok(await p.locator('.home-walkthrough video').isVisible());
+    if(process.env.SCREENSHOTS) await use.screenshot({path:process.env.SCREENSHOTS+'/components-night-'+width+'.png'});
     await picker(p).click();
     assert.equal(await body(p),day);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    if(process.env.SCREENSHOTS) await use.screenshot({path:process.env.SCREENSHOTS+'/components-day-'+width+'.png'});
     await picker(p).click();
     assert.equal(await body(p),night);
    }
-
    if(route==='/'){
     assert.ok(await p.locator('.hero-visual').evaluate(el=>{
       const panel=el.getBoundingClientRect(), phone=el.querySelector('.phone').getBoundingClientRect();

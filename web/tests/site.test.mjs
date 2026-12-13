@@ -185,3 +185,11 @@ test('homepage leads to one walkthrough and then real reminder situations',async
   assert.ok(html.slice(html.indexOf('class="feature-grid home-use-cases"')).includes('href="'+href+'"'),href);
  }
 });
+
+test('homepage feature examples are distinct and show the notice or status',async()=>{
+ const html=await read('index.html');
+ assert.equal((html.match(/data-use-case=/g)??[]).length,4);
+ for(const example of ['Call Maa tomorrow at 8 pm.','9:45 am','Pending sync','Saved to this phone']){
+  assert.ok(html.includes(example),example);
+ }
+});

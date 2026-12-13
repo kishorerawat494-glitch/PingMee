@@ -23,6 +23,7 @@ class UserPrefs(context: Context) {
         val setupComplete: Boolean,
         val displayName: String?,
         val guestTrialEndsAt: Long? = null,
+        val darkMode: Boolean = false,
     )
 
     private val store = context.applicationContext.pingMeePreferences
@@ -35,6 +36,7 @@ class UserPrefs(context: Context) {
     private val setupComplete = booleanPreferencesKey("setup_complete")
     private val displayName = stringPreferencesKey("active_display_name")
     private val guestTrialEndsAt = longPreferencesKey("guest_trial_ends_at")
+    private val darkMode = booleanPreferencesKey("appearance_dark")
 
     val settings: Flow<Settings> = store.data.map { values ->
         Settings(
@@ -47,6 +49,7 @@ class UserPrefs(context: Context) {
             setupComplete = values[setupComplete] ?: false,
             displayName = values[displayName],
             guestTrialEndsAt = values[guestTrialEndsAt],
+            darkMode = values[darkMode] ?: false,
         )
     }
 
@@ -85,6 +88,10 @@ class UserPrefs(context: Context) {
 
     companion object {
         const val GUEST_TRIAL_MS = 3 * 24 * 60 * 60 * 1000L
+    }
+
+    suspend fun setDarkMode(enabled: Boolean) {
+        store.edit { it[darkMode] = enabled }
     }
 
     suspend fun setSpeakEnabled(enabled: Boolean) {

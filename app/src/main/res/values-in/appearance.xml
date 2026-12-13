@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pm_appearance">Tampilan</string>
+    <string name="pm_appearance_light">Terang</string>
+    <string name="pm_appearance_dark">Gelap</string>
+</resources>

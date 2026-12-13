@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pm_appearance">दिखावट</string>
+    <string name="pm_appearance_light">लाइट</string>
+    <string name="pm_appearance_dark">डार्क</string>
+</resources>

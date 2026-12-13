@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pm_appearance">المظهر</string>
+    <string name="pm_appearance_light">فاتح</string>
+    <string name="pm_appearance_dark">داكن</string>
+</resources>

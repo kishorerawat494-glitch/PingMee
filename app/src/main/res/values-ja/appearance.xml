@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pm_appearance">外観</string>
+    <string name="pm_appearance_light">ライト</string>
+    <string name="pm_appearance_dark">ダーク</string>
+</resources>

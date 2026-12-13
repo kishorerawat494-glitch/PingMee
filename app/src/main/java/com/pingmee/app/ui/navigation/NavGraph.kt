@@ -34,6 +34,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.Art
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -235,8 +240,21 @@ fun NavGraph(
                                 linkedReminderId = null
                             }
                         },
-                        icon = { if (icon != null) Icon(icon, null) else SpeakIcon() },
-                        label = { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        icon = {
+                            if (name == "Speak") SpeakIcon()
+                            else Glyph(if (name == "Occasions") "Events" else name,
+                                color = if (screen == name) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                        colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent),
+                        label = {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Box(Modifier.width(20.dp).height(3.dp).background(
+                                    if (screen == name) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    RoundedCornerShape(2.dp)))
+                            }
+                        },
                     )
                 }
             }
@@ -464,11 +482,14 @@ internal fun SpeakIcon(diameter: Int = 36) {
 @Composable
 private fun NextReminder(reminder: Reminder?, open: (String) -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF392853), contentColor = Color.White) {
+        color = Color(0xFF392854), contentColor = Color.White) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(reminderLabel("Next reminder"), style = MaterialTheme.typography.labelMedium, color = Color(0xFFE1D4F8))
-            Text(reminder?.title ?: reminderLabel("You’re all caught up"), style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (reminder != null) Art(reminder.category)
+                Text(reminder?.title ?: reminderLabel("You’re all caught up"), style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            }
             if (reminder != null) {
                 Text("${reminderLabel(reminder.category)} · ${reminderLabel(reminder.repeatRule)}", style = MaterialTheme.typography.bodyMedium)
                 Text(formattedDue(reminder), fontWeight = FontWeight.Bold)

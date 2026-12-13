@@ -91,7 +91,7 @@ class AlarmAlertActivity : ComponentActivity() {
                         }
                     }
                 }
-                PingMeeTheme {
+                PingMeeTheme(dark = preferences.darkMode) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         Column(
                             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),

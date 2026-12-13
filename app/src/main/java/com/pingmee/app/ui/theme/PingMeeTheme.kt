@@ -1,46 +1,87 @@
 package com.pingmee.app.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-private val light = lightColorScheme(
-    primary = Color(0xFF6845A3),
-    onPrimary = Color.White,
-    onBackground = Color(0xFF282035),
-    outlineVariant = Color(0xFFE4DCEF),
-    secondaryContainer = Color(0xFFEDE7F6),
-    onSecondaryContainer = Color(0xFF51317E),
-    surfaceContainer = Color.White,
-    surfaceContainerHighest = Color(0xFFF2EDF8),
-    primaryContainer = Color(0xFFEDE7F6),
-    onPrimaryContainer = Color(0xFF282035),
-    background = Color(0xFFF7F5FA),
-    surface = Color.White,
-    onSurface = Color(0xFF282035),
-    surfaceVariant = Color(0xFFF1EDF7),
-    onSurfaceVariant = Color(0xFF615671),
-)
-
-private val dark = darkColorScheme(
-    primary = Color(0xFFD5B9FF),
-    surfaceContainer = Color(0xFF2B2239),
-    surfaceContainerHighest = Color(0xFF362B46),
-    outlineVariant = Color(0xFF504360),
-    onPrimary = Color(0xFF282035),
-    primaryContainer = Color(0xFF503261),
-    onPrimaryContainer = Color(0xFFFFF5FF),
-    background = Color(0xFF1D1425),
-    surface = Color(0xFF25172E),
-    onSurface = Color(0xFFFFF5FF),
-    surfaceVariant = Color(0xFF493450),
-    onSurfaceVariant = Color(0xFFCCB8D7),
-)
-
-@Composable
-fun PingMeeTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) dark else light, content = content)
+internal val Plum = Color(0xFF392854)
+internal val Lavender = Color(0xFFF0EAF8)
+private val Light = lightColorScheme(surfaceContainer=Color(0xFFFAF8FC),surfaceContainerLow=Color(0xFFFAF8FC),surfaceContainerHighest=Color(0xFFF1EDF7),secondaryContainer=Color(0xFFF0EAF8),onSecondaryContainer=Color(0xFF51338C),tertiaryContainer=Color(0xFFFFF2DC),onTertiaryContainer=Color(0xFF925A21),primary=Color(0xFF6845A3),onPrimary=Color.White,primaryContainer=Lavender,onPrimaryContainer=Color(0xFF51338C),background=Color(0xFFF7F5FA),onBackground=Color(0xFF272137),surface=Color.White,onSurface=Color(0xFF272137),surfaceVariant=Color(0xFFF1EDF7),onSurfaceVariant=Color(0xFF625A70),outlineVariant=Color(0xFFE3DDEA),error=Color(0xFFB1425C))
+private val Dark = darkColorScheme(surfaceContainer=Color(0xFF2A2535),surfaceContainerLow=Color(0xFF242030),surfaceContainerHighest=Color(0xFF332D40),secondaryContainer=Color(0xFF3A2B55),onSecondaryContainer=Color(0xFFE2D0FF),tertiaryContainer=Color(0xFF443323),onTertiaryContainer=Color(0xFFFFD090),primary=Color(0xFFD0B9FF),onPrimary=Color(0xFF2A1B45),primaryContainer=Color(0xFF3A2B55),onPrimaryContainer=Color(0xFFE2D0FF),background=Color(0xFF181522),onBackground=Color(0xFFF4EFFF),surface=Color(0xFF242030),onSurface=Color(0xFFF4EFFF),surfaceVariant=Color(0xFF332D40),onSurfaceVariant=Color(0xFFC7BED6),outlineVariant=Color(0xFF443A52),error=Color(0xFFFFB4C5))
+@Composable fun PingMeeTheme(dark: Boolean = false, content: @Composable () -> Unit){
+    // Match the Times-style preview with Android's system serif. Exact Times New Roman requires a licensed app font asset.
+    val t=Typography()
+    val serifTypography=t.copy(
+        displayLarge=t.displayLarge.copy(fontFamily=FontFamily.Serif),
+        displayMedium=t.displayMedium.copy(fontFamily=FontFamily.Serif),
+        displaySmall=t.displaySmall.copy(fontFamily=FontFamily.Serif),
+        headlineLarge=t.headlineLarge.copy(fontFamily=FontFamily.Serif,fontSize=30.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.35).sp),
+        headlineMedium=t.headlineMedium.copy(fontFamily=FontFamily.Serif),
+        headlineSmall=t.headlineSmall.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold),
+        titleLarge=t.titleLarge.copy(fontFamily=FontFamily.Serif),
+        titleMedium=t.titleMedium.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold),
+        titleSmall=t.titleSmall.copy(fontFamily=FontFamily.Serif,fontSize=16.sp,fontWeight=FontWeight.SemiBold),
+        bodyLarge=t.bodyLarge.copy(fontFamily=FontFamily.Serif),
+        bodyMedium=t.bodyMedium.copy(fontFamily=FontFamily.Serif),
+        bodySmall=t.bodySmall.copy(fontFamily=FontFamily.Serif,fontSize=14.sp,lineHeight=19.sp),
+        labelLarge=t.labelLarge.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold),
+        labelMedium=t.labelMedium.copy(fontFamily=FontFamily.Serif),
+        labelSmall=t.labelSmall.copy(fontFamily=FontFamily.Serif)
+    )
+    MaterialTheme(colorScheme=if(dark)Dark else Light,typography=serifTypography,shapes=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(18.dp),large=RoundedCornerShape(24.dp)),content=content)
 }
+
+// Approved vector artwork, independent of the preview-only state model.
+@Composable internal fun Glyph(name:String,modifier:Modifier=Modifier.size(24.dp),color:Color=MaterialTheme.colorScheme.primary){Canvas(modifier){val w=size.width;val h=size.height;val sw=w*.073f
+fun p(x:Float,y:Float)=Offset(w*x,h*y)
+fun line(x:Float,y:Float,xx:Float,yy:Float)=drawLine(color,p(x,y),p(xx,yy),sw,StrokeCap.Round)
+fun box(x:Float,y:Float,ww:Float,hh:Float,r:Float=.12f)=drawRoundRect(color,p(x,y),Size(w*ww,h*hh),CornerRadius(w*r),style=Stroke(sw))
+fun circle(x:Float,y:Float,r:Float)=drawCircle(color,w*r,p(x,y),style=Stroke(sw))
+when(name){
+    "Home"->{val path=Path().apply{moveTo(w*.12f,h*.45f);lineTo(w*.5f,h*.12f);lineTo(w*.88f,h*.45f);lineTo(w*.88f,h*.88f);lineTo(w*.62f,h*.88f);lineTo(w*.62f,h*.63f);lineTo(w*.38f,h*.63f);lineTo(w*.38f,h*.88f);lineTo(w*.12f,h*.88f);close()};drawPath(path,color,style=Stroke(sw))}
+    "Speak","Microphone"->{box(.37f,.08f,.26f,.53f,.15f);drawArc(color,0f,180f,false,p(.24f,.27f),Size(w*.52f,h*.5f),style=Stroke(sw,cap=StrokeCap.Round));line(.5f,.77f,.5f,.92f);line(.34f,.92f,.66f,.92f)}
+    "Planner","Event"->{box(.1f,.2f,.8f,.68f);line(.1f,.42f,.9f,.42f);line(.3f,.08f,.3f,.29f);line(.7f,.08f,.7f,.29f);circle(.33f,.62f,.03f);circle(.65f,.62f,.03f)}
+    "Tasks","To-do"->{box(.22f,.18f,.56f,.72f);box(.36f,.1f,.28f,.18f,.06f);line(.35f,.48f,.43f,.55f);line(.43f,.55f,.58f,.38f);line(.35f,.72f,.65f,.72f)}
+    "Events","Birthday"->{box(.16f,.42f,.68f,.46f,.05f);box(.1f,.28f,.8f,.16f,.03f);line(.5f,.28f,.5f,.88f);circle(.38f,.18f,.12f);circle(.62f,.18f,.12f)}
+    "Anniversary"->{val path=Path().apply{moveTo(w*.5f,h*.86f);cubicTo(w*.38f,h*.74f,w*.1f,h*.55f,w*.1f,h*.32f);cubicTo(w*.1f,h*.09f,w*.38f,h*.08f,w*.5f,h*.29f);cubicTo(w*.62f,h*.08f,w*.9f,h*.09f,w*.9f,h*.32f);cubicTo(w*.9f,h*.55f,w*.62f,h*.74f,w*.5f,h*.86f);close()};drawPath(path,color,style=Stroke(sw,cap=StrokeCap.Round))}
+    "Fitness"->{line(.09f,.42f,.09f,.58f);line(.21f,.25f,.21f,.75f);line(.33f,.32f,.33f,.68f);line(.67f,.32f,.67f,.68f);line(.79f,.25f,.79f,.75f);line(.91f,.42f,.91f,.58f);line(.33f,.5f,.67f,.5f)}
+    "Calculator"->{box(.22f,.07f,.56f,.86f,.1f);line(.34f,.27f,.66f,.27f);for(y in listOf(.48f,.64f,.8f)){line(.35f,y,.43f,y);line(.57f,y,.65f,y)}}
+    "Habit"->{box(.12f,.2f,.76f,.69f);line(.3f,.1f,.3f,.29f);line(.7f,.1f,.7f,.29f);line(.12f,.42f,.88f,.42f);line(.32f,.64f,.44f,.76f);line(.44f,.76f,.7f,.51f)}
+    "Focus","Focus Mode","Clock"->{circle(.5f,.53f,.35f);line(.5f,.53f,.5f,.32f);line(.5f,.53f,.66f,.61f);line(.39f,.08f,.61f,.08f)}
+    "Expense Tracker","Expenses","Wallet"->{box(.12f,.24f,.76f,.61f);box(.65f,.43f,.25f,.24f,.07f);circle(.72f,.55f,.022f)}
+    "Quick Notes"->{box(.14f,.1f,.61f,.78f);line(.28f,.33f,.61f,.33f);line(.28f,.49f,.5f,.49f);line(.52f,.76f,.88f,.4f);line(.52f,.76f,.48f,.88f);line(.48f,.88f,.6f,.84f)}
+    "Settings"->{circle(.5f,.5f,.22f);circle(.5f,.5f,.08f);line(.5f,.08f,.5f,.25f);line(.5f,.75f,.5f,.92f);line(.08f,.5f,.25f,.5f);line(.75f,.5f,.92f,.5f);line(.2f,.2f,.32f,.32f);line(.68f,.68f,.8f,.8f);line(.2f,.8f,.32f,.68f);line(.68f,.32f,.8f,.2f)}
+    "Family"->{circle(.36f,.31f,.15f);circle(.72f,.33f,.13f);drawArc(color,180f,180f,false,p(.08f,.52f),Size(w*.56f,h*.58f),style=Stroke(sw));drawArc(color,180f,180f,false,p(.56f,.55f),Size(w*.34f,h*.42f),style=Stroke(sw))}
+    "Notes"->{box(.21f,.12f,.58f,.76f);line(.35f,.38f,.65f,.38f);line(.35f,.54f,.65f,.54f);line(.35f,.7f,.56f,.7f)}
+    "Important"->{val triangle=Path().apply{moveTo(w*.5f,h*.1f);lineTo(w*.9f,h*.86f);lineTo(w*.1f,h*.86f);close()};drawPath(triangle,color,style=Stroke(sw,cap=StrokeCap.Round));line(.5f,.36f,.5f,.59f);circle(.5f,.72f,.018f)}
+    "Add"->{line(.5f,.2f,.5f,.8f);line(.2f,.5f,.8f,.5f)}
+    "Check"->{line(.2f,.5f,.42f,.72f);line(.42f,.72f,.8f,.27f)}
+    "Back"->{line(.62f,.18f,.29f,.5f);line(.29f,.5f,.62f,.82f)}
+    "Utilities"->{box(.12f,.12f,.32f,.32f,.06f);box(.56f,.12f,.32f,.32f,.06f);box(.12f,.56f,.32f,.32f,.06f);box(.56f,.56f,.32f,.32f,.06f)}
+    "Health"->{val path=Path().apply{moveTo(w*.2f,h*.8f);cubicTo(w*.05f,h*.65f,w*.05f,h*.52f,w*.18f,h*.39f);lineTo(w*.39f,h*.18f);cubicTo(w*.52f,h*.05f,w*.67f,h*.05f,w*.8f,h*.2f);cubicTo(w*.95f,h*.35f,w*.95f,h*.48f,w*.82f,h*.61f);lineTo(w*.61f,h*.82f);cubicTo(w*.48f,h*.95f,w*.33f,h*.95f,w*.2f,h*.8f);close()};drawPath(path,color,style=Stroke(sw));line(.29f,.29f,.71f,.71f)}
+    "Work"->{box(.12f,.29f,.76f,.58f);box(.35f,.12f,.3f,.2f,.05f);line(.12f,.52f,.88f,.52f)}
+    else->{drawArc(color,180f,180f,false,p(.23f,.12f),Size(w*.54f,h*.6f),style=Stroke(sw));line(.23f,.42f,.23f,.69f);line(.77f,.42f,.77f,.69f);line(.15f,.69f,.85f,.69f);line(.42f,.85f,.58f,.85f)}
+}}}
+@Composable internal fun Art(name:String){val dark=MaterialTheme.colorScheme.background==Color(0xFF181522);val (bg,ink)=when(name){"Health"->if(dark)Color(0xFF233E35) to Color(0xFF90DFB9) else Color(0xFFE3F5ED) to Color(0xFF24705A);"Work"->if(dark)Color(0xFF27384C) to Color(0xFFB4D4FF) else Color(0xFFE5EDF9) to Color(0xFF355886);"Birthday","Anniversary"->if(dark)Color(0xFF4A2D42) to Color(0xFFFFB9DE) else Color(0xFFF7E5EF) to Color(0xFF923F68);"Fitness"->if(dark)Color(0xFF443323) to Color(0xFFFFD090) else Color(0xFFFFF2DC) to Color(0xFF925A21);else->MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer};Box(Modifier.size(44.dp).background(bg,RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center){Glyph(name,color=ink)}}

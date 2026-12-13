@@ -17,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +59,7 @@ fun SettingsScreen(
     onLanguageChanged: (String) -> Unit,
     onAlertsChanged: (Boolean, Boolean) -> Unit,
     onSpeakChanged: (Boolean) -> Unit,
+    onAppearanceChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmingSignOut by remember(settings.activeAuthId) { mutableStateOf(false) }
@@ -94,6 +96,13 @@ fun SettingsScreen(
                 androidx.compose.runtime.key(settings.activeAuthId) {
                     PersonalBackup(settings.activeAuthId, repository, onSync, onResolve)
                 }
+            }
+            Text(stringResource(R.string.pm_appearance), style = MaterialTheme.typography.titleLarge)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !settings.darkMode, onClick = { onAppearanceChanged(false) },
+                    label = { Text(stringResource(R.string.pm_appearance_light)) }, modifier = Modifier.weight(1f))
+                FilterChip(selected = settings.darkMode, onClick = { onAppearanceChanged(true) },
+                    label = { Text(stringResource(R.string.pm_appearance_dark)) }, modifier = Modifier.weight(1f))
             }
             Text(stringResource(R.string.reminder_alerts), style = MaterialTheme.typography.titleLarge)
             SettingToggle(stringResource(R.string.account_ui_read), settings.spokenAlertsEnabled) {

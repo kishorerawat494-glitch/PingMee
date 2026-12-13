@@ -16,6 +16,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -131,7 +133,14 @@ class MainActivity : ComponentActivity() {
                 LocalLayoutDirection provides if (configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL)
                     LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-            PingMeeTheme {
+            val darkMode = settings?.darkMode == true
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkMode
+                    isAppearanceLightNavigationBars = !darkMode
+                }
+            }
+            PingMeeTheme(dark = darkMode) {
                 settings?.let { preferences ->
                     val owner = preferences.activeAuthId ?: GUEST_OWNER
                     val backend = app.backend
@@ -246,6 +255,11 @@ class MainActivity : ComponentActivity() {
                                         onAlertsChanged = { speech, privateWhenLocked ->
                                             accountAction("Couldn’t save alert preferences.") {
                                                 app.prefs.setAlertPreferences(speech, privateWhenLocked)
+                                            }
+                                        },
+                                        onAppearanceChanged = { dark ->
+                                            accountAction("Couldn’t save appearance preferences.") {
+                                                app.prefs.setDarkMode(dark)
                                             }
                                         },
                                         onSpeakChanged = { enabled ->

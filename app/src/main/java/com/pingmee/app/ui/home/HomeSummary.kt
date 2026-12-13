@@ -1,6 +1,8 @@
 package com.pingmee.app.ui.home
 
 import com.pingmee.app.ui.reminderLabel
+import com.pingmee.app.ui.theme.Glyph
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -77,13 +79,19 @@ fun HomeSummary(reminders: List<Reminder>, onSelect: (String) -> Unit) {
 @Composable
 private fun HomeTile(label: String, icon: ImageVector, modifier: Modifier, count: Int? = null, click: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = click, modifier = modifier, shape = RoundedCornerShape(16.dp),
-        color = if (label == "Important") colors.tertiaryContainer else colors.surface) {
-        Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (count != null) Text(count.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Icon(icon, null, if (count == null) Modifier.background(colors.primaryContainer, CircleShape).padding(8.dp)
-                else Modifier.size(19.dp), tint = colors.primary)
+    val priority = label == "Important"
+    val primary = label == "Add task"
+    val ink = if (priority) colors.onTertiaryContainer else colors.primary
+    Surface(onClick = click, modifier = modifier.heightIn(min = if (count != null) 81.dp else 68.dp),
+        shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, if (priority || primary) Color.Transparent else colors.outlineVariant),
+        color = if (priority) colors.tertiaryContainer else if (primary) colors.primaryContainer else colors.surface) {
+        Column(Modifier.padding(vertical = 8.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+            if (count != null) Text(count.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = if (priority) ink else colors.onSurface)
+            val glyph = when (label) { "Add task" -> "Add"; "Birthdays" -> "Birthday"; else -> label }
+            if (count == null) Box(Modifier.size(34.dp).background(if (primary) colors.primary else colors.primaryContainer, RoundedCornerShape(11.dp)),
+                contentAlignment = Alignment.Center) { Glyph(glyph, Modifier.size(20.dp), if (primary) colors.onPrimary else colors.primary) }
+            else Glyph(glyph, Modifier.size(19.dp), ink)
             Text(reminderLabel(label), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }

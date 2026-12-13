@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pm_appearance">Apparence</string>
+    <string name="pm_appearance_light">Clair</string>
+    <string name="pm_appearance_dark">Sombre</string>
+</resources>

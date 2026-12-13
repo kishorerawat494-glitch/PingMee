@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pm_appearance">Aspetto</string>
+    <string name="pm_appearance_light">Chiaro</string>
+    <string name="pm_appearance_dark">Scuro</string>
+</resources>

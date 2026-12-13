@@ -375,3 +375,21 @@ body:has(.home-hero){background-color:var(--paper)}
 .product-walkthrough-grid a svg{vertical-align:middle}
 #home-reminder-flow{scroll-margin-top:6rem}
 @media(max-width:640px){.product-walkthrough-grid{grid-template-columns:1fr}}
+
+/* Editorial display type. Keep controls, cards and body copy in Manrope. */
+@font-face{font-family:"Lora Display";src:url("/fonts/lora-display-regular.woff2") format("woff2");font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:"Lora Display";src:url("/fonts/lora-display-italic.woff2") format("woff2");font-style:italic;font-weight:400;font-display:swap}
+:root{--display-font:"Lora Display",Georgia,"Times New Roman",serif;--display-accent:light-dark(#563094,#d4bdff)}
+.home-hero .hero-copy h1,.page-head h1,.home-walkthrough h2,.home-appointment h2,#home-use-cases,.home-faq>h2{
+ font-family:var(--display-font);font-weight:400;letter-spacing:-.045em;line-height:1.08;text-wrap:balance;
+}
+.home-hero .hero-copy h1{letter-spacing:-.057em}
+.home-hero .hero-copy h1 em{
+ font-style:italic;font-weight:400;color:var(--display-accent);
+ font-size:.92em;line-height:1.09;letter-spacing:-.055em;margin-top:.08em;
+}
+.page-head h1{max-width:20ch;overflow-wrap:break-word}
+@media(max-width:690px){
+ .home-hero .hero-copy h1{font-size:clamp(2.2rem,9.9vw,3.25rem)}
+ .home-hero .hero-copy h1 em{font-size:.91em}
+}

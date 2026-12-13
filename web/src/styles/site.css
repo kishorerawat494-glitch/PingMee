@@ -364,3 +364,14 @@ body:has(.home-hero){background-color:var(--paper)}
 .contact-channel a{color:var(--strong-link);font-size:.85rem;font-weight:700;display:inline-flex;align-items:center;justify-content:space-between;gap:7px;border-block-start:1px solid var(--line);min-height:44px;overflow-wrap:anywhere;text-underline-offset:4px}
 .contact-channel a svg{flex:none}
 @media(max-width:760px){.contact-channels-grid{grid-template-columns:1fr}}
+
+/* Static product walkthroughs work without the interactive phone script. */
+.home-example-steps{display:grid;gap:0;min-width:0;list-style:none;margin:0;padding:0 clamp(14px,3vw,26px);border:1px solid var(--line);border-radius:22px;background:var(--white)}
+.home-example-steps li{display:grid;gap:5px;padding:14px 0;min-width:0}
+.home-example-steps li+li{border-top:1px solid var(--line)}
+.home-example-steps li span,.home-example-steps li q{color:var(--soft);overflow-wrap:anywhere}
+.product-walkthrough-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-block:18px 30px}
+.product-walkthrough-grid section{scroll-margin-top:6rem;min-width:0;margin:0}
+.product-walkthrough-grid a svg{vertical-align:middle}
+#home-reminder-flow{scroll-margin-top:6rem}
+@media(max-width:640px){.product-walkthrough-grid{grid-template-columns:1fr}}

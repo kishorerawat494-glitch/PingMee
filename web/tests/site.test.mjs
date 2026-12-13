@@ -11,7 +11,7 @@ test('all 25 routes have an independent, meaningful HTML page and canonical',asy
   assert.equal((html.match(/<h1[> ]/g)||[]).length,1,route);
   assert.ok(html.includes('rel="canonical" href="https://www.pingmeeapp.in'+route+'"'),route);
   assert.ok(sitemap.includes('<loc>https://www.pingmeeapp.in'+route+'</loc>'),route);
-  assert.equal(html.includes('src="/assets/walkthrough.js"'),route==='/how-it-works/');
+  assert.ok(!html.includes('src="/assets/walkthrough.js"'),route);
   for(const href of [...html.matchAll(/href="(\/[a-z][^"]*)"/g)].map(x=>x[1])){
    const p=href.split('#')[0];
    await stat('dist'+p+(p.endsWith('/')?'index.html':''));
@@ -113,7 +113,7 @@ test('search and share markup is unique, matches visible breadcrumbs, and exclud
    titles.add(title);descriptions.add(desc);
    const raw=h.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1];
    const data=JSON.parse(raw);
-   if(route==='/') assert.equal(data['@type'],'WebSite');
+   if(route==='/') assert.deepEqual(data['@graph'].map(x=>x['@type']),['Person','WebSite']);
    else{
      assert.equal(data['@type'],'BreadcrumbList');
      const crumbs=data.itemListElement;
@@ -182,16 +182,16 @@ test('trust pages show the support email without a decoder and use the same dele
  for(const s of [p,d])assert.ok(s.includes('7 calendar days of confirming account ownership'));
  for(const label of ['Kishore Rawat','Children’s privacy','How long we keep data','Security'])assert.ok(p.includes(label),label);
  for(const label of ['Kishore Rawat','Ending use and closing your account','Responsibility for alerts','Applicable law and consumer rights'])assert.ok(t.includes(label),label);
- assert.ok(h.includes('Coming soon to Google Play.')&&h.includes('/media/reminder-walkthrough.mp4')&&h.includes('/faq/'));
+ assert.ok(h.includes('Coming soon to Google Play.')&&h.includes('home-example-steps')&&h.includes('/faq/'));
  assert.ok(!(await read('contact/index.html')).includes('being set up'));
 });
 
 test('homepage leads to one walkthrough and then real reminder situations',async()=>{
  const html=await read('index.html');
- assert.match(html,/class="button" href="#home-reminder-film">Watch a reminder/);
- assert.ok(html.indexOf('id="home-reminder-film"')<html.indexOf('aria-label="Appointment reminder schedule"'));
- assert.ok(html.indexOf('aria-label="Appointment reminder schedule"')<html.indexOf('id="home-use-cases"'));
- for(const href of ['/speak/','/planner/plan-around-an-appointment/','/family/delivery-status/','/offline/']){
+ assert.match(html,/class="button" href="#home-reminder-flow">See how it works/);
+ assert.ok(html.indexOf('id="home-reminder-flow"')<html.indexOf('aria-label="Appointment reminder schedule"'));
+ assert.ok(html.indexOf('id="home-use-cases"')<html.indexOf('aria-label="Appointment reminder schedule"'));
+ for(const href of ['/speak/multiple-voice-reminders/','/planner/plan-around-an-appointment/','/family/delivery-status/','/offline/']){
   assert.ok(html.slice(html.indexOf('class="feature-grid home-use-cases"')).includes('href="'+href+'"'),href);
  }
 });
@@ -199,7 +199,7 @@ test('homepage leads to one walkthrough and then real reminder situations',async
 test('homepage feature examples are distinct and show the notice or status',async()=>{
  const html=await read('index.html');
  assert.equal((html.match(/data-use-case=/g)??[]).length,4);
- for(const example of ['Call Maa tomorrow at 8 pm.','9:45 am','Pending sync','Saved to this phone']){
+ for(const example of ['Remind me to call Alex tomorrow at 6 pm.','9:45 am','Pending sync','Saved to this phone']){
   assert.ok(html.includes(example),example);
  }
 });
@@ -224,4 +224,20 @@ test('branded addresses appear by purpose without revealing the forwarding inbox
  assert.ok(developer.includes('mailto:admin@pingmeeapp.in'));
  assert.ok(developer.includes('Website administration'));
  for(const k of ['business','enquiry','admin'])assert.ok(!(await read('index.html')).includes(k+'@pingmeeapp.in'));
+});
+
+test('all public walkthrough links work without scripts and social copy is distinct',async()=>{
+ const guide=await read('how-it-works/index.html');
+ for(const id of ['speak','manual','planner','family','events']){
+  assert.ok(guide.includes('id="'+id+'"')&&guide.includes('href="#'+id+'"'),id);
+ }
+ assert.ok(!guide.includes('id="demo-root"'));
+ for(const route of routes){
+  const html=await read(route.slice(1)+'index.html');
+  const search=html.match(/name="description" content="([^"]+)"/)?.[1];
+  const social=html.match(/property="og:description" content="([^"]+)"/)?.[1];
+  assert.ok(search&&social&&search!==social,route);
+  assert.ok(html.includes('<main id="main" tabindex="-1">'),route);
+  assert.doesNotMatch(html,/Call Maa|₹650/,route);
+ }
 });

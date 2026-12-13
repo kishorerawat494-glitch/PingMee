@@ -16,7 +16,7 @@ const copy:Record<string,Copy>={
  },
  'how-it-works':{
   title:'How PingMee reminders work',
-  description:'Explore five interactive sample flows for voice input, typed tasks, Planner, Family delivery and birthdays. No login or microphone needed.',
+  description:'Follow five examples for voice reminders, typed tasks, appointment planning, Family delivery and yearly birthdays.',
   section:{title:'Start with the walkthrough that answers your question',paragraphs:[
    'Want to know what happens after you speak? Start with Speak and follow the sample from review to alert. Want to know what another phone receives? Choose Family and compare the saved and delivered states.',
    'The walkthrough shows what each step means. To find out whether alerts work on your Android device, use the real-app test rather than the example on this page.'

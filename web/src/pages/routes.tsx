@@ -5,5 +5,5 @@ import {homeDescription} from '../content/seo';
 import {pages} from '../content/pages';
 export const routes = [
  {path:'/', entry:<Document title={site.name} description={homeDescription} path="/"><Home/></Document>},
- ...pages.map(page=>({path:'/'+page.slug+'/',entry:<Document title={page.title} description={page.description} path={'/'+page.slug+'/'} script={page.type==='demo'}><PublicPage page={page}/></Document>})),
+ ...pages.map(page=>({path:'/'+page.slug+'/',entry:<Document title={page.title} description={page.description} path={'/'+page.slug+'/'}><PublicPage page={page}/></Document>})),
 ];

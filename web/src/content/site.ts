@@ -1,4 +1,5 @@
 const supportEmail = 'support@pingmeeapp.in';
+export const reminderExample = { request:'Remind me to call Alex tomorrow at 6 pm.', task:'Call Alex', when:'Tomorrow · 6:00 PM' } as const;
 export const site = {
  name: 'PingMee', origin: 'https://www.pingmeeapp.in', email: supportEmail,
  contact: {support:supportEmail,business:'business@pingmeeapp.in',enquiry:'enquiry@pingmeeapp.in',admin:'admin@pingmeeapp.in'},
@@ -14,8 +15,8 @@ export const site = {
  ],
  home: { headline:['PingMee', 'Your Personal Reminder'],
      intro:'You remember the call now, but you need to make it tomorrow. Say or type the reminder, check the time, and get back to what you were doing.',
-     action:['Ask for launch updates','mailto:'+supportEmail+'?subject=PingMee%20Android%20launch%20updates'], secondary:['Watch a reminder','#home-reminder-film'],
-     quote:'“Call Maa tomorrow at 8 pm.”', sampleTitle:'Call Maa', sampleTime:'Tomorrow · 8:00 PM',
+     action:['Ask for launch updates','mailto:'+supportEmail+'?subject=PingMee%20Android%20launch%20updates'], secondary:['See how it works','#home-reminder-flow'],
+     quote:'“'+reminderExample.request+'”', sampleTitle:reminderExample.task, sampleTime:reminderExample.when,
      example:{heading:'The appointment is at 10:30. Your first reminder is the night before.', detail:'Put your ID and papers by the door on Thursday, then leave at 9:45 on Friday. The Planner keeps those reminders separate from the appointment itself.', times:[['Thu · 8:00 pm','Pack your papers','Put your ID and appointment confirmation by the door.'],['Fri · 9:45 am','Leave home','Allow 45 minutes for the trip and arrival.'],['Fri · 10:30 am','Appointment','Keep the appointment at its original time.']]},
      workflow:[['01','Speak or type','Try “Call Maa tomorrow at 8 pm.” Or add the task without using the mic.'],['02','Check the details','Check the name, date and AM or PM before you save.'],['03','Save it','Check that the alert is scheduled. If Android needs a permission, the app can tell you before you rely on it.']],
      dataUse:{heading:'Why PingMee asks for account or voice access',detail:'Google Sign-In helps verify who owns a PingMee account. Online voice assistance interprets spoken reminders. The website walkthrough works without signing in or using your microphone.'},

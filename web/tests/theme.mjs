@@ -28,9 +28,8 @@ try {
  assert.equal(await picker(p).getAttribute('aria-checked'),'false');
  const day=await body(p);
  await p.emulateMedia({colorScheme:'dark'});
- const night=await body(p);assert.notEqual(night,day,'System responds to OS setting');
- await picker(p).click();assert.equal(await body(p),day);
- await picker(p).click();assert.equal(await body(p),night);
+ assert.equal(await body(p),day,'Light remains default after OS changes');
+ await picker(p).click();const night=await body(p);assert.notEqual(night,day);
  await p.goto(origin+'/privacy/');await picker(p).waitFor();assert.equal(await picker(p).getAttribute('aria-checked'),'true');
  await p.reload();assert.equal(await root(p).getAttribute('data-theme'),'night');
  const checks=['/','/features/','/privacy/','/how-it-works/','/reminders/','/help/'];
@@ -49,10 +48,10 @@ try {
     const use = p.locator('.home-use-cases');
     assert.equal(await use.locator('.use-case').count(),4);
     assert.ok(await use.locator('.use-link').evaluateAll(es=>es.every(e=>e.getBoundingClientRect().height>=44)));
-    const primary = p.getByRole('link',{name:'Watch a reminder',exact:true});
+    const primary = p.getByRole('link',{name:'See how it works',exact:true});
     await primary.click();
-    assert.equal(new URL(p.url()).hash,'#home-reminder-film');
-    assert.ok(await p.locator('.home-walkthrough video').isVisible());
+    assert.equal(new URL(p.url()).hash,'#home-reminder-flow');
+    assert.ok(await p.locator('.home-walkthrough h2').isVisible());
     if(process.env.SCREENSHOTS) await use.screenshot({path:process.env.SCREENSHOTS+'/components-night-'+width+'.png'});
     await picker(p).click();
     assert.equal(await body(p),day);
@@ -64,8 +63,8 @@ try {
    if(route==='/'){
     assert.ok(await p.locator('.hero-visual').evaluate(el=>{
       const panel=el.getBoundingClientRect(), phone=el.querySelector('.phone').getBoundingClientRect();
-      const pics=[...el.querySelectorAll('.grip-back,.grip-front')];
-      return pics.length===2 && pics.every(i=>i.complete&&i.naturalWidth>0)
+      const pics=[...el.querySelectorAll('.held-photo-layer')];
+      return pics.length===1 && pics.every(i=>i.complete&&i.naturalWidth>0)
        && phone.left>=panel.left-1&&phone.right<=panel.right+1&&phone.top>=panel.top-1&&phone.bottom<=panel.bottom+1;
     }), 'Correct photo grip and full phone should render at '+width);
    }
@@ -99,7 +98,7 @@ try {
  await p.keyboard.press('Enter');assert.equal(await body(p),night);
  assert.equal(await p.locator('.theme-sun').isVisible(),true);
  assert.equal(await p.locator('.theme-moon').isVisible(),false);
- const nojs=await browser.newPage({javaScriptEnabled:false,colorScheme:'dark'});await wire(nojs);await nojs.goto(origin+'/privacy/');assert.equal(await body(nojs),night);assert.equal(await picker(nojs).count(),0);
+ const nojs=await browser.newPage({javaScriptEnabled:false,colorScheme:'dark'});await wire(nojs);await nojs.goto(origin+'/privacy/');assert.equal(await body(nojs),day);assert.equal(await picker(nojs).count(),0);
  assert.deepEqual(errors,[]);
- console.log('Theme QA passed: system change, saved override, reload/navigation, six pages × five widths, contrast, and no-JS fallback.');
+ console.log('Theme QA passed: Light default, saved override, reload/navigation, six pages × five widths, contrast, and no-JS fallback.');
 }finally{await browser.close();}

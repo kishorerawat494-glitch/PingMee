@@ -89,12 +89,14 @@ test('all pages offer theme preference without third-party scripts',async()=>{
   assert.equal((html.match(/data-theme-switch/g)??[]).length,1,route);
   assert.ok(!html.includes('data-theme-options')&&!html.includes('data-theme-reset')&&!html.includes('>Auto</button>'),route);
  }
- assert.ok((await read('assets/theme.js')).includes('prefers-color-scheme'));
+ assert.match(await read('index.html'), /<html lang="en" data-theme="light">/);
+ assert.match(await read('assets/theme.js'), /let theme = 'light'/);
+ assert.doesNotMatch(await read('assets/theme.js'), /prefers-color-scheme/);
 });
 test('home hero has a layered hand grip and the demo stays unencumbered',async()=>{
  const h=await read('index.html'), d=await read('how-it-works/index.html');
- assert.ok(h.includes('class="held-phone"')&&h.includes('class="grip-back"')&&h.includes('class="grip-front"'));
- assert.ok(!d.includes('class="held-phone"'));
+ assert.ok(h.includes('class="held-photo"')&&h.includes('class="held-photo-layer"')&&h.includes('/media/pingmee-held-phone.webp'));
+ assert.ok(!d.includes('class="held-photo"'));
 });
 test('public developer identity, support inbox and scoped crawler hint',async()=>{
  const d=await read('developer/index.html'), c=await read('contact/index.html'), b=await read('robots.txt');
@@ -190,7 +192,7 @@ test('homepage leads to one walkthrough and then real reminder situations',async
  assert.match(html,/class="button" href="#home-reminder-flow">See how it works/);
  assert.ok(html.indexOf('id="home-reminder-flow"')<html.indexOf('aria-label="Appointment reminder schedule"'));
  assert.ok(html.indexOf('id="home-use-cases"')<html.indexOf('aria-label="Appointment reminder schedule"'));
- for(const href of ['/speak/multiple-voice-reminders/','/planner/plan-around-an-appointment/','/family/delivery-status/','/offline/']){
+ for(const href of ['/speak/multiple-voice-reminders/','/planner/plan-around-an-appointment/','/family/','/offline/']){
   assert.ok(html.slice(html.indexOf('class="feature-grid home-use-cases"')).includes('href="'+href+'"'),href);
  }
 });
@@ -198,7 +200,7 @@ test('homepage leads to one walkthrough and then real reminder situations',async
 test('homepage feature examples are distinct and show the notice or status',async()=>{
  const html=await read('index.html');
  assert.equal((html.match(/data-use-case=/g)??[]).length,4);
- for(const example of ['Remind me to call Alex tomorrow at 6 pm.','9:45 am','Pending sync','Saved to this phone']){
+ for(const example of ['Remind me to call Alex tomorrow at 6 pm.','9:45 am','Evening medicine · 8:00 PM','Saved to this phone']){
   assert.ok(html.includes(example),example);
  }
 });
@@ -291,3 +293,5 @@ test('sitemap lists the 15 priority canonicals, not every live route',async()=>{
  assert.match(await read('developer/index.html'),/<h1>/);
  assert.match(await read('index.html'),/href="\/developer\/"/);
 });
+
+test('Home shows a parent medicine example, with no sync badge',async()=>{const h=await read('index.html');const card=h.match(/data-use-case="family"[\s\S]*?<\/article>/)?.[0];assert.match(card,/Evening medicine · 8:00 PM/);assert.match(card,/Recipient: Dad/);assert.doesNotMatch(card,/Pending sync|Feed the cat/);});

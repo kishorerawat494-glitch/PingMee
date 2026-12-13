@@ -393,3 +393,17 @@ body:has(.home-hero){background-color:var(--paper)}
  .home-hero .hero-copy h1{font-size:clamp(2.2rem,9.9vw,3.25rem)}
  .home-hero .hero-copy h1 em{font-size:.91em}
 }
+
+
+/* The photographed hand sits above the real HTML display, so branding stays sharp in either theme. */
+.home-hero .home-hero-visual:has(.held-photo){padding:0;background:var(--lilac);min-height:0}
+.held-photo{display:block;width:100%;height:auto}
+.held-photo-scene{position:relative;width:1122px;height:1402px;isolation:isolate;--photo-light:1;--photo-saturation:1}
+.held-photo-layer{position:absolute;inset:0;width:100%;height:100%;filter:url(#held-photo-screen-key) brightness(var(--photo-light)) saturate(var(--photo-saturation));pointer-events:none}
+.held-photo-display{position:absolute;inset:0 auto auto 0;width:274px;height:562px;transform-origin:0 0;transform:matrix3d(1.704724361,-.1957519271,0,-.000081530002,.1417172412,1.786939754,0,.000039152327,0,0,1,0,229,169,0,1)}
+.hero-visual .held-photo-display .phone{width:100%;height:100%;transform:none;background:none;box-shadow:none;border:0;border-radius:0;padding:0}
+.held-photo-display .phone-screen{height:100%;border-radius:0}
+.held-photo-display .phone-notch{width:9px;height:9px;top:13px}
+.held-photo-display .phone-main{min-height:0}
+html[data-theme=night] .held-photo-scene{--photo-light:.64;--photo-saturation:.83}
+

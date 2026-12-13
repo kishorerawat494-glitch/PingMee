@@ -9,7 +9,7 @@ export function Document({title,description,path,children,script=false,notFound=
  const fullTitle=meta?.title??(title+' | '+site.name);
  const url=site.origin+path;
  const schema=notFound?null:structuredData(path);
- return <html lang="en"><head>
+ return <html lang="en" data-theme="light"><head>
   <meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="description" content={meta?.description??description}/><meta name="theme-color" content="#f7f6ff"/><title>{fullTitle}</title>
   {notFound ? <meta name="robots" content="noindex"/> : <>

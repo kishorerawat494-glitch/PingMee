@@ -24,7 +24,7 @@ const walkthroughs=[
  {id:'speak',title:'Speak a reminder',steps:[reminderExample.request,'Review “Call Alex” and confirm tomorrow at 6 pm.','Save the reminder and check that the alert is scheduled.'],path:'/speak/'},
  {id:'manual',title:'Type a task',steps:['Open Add task.','Type “Pack my bag”.','Keep it as a task if you don’t need a timed alert.'],path:'/guide/'},
  {id:'planner',title:'Plan around an appointment',steps:['Add an appointment for Friday at 10:30 am.','Set a separate reminder to leave at 9:45 am.','Check both entries in Planner.'],path:'/planner/plan-around-an-appointment/'},
- {id:'family',title:'Share a Family reminder',steps:['Choose Sam as the recipient.','Set “Feed the cat” for 7 pm.','Check whether Sam received it. Delivery doesn’t confirm that the alert rang.'],path:'/family/delivery-status/'},
+ {id:'family',title:'Share a Family reminder',steps:['Choose Dad as the recipient.','Set “Evening medicine” for the time you agreed on.','Check whether Dad received it. Delivery doesn’t confirm that the alert rang.'],path:'/family/delivery-status/'},
  {id:'events',title:'Remember a birthday',steps:['Add a birthday for 16 January.','Check that the date repeats yearly.','Keep one-off preparation in its own reminder.'],path:'/events/yearly-birthday-reminders/'},
 ] as const;
 function Walkthrough(){return <div className="product-walkthrough">

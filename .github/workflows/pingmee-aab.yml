@@ -1,0 +1,20 @@
+name: PingMee AAB
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: Build type
+        required: true
+        type: choice
+        default: unsigned
+        options: [unsigned, release]
+permissions:
+  contents: read
+jobs:
+  aab:
+    if: github.ref == 'refs/heads/codex/pingmee-native'
+    uses: ./.github/workflows/native-qa.yml
+    with:
+      format: aab
+      build_type: ${{ inputs.build_type }}
+    secrets: inherit

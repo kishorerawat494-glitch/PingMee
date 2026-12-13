@@ -2,11 +2,19 @@ name: PingMee native QA
 on:
   push:
     branches: [codex/pingmee-native]
+  workflow_call:
+    inputs:
+      format:
+        type: string
+        required: true
+      build_type:
+        type: string
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: pingmee-native-qa
-  cancel-in-progress: true
+  group: pingmee-native-${{ github.event_name == 'push' && 'qa' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -42,15 +50,56 @@ jobs:
           else
             echo "::warning::No Firebase Android config. Push delivery will be unavailable."
           fi
-      - name: Test and assemble debug APK
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Build requested Android package
+        env:
+          FORMAT: ${{ inputs.format || 'apk' }}
+          BUILD_TYPE: ${{ inputs.build_type || 'qa' }}
+        run: |
+          set -euo pipefail
+          case "$FORMAT:$BUILD_TYPE" in
+            apk:qa) task=assembleDebug; variant=debug; folder=apk ;;
+            apk:release) task=assembleRelease; variant=release; folder=apk ;;
+            aab:unsigned|aab:release) task=bundleRelease; variant=release; folder=bundle ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$variant" == release ]]; then
+            test -s supabase.properties && test -s app/google-services.json || { echo "::error::Missing Android client configuration"; exit 1; }
+          fi
+          gradle --no-daemon :app:testDebugUnitTest ":app:$task"
+          mkdir -p packages
+          cp app/build/outputs/"$folder"/"$variant"/*."$FORMAT" "packages/PingMee-$BUILD_TYPE-$GITHUB_RUN_NUMBER.$FORMAT"
+      - name: Sign and verify release
+        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'release'
+        env:
+          KEYSTORE_B64: ${{ secrets.PINGMEE_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.PINGMEE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PINGMEE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PINGMEE_KEY_PASSWORD }}
+          FORMAT: ${{ inputs.format }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE_B64:?}" "${STORE_PASSWORD:?}" "${KEY_ALIAS:?}" "${KEY_PASSWORD:?}"
+          key="$RUNNER_TEMP/pingmee.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$key"
+          file="packages/PingMee-release-$GITHUB_RUN_NUMBER.$FORMAT"
+          if [[ "$FORMAT" == apk ]]; then
+            signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+            "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD "$file"
+            "$signer" verify "$file"
+          else
+            jarsigner -keystore "$key" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD "$file" "$KEY_ALIAS"
+            jarsigner -verify "$file" | grep -F 'jar verified.'
+          fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: PingMee-QA-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/*.apk
+          name: PingMee-${{ inputs.format || 'apk' }}-${{ inputs.build_type || 'qa' }}-${{ github.run_number }}
+          path: packages/*.${{ inputs.format || 'apk' }}
           if-no-files-found: error
           retention-days: 7
       - name: Exercise guest flows on a fresh offline Android emulator
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[package only]')
         timeout-minutes: 16
         run: |
           set -euo pipefail
@@ -80,7 +129,7 @@ jobs:
           adb shell input keyevent 82
           gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Report Android test failures
-        if: failure()
+        if: failure() && github.event_name == 'push'
         run: |
           tail -30 "$RUNNER_TEMP/emulator.log" || true
           grep -rh -A 12 '<failure' app/build/outputs/androidTest-results/connected/ || true

@@ -1,0 +1,20 @@
+name: PingMee APK
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: Build type
+        required: true
+        type: choice
+        default: qa
+        options: [qa, release]
+permissions:
+  contents: read
+jobs:
+  apk:
+    if: github.ref == 'refs/heads/codex/pingmee-native'
+    uses: ./.github/workflows/native-qa.yml
+    with:
+      format: apk
+      build_type: ${{ inputs.build_type }}
+    secrets: inherit

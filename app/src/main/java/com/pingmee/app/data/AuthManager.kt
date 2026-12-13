@@ -47,7 +47,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
 
     private val app = context.applicationContext
     private val callbackUri = Uri.parse("${app.packageName}://auth/callback")
-    private val prefs = app.getSharedPreferences("pingmee-auth-v1", Context.MODE_PRIVATE)
+    private val authStorage = app.getSharedPreferences("pingmee-auth-v1", Context.MODE_PRIVATE)
     private val mutex = Mutex()
     private var signingOut = false
     private var generation = 0L
@@ -413,7 +413,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
     }
 
     private fun read(name: String): JSONObject? {
-        val value = prefs.getString(storageKey(name), null) ?: return null
+        val value = authStorage.getString(storageKey(name), null) ?: return null
         val packed = Base64.decode(value, Base64.NO_WRAP)
         require(packed.size > IV_BYTES)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -425,7 +425,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
     private fun write(name: String, value: JSONObject?) {
         if (name == ACCOUNT || name == GUEST) guestGate = null
         val preferenceKey = storageKey(name)
-        val edit = prefs.edit()
+        val edit = authStorage.edit()
         if (value == null) {
             edit.remove(preferenceKey)
         } else {

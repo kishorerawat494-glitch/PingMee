@@ -50,3 +50,29 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Exercise guest flows on a fresh offline Android emulator
+        timeout-minutes: 16
+        run: |
+          set -euo pipefail
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          image="system-images;android-34;default;x86_64"
+          sdkmanager "emulator" "$image"
+          echo no | avdmanager create avd -n qa -k "$image" -d pixel_5
+          "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 240 adb wait-for-device
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82
+          gradle --no-daemon :app:connectedDebugAndroidTest
+      - name: Report Android test failures
+        if: failure()
+        run: |
+          tail -30 "$RUNNER_TEMP/emulator.log" || true
+          grep -rh -A 12 '<failure' app/build/outputs/androidTest-results/connected/ || true
+          adb logcat -b crash -d | tail -60 || true

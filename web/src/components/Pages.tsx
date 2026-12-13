@@ -6,6 +6,7 @@ import {featureGuides} from '../content/feature-paths';
 import {ReminderUseCases} from './ReminderUseCases';
 import {ContactChannels} from './ContactChannels';
 import {pageFlow} from '../content/flow-navigation';
+import {readerCopy} from '../content/reader-copy';
 export function FeatureGrid({full=false}:{full?:boolean}){return <div className={'feature-grid'+(full?' feature-grid-full':'')}>{(full?features:features.filter(f=>['/speak/','/planner/','/offline/','/family/'].includes(f.link[1]))).map(f=><article className="feature" key={f.title}><div className="feature-icon"><Icon name={f.icon}/></div><h3>{f.title}</h3><p>{f.description}</p><a href={f.link[1]}>{f.link[0]} <Icon name="arrow" size={16}/></a></article>)}</div>}
 export function Home(){return <div className="story-home">
  <section className="hero wrap home-hero story-hero" aria-labelledby="story-title">
@@ -55,8 +56,12 @@ function NextPath({slug,exclude=[]}:{slug:string;exclude?:string[]}){
  if(!entries.length)return null;
  return <nav className="next-path" aria-labelledby="next-path-title"><h2 id="next-path-title">Where to go next</h2><div className="next-path-grid">{entries.map(([label,href,detail])=><a key={href} href={href}><strong>{label} <Icon name="arrow" size={16}/></strong><span>{detail}</span></a>)}</div></nav>;
 }
+function ReaderQuick({slug}:{slug:string}){
+ const items=readerCopy[slug]?.quick;if(!items?.length)return null;
+ return <nav className="reader-shortcuts" aria-label="Start with what went wrong"><ul>{items.map(([label,[action,href]])=><li key={label}><a href={href}><strong>{label}</strong><span>{action}<Icon name="arrow" size={15}/></span></a></li>)}</ul></nav>;
+}
 export function PublicPage({page}:{page:Page}){const route=pageFlow[page.slug];const deletion=page.slug==='delete-account';return <div data-reading={route?.mode} className={'wrap interior'+(route?' page-flow':'')+(page.slug==='how-it-works'||page.checks?' wide':'')}><div className="page-head"><nav className="bread-trail" aria-label="Breadcrumb"><ol>{crumbs('/'+page.slug+'/').map((item,i,trail)=><li key={item.href}>{i===trail.length-1?<span aria-current="page">{item.name}</span>:<a href={item.href}>{item.name}</a>}</li>)}</ol></nav><Eyebrow>{page.eyebrow}</Eyebrow><h1>{page.title}</h1><p className="lead">{page.intro??page.description}</p>{page.date&&<p className="fine">Effective {page.date}</p>}</div>
- {deletion&&page.actions&&<div className="actions page-actions">{page.actions.map(link=><Button key={link[0]} link={link}/>)}</div>}{page.slug==='contact'&&<ContactChannels/>}{page.type==='features'&&<div className="feature-catalog"><h2 className="sr-only">Explore the features</h2><p>PingMee is free to use.</p><FeatureGrid full/></div>}{page.example&&<aside className="feature-example"><div className="feature-example-icon"><Icon name="task" size={24}/></div><div><p className="feature-example-label">{page.example.label}</p><h2>{page.example.headline}</h2><p>{page.example.detail}</p></div></aside>}{page.slug==='how-it-works'&&<Walkthrough/>}
+ <ReaderQuick slug={page.slug}/>{deletion&&page.actions&&<div className="actions page-actions">{page.actions.map(link=><Button key={link[0]} link={link}/>)}</div>}{page.slug==='contact'&&<ContactChannels/>}{page.type==='features'&&<div className="feature-catalog"><h2 className="sr-only">Explore the features</h2><p>PingMee is free to use.</p><FeatureGrid full/></div>}{page.example&&<aside className="feature-example"><div className="feature-example-icon"><Icon name="task" size={24}/></div><div><p className="feature-example-label">{page.example.label}</p><h2>{page.example.headline}</h2><p>{page.example.detail}</p></div></aside>}{page.slug==='how-it-works'&&<Walkthrough/>}
  {page.highlights&&<section className="policy-summary" aria-labelledby="policy-summary-title"><h2 id="policy-summary-title">At a glance</h2><ul>{page.highlights.map(point=><li key={point}>{point}</li>)}</ul></section>}
  <div className={page.checks?'feature-reading':'page-layout'+(page.contents?' with-rail':'')}>
  {page.checks?<FeatureRail page={page}/>:page.contents&&page.sections&&<nav className="policy-contents" aria-label="On this page"><h2>On this page</h2><ol>{page.sections.map((s,i)=><li key={s.title}><a href={'#section-'+(i+1)}>{s.title}</a></li>)}</ol></nav>}

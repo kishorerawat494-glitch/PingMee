@@ -497,3 +497,12 @@ html[data-theme=night] .held-photo-scene{--photo-light:.64;--photo-saturation:.8
 @media(max-width:760px){.story-home .story-hero{grid-template-columns:1fr}.story-hero .hero-copy h1{max-width:16ch}.story-journey{grid-template-columns:1fr;gap:12px}.story-journey .story-timeline{grid-column:1;grid-row:auto}}
 @media(max-width:540px){.story-scenarios .home-use-cases{grid-template-columns:1fr}.story-hero .hero-copy h1{font-size:clamp(2.75rem,11vw,3.7rem)}.story-hero .actions{align-items:flex-start}.story-hero .home-guide-link{min-height:44px;display:inline-flex;align-items:center}}
 @media(prefers-reduced-motion:reduce){.story-home .button:hover{transform:none}}
+
+/* A short route to help, without making readers scan introductory prose. */
+.reader-shortcuts{margin:0 0 var(--flow-gap)}
+.reader-shortcuts ul{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:10px;margin:0;padding:0}
+.reader-shortcuts a{display:grid;gap:5px;min-width:0;padding:13px 16px;border-radius:14px;border:1px solid var(--line);background:var(--white);text-decoration:none;color:var(--ink)}
+.reader-shortcuts a:hover{background:var(--lilac);border-color:var(--purple)}
+.reader-shortcuts strong{font-size:.98rem;line-height:1.35}
+.reader-shortcuts a span{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.88rem;color:var(--strong-link)}
+.reader-shortcuts svg{flex:none}

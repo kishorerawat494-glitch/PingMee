@@ -1,3 +1,4 @@
+import {writeForReader} from '../reader-copy';
 import {product} from './product';
 import {faq} from './faq';
 import {applyEditorial} from './editorial';
@@ -16,4 +17,4 @@ const about: Page = {
   {title:'See how PingMee works',paragraphs:['The illustrated examples show what happens inside the Android app. This website does not sign you in, use your microphone or schedule an alarm.'],links:[['See how it works','/how-it-works/'],['Contact PingMee','/contact/']]}
  ]
 };
-export const pages = [...product,...capabilities,...support,faq,about,developerPage,...featureGuidePages].map(page=>applyEditorial({...page,...featureHelp[page.slug]}));
+export const pages = [...product,...capabilities,...support,faq,about,developerPage,...featureGuidePages].map(page=>applyEditorial({...page,...featureHelp[page.slug]})).map(writeForReader);

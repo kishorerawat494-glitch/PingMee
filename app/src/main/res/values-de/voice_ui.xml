@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">Änderungen an Erinnerungen bestätigen</string>
+    <string name="voice_confirm">Bestätigen</string>
+    <string name="voice_cancel">Abbrechen</string>
+    <string name="voice_unavailable">Die Spracheingabe ist nicht verfügbar. Du kannst eine Erinnerung eintippen.</string>
+    <string name="voice_denied">Erlaube in den Einstellungen den Mikrofonzugriff für die Spracheingabe.</string>
+    <string name="voice_permission">Erlaube den Mikrofonzugriff, um eine Erinnerung zu diktieren.</string>
+    <string name="voice_slow">Die Aufnahme wurde wegen langsamer Verbindung gestoppt. Versuche es erneut.</string>
+    <string name="voice_mic_error">Das Mikrofon konnte nicht gestartet werden. Prüfe die Berechtigungen und versuche es erneut.</string>
+    <string name="voice_offline">Keine Verbindung. Prüfe die Verbindung oder tippe eine Erinnerung ein.</string>
+    <string name="voice_listening">Ich höre zu</string>
+    <string name="voice_connecting">Ich höre zu · Verbindung wird hergestellt</string>
+    <string name="voice_starting">Mikrofon wird gestartet</string>
+    <string name="voice_prompt">Sag, woran und wann du erinnert werden möchtest.</string>
+    <string name="voice_stop">Zuhören beenden</string>
+    <string name="voice_retry">Erneut versuchen</string>
+    <string name="voice_start">Sprechen starten</string>
+    <string name="voice_type">Stattdessen tippen</string>
+</resources>

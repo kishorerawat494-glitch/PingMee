@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">Confirmar los cambios en los recordatorios</string>
+    <string name="voice_confirm">Confirmar</string>
+    <string name="voice_cancel">Cancelar</string>
+    <string name="voice_unavailable">La función de voz no está disponible. Puedes escribir un recordatorio.</string>
+    <string name="voice_denied">Permite el acceso al micrófono en Ajustes para hablar.</string>
+    <string name="voice_permission">Permite el acceso al micrófono para dictar un recordatorio.</string>
+    <string name="voice_slow">La grabación se detuvo porque la conexión era lenta. Vuelve a intentarlo.</string>
+    <string name="voice_mic_error">No se pudo iniciar el micrófono. Revisa los permisos e inténtalo de nuevo.</string>
+    <string name="voice_offline">No se pudo conectar. Revisa tu conexión o escribe un recordatorio.</string>
+    <string name="voice_listening">Escuchando</string>
+    <string name="voice_connecting">Escuchando · Conectando</string>
+    <string name="voice_starting">Iniciando el micrófono</string>
+    <string name="voice_prompt">Di qué quieres recordar y cuándo.</string>
+    <string name="voice_stop">Dejar de escuchar</string>
+    <string name="voice_retry">Reintentar</string>
+    <string name="voice_start">Empezar a hablar</string>
+    <string name="voice_type">Escribir</string>
+</resources>

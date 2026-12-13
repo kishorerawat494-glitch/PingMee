@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">Главная</string>
+    <string name="nav_tasks">Задачи</string>
+    <string name="nav_speak">Говорить</string>
+    <string name="nav_planner">План</string>
+    <string name="nav_events">События</string>
+    <string name="reminder_alerts">Оповещения</string>
+    <string name="done">Готово</string>
+    <string name="snooze">Отложить</string>
+    <string name="view_notes">Заметки</string>
+    <string name="snooze_ten">Отложить на 10 минут</string>
+    <string name="reminder_due">Время напоминания</string>
+    <string name="visual_reminders">Беззвучные оповещения</string>
+    <string name="spoken_reminders">Голосовые напоминания</string>
+    <string name="alarm_action_failed">Не удалось обновить напоминание.</string>
+    <string name="personal_speech">Ваше напоминание. %1$s.</string>
+    <string name="personal_speech_named">%1$s, %2$s</string>
+    <string name="family_speech">Семейное напоминание. %1$s.</string>
+    <string name="family_speech_sender">Напоминание от %1$s. %2$s.</string>
+    <string name="family_speech_relation">Семейное напоминание. %2$s, %1$s. %3$s.</string>
+    <string name="alarm_exact_saved">Сохранено · Точный будильник установлен</string>
+    <string name="alarm_not_exact">Сохранено · Точный будильник не установлен. %1$s</string>
+    <string name="alarm_inexact">Нет разрешения на точные сигналы. Оповещение может опоздать или не прийти.</string>
+    <string name="alarm_blocked">Уведомления отключены.</string>
+    <string name="alarm_failure">Не удалось установить будильник. Проверьте время и настройки.</string>
+    <string name="open_settings">Настройки</string>
+    <string name="missed_reminders">Пропущенные напоминания</string>
+    <string name="event_day_notifications">Уведомления в день события</string>
+    <string name="event_today">Событие сегодня</string>
+</resources>

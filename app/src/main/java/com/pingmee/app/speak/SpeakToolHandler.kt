@@ -1,0 +1,337 @@
+package com.pingmee.app.speak
+
+import com.pingmee.app.alarm.AlarmScheduleReceipt
+import com.pingmee.app.data.GUEST_OWNER
+import com.pingmee.app.data.PersonalTaskAnnouncement
+import com.pingmee.app.data.QuickNote
+import com.pingmee.app.data.Reminder
+import com.pingmee.app.data.ReminderRepository
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.TextStyle
+import java.util.Locale
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import org.json.JSONArray
+import org.json.JSONObject
+
+class SpeakToolHandler(
+    private val repository: ReminderRepository,
+    private val zone: ZoneId,
+    private val owner: String,
+    private val isCurrentIdentity: () -> Boolean,
+    private val auth: com.pingmee.app.data.AuthManager,
+    private val rpc: com.pingmee.app.data.SupabaseRpc,
+    private val use24HourClock: Boolean,
+    private val confirmShift: suspend (String) -> Boolean,
+) {
+    private val conversation = UUID.randomUUID()
+    private val receipts = mutableMapOf<String, Pair<String, JSONObject>>()
+    private data class Recipient(val group: com.pingmee.app.data.FamilyGroup, val member: com.pingmee.app.data.FamilyMember)
+    private val recipients = mutableMapOf<String, Recipient>()
+
+    internal suspend fun execute(name: String, callId: String, args: JSONObject): JSONObject {
+        if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
+        val fingerprint = name + args.toString()
+        receipts[callId]?.let { (original, response) ->
+            return if (original == fingerprint) response else status("rejected")
+        }
+        if (receipts.size >= 64) return status("busy")
+
+        val response = when (name) {
+            "create_tasks" -> createBatch(callId, args)
+            "get_upcoming_tasks" -> schedule(args, shift = false)
+            "shift_tasks" -> schedule(args, shift = true)
+            "get_family_members", "assign_family_reminder" -> family(name, callId, args)
+            "update_or_cancel_task" -> update(args)
+            "ask_clarification" -> {
+                if (args.text("question", 300) == null) status("rejected") else status("awaiting_user")
+            }
+            else -> status("rejected")
+        }.put("device_clock", deviceClock())
+        receipts[callId] = fingerprint to response
+        return response
+    }
+
+    private suspend fun family(name: String, callId: String, args: JSONObject): JSONObject {
+        if (owner == GUEST_OWNER) return status("rejected")
+        try {
+            val session = auth.verifiedSession()?.takeIf { it.authUserId == owner } ?: return status("rejected")
+            if (name == "get_family_members") {
+                recipients.clear()
+                val query = args.text("query", 60) ?: return status("needs_review")
+                val results = JSONArray()
+                for (group in rpc.familyGroups(session)) {
+                    for (member in rpc.familyMembers(session, group.id)) {
+                        if (!member.iCanAssign || member.timeZone == null) continue
+                        if (!member.displayName.equals(query, true) && !member.relation.equals(query, true)) continue
+                        val ref = UUID.randomUUID().toString()
+                        recipients[ref] = Recipient(group, member)
+                        results.put(JSONObject().put("recipient", ref).put("name", member.displayName)
+                            .put("group", group.label).put("zone", member.timeZone.id)
+                            .put("local_time", ZonedDateTime.now(member.timeZone).toOffsetDateTime().toString()))
+                    }
+                }
+                return status("matches").put("members", results)
+            }
+            val target = recipients[args.text("recipient", 36) ?: return status("needs_review")] ?: return status("needs_review")
+            val title = args.text("title", 120) ?: return status("needs_review")
+            val announcement = if (args.has("announcement_text") || args.has("language")) {
+                val sentence = args.text("announcement_text", 240) ?: return status("needs_review")
+                val tag = language(args.text("language", 64)) ?: return status("needs_review")
+                PersonalTaskAnnouncement(tag, sentence)
+            } else null
+            val recipientZone = target.member.timeZone ?: return status("needs_review")
+            val instant = due(args.text("date", 24), args.text("time", 5), ZonedDateTime.now(recipientZone))
+                ?.let(Instant::ofEpochMilli) ?: return status("needs_review")
+            val local = instant.atZone(recipientZone).toLocalDateTime()
+            val preview = "Send to ${target.member.displayName} · ${target.group.label}\n$title\n$local · ${recipientZone.id}" +
+                (announcement?.let { "\n${it.text} (${it.languageTag})" } ?: "")
+            if (!confirmShift(preview)) return status("declined")
+            if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
+            val current = rpc.familyMembers(session, target.group.id).singleOrNull { it.id == target.member.id }
+            if (current == null || current != target.member || instant <= Instant.now()) return status("needs_review")
+            rpc.assignFamilyReminder(session, target.group.id, current.id, mutationId(callId, 0), title, "", instant,
+                recipientZone, announcement = announcement)
+            return status("committed").put("action", "assign_family").put("delivery", "pending")
+                .put("scheduled_local_datetime", instant.atZone(recipientZone).toOffsetDateTime().toString())
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Exception) {
+            return status("needs_review")
+        }
+    }
+
+    private suspend fun createBatch(callId: String, args: JSONObject): JSONObject {
+        val items = args.optJSONArray("tasks")?.takeIf { it.length() in 1..6 }
+            ?: return status("rejected")
+        val saved = JSONArray()
+        val unclear = JSONArray()
+        val failed = JSONArray()
+        val reference = ZonedDateTime.now(zone)
+        for (index in 0 until items.length()) {
+            if (!isCurrentIdentity()) break
+            val item = items.optJSONObject(index)
+            val task = parse(item, mutationId(callId, index), reference)
+            val linkedNote = if (task == null) null else note(item?.optJSONObject("linked_note"), task)
+            if (task == null || (item?.has("linked_note") == true && linkedNote == null)) {
+                unclear.put(index + 1)
+                continue
+            }
+            try {
+                val result = receipt(task, repository.create(task, linkedNote))
+                if (linkedNote != null) result.put("linked_note", if (linkedNote.checklist) "checklist" else "note")
+                saved.put(result)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                failed.put(index + 1)
+            }
+        }
+        val outcome = when {
+            saved.length() > 0 -> "committed"
+            unclear.length() > 0 -> "needs_review"
+            else -> "rejected"
+        }
+        return status(outcome).put("tasks", saved).put("unresolved_items", unclear).put("failed_items", failed)
+    }
+
+    private fun note(data: JSONObject?, task: Reminder): QuickNote? {
+        data ?: return null
+        val checklist = when (data.optString("type")) {
+            "note" -> false
+            "checklist" -> true
+            else -> return null
+        }
+        val text = data.text("content", 500) ?: return null
+        val content = if (checklist) text.lineSequence().map(String::trim).filter(String::isNotEmpty).joinToString("\n") else text
+        return QuickNote(
+            UUID.nameUUIDFromBytes("note:${task.id}".toByteArray()).toString(), task.title, content,
+            checklist, "", task.id, System.currentTimeMillis(), owner,
+        )
+    }
+
+    private fun time(value: String?): LocalTime? {
+        if (value == null || !value.matches(Regex("\\d{2}:\\d{2}"))) return null
+        return runCatching { LocalTime.parse(value) }.getOrNull()
+    }
+
+    private suspend fun schedule(args: JSONObject, shift: Boolean): JSONObject {
+        val reference = ZonedDateTime.now(zone)
+        val day = SpokenDate.resolve(args.text("date", 24), reference) ?: return status("needs_review")
+        val from = time(args.text("from_time", 5)) ?: return status("needs_review")
+        val until = args.text("before_time", 5)
+        val end = if (until == "24:00") LocalTime.MAX else time(until) ?: return status("needs_review")
+        if (from >= end) return status("needs_review")
+        val now = System.currentTimeMillis()
+        val matches = repository.reminders(owner).first().mapNotNull { task ->
+            if (task.done || task.notified || task.missed || task.dueAt <= now) return@mapNotNull null
+            val at = Instant.ofEpochMilli(task.dueAt).atZone(zone)
+            val local = at.toLocalTime()
+            if (at.toLocalDate() == day && local >= from && local < end) task to local.toString().take(5) else null
+        }
+        if (!isCurrentIdentity()) return status("rejected")
+        if (!shift) {
+            val entries = JSONArray()
+            for ((task, at) in matches.take(20)) entries.put(JSONObject().put("title", task.title).put("time", at))
+            return status("schedule").put("date", day.toString()).put("count", matches.size).put("entries", entries)
+        }
+        val target = SpokenDate.resolve(args.text("target_date", 24), reference) ?: return status("needs_review")
+        if (target == day || matches.size !in 1..20) return status("needs_review")
+        val edits = matches.map { (task, at) ->
+            // Editing a repeating series, event, or snooze would change more than this occurrence.
+            if (task.zone != zone.id || task.repeatRule != "Once" || task.dueAt != task.anchorAt ||
+                task.eventCategory != null || task.category in setOf("Event", "Birthday", "Anniversary")
+            ) return status("needs_review")
+            val epoch = due(target.toString(), at) ?: return status("needs_review")
+            task.copy(dueAt = epoch, anchorAt = epoch)
+        }
+        val preview = "From $day to $target · ${zone.id}\n\n" + matches.joinToString("\n") { (task, at) -> "$at  ${task.title}" }
+        if (!confirmShift(preview)) return status("declined")
+        val saved = JSONArray()
+        val failed = JSONArray()
+        for ((index, task) in edits.withIndex()) {
+            if (!isCurrentIdentity() || matches[index].first.dueAt <= System.currentTimeMillis() ||
+                repository.activeOwner.first() != owner
+            ) {
+                failed.put(index + 1)
+                continue
+            }
+            try {
+                val result = repository.edit(task)
+                if (result == null) failed.put(index + 1) else saved.put(receipt(task, result))
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                failed.put(index + 1)
+            }
+        }
+        return status(if (saved.length() > 0) "committed" else "needs_review")
+            .put("action", "shift").put("tasks", saved).put("failed_items", failed)
+    }
+
+    private fun parse(task: JSONObject?, id: String, reference: ZonedDateTime): Reminder? {
+        task ?: return null
+        if (task.text("timezone", 96) != zone.id) return null
+        val title = task.text("title", 120) ?: return null
+        val due = due(task.text("due_date", 24), task.text("due_time", 5), reference) ?: return null
+        val repeat = task.text("repeat_rule", 10)?.takeIf { it in repeats } ?: return null
+        val category = task.text("category", 16)?.takeIf { it in categories } ?: return null
+        val event = if (task.has("event_type")) {
+            task.text("event_type", 24)?.takeIf { it in setOf("Birthday", "Anniversary", "Event") } ?: return null
+        } else null
+        val priority = task.text("priority", 10)?.takeIf { it in priorities } ?: return null
+        val notes = (task.opt("notes") as? String)?.trim()?.takeIf { it.length <= 1000 } ?: return null
+        val language = language(task.text("language", 64)) ?: return null
+        val announcement = task.text("announcement_text", 240) ?: return null
+        return Reminder(id, title, due, due, zone.id, event ?: category, priority, repeat, notes, announcement, language,
+            owner = owner, eventCategory = category.takeIf { event != null })
+    }
+
+    private suspend fun update(args: JSONObject): JSONObject {
+        val action = args.text("action", 12) ?: return status("needs_review")
+        val query = args.text("target_query", 120) ?: return status("needs_review")
+        val original = repository.reminders(owner).first().filter { !it.done && it.title.equals(query, true) }
+            .singleOrNull() ?: return status("needs_review")
+        if (!isCurrentIdentity()) return status("rejected")
+        if (action == "cancel" || action == "complete") {
+            return try {
+                val committed = if (action == "cancel") repository.cancel(original.id, original.revision)
+                    else repository.finish(original.id, original.revision, snooze = false)
+                if (!committed) status("needs_review")
+                else status("committed").put("action", action).put("title", original.title)
+                    .put("local_save", if (action == "cancel") "cancelled" else "completed")
+                    .put("cloud_sync", if (owner == GUEST_OWNER) "not_requested" else "pending")
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                status("rejected")
+            }
+        }
+        if (action != "update") return status("needs_review")
+        if (original.zone != zone.id) return status("needs_review")
+        val date = args.text("updated_due_date", 24)
+        val time = args.text("updated_due_time", 5)
+        val title = args.text("updated_title", 120)
+        val language = language(args.text("updated_language", 64))
+        val announcement = args.text("updated_announcement_text", 240)
+        if ((args.has("updated_due_date") && date == null) || (args.has("updated_due_time") && time == null)) {
+            return status("needs_review")
+        }
+        if ((language == null) != (announcement == null)) return status("needs_review")
+        if (title != null && announcement == null) return status("needs_review")
+        if (date == null && time == null && title == null && announcement == null) return status("needs_review")
+        val previous = java.time.Instant.ofEpochMilli(original.dueAt).atZone(zone)
+        val at = if (date != null || time != null) {
+            due(date ?: previous.toLocalDate().toString(), time ?: previous.toLocalTime().toString().take(5))
+                ?: return status("needs_review")
+        } else original.dueAt
+        val edited = original.copy(
+            title = title ?: original.title,
+            dueAt = at,
+            anchorAt = if (at == original.dueAt) original.anchorAt else at,
+            announcementText = announcement ?: original.announcementText,
+            languageTag = language ?: original.languageTag,
+        )
+        return try {
+            val alarm = repository.edit(edited) ?: return status("needs_review")
+            status("committed").put("action", "update").put("tasks", JSONArray().put(receipt(edited, alarm)))
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Exception) {
+            status("rejected")
+        }
+    }
+
+    private fun due(day: String?, at: String?, reference: ZonedDateTime = ZonedDateTime.now(zone)): Long? {
+        val clock = time(at) ?: return null
+        return SpokenDate.futureInstant(day, clock, reference)?.toEpochMilli()
+    }
+
+    private fun language(tag: String?): String? {
+        tag ?: return null
+        return try {
+            Locale.Builder().setLanguageTag(tag).build().takeIf { it.language.isNotBlank() }?.toLanguageTag()
+        } catch (_: java.util.IllformedLocaleException) {
+            null
+        }
+    }
+
+    private fun deviceClock(): JSONObject {
+        val now = ZonedDateTime.now(zone)
+        return JSONObject()
+            .put("current_datetime", now.toOffsetDateTime().toString())
+            .put("clock_format", if (use24HourClock) "24h" else "12h")
+            .put("weekday", now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH))
+            .put("timezone", zone.id)
+    }
+
+    private fun mutationId(callId: String, index: Int) =
+        UUID.nameUUIDFromBytes("$conversation:$callId:$index".toByteArray(Charsets.UTF_8)).toString()
+
+    private fun status(value: String) = JSONObject().put("status", value)
+
+    private fun receipt(task: Reminder, alarm: AlarmScheduleReceipt) = JSONObject()
+        .put("title", task.title)
+        .put("scheduled_local_datetime", Instant.ofEpochMilli(task.dueAt).atZone(zone).toOffsetDateTime().toString())
+        .put("local_save", "saved")
+        .put("alarm_delivery", when (alarm) {
+            AlarmScheduleReceipt.EXACT, AlarmScheduleReceipt.ALARM_CLOCK -> "exact_scheduled"
+            AlarmScheduleReceipt.INEXACT -> "inexact_fallback"
+            AlarmScheduleReceipt.BLOCKED, AlarmScheduleReceipt.FAILED -> "schedule_pending"
+        })
+        .put("cloud_sync", if (owner == GUEST_OWNER) "not_requested" else "pending")
+
+    private fun JSONObject.text(key: String, limit: Int): String? =
+        (opt(key) as? String)?.trim()?.takeIf { it.isNotBlank() && it.length <= limit }
+
+    private companion object {
+        val repeats = setOf("Once", "Daily", "Weekly", "Monthly", "Yearly")
+        val categories = setOf("Personal", "Work", "Health", "Study", "Bills", "Other")
+        val priorities = setOf("Low", "Normal", "High", "Urgent")
+    }
+}

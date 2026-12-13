@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">Início</string>
+    <string name="nav_tasks">Tarefas</string>
+    <string name="nav_speak">Falar</string>
+    <string name="nav_planner">Agenda</string>
+    <string name="nav_events">Eventos</string>
+    <string name="reminder_alerts">Alertas de lembrete</string>
+    <string name="done">Feito</string>
+    <string name="snooze">Adiar</string>
+    <string name="view_notes">Ver notas</string>
+    <string name="snooze_ten">Adiar 10 minutos</string>
+    <string name="reminder_due">Hora do lembrete</string>
+    <string name="visual_reminders">Alertas silenciosos</string>
+    <string name="spoken_reminders">Lembretes de voz</string>
+    <string name="alarm_action_failed">Não foi possível atualizar o lembrete.</string>
+    <string name="personal_speech">Seu lembrete. %1$s.</string>
+    <string name="personal_speech_named">%1$s, %2$s</string>
+    <string name="family_speech">Lembrete da família. %1$s.</string>
+    <string name="family_speech_sender">Lembrete de %1$s. %2$s.</string>
+    <string name="family_speech_relation">Lembrete da família. %2$s, %1$s. %3$s.</string>
+    <string name="alarm_exact_saved">Salvo · Alarme exato agendado</string>
+    <string name="alarm_not_exact">Salvo · Alarme exato não agendado. %1$s</string>
+    <string name="alarm_inexact">Alarmes exatos estão desativados. O aviso pode atrasar ou não chegar.</string>
+    <string name="alarm_blocked">As notificações estão desativadas.</string>
+    <string name="alarm_failure">Não foi possível agendar o alarme. Confira o horário e as configurações.</string>
+    <string name="open_settings">Ajustes</string>
+    <string name="missed_reminders">Lembretes perdidos</string>
+    <string name="event_day_notifications">Notificações no dia do evento</string>
+    <string name="event_today">Evento de hoje</string>
+</resources>

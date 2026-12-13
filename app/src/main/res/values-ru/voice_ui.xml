@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">Подтвердите изменения напоминаний</string>
+    <string name="voice_confirm">Подтвердить</string>
+    <string name="voice_cancel">Отмена</string>
+    <string name="voice_unavailable">Голосовой ввод недоступен. Можно ввести напоминание вручную.</string>
+    <string name="voice_denied">Чтобы говорить, разрешите доступ к микрофону в настройках.</string>
+    <string name="voice_permission">Разрешите доступ к микрофону, чтобы продиктовать напоминание.</string>
+    <string name="voice_slow">Запись остановлена из-за медленного соединения. Попробуйте ещё раз.</string>
+    <string name="voice_mic_error">Не удалось включить микрофон. Проверьте разрешения и попробуйте ещё раз.</string>
+    <string name="voice_offline">Не удалось подключиться. Проверьте соединение или введите напоминание вручную.</string>
+    <string name="voice_listening">Слушаю</string>
+    <string name="voice_connecting">Слушаю · Подключение</string>
+    <string name="voice_starting">Включаю микрофон</string>
+    <string name="voice_prompt">Скажите, о чём и когда напомнить.</string>
+    <string name="voice_stop">Завершить запись</string>
+    <string name="voice_retry">Повторить</string>
+    <string name="voice_start">Начать говорить</string>
+    <string name="voice_type">Ввести вручную</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">알림을 취소했습니다.</string>
+    <string name="voice_receipt_completed">알림을 완료로 표시했습니다.</string>
+    <string name="voice_receipt_family">가족에게 보냈습니다 · 전송 대기 중</string>
+    <string name="voice_receipt_updated">알림을 수정했습니다.</string>
+    <string name="voice_receipt_moved">옮긴 알림 · %1$d</string>
+    <string name="voice_receipt_saved">저장한 알림 · %1$d</string>
+    <string name="voice_receipt_linked">메모 연결됨</string>
+    <string name="voice_receipt_more">일부 알림에 추가 정보가 필요합니다.</string>
+    <string name="voice_receipt_failed">일부 변경 사항을 저장하지 못했습니다.</string>
+    <string name="voice_receipt_upcoming">예정된 알림 · %1$d</string>
+    <string name="voice_receipt_limit">처음 20개의 알림을 표시합니다.</string>
+    <string name="voice_receipt_declined">옮긴 알림이 없습니다.</string>
+    <string name="voice_receipt_review">할 일을 확인하거나 알림을 직접 추가하세요.</string>
+</resources>

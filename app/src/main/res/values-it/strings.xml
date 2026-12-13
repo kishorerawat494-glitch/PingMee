@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">Home</string>
+    <string name="nav_tasks">Attività</string>
+    <string name="nav_speak">Parla</string>
+    <string name="nav_planner">Agenda</string>
+    <string name="nav_events">Eventi</string>
+    <string name="reminder_alerts">Avvisi promemoria</string>
+    <string name="done">Fatto</string>
+    <string name="snooze">Rinvia</string>
+    <string name="view_notes">Vedi note</string>
+    <string name="snooze_ten">Rinvia di 10 minuti</string>
+    <string name="reminder_due">È ora del promemoria</string>
+    <string name="visual_reminders">Avvisi silenziosi</string>
+    <string name="spoken_reminders">Promemoria vocali</string>
+    <string name="alarm_action_failed">Impossibile aggiornare il promemoria.</string>
+    <string name="personal_speech">Il tuo promemoria. %1$s.</string>
+    <string name="personal_speech_named">%1$s, %2$s</string>
+    <string name="family_speech">Promemoria di famiglia. %1$s.</string>
+    <string name="family_speech_sender">Promemoria da %1$s. %2$s.</string>
+    <string name="family_speech_relation">Promemoria di famiglia. %2$s, %1$s. %3$s.</string>
+    <string name="alarm_exact_saved">Salvato · Sveglia esatta impostata</string>
+    <string name="alarm_not_exact">Salvato · Sveglia esatta non impostata. %1$s</string>
+    <string name="alarm_inexact">Le sveglie esatte sono disattivate. L’avviso potrebbe arrivare in ritardo o non arrivare.</string>
+    <string name="alarm_blocked">Le notifiche sono disattivate.</string>
+    <string name="alarm_failure">Impossibile impostare la sveglia. Controlla l’ora e le impostazioni.</string>
+    <string name="open_settings">Impostazioni</string>
+    <string name="missed_reminders">Promemoria persi</string>
+    <string name="event_day_notifications">Notifiche del giorno dell’evento</string>
+    <string name="event_today">Evento di oggi</string>
+</resources>

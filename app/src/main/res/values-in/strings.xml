@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_tasks">Tugas</string>
+    <string name="nav_speak">Bicara</string>
+    <string name="nav_planner">Jadwal</string>
+    <string name="nav_events">Acara</string>
+    <string name="reminder_alerts">Pemberitahuan pengingat</string>
+    <string name="done">Selesai</string>
+    <string name="snooze">Tunda</string>
+    <string name="view_notes">Lihat catatan</string>
+    <string name="snooze_ten">Tunda 10 menit</string>
+    <string name="reminder_due">Waktunya pengingat</string>
+    <string name="visual_reminders">Pemberitahuan senyap</string>
+    <string name="spoken_reminders">Pengingat suara</string>
+    <string name="alarm_action_failed">Tidak dapat memperbarui pengingat.</string>
+    <string name="personal_speech">Pengingat Anda. %1$s.</string>
+    <string name="personal_speech_named">%1$s, %2$s</string>
+    <string name="family_speech">Pengingat keluarga. %1$s.</string>
+    <string name="family_speech_sender">Pengingat dari %1$s. %2$s.</string>
+    <string name="family_speech_relation">Pengingat dari %2$s Anda, %1$s. %3$s.</string>
+    <string name="alarm_exact_saved">Tersimpan · Alarm tepat waktu dijadwalkan</string>
+    <string name="alarm_not_exact">Tersimpan · Alarm tepat waktu tidak dijadwalkan. %1$s</string>
+    <string name="alarm_inexact">Izin alarm tepat waktu dinonaktifkan. Pemberitahuan bisa terlambat atau terlewat.</string>
+    <string name="alarm_blocked">Notifikasi dinonaktifkan.</string>
+    <string name="alarm_failure">Tidak dapat menjadwalkan alarm. Periksa waktu dan setelan.</string>
+    <string name="open_settings">Setelan</string>
+    <string name="missed_reminders">Pengingat terlewat</string>
+    <string name="event_day_notifications">Notifikasi pada hari acara</string>
+    <string name="event_today">Acara hari ini</string>
+</resources>

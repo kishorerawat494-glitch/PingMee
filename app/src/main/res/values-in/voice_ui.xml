@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">Konfirmasi perubahan pengingat</string>
+    <string name="voice_confirm">Konfirmasi</string>
+    <string name="voice_cancel">Batal</string>
+    <string name="voice_unavailable">Input suara tidak tersedia. Anda masih bisa mengetik pengingat.</string>
+    <string name="voice_denied">Izinkan akses mikrofon di Setelan untuk berbicara.</string>
+    <string name="voice_permission">Izinkan akses mikrofon untuk mendiktekan pengingat.</string>
+    <string name="voice_slow">Perekaman berhenti karena koneksi lambat. Coba lagi.</string>
+    <string name="voice_mic_error">Mikrofon tidak dapat diaktifkan. Periksa izin dan coba lagi.</string>
+    <string name="voice_offline">Tidak dapat terhubung. Periksa koneksi atau ketik pengingat.</string>
+    <string name="voice_listening">Mendengarkan</string>
+    <string name="voice_connecting">Mendengarkan · Menghubungkan</string>
+    <string name="voice_starting">Mengaktifkan mikrofon</string>
+    <string name="voice_prompt">Sebutkan apa yang perlu diingat dan kapan.</string>
+    <string name="voice_stop">Berhenti mendengarkan</string>
+    <string name="voice_retry">Coba lagi</string>
+    <string name="voice_start">Mulai bicara</string>
+    <string name="voice_type">Ketik saja</string>
+</resources>

@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">Confirmar alterações nos lembretes</string>
+    <string name="voice_confirm">Confirmar</string>
+    <string name="voice_cancel">Cancelar</string>
+    <string name="voice_unavailable">A entrada de voz está indisponível. Você pode digitar um lembrete.</string>
+    <string name="voice_denied">Permita o acesso ao microfone nas configurações para falar.</string>
+    <string name="voice_permission">Permita o acesso ao microfone para ditar um lembrete.</string>
+    <string name="voice_slow">A gravação foi interrompida porque a conexão estava lenta. Tente novamente.</string>
+    <string name="voice_mic_error">Não foi possível iniciar o microfone. Verifique as permissões e tente novamente.</string>
+    <string name="voice_offline">Não foi possível conectar. Verifique a conexão ou digite um lembrete.</string>
+    <string name="voice_listening">Ouvindo</string>
+    <string name="voice_connecting">Ouvindo · Conectando</string>
+    <string name="voice_starting">Iniciando o microfone</string>
+    <string name="voice_prompt">Diga o que quer lembrar e quando.</string>
+    <string name="voice_stop">Parar de ouvir</string>
+    <string name="voice_retry">Tentar novamente</string>
+    <string name="voice_start">Começar a falar</string>
+    <string name="voice_type">Digitar</string>
+</resources>

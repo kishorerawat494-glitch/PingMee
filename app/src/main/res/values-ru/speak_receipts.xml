@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">Напоминание отменено.</string>
+    <string name="voice_receipt_completed">Напоминание выполнено.</string>
+    <string name="voice_receipt_family">Отправлено семье · Ожидание доставки</string>
+    <string name="voice_receipt_updated">Напоминание обновлено.</string>
+    <string name="voice_receipt_moved">Перенесено напоминаний · %1$d</string>
+    <string name="voice_receipt_saved">Сохранено напоминаний · %1$d</string>
+    <string name="voice_receipt_linked">Заметка привязана</string>
+    <string name="voice_receipt_more">Для некоторых напоминаний нужны уточнения.</string>
+    <string name="voice_receipt_failed">Некоторые изменения не удалось сохранить.</string>
+    <string name="voice_receipt_upcoming">Предстоящие · %1$d</string>
+    <string name="voice_receipt_limit">Показаны первые 20 напоминаний.</string>
+    <string name="voice_receipt_declined">Напоминания не перенесены.</string>
+    <string name="voice_receipt_review">Проверьте задачи или добавьте напоминание вручную.</string>
+</resources>

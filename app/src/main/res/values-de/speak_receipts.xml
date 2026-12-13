@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">Erinnerung abgebrochen.</string>
+    <string name="voice_receipt_completed">Erinnerung erledigt.</string>
+    <string name="voice_receipt_family">An Familie gesendet · Zustellung ausstehend</string>
+    <string name="voice_receipt_updated">Erinnerung aktualisiert.</string>
+    <string name="voice_receipt_moved">Verschobene Erinnerungen · %1$d</string>
+    <string name="voice_receipt_saved">Gespeicherte Erinnerungen · %1$d</string>
+    <string name="voice_receipt_linked">Notiz verknüpft</string>
+    <string name="voice_receipt_more">Bei einigen Erinnerungen fehlen Angaben.</string>
+    <string name="voice_receipt_failed">Einige Änderungen wurden nicht gespeichert.</string>
+    <string name="voice_receipt_upcoming">Anstehend · %1$d</string>
+    <string name="voice_receipt_limit">Die ersten 20 Erinnerungen werden angezeigt.</string>
+    <string name="voice_receipt_declined">Keine Erinnerungen verschoben.</string>
+    <string name="voice_receipt_review">Prüfe die Aufgaben oder füge die Erinnerung manuell hinzu.</string>
+</resources>

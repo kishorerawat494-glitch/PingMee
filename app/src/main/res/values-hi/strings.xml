@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">होम</string>
+    <string name="nav_tasks">काम</string>
+    <string name="nav_speak">बोलें</string>
+    <string name="nav_planner">योजना</string>
+    <string name="nav_events">कार्यक्रम</string>
+    <string name="reminder_alerts">रिमाइंडर अलर्ट</string>
+    <string name="done">पूरा हुआ</string>
+    <string name="snooze">बाद में</string>
+    <string name="view_notes">नोट देखें</string>
+    <string name="snooze_ten">10 मिनट बाद</string>
+    <string name="reminder_due">रिमाइंडर का समय हो गया है</string>
+    <string name="visual_reminders">बिना आवाज़ के अलर्ट</string>
+    <string name="spoken_reminders">बोलकर याद दिलाएँ</string>
+    <string name="alarm_action_failed">रिमाइंडर अपडेट नहीं हुआ।</string>
+    <string name="personal_speech">आपका रिमाइंडर। %1$s।</string>
+    <string name="personal_speech_named">%1$s जी, %2$s</string>
+    <string name="family_speech">परिवार से रिमाइंडर। %1$s।</string>
+    <string name="family_speech_sender">%1$s ने याद दिलाया है। %2$s।</string>
+    <string name="family_speech_relation">आपके परिवार में %2$s, %1$s ने याद दिलाया है। %3$s।</string>
+    <string name="alarm_exact_saved">सेव हुआ · सटीक अलार्म सेट है</string>
+    <string name="alarm_not_exact">सेव हुआ · सटीक अलार्म सेट नहीं हुआ। %1$s</string>
+    <string name="alarm_inexact">सटीक अलार्म की अनुमति बंद है। अलर्ट देर से मिल सकता है या छूट सकता है।</string>
+    <string name="alarm_blocked">सूचनाएँ बंद हैं।</string>
+    <string name="alarm_failure">अलार्म सेट नहीं हुआ। समय और अलार्म की सेटिंग देखें।</string>
+    <string name="open_settings">सेटिंग</string>
+    <string name="missed_reminders">छूटे हुए रिमाइंडर</string>
+    <string name="event_day_notifications">कार्यक्रम के दिन की सूचनाएँ</string>
+    <string name="event_today">आज का कार्यक्रम</string>
+</resources>

@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_tasks">Tareas</string>
+    <string name="nav_speak">Hablar</string>
+    <string name="nav_planner">Agenda</string>
+    <string name="nav_events">Eventos</string>
+    <string name="reminder_alerts">Alertas de recordatorios</string>
+    <string name="done">Hecho</string>
+    <string name="snooze">Posponer</string>
+    <string name="view_notes">Ver notas</string>
+    <string name="snooze_ten">Posponer 10 minutos</string>
+    <string name="reminder_due">Es hora de tu recordatorio</string>
+    <string name="visual_reminders">Alertas silenciosas</string>
+    <string name="spoken_reminders">Recordatorios de voz</string>
+    <string name="alarm_action_failed">No se pudo actualizar el recordatorio.</string>
+    <string name="personal_speech">Tu recordatorio. %1$s.</string>
+    <string name="personal_speech_named">%1$s, %2$s</string>
+    <string name="family_speech">Recordatorio familiar. %1$s.</string>
+    <string name="family_speech_sender">Recordatorio de %1$s. %2$s.</string>
+    <string name="family_speech_relation">Recordatorio de %1$s, tu %2$s. %3$s.</string>
+    <string name="alarm_exact_saved">Guardado · Alarma exacta programada</string>
+    <string name="alarm_not_exact">Guardado · No se programó la alarma exacta. %1$s</string>
+    <string name="alarm_inexact">Sin permiso para alarmas exactas. El aviso puede llegar tarde o perderse.</string>
+    <string name="alarm_blocked">Las notificaciones están desactivadas.</string>
+    <string name="alarm_failure">No se pudo programar la alarma. Revisa la hora y los ajustes.</string>
+    <string name="open_settings">Ajustes</string>
+    <string name="missed_reminders">Recordatorios perdidos</string>
+    <string name="event_day_notifications">Notificaciones del día del evento</string>
+    <string name="event_today">Evento de hoy</string>
+</resources>

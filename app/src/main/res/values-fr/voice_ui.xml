@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">Confirmer les modifications des rappels</string>
+    <string name="voice_confirm">Confirmer</string>
+    <string name="voice_cancel">Annuler</string>
+    <string name="voice_unavailable">La saisie vocale est indisponible. Vous pouvez saisir un rappel au clavier.</string>
+    <string name="voice_denied">Autorisez l’accès au micro dans les paramètres pour parler.</string>
+    <string name="voice_permission">Autorisez l’accès au micro pour dicter un rappel.</string>
+    <string name="voice_slow">L’enregistrement s’est arrêté car la connexion était trop lente. Réessayez.</string>
+    <string name="voice_mic_error">Le micro n’a pas démarré. Vérifiez les autorisations et réessayez.</string>
+    <string name="voice_offline">Connexion impossible. Vérifiez votre connexion ou saisissez un rappel au clavier.</string>
+    <string name="voice_listening">À l’écoute</string>
+    <string name="voice_connecting">À l’écoute · Connexion en cours</string>
+    <string name="voice_starting">Activation du micro</string>
+    <string name="voice_prompt">Dites ce qu’il faut vous rappeler et quand.</string>
+    <string name="voice_stop">Arrêter l’écoute</string>
+    <string name="voice_retry">Réessayer</string>
+    <string name="voice_start">Commencer à parler</string>
+    <string name="voice_type">Saisir au clavier</string>
+</resources>

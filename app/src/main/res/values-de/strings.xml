@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">Start</string>
+    <string name="nav_tasks">Aufgaben</string>
+    <string name="nav_speak">Sprechen</string>
+    <string name="nav_planner">Planer</string>
+    <string name="nav_events">Termine</string>
+    <string name="reminder_alerts">Erinnerungen</string>
+    <string name="done">Erledigt</string>
+    <string name="snooze">Später</string>
+    <string name="view_notes">Notizen ansehen</string>
+    <string name="snooze_ten">In 10 Minuten erinnern</string>
+    <string name="reminder_due">Erinnerung fällig</string>
+    <string name="visual_reminders">Stille Hinweise</string>
+    <string name="spoken_reminders">Gesprochene Erinnerungen</string>
+    <string name="alarm_action_failed">Die Erinnerung konnte nicht aktualisiert werden.</string>
+    <string name="personal_speech">Deine Erinnerung. %1$s.</string>
+    <string name="personal_speech_named">%1$s, %2$s</string>
+    <string name="family_speech">Familienerinnerung. %1$s.</string>
+    <string name="family_speech_sender">Erinnerung von %1$s. %2$s.</string>
+    <string name="family_speech_relation">Erinnerung aus der Familie. %2$s, %1$s. %3$s.</string>
+    <string name="alarm_exact_saved">Gespeichert · Exakter Alarm geplant</string>
+    <string name="alarm_not_exact">Gespeichert · Kein exakter Alarm geplant. %1$s</string>
+    <string name="alarm_inexact">Exakte Alarme sind deaktiviert. Der Hinweis kann verspätet eintreffen oder ausbleiben.</string>
+    <string name="alarm_blocked">Benachrichtigungen sind deaktiviert.</string>
+    <string name="alarm_failure">Der Alarm konnte nicht geplant werden. Prüfe die Uhrzeit und die Einstellungen.</string>
+    <string name="open_settings">Einstellungen</string>
+    <string name="missed_reminders">Verpasste Erinnerungen</string>
+    <string name="event_day_notifications">Benachrichtigungen am Ereignistag</string>
+    <string name="event_today">Ereignis heute</string>
+</resources>

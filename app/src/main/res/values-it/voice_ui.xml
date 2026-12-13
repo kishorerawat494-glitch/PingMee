@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">Conferma le modifiche ai promemoria</string>
+    <string name="voice_confirm">Conferma</string>
+    <string name="voice_cancel">Annulla</string>
+    <string name="voice_unavailable">La funzione vocale non è disponibile. Puoi scrivere un promemoria.</string>
+    <string name="voice_denied">Consenti l’accesso al microfono nelle impostazioni per parlare.</string>
+    <string name="voice_permission">Consenti l’accesso al microfono per dettare un promemoria.</string>
+    <string name="voice_slow">Registrazione interrotta per la connessione lenta. Riprova.</string>
+    <string name="voice_mic_error">Impossibile avviare il microfono. Controlla le autorizzazioni e riprova.</string>
+    <string name="voice_offline">Impossibile connettersi. Controlla la connessione o scrivi un promemoria.</string>
+    <string name="voice_listening">In ascolto</string>
+    <string name="voice_connecting">In ascolto · Connessione in corso</string>
+    <string name="voice_starting">Avvio del microfono</string>
+    <string name="voice_prompt">Di’ cosa vuoi ricordare e quando.</string>
+    <string name="voice_stop">Interrompi ascolto</string>
+    <string name="voice_retry">Riprova</string>
+    <string name="voice_start">Inizia a parlare</string>
+    <string name="voice_type">Scrivi invece</string>
+</resources>

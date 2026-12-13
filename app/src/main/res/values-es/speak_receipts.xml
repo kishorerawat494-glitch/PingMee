@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">Recordatorio cancelado.</string>
+    <string name="voice_receipt_completed">Recordatorio completado.</string>
+    <string name="voice_receipt_family">Enviado a Familia · Entrega pendiente</string>
+    <string name="voice_receipt_updated">Recordatorio actualizado.</string>
+    <string name="voice_receipt_moved">Recordatorios reprogramados · %1$d</string>
+    <string name="voice_receipt_saved">Recordatorios guardados · %1$d</string>
+    <string name="voice_receipt_linked">Nota vinculada</string>
+    <string name="voice_receipt_more">Faltan datos para algunos recordatorios.</string>
+    <string name="voice_receipt_failed">No se guardaron algunos cambios.</string>
+    <string name="voice_receipt_upcoming">Próximos · %1$d</string>
+    <string name="voice_receipt_limit">Se muestran los primeros 20 recordatorios.</string>
+    <string name="voice_receipt_declined">No se reprogramó ningún recordatorio.</string>
+    <string name="voice_receipt_review">Revisa Tareas o añade el recordatorio manualmente.</string>
+</resources>

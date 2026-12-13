@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_review">रिमाइंडर में बदलाव की पुष्टि करें</string>
+    <string name="voice_confirm">पुष्टि करें</string>
+    <string name="voice_cancel">रद्द करें</string>
+    <string name="voice_unavailable">अभी बोलकर रिमाइंडर नहीं बना सकते। आप इसे लिख सकते हैं।</string>
+    <string name="voice_denied">बोलने के लिए सेटिंग में माइक्रोफ़ोन की अनुमति दें।</string>
+    <string name="voice_permission">रिमाइंडर बोलने के लिए माइक्रोफ़ोन की अनुमति दें।</string>
+    <string name="voice_slow">धीमे कनेक्शन के कारण रिकॉर्डिंग रुक गई। फिर कोशिश करें।</string>
+    <string name="voice_mic_error">माइक्रोफ़ोन चालू नहीं हुआ। अनुमति जाँचकर फिर कोशिश करें।</string>
+    <string name="voice_offline">कनेक्शन नहीं हो पाया। इंटरनेट जाँचें या रिमाइंडर लिखें।</string>
+    <string name="voice_listening">सुन रहे हैं</string>
+    <string name="voice_connecting">सुन रहे हैं · कनेक्ट हो रहा है</string>
+    <string name="voice_starting">माइक्रोफ़ोन चालू हो रहा है</string>
+    <string name="voice_prompt">बताएँ कि क्या याद दिलाना है और कब।</string>
+    <string name="voice_stop">सुनना बंद करें</string>
+    <string name="voice_retry">फिर कोशिश करें</string>
+    <string name="voice_start">बोलना शुरू करें</string>
+    <string name="voice_type">लिखकर जोड़ें</string>
+</resources>

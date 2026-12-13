@@ -1,0 +1,30 @@
+<resources>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_tasks">المهام</string>
+    <string name="nav_speak">تحدّث</string>
+    <string name="nav_planner">الجدول</string>
+    <string name="nav_events">المناسبات</string>
+    <string name="reminder_alerts">تنبيهات التذكير</string>
+    <string name="done">تم</string>
+    <string name="snooze">غفوة</string>
+    <string name="view_notes">عرض الملاحظات</string>
+    <string name="snooze_ten">غفوة لمدة 10 دقائق</string>
+    <string name="reminder_due">حان وقت التذكير</string>
+    <string name="visual_reminders">تنبيهات صامتة</string>
+    <string name="spoken_reminders">تذكيرات صوتية</string>
+    <string name="alarm_action_failed">تعذر تحديث التذكير.</string>
+    <string name="personal_speech">تذكيرك. %1$s.</string>
+    <string name="personal_speech_named">%1$s، %2$s</string>
+    <string name="family_speech">تذكير عائلي. %1$s.</string>
+    <string name="family_speech_sender">تذكير من %1$s. %2$s.</string>
+    <string name="family_speech_relation">تذكير من %1$s، %2$s. %3$s.</string>
+    <string name="alarm_exact_saved">تم الحفظ · تم ضبط المنبه الدقيق</string>
+    <string name="alarm_not_exact">تم الحفظ · لم يتم ضبط المنبه الدقيق. %1$s</string>
+    <string name="alarm_inexact">إذن المنبهات الدقيقة معطل. قد يتأخر التنبيه أو يفوتك.</string>
+    <string name="alarm_blocked">الإشعارات معطلة.</string>
+    <string name="alarm_failure">تعذر ضبط المنبه. تحقق من الوقت والإعدادات.</string>
+    <string name="open_settings">الإعدادات</string>
+    <string name="missed_reminders">التذكيرات الفائتة</string>
+    <string name="event_day_notifications">إشعارات يوم المناسبة</string>
+    <string name="event_today">مناسبة اليوم</string>
+</resources>

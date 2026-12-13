@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name" translatable="false">PingMee</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_tasks">Tasks</string>
+    <string name="nav_speak">Speak</string>
+    <string name="nav_planner">Planner</string>
+    <string name="nav_events">Events</string>
+    <string name="snooze_ten">Snooze 10 minutes</string>
+    <string name="reminder_due">Reminder due</string>
+    <string name="visual_reminders">Quiet alerts</string>
+    <string name="event_day_notifications">Event day notifications</string>
+    <string name="event_today">Event today</string>
+    <string name="spoken_reminders">Spoken reminders</string>
+    <string name="alarm_action_failed">Couldn’t update the reminder.</string>
+    <string name="personal_speech">Your reminder. %1$s.</string>
+    <string name="personal_speech_named">%1$s, %2$s</string>
+    <string name="alarm_exact_saved">Saved · Exact alarm scheduled</string>
+    <string name="alarm_not_exact">Saved · Exact alarm not scheduled. %1$s</string>
+    <string name="alarm_inexact">Exact alarm access is off. The fallback may be late or missed.</string>
+    <string name="alarm_blocked">Notifications are off.</string>
+    <string name="alarm_failure">Android couldn’t schedule this alert. Check the time and alarm settings.</string>
+    <string name="open_settings">Settings</string>
+    <string name="reminder_alerts">Reminder alerts</string>
+    <string name="done">Done</string>
+    <string name="snooze">Snooze</string>
+    <string name="view_notes">View notes</string>
+    <string name="family_speech">Family reminder. %1$s.</string>
+    <string name="family_speech_sender">Reminder from %1$s. %2$s.</string>
+    <string name="family_speech_relation">Reminder from %1$s, your %2$s. %3$s.</string>
+    <string name="missed_reminders">Missed reminders</string>
+    <plurals name="missed_count">
+        <item quantity="one">%d reminder needs your attention.</item>
+        <item quantity="other">%d reminders need your attention.</item>
+    </plurals>
+</resources>

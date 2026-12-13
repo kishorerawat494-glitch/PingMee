@@ -1,6 +1,6 @@
 # Secrets & private build configs
 config/private/
-android/app/google-services.json
+/app/google-services.json
 keystore.properties
 *.jks
 *.keystore
@@ -12,10 +12,10 @@ keystore.properties
 releases/
 *.apk
 *.aab
-android/.gradle/
-android/build/
-android/app/build/
-android/local.properties
+/.gradle/
+/build/
+/app/build/
+/local.properties
 
 # Dependencies & OS files
 node_modules/
@@ -41,7 +41,7 @@ PingMee - Login Build Setup.txt
 PingMee - Ready to Paste GitHub Value.txt
 
 # Local Kotlin Gradle diagnostics
-android/.kotlin/
+/.kotlin/
 
 # Local IDE settings, caches and generated reports
 .idea/
@@ -71,3 +71,14 @@ __pycache__/
 
 # Private Windows helper distributed through Drive
 /PingMee-Push-Main.bat
+/PingMee-Push.bat
+/PingMee-Push.ps1
+/Frontend_Development/
+/PingMee Website - pingmeeapp.in/
+
+# Supabase CLI local state and private release handoffs
+/supabase/.temp/
+/supabase/.branches/
+/Archive/
+/Released APK/
+/to be deleted/

@@ -1,0 +1,52 @@
+name: PingMee native QA
+on:
+  push:
+    branches: [codex/pingmee-native]
+permissions:
+  contents: read
+concurrency:
+  group: pingmee-native-qa
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Configure Android clients
+        env:
+          SUPABASE_CONFIG: ${{ secrets.PINGMEE_SUPABASE_CONFIG_B64 }}
+          FIREBASE_CONFIG: ${{ secrets.PINGMEE_FIREBASE_CONFIG_B64 }}
+        run: |
+          umask 077
+          if [[ -n "$SUPABASE_CONFIG" ]]; then
+            printf '%s' "$SUPABASE_CONFIG" | base64 -d > supabase.properties
+          else
+            echo "::warning::No Supabase client config. Speak and sign-in will be unavailable."
+          fi
+          if [[ -n "$FIREBASE_CONFIG" ]]; then
+            printf '%s' "$FIREBASE_CONFIG" | base64 -d > app/google-services.json
+          else
+            echo "::warning::No Firebase Android config. Push delivery will be unavailable."
+          fi
+      - name: Test and assemble debug APK
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: PingMee-QA-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

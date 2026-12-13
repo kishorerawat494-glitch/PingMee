@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">Lembrete cancelado.</string>
+    <string name="voice_receipt_completed">Lembrete concluído.</string>
+    <string name="voice_receipt_family">Enviado para a família · Entrega pendente</string>
+    <string name="voice_receipt_updated">Lembrete atualizado.</string>
+    <string name="voice_receipt_moved">Lembretes reagendados · %1$d</string>
+    <string name="voice_receipt_saved">Lembretes salvos · %1$d</string>
+    <string name="voice_receipt_linked">Nota vinculada</string>
+    <string name="voice_receipt_more">Faltam detalhes em alguns lembretes.</string>
+    <string name="voice_receipt_failed">Algumas alterações não foram salvas.</string>
+    <string name="voice_receipt_upcoming">Próximos · %1$d</string>
+    <string name="voice_receipt_limit">Exibindo os primeiros 20 lembretes.</string>
+    <string name="voice_receipt_declined">Nenhum lembrete reagendado.</string>
+    <string name="voice_receipt_review">Confira as tarefas ou adicione o lembrete manualmente.</string>
+</resources>

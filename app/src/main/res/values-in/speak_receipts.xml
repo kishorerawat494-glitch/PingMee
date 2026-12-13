@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_receipt_cancelled">Pengingat dibatalkan.</string>
+    <string name="voice_receipt_completed">Pengingat ditandai selesai.</string>
+    <string name="voice_receipt_family">Dikirim ke keluarga · Menunggu pengiriman</string>
+    <string name="voice_receipt_updated">Pengingat diperbarui.</string>
+    <string name="voice_receipt_moved">Pengingat yang dipindah · %1$d</string>
+    <string name="voice_receipt_saved">Pengingat yang disimpan · %1$d</string>
+    <string name="voice_receipt_linked">Catatan ditautkan</string>
+    <string name="voice_receipt_more">Beberapa pengingat memerlukan detail tambahan.</string>
+    <string name="voice_receipt_failed">Beberapa perubahan gagal disimpan.</string>
+    <string name="voice_receipt_upcoming">Mendatang · %1$d</string>
+    <string name="voice_receipt_limit">Menampilkan 20 pengingat pertama.</string>
+    <string name="voice_receipt_declined">Tidak ada pengingat yang dipindah.</string>
+    <string name="voice_receipt_review">Periksa tugas atau tambahkan pengingat secara manual.</string>
+</resources>

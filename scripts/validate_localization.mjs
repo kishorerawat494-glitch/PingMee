@@ -492,7 +492,7 @@ function validate() {
         );
       }
     }
-    baseTranslatablePlurals.set(name, { ...entry, signature: baseSig });
+    baseTranslatablePlurals.set(name, { ...entry, signature: baseSig, argCount: baseSig.length });
   }
   for (const [name, entry] of base.byTypeAndName['string-array'].entries()) {
     if (!entry.translatable) {

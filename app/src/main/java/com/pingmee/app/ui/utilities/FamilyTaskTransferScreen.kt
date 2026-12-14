@@ -272,13 +272,10 @@ fun FamilyTaskTransferScreen(
                             OutlinedButton(
                                 onClick = {
                                     val shareText = buildString {
-                                        append("PingMee Task Handoff
-")
-                                        append("Task: ${rec.taskTitle}
-")
+                                        appendLine("PingMee Task Handoff")
+                                        appendLine("Task: ${rec.taskTitle}")
                                         append("Assigned to: ${rec.assigneeName}")
-                                        if (rec.note.isNotBlank()) append("
-Note: ${rec.note}")
+                                        if (rec.note.isNotBlank()) append("\nNote: ${rec.note}")
                                     }
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"

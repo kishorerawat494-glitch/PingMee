@@ -21,8 +21,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: pingmee-native-${{ github.event_name == 'push' && 'qa' || github.run_id }}-${{ inputs.format || 'apk' }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  group: pingmee-native-${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[release apk]') && 'qa' || github.run_id }}-${{ inputs.format || 'apk' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[release apk]') }}
 jobs:
   android:
     if: github.ref == 'refs/heads/main'
@@ -74,7 +74,7 @@ jobs:
       - name: Build requested Android package
         env:
           FORMAT: ${{ inputs.format || 'apk' }}
-          BUILD_TYPE: ${{ inputs.build_type || 'qa' }}
+          BUILD_TYPE: ${{ inputs.build_type || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release apk]') && 'release' || 'qa') }}
         run: |
           set -euo pipefail
           case "$FORMAT:$BUILD_TYPE" in
@@ -93,7 +93,7 @@ jobs:
             cp app/build/outputs/mapping/"$variant"/mapping.txt "packages/mapping-$FORMAT-$BUILD_TYPE-$GITHUB_RUN_NUMBER.txt"
           fi
       - name: Sign and verify release
-        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'release'
+        if: (inputs.build_type || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release apk]') && 'release' || 'qa')) == 'release'
         env:
           KEYSTORE_B64: ${{ secrets.PINGMEE_KEYSTORE_B64 }}
           STORE_PASSWORD: ${{ secrets.PINGMEE_STORE_PASSWORD }}
@@ -118,7 +118,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: PingMee-${{ inputs.format || 'apk' }}-${{ inputs.build_type || 'qa' }}-${{ github.run_number }}
+          name: PingMee-${{ inputs.format || 'apk' }}-${{ inputs.build_type || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release apk]') && 'release' || 'qa') }}-${{ github.run_number }}
           path: packages/
           if-no-files-found: error
           retention-days: 7

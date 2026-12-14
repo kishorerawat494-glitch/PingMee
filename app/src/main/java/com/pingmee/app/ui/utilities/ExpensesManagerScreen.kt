@@ -1,0 +1,332 @@
+package com.pingmee.app.ui.utilities
+
+import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.Locale
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class ExpenseRecord(
+    val id: String,
+    val amount: Double,
+    val note: String,
+    val category: String,
+    val dateIso: String,
+)
+
+private val EXPENSE_CATEGORIES = listOf(
+    "Food", "Groceries", "Transport", "Bills", "Health", "Shopping", "Family", "Other",
+)
+
+private fun autoDetectCategory(note: String): String {
+    val lower = note.lowercase(Locale.ROOT)
+    return when {
+        listOf("swiggy", "zomato", "coffee", "tea", "lunch", "dinner", "restaurant", "cafe", "pizza").any { it in lower } -> "Food"
+        listOf("milk", "blinkit", "zepto", "bigbasket", "grocery", "veggies", "fruit", "mart").any { it in lower } -> "Groceries"
+        listOf("uber", "ola", "metro", "petrol", "fuel", "auto", "cab", "bus", "train").any { it in lower } -> "Transport"
+        listOf("electricity", "wifi", "internet", "recharge", "rent", "water", "gas", "bill").any { it in lower } -> "Bills"
+        listOf("medicine", "pharmacy", "doctor", "clinic", "hospital", "lab", "health").any { it in lower } -> "Health"
+        listOf("amazon", "flipkart", "myntra", "clothes", "shoes", "shop").any { it in lower } -> "Shopping"
+        listOf("school", "fees", "gift", "parents", "family", "kids").any { it in lower } -> "Family"
+        else -> "Other"
+    }
+}
+
+private object ExpenseStore {
+    private const val PREF_NAME = "pingmee_p2_utilities"
+
+    private fun itemsKey(owner: String) = "expenses_${owner.ifBlank { "guest" }}"
+    private fun budgetKey(owner: String) = "expense_budget_${owner.ifBlank { "guest" }}"
+
+    fun loadItems(context: Context, owner: String): List<ExpenseRecord> {
+        val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString(itemsKey(owner), null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        ExpenseRecord(
+                            id = o.optString("id", UUID.randomUUID().toString()),
+                            amount = o.optDouble("amount", 0.0),
+                            note = o.optString("note"),
+                            category = o.optString("category", "Other"),
+                            dateIso = o.optString("dateIso", LocalDate.now().toString()),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveItems(context: Context, owner: String, items: List<ExpenseRecord>) {
+        val arr = JSONArray()
+        items.take(300).forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("amount", e.amount)
+                    .put("note", e.note)
+                    .put("category", e.category)
+                    .put("dateIso", e.dateIso),
+            )
+        }
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(itemsKey(owner), arr.toString())
+            .apply()
+    }
+
+    fun loadBudget(context: Context, owner: String): Double {
+        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString(budgetKey(owner), null)?.toDoubleOrNull() ?: 25000.0
+    }
+
+    fun saveBudget(context: Context, owner: String, budget: Double) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(budgetKey(owner), budget.toString())
+            .apply()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ExpensesManagerScreen(
+    owner: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val currentMonthPrefix = remember { YearMonth.now().toString() } // yyyy-MM
+    var items by remember(owner) { mutableStateOf(ExpenseStore.loadItems(context, owner)) }
+    var monthlyBudget by remember(owner) { mutableStateOf(ExpenseStore.loadBudget(context, owner)) }
+    var budgetDraft by remember(owner) { mutableStateOf(monthlyBudget.toInt().toString()) }
+    var editingBudget by remember { mutableStateOf(false) }
+
+    var amountText by remember { mutableStateOf("") }
+    var noteText by remember { mutableStateOf("") }
+    var manualCategory by remember { mutableStateOf<String?>(null) }
+    var filterCategory by remember { mutableStateOf("All") }
+
+    val detectedCategory = manualCategory ?: autoDetectCategory(noteText)
+    val monthItems = items.filter { it.dateIso.startsWith(currentMonthPrefix) }
+    val monthTotal = monthItems.sumOf { it.amount }
+    val budgetRatio = if (monthlyBudget > 0) (monthTotal / monthlyBudget).toFloat().coerceIn(0f, 1f) else 0f
+
+    fun persist(next: List<ExpenseRecord>) {
+        items = next
+        ExpenseStore.saveItems(context, owner, next)
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Spent ($currentMonthPrefix)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    TextButton(onClick = { editingBudget = !editingBudget }) {
+                        Text(if (editingBudget) "Done" else "Budget")
+                    }
+                }
+                Text(
+                    String.format(Locale.ROOT, "₹%.2f / ₹%.0f", monthTotal, monthlyBudget),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                LinearProgressIndicator(
+                    progress = { budgetRatio },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (monthTotal > monthlyBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+                if (editingBudget) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = budgetDraft,
+                            onValueChange = { budgetDraft = it.filter { ch -> ch.isDigit() }.take(9) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            label = { Text("Monthly budget (₹)") },
+                        )
+                        Button(
+                            onClick = {
+                                val parsed = budgetDraft.toDoubleOrNull()
+                                if (parsed != null && parsed > 0) {
+                                    monthlyBudget = parsed
+                                    ExpenseStore.saveBudget(context, owner, parsed)
+                                    editingBudget = false
+                                }
+                            },
+                        ) { Text("Save") }
+                    }
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Add Expense", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { raw ->
+                        val cleaned = raw.filter { it.isDigit() || it == '.' }
+                        if (cleaned.count { it == '.' } <= 1) amountText = cleaned.take(12)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    label = { Text("Amount (₹)") },
+                )
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = {
+                        noteText = it.take(100)
+                        if (manualCategory == null) manualCategory = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    label = { Text("Note / Merchant (auto-categorizes)") },
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EXPENSE_CATEGORIES.forEach { cat ->
+                        FilterChip(
+                            selected = detectedCategory == cat,
+                            onClick = { manualCategory = cat },
+                            label = { Text(cat) },
+                        )
+                    }
+                }
+                val parsedAmount = amountText.toDoubleOrNull()
+                Button(
+                    onClick = {
+                        if (parsedAmount != null && parsedAmount > 0.0) {
+                            val record = ExpenseRecord(
+                                id = UUID.randomUUID().toString(),
+                                amount = parsedAmount,
+                                note = noteText.trim().ifEmpty { detectedCategory },
+                                category = detectedCategory,
+                                dateIso = LocalDate.now().toString(),
+                            )
+                            persist(listOf(record) + items)
+                            amountText = ""
+                            noteText = ""
+                            manualCategory = null
+                        }
+                    },
+                    enabled = parsedAmount != null && parsedAmount > 0.0,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Add Expense ($detectedCategory)") }
+            }
+        }
+
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (listOf("All") + EXPENSE_CATEGORIES).forEach { cat ->
+                val sum = if (cat == "All") monthTotal else monthItems.filter { it.category == cat }.sumOf { it.amount }
+                if (cat == "All" || sum > 0.0) {
+                    FilterChip(
+                        selected = filterCategory == cat,
+                        onClick = { filterCategory = cat },
+                        label = { Text(if (cat == "All") "All" else "$cat · ₹${sum.toInt()}") },
+                    )
+                }
+            }
+        }
+
+        val visible = if (filterCategory == "All") monthItems else monthItems.filter { it.category == filterCategory }
+        if (visible.isEmpty()) {
+            Text(
+                "No expenses recorded for this filter yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            visible.forEach { exp ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(exp.note, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${exp.category} · ${exp.dateIso}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                String.format(Locale.ROOT, "₹%.2f", exp.amount),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            TextButton(onClick = { persist(items.filterNot { it.id == exp.id }) }) {
+                                Text("×", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

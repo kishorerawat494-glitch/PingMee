@@ -25,6 +25,9 @@
     <string name="alarm_failure">Tidak dapat menjadwalkan alarm. Periksa waktu dan setelan.</string>
     <string name="open_settings">Setelan</string>
     <string name="missed_reminders">Pengingat terlewat</string>
+    <plurals name="missed_count">
+        <item quantity="other">%d pengingat memerlukan perhatian Anda.</item>
+    </plurals>
     <string name="event_day_notifications">Notifikasi pada hari acara</string>
     <string name="event_today">Acara hari ini</string>
     <string name="back_to_reminders">Kembali ke pengingat</string>

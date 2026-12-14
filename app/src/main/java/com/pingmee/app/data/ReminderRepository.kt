@@ -42,7 +42,7 @@ class ReminderRepository(
             }
             if (linkedNote != null) {
                 require(linkedNote.owner == item.owner && linkedNote.reminderId == item.id)
-                require(linkedNote.content.length in 1..500 && notes.find(linkedNote.id) == null)
+                require(linkedNote.content.codePointCount(0, linkedNote.content.length) in 1..500 && notes.find(linkedNote.id) == null)
                 notes.save(linkedNote)
             }
             if (item.owner != GUEST_OWNER) {
@@ -67,8 +67,8 @@ class ReminderRepository(
                 AlarmScheduleReceipt.BLOCKED
             } else schedule(current)
         }
-        require(reminder.title.isNotBlank() && reminder.title.length <= 120)
-        require(reminder.notes.length <= 1000)
+        require(reminder.title.isNotBlank() && reminder.title.codePointCount(0, reminder.title.length) <= 120)
+        require(reminder.notes.codePointCount(0, reminder.notes.length) <= 1000)
         require(reminder.dueAt > System.currentTimeMillis())
         require(dao.sync(reminder.owner, reminder.id) == null)
         persist(reminder, insert = true, linkedNote = linkedNote)
@@ -78,8 +78,8 @@ class ReminderRepository(
     override suspend fun edit(updated: Reminder): AlarmScheduleReceipt? = lock.withLock {
         val current = current(updated.id)?.takeIf { !it.done && it.revision == updated.revision && it.owner == updated.owner }
             ?: return@withLock null
-        require(updated.title.isNotBlank() && updated.title.length <= 120)
-        require(updated.notes.length <= 1000)
+        require(updated.title.isNotBlank() && updated.title.codePointCount(0, updated.title.length) <= 120)
+        require(updated.notes.codePointCount(0, updated.notes.length) <= 1000)
         require(updated.dueAt > System.currentTimeMillis())
         val sameCategory = current.category == updated.category
         val next = updated.copy(

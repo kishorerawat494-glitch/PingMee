@@ -1,7 +1,10 @@
 package com.pingmee.app.alarm
 
 import android.app.KeyguardManager
+import android.os.Build
 import android.os.Bundle
+import android.text.format.DateFormat
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,9 +31,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,14 +59,30 @@ import com.pingmee.app.R
 import com.pingmee.app.ui.theme.Lavender
 import com.pingmee.app.ui.theme.PingMeeTheme
 import com.pingmee.app.ui.theme.Plum
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AlarmAlertActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+            )
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge()
+
         val target = intent.data
         val family = FamilyOccurrence.parse(target)
         val id = family?.id ?: target?.pathSegments?.getOrNull(0)
@@ -75,7 +97,6 @@ class AlarmAlertActivity : ComponentActivity() {
         var working by mutableStateOf(false)
         lifecycleScope.launch {
             NotificationHelper.dismissed.first { it == (family?.tag ?: id) }
-            // Own actions enqueue a Family receipt before closing the activity.
             if (!working) finish()
         }
         lifecycleScope.launch {
@@ -91,12 +112,28 @@ class AlarmAlertActivity : ComponentActivity() {
             val strings = alarmLanguage(preferences.languageTag)
             val alertTitle = intent.getStringExtra(NotificationHelper.ALERT_TITLE)
                 ?.takeUnless { preferences.privateOnLockScreen } ?: strings.getString(R.string.reminder_due)
+
             setContent {
                 var error by rememberSaveable { mutableStateOf(false) }
+                var voiceMuted by rememberSaveable { mutableStateOf(!preferences.spokenAlertsEnabled) }
+                var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        nowMillis = System.currentTimeMillis()
+                        delay(60_000L - nowMillis % 60_000L)
+                    }
+                }
+
+                fun silenceVoice() {
+                    voiceMuted = true
+                    if (family == null) TtsEngine.cancel(id, revision) else TtsEngine.cancelFamily(family)
+                }
+
                 fun act(snooze: Boolean) {
                     if (working) return
                     working = true
-                    if (family == null) TtsEngine.cancel(id, revision) else TtsEngine.cancelFamily(family)
+                    silenceVoice()
                     lifecycleScope.launch {
                         try {
                             if (family == null) {
@@ -114,6 +151,13 @@ class AlarmAlertActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                val locale = strings.resources.configuration.locales[0]
+                val clockFormatter = remember(locale) {
+                    DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(this@AlarmAlertActivity)) "HH:mm" else "h:mm a", locale)
+                }
+                val liveClock = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).format(clockFormatter)
+
                 PingMeeTheme(dark = preferences.darkMode) {
                     SideEffect {
                         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -123,7 +167,11 @@ class AlarmAlertActivity : ComponentActivity() {
                     }
                     Surface(Modifier.fillMaxSize(), color = Plum, contentColor = Color.White) {
                         Column(
-                            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+                            Modifier
+                                .fillMaxSize()
+                                .safeDrawingPadding()
+                                .verticalScroll(rememberScrollState())
+                                .padding(24.dp),
                             verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -131,7 +179,7 @@ class AlarmAlertActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Image(painterResource(R.drawable.pingmee_auth_mark), contentDescription = null, modifier = Modifier.size(34.dp))
+                                Image(painterResource(R.drawable.pingmee_auth_mark), contentDescription = null, modifier = Modifier.size(32.dp))
                                 Text(
                                     strings.getString(R.string.app_name),
                                     fontFamily = FontFamily.Serif,
@@ -139,16 +187,24 @@ class AlarmAlertActivity : ComponentActivity() {
                                     color = Color.White,
                                 )
                             }
+
+                            Text(
+                                liveClock,
+                                style = MaterialTheme.typography.displayMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+
                             Surface(
                                 Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-                                shape = RoundedCornerShape(22.dp),
-                                color = Color.White.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(24.dp),
+                                color = Color.White.copy(alpha = 0.09f),
                                 contentColor = Color.White,
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                             ) {
                                 Column(
-                                    Modifier.padding(22.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    Modifier.padding(24.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Text(
@@ -165,12 +221,16 @@ class AlarmAlertActivity : ComponentActivity() {
                                     )
                                 }
                             }
-                            if (working) LinearProgressIndicator(
-                                Modifier.widthIn(max = 360.dp).fillMaxWidth(),
-                                color = Lavender,
-                                trackColor = Color.White.copy(alpha = 0.2f),
-                            )
-                            val actionWidth = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 52.dp)
+
+                            if (working) {
+                                LinearProgressIndicator(
+                                    Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+                                    color = Lavender,
+                                    trackColor = Color.White.copy(alpha = 0.2f),
+                                )
+                            }
+
+                            val actionWidth = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 54.dp)
                             Button(
                                 onClick = { act(false) },
                                 enabled = !working,
@@ -190,18 +250,41 @@ class AlarmAlertActivity : ComponentActivity() {
                             ) {
                                 Text(strings.getString(R.string.snooze_ten))
                             }
-                            if (hasNotes) TextButton(
-                                onClick = { openNotes(id) },
-                                enabled = !working,
-                                colors = ButtonDefaults.textButtonColors(contentColor = Lavender),
-                            ) {
-                                Text(strings.getString(R.string.view_notes))
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (!voiceMuted) {
+                                    TextButton(
+                                        onClick = { silenceVoice() },
+                                        enabled = !working,
+                                        colors = ButtonDefaults.textButtonColors(contentColor = Lavender),
+                                    ) {
+                                        Text("Mute voice")
+                                    }
+                                }
+                                if (hasNotes) {
+                                    TextButton(
+                                        onClick = { openNotes(id) },
+                                        enabled = !working,
+                                        colors = ButtonDefaults.textButtonColors(contentColor = Lavender),
+                                    ) {
+                                        Text(strings.getString(R.string.view_notes))
+                                    }
+                                }
                             }
-                            if (error) Text(
-                                strings.getString(R.string.alarm_action_failed),
-                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                color = Color(0xFFFFB4C5),
-                            )
+
+                            if (error) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                ) {
+                                    Text(
+                                        strings.getString(R.string.alarm_action_failed),
+                                        Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                            .semantics { liveRegion = LiveRegionMode.Polite },
+                                    )
+                                }
+                            }
                         }
                     }
                 }

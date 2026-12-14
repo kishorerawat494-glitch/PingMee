@@ -25,6 +25,10 @@
     <string name="alarm_failure">अलार्म सेट नहीं हुआ। समय और अलार्म की सेटिंग देखें।</string>
     <string name="open_settings">सेटिंग</string>
     <string name="missed_reminders">छूटे हुए रिमाइंडर</string>
+    <plurals name="missed_count">
+        <item quantity="one">%d रिमाइंडर पर आपका ध्यान ज़रूरी है।</item>
+        <item quantity="other">%d रिमाइंडर पर आपका ध्यान ज़रूरी है।</item>
+    </plurals>
     <string name="event_day_notifications">कार्यक्रम के दिन की सूचनाएँ</string>
     <string name="event_today">आज का कार्यक्रम</string>
     <string name="back_to_reminders">रिमाइंडर पर वापस जाएं</string>

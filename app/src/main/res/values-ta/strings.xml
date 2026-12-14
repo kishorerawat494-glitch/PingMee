@@ -25,6 +25,10 @@
     <string name="alarm_failure">அலாரத்தை அமைக்க முடியவில்லை. நேரத்தையும் அமைப்புகளையும் சரிபார்க்கவும்.</string>
     <string name="open_settings">அமைப்புகள்</string>
     <string name="missed_reminders">தவறிய நினைவூட்டல்கள்</string>
+    <plurals name="missed_count">
+        <item quantity="one">%d நினைவூட்டல் உங்கள் கவனத்தை கோருகிறது.</item>
+        <item quantity="other">%d நினைவூட்டல்கள் உங்கள் கவனத்தை கோருகின்றன.</item>
+    </plurals>
     <string name="event_day_notifications">நிகழ்வு நாள் அறிவிப்புகள்</string>
     <string name="event_today">இன்றைய நிகழ்வு</string>
     <string name="back_to_reminders">நினைவூட்டல்களுக்குத் திரும்பு</string>

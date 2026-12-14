@@ -2,22 +2,44 @@ package com.pingmee.app.ui.utilities
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import com.pingmee.app.R
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -25,16 +47,25 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pingmee.app.PingMeeApp
+import com.pingmee.app.R
 import com.pingmee.app.data.CurrencyRateClient
 import java.math.BigDecimal
 import java.math.MathContext
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val calculationSaver = listSaver<Calculation, String>(
     save = { listOf(it.display, it.expression, it.left.toString(), it.operator, it.right.toString(), it.fresh.toString()) },
@@ -52,13 +83,25 @@ fun CalculatorScreen() {
             Row(Modifier.fillMaxWidth().padding(4.dp)) {
                 for (item in listOf("Calculator", "Currency", "Units")) {
                     Surface(
-                        selected = mode == item, onClick = { mode = item },
+                        selected = mode == item,
+                        onClick = { mode = item },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.Tab }.testTag("calc_mode_$item"),
                         shape = RoundedCornerShape(11.dp),
                         color = if (mode == item) colors.surface else Color.Transparent,
                         contentColor = if (mode == item) colors.primary else colors.onSurfaceVariant,
                     ) {
-                        Box(contentAlignment = Alignment.Center) { Text(stringResource(when (item) { "Calculator" -> R.string.util_calc; "Currency" -> R.string.util_currency; else -> R.string.util_units }), style = MaterialTheme.typography.labelLarge) }
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                stringResource(
+                                    when (item) {
+                                        "Calculator" -> R.string.util_calc
+                                        "Currency" -> R.string.util_currency
+                                        else -> R.string.util_units
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
                     }
                 }
             }
@@ -74,22 +117,70 @@ fun CalculatorScreen() {
 }
 
 @Composable
-private fun ResultDisplay(label: String, amount: String, valueTag: String? = null, onDelete: (() -> Unit)? = null) {
+private fun ResultDisplay(
+    label: String,
+    amount: String,
+    valueTag: String? = null,
+    copyable: Boolean = true,
+    onDelete: (() -> Unit)? = null,
+) {
+    val clipboard = LocalClipboardManager.current
+    val scrollState = rememberScrollState()
+    var copied by remember(amount) { mutableStateOf(false) }
+
+    LaunchedEffect(amount) {
+        scrollState.scrollTo(scrollState.maxValue)
+    }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1_500L)
+            copied = false
+        }
+    }
+
+    val errorLabel = stringResource(R.string.util_error)
+    val canCopy = copyable && amount.isNotBlank() && amount != "—" && amount != errorLabel
+    val colors = MaterialTheme.colorScheme
+
     Surface(
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        color = Color(0xFF392854), contentColor = Color.White,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = colors.inverseSurface,
+        contentColor = colors.inverseOnSurface,
     ) {
         Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.End) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f), color = Color(0xFFF0EAF8))
-                if (onDelete != null) TextButton(onClick = onDelete, modifier = Modifier.testTag("calc_key_DEL")) {
-                    val back = stringResource(R.string.util_back)
-                    Text("⌫", Modifier.semantics { contentDescription = back }, color = Color.White, fontSize = 22.sp)
+                Text(label, Modifier.weight(1f), color = colors.inverseOnSurface.copy(alpha = 0.8f))
+                if (canCopy) {
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(amount))
+                            copied = true
+                        },
+                        modifier = Modifier.testTag("calc_copy_result"),
+                    ) {
+                        Text(
+                            if (copied) "Copied" else "Copy",
+                            color = colors.inverseOnSurface,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete, modifier = Modifier.testTag("calc_key_DEL")) {
+                        val back = stringResource(R.string.util_back)
+                        Text(
+                            "⌫",
+                            Modifier.semantics { contentDescription = back },
+                            color = colors.inverseOnSurface,
+                            fontSize = 22.sp,
+                        )
+                    }
                 }
             }
             Text(
                 amount,
-                modifier = (if (valueTag != null) Modifier.testTag(valueTag) else Modifier).horizontalScroll(rememberScrollState()),
+                modifier = (if (valueTag != null) Modifier.testTag(valueTag) else Modifier).horizontalScroll(scrollState),
                 maxLines = 1,
                 softWrap = false,
                 fontSize = if (amount.length > 10) 28.sp else 42.sp,
@@ -103,10 +194,11 @@ private fun ResultDisplay(label: String, amount: String, valueTag: String? = nul
 private fun Keypad() {
     var state by rememberSaveable(stateSaver = calculationSaver) { mutableStateOf(Calculation()) }
     ResultDisplay(
-        state.expression.ifEmpty { stringResource(R.string.util_standard) },
-        if (state.display == "Error") stringResource(R.string.util_error) else state.display,
+        label = state.expression.ifEmpty { stringResource(R.string.util_standard) },
+        amount = if (state.display == "Error") stringResource(R.string.util_error) else state.display,
         valueTag = "calc_display",
-    ) { state = state.press("DEL") }
+        onDelete = { state = state.press("DEL") },
+    )
     val colors = MaterialTheme.colorScheme
     for (row in listOf("AC ± % ÷", "7 8 9 ×", "4 5 6 −", "1 2 3 +", "0 . =")) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,6 +243,7 @@ private fun DecimalField(
         modifier = Modifier.fillMaxWidth().testTag(testTag),
         label = { Text(label) },
         singleLine = true,
+        shape = RoundedCornerShape(14.dp),
         trailingIcon = if (!allowNegative) null else {
             {
                 TextButton(
@@ -168,7 +261,12 @@ private fun DecimalField(
 
 @Composable
 private fun PairSelector(
-    options: List<String>, from: String, to: String, swapTag: String, select: (String, String) -> Unit, swap: () -> Unit,
+    options: List<String>,
+    from: String,
+    to: String,
+    swapTag: String,
+    select: (String, String) -> Unit,
+    swap: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (isSource in listOf(true, false)) {
@@ -179,16 +277,21 @@ private fun PairSelector(
                 }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                     options.forEach { option ->
-                        DropdownMenuItem(text = { Text(option) }, onClick = {
-                            open = false
-                            if (isSource) select(option, to) else select(from, option)
-                        })
+                        DropdownMenuItem(
+                            text = { Text(option) },
+                            onClick = {
+                                open = false
+                                if (isSource) select(option, to) else select(from, option)
+                            },
+                        )
                     }
                 }
             }
         }
     }
-    TextButton(onClick = swap, modifier = Modifier.fillMaxWidth().testTag(swapTag)) { Text(stringResource(R.string.util_swap) + " · $from ⇄ $to") }
+    TextButton(onClick = swap, modifier = Modifier.fillMaxWidth().testTag(swapTag)) {
+        Text(stringResource(R.string.util_swap) + " · $from ⇄ $to")
+    }
 }
 
 @Composable
@@ -202,16 +305,22 @@ private fun UnitConverter() {
             FilterChip(
                 selected = category == name,
                 modifier = Modifier.testTag("unit_category_$name"),
-                label = { Text(stringResource(when (name) {
-                    "Length" -> R.string.util_length
-                    "Area" -> R.string.util_area
-                    "Volume" -> R.string.util_volume
-                    "Mass" -> R.string.util_mass
-                    "Temperature" -> R.string.util_temperature
-                    "Speed" -> R.string.util_speed
-                    "Time" -> R.string.util_time
-                    else -> R.string.util_data
-                })) },
+                label = {
+                    Text(
+                        stringResource(
+                            when (name) {
+                                "Length" -> R.string.util_length
+                                "Area" -> R.string.util_area
+                                "Volume" -> R.string.util_volume
+                                "Mass" -> R.string.util_mass
+                                "Temperature" -> R.string.util_temperature
+                                "Speed" -> R.string.util_speed
+                                "Time" -> R.string.util_time
+                                else -> R.string.util_data
+                            },
+                        ),
+                    )
+                },
                 onClick = {
                     if (category != name) {
                         category = name
@@ -248,6 +357,7 @@ private fun UnitConverter() {
 @Composable
 private fun CurrencyConverter() {
     val app = LocalContext.current.applicationContext as PingMeeApp
+    val scope = rememberCoroutineScope()
     var from by rememberSaveable { mutableStateOf("INR") }
     var to by rememberSaveable { mutableStateOf("USD") }
     var amount by rememberSaveable { mutableStateOf("100") }
@@ -257,22 +367,46 @@ private fun CurrencyConverter() {
     var fromCache by rememberSaveable { mutableStateOf(false) }
     var rateStale by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(false) }
+    var autoLoading by remember { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(from, to) {
         if (from == to) {
             rate = null
             date = null
             fromCache = false
             rateStale = false
+            autoLoading = false
         } else if (rate == null && manual.isBlank()) {
-            app.currencyRates.cached(from, to)?.let { cached ->
+            val pair = from to to
+            val cached = withContext(Dispatchers.IO) { app.currencyRates.cached(pair.first, pair.second) }
+            if (from != pair.first || to != pair.second) return@LaunchedEffect
+            if (cached != null) {
                 rate = cached.quote.rate
                 date = cached.quote.date?.toString()
                 fromCache = true
                 rateStale = cached.stale
+            } else {
+                autoLoading = true
+                try {
+                    val quote = app.currencyRates.latest(pair.first, pair.second)
+                    if (from == quote.base && to == quote.quote && manual.isBlank()) {
+                        rate = quote.rate
+                        date = quote.date?.toString()
+                        fromCache = false
+                        rateStale = app.currencyRates.isQuoteStale(quote)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Stay quiet on background auto-fetch failure; user can enter a manual rate or tap Refresh.
+                } finally {
+                    autoLoading = false
+                }
             }
         }
     }
+
     LaunchedEffect(refresh, from, to) {
         if (refresh) {
             val pair = from to to
@@ -289,58 +423,72 @@ private fun CurrencyConverter() {
                 throw e
             } catch (_: Exception) {
                 failed = true
-                app.currencyRates.cached(pair.first, pair.second)?.let { cached ->
-                    if (from == pair.first && to == pair.second) {
-                        rate = cached.quote.rate
-                        date = cached.quote.date?.toString()
-                        fromCache = true
-                        rateStale = cached.stale
-                    }
+                val cached = withContext(Dispatchers.IO) { app.currencyRates.cached(pair.first, pair.second) }
+                if (cached != null && from == pair.first && to == pair.second) {
+                    rate = cached.quote.rate
+                    date = cached.quote.date?.toString()
+                    fromCache = true
+                    rateStale = cached.stale
                 }
             }
             refresh = false
         }
     }
+
     val convertedRate = when {
         from == to -> 1.0
         manual.isNotBlank() -> parseDecimalInput(manual)
         else -> rate
     }?.takeIf { it.isFinite() && it > 0.0 }
+
     DecimalField(stringResource(R.string.util_amount), amount, "currency_amount_input") { amount = it }
-    PairSelector(CurrencyRateClient.supported.toList(), from, to, "currency_swap_button", { a, b ->
-        if (a != from || b != to) {
-            from = a
-            to = b
+    PairSelector(
+        options = CurrencyRateClient.supported.toList(),
+        from = from,
+        to = to,
+        swapTag = "currency_swap_button",
+        select = { a, b ->
+            if (a != from || b != to) {
+                from = a
+                to = b
+                refresh = false
+                failed = false
+                manual = ""
+                date = null
+                rate = null
+                fromCache = false
+                rateStale = false
+            }
+        },
+        swap = {
             refresh = false
             failed = false
-            manual = ""
-            date = null
-            rate = null
-            fromCache = false
-            rateStale = false
-        }
-    }) {
-        refresh = false
-        failed = false
-        val old = from
-        from = to
-        to = old
-        val cachedSwap = if (from != to) app.currencyRates.cached(from, to) else null
-        if (cachedSwap != null) {
-            rate = cachedSwap.quote.rate
-            date = cachedSwap.quote.date?.toString()
-            fromCache = true
-            rateStale = cachedSwap.stale
-        } else {
-            rate = rate?.let { CurrencyRateClient.invertRate(it) }
-        }
-        if (manual.isNotBlank()) {
-            manual = convertedRate?.let { CurrencyRateClient.invertRate(it) }?.let { inverted ->
-                val plain = BigDecimal.valueOf(inverted).round(MathContext(12)).stripTrailingZeros().toPlainString()
-                if (plain.length <= 24) plain else displayNumber(inverted)
-            }.orEmpty()
-        }
-    }
+            val newFrom = to
+            val newTo = from
+            val previousRate = rate
+            from = newFrom
+            to = newTo
+            if (manual.isNotBlank()) {
+                manual = convertedRate?.let { CurrencyRateClient.invertRate(it) }?.let { inverted ->
+                    val plain = BigDecimal.valueOf(inverted).round(MathContext(12)).stripTrailingZeros().toPlainString()
+                    if (plain.length <= 24) plain else displayNumber(inverted)
+                }.orEmpty()
+            }
+            if (newFrom != newTo) {
+                rate = previousRate?.let { CurrencyRateClient.invertRate(it) }
+                scope.launch {
+                    val cachedSwap = withContext(Dispatchers.IO) { app.currencyRates.cached(newFrom, newTo) }
+                    if (cachedSwap != null && from == newFrom && to == newTo) {
+                        rate = cachedSwap.quote.rate
+                        date = cachedSwap.quote.date?.toString()
+                        fromCache = true
+                        rateStale = cachedSwap.stale
+                    }
+                }
+            }
+        },
+    )
+
     val value = parseDecimalInput(amount)?.takeIf { it >= 0.0 }
     val amountOverflow = value == null && isDecimalSyntax(amount) && !amount.trim().startsWith("-")
     val result = if (value != null && convertedRate != null) value * convertedRate else Double.NaN
@@ -356,28 +504,40 @@ private fun CurrencyConverter() {
         color = MaterialTheme.colorScheme.error,
     )
     if (from != to) {
-        DecimalField(stringResource(R.string.util_manual) + " · 1 $from → $to", manual, "currency_manual_rate_input") { manual = it; refresh = false; failed = false }
-        if (refresh) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Button(onClick = { failed = false; refresh = true }, enabled = !refresh, modifier = Modifier.fillMaxWidth().testTag("currency_refresh_button")) {
-            Text(if (refresh) stringResource(R.string.util_refresh_busy) else stringResource(R.string.util_refresh))
+        DecimalField(stringResource(R.string.util_manual) + " · 1 $from → $to", manual, "currency_manual_rate_input") {
+            manual = it
+            refresh = false
+            failed = false
+        }
+        val loadingRates = refresh || autoLoading
+        if (loadingRates) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Button(
+            onClick = { failed = false; refresh = true },
+            enabled = !loadingRates,
+            modifier = Modifier.fillMaxWidth().testTag("currency_refresh_button"),
+        ) {
+            Text(if (loadingRates) stringResource(R.string.util_refresh_busy) else stringResource(R.string.util_refresh))
         }
     }
+    val prettyDate = remember(date) { formatQuoteDate(date) }
     Text(
         when {
             from == to -> stringResource(R.string.util_same)
             manual.isNotBlank() -> if (convertedRate != null) stringResource(R.string.util_offline) else stringResource(R.string.util_rate_error)
             convertedRate != null -> {
-                val baseText = "Frankfurter · $date · 1 $from = ${displayNumber(convertedRate)} $to"
-                if (fromCache) "${stringResource(R.string.util_cached)} · $baseText" else baseText
+                val pairRate = "1 $from = ${displayNumber(convertedRate)} $to"
+                val withDate = if (prettyDate != null) "$pairRate · $prettyDate" else pairRate
+                if (fromCache) "${stringResource(R.string.util_cached)} · $withDate" else withDate
             }
             else -> stringResource(R.string.util_rate_hint)
         },
         Modifier.testTag("currency_status_text"),
         style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (from != to && manual.isBlank() && convertedRate != null && rateStale) {
         Text(
-            stringResource(R.string.util_rate_stale, date.orEmpty()),
+            stringResource(R.string.util_rate_stale, prettyDate ?: date.orEmpty()),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("currency_stale_warning"),
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall,
@@ -388,4 +548,11 @@ private fun CurrencyConverter() {
         Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("currency_refresh_error"),
         color = MaterialTheme.colorScheme.error,
     )
+}
+
+private fun formatQuoteDate(rawIsoDate: String?): String? {
+    val clean = rawIsoDate?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return runCatching {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(LocalDate.parse(clean))
+    }.getOrDefault(clean)
 }

@@ -8,21 +8,21 @@ import android.os.PowerManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -38,10 +38,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,8 +51,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -64,6 +65,8 @@ enum class SetupAccess { AVAILABLE, REQUEST, SETTINGS }
 val OnboardingLanguageTags: List<String> = listOf(
     "en", "hi-IN", "ta-IN", "es", "fr", "ar", "ja", "ko", "ru", "de", "it", "pt", "id",
 )
+
+private const val LAST_TOUR_STEP = 3
 
 @Composable
 fun OnboardingScreen(
@@ -77,11 +80,22 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     var step by rememberSaveable { mutableIntStateOf(0) }
-    BackHandler(enabled = step > 0) { step-- }
+    var completed by remember { mutableStateOf(false) }
+    val safeStep = step.coerceIn(0, LAST_TOUR_STEP)
+    val health = rememberAlarmHealth()
+    val allPermissionsReady = notificationAccess == SetupAccess.AVAILABLE && health.exact && health.fullScreen
+
+    fun finishOnboarding() {
+        if (completed) return
+        completed = true
+        onContinue()
+    }
+
+    BackHandler(enabled = safeStep > 0 && !completed) { step = (safeStep - 1).coerceAtLeast(0) }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(key(step) { rememberScrollState() })
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(key(safeStep) { rememberScrollState() })
                     .padding(horizontal = 24.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) page@{
@@ -101,49 +115,88 @@ fun OnboardingScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         fontFamily = FontFamily.Serif,
                     )
-                    if (step > 0) TextButton(onClick = onContinue) { Text(stringResource(R.string.tour_skip)) }
+                    if (safeStep > 0) {
+                        TextButton(onClick = ::finishOnboarding, enabled = !completed) {
+                            Text(stringResource(R.string.tour_skip))
+                        }
+                    }
                 }
-                if (step > 0) {
-                    TourSlide(step - 1)
+                if (safeStep > 0) {
+                    TourSlide(safeStep - 1)
                     return@page
                 }
-                Text(stringResource(R.string.tour_setup), Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
+                Text(
+                    stringResource(R.string.tour_setup),
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontFamily = FontFamily.Serif,
+                )
                 Text(
                     stringResource(R.string.tour_setup_hint),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                val health = rememberAlarmHealth()
                 Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         SetupRow(
                             stringResource(R.string.tour_notifications),
                             stringResource(R.string.tour_notifications_hint),
-                            notificationAccess, stringResource(R.string.tour_allow), onEnableNotifications,
+                            notificationAccess,
+                            stringResource(R.string.tour_allow),
+                            onEnableNotifications,
                         )
                         HorizontalDivider()
-                        SetupRow(stringResource(R.string.tour_exact), stringResource(R.string.tour_exact_hint),
-                            health.exact.asSetupAccess(), stringResource(R.string.tour_configure), onExactAlarms)
+                        SetupRow(
+                            stringResource(R.string.tour_exact),
+                            stringResource(R.string.tour_exact_hint),
+                            health.exact.asSetupAccess(),
+                            stringResource(R.string.tour_configure),
+                            onExactAlarms,
+                        )
                         HorizontalDivider()
-                        SetupRow(stringResource(R.string.tour_fullscreen), stringResource(R.string.tour_fullscreen_hint),
-                            health.fullScreen.asSetupAccess(), stringResource(R.string.tour_configure), onFullScreen)
+                        SetupRow(
+                            stringResource(R.string.tour_fullscreen),
+                            stringResource(R.string.tour_fullscreen_hint),
+                            health.fullScreen.asSetupAccess(),
+                            stringResource(R.string.tour_configure),
+                            onFullScreen,
+                        )
                     }
                 }
-                Text(stringResource(R.string.tour_mic),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.tour_mic),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 ReminderLanguagePicker(languageTag, onLanguageChange)
             }
 
             Surface(tonalElevation = 1.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (step > 0) OutlinedButton(onClick = { step-- }) { Text(stringResource(R.string.tour_back)) }
-                        Button(onClick = { if (step == 3) onContinue() else step++ }, modifier = Modifier.weight(1f)) {
-                            Text(if (step == 3) stringResource(R.string.tour_start) else stringResource(R.string.tour_continue))
+                        if (safeStep > 0) {
+                            OutlinedButton(
+                                onClick = { step = (safeStep - 1).coerceAtLeast(0) },
+                                enabled = !completed,
+                            ) { Text(stringResource(R.string.tour_back)) }
+                        }
+                        Button(
+                            onClick = {
+                                if (safeStep >= LAST_TOUR_STEP) finishOnboarding() else step = (safeStep + 1).coerceAtMost(LAST_TOUR_STEP)
+                            },
+                            enabled = !completed,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(if (safeStep >= LAST_TOUR_STEP) stringResource(R.string.tour_start) else stringResource(R.string.tour_continue))
                         }
                     }
-                    if (step == 0) TextButton(onClick = { step = 1 }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.tour_later)) }
+                    if (safeStep == 0 && !allPermissionsReady) {
+                        TextButton(
+                            onClick = { step = 1 },
+                            enabled = !completed,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.tour_later)) }
+                    }
                 }
             }
         }
@@ -152,14 +205,27 @@ fun OnboardingScreen(
 
 @Composable
 private fun TourSlide(index: Int) {
-    val title = listOf(stringResource(R.string.tour_say), stringResource(R.string.tour_plan), stringResource(R.string.tour_share))[index]
-    val description = listOf(
-        stringResource(R.string.tour_say_hint),
-        stringResource(R.string.tour_plan_hint),
-        stringResource(R.string.tour_share_hint),
-    )[index]
-    val example = listOf(stringResource(R.string.tour_medicine), stringResource(R.string.tour_friday), stringResource(R.string.tour_vitamins))[index]
-    val detail = listOf(stringResource(R.string.tour_evening), stringResource(R.string.tour_agenda), stringResource(R.string.tour_father))[index]
+    val safeIndex = index.coerceIn(0, 2)
+    val title = when (safeIndex) {
+        0 -> stringResource(R.string.tour_say)
+        1 -> stringResource(R.string.tour_plan)
+        else -> stringResource(R.string.tour_share)
+    }
+    val description = when (safeIndex) {
+        0 -> stringResource(R.string.tour_say_hint)
+        1 -> stringResource(R.string.tour_plan_hint)
+        else -> stringResource(R.string.tour_share_hint)
+    }
+    val example = when (safeIndex) {
+        0 -> stringResource(R.string.tour_medicine)
+        1 -> stringResource(R.string.tour_friday)
+        else -> stringResource(R.string.tour_vitamins)
+    }
+    val detail = when (safeIndex) {
+        0 -> stringResource(R.string.tour_evening)
+        1 -> stringResource(R.string.tour_agenda)
+        else -> stringResource(R.string.tour_father)
+    }
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(stringResource(R.string.tour_example), style = MaterialTheme.typography.labelLarge)
@@ -174,11 +240,22 @@ private fun TourSlide(index: Int) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        repeat(3) {
-            Box(Modifier.width(if (it == index) 24.dp else 8.dp).height(8.dp)
-                .background(if (it == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+        repeat(3) { dotIndex ->
+            Box(
+                Modifier
+                    .width(if (dotIndex == safeIndex) 24.dp else 8.dp)
+                    .height(8.dp)
+                    .background(
+                        if (dotIndex == safeIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        CircleShape,
+                    ),
+            )
         }
-        Text(stringResource(R.string.tour_step, index + 1), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium)
+        Text(
+            stringResource(R.string.tour_step, safeIndex + 1),
+            Modifier.padding(start = 8.dp),
+            style = MaterialTheme.typography.labelMedium,
+        )
     }
     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
     Text(description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -193,7 +270,7 @@ fun ReminderLanguagePicker(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val pickerLabel = stringResource(R.string.tour_language)
-    val selectedName = languageName(languageTag)
+    val selectedName = remember(languageTag) { languageName(languageTag) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(pickerLabel, style = MaterialTheme.typography.titleMedium)
         Box {
@@ -206,8 +283,16 @@ fun ReminderLanguagePicker(
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 OnboardingLanguageTags.forEach { tag ->
+                    val isSelected = tag.equals(languageTag, ignoreCase = true)
+                    val label = languageName(tag)
                     DropdownMenuItem(
-                        text = { Text(languageName(tag)) },
+                        text = {
+                            Text(
+                                if (isSelected) "✓ $label" else label,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                        },
                         onClick = {
                             expanded = false
                             onLanguageChange(tag)
@@ -258,21 +343,27 @@ fun AlarmHealthCard(
                 stringResource(R.string.tour_exact),
                 if (health.exact) stringResource(R.string.tour_exact_on)
                 else stringResource(R.string.tour_exact_off),
-                health.exact.asSetupAccess(), stringResource(R.string.tour_allow), onExactAlarms,
+                health.exact.asSetupAccess(),
+                stringResource(R.string.tour_allow),
+                onExactAlarms,
             )
             HorizontalDivider()
             SetupRow(
                 stringResource(R.string.tour_fullscreen),
                 if (health.fullScreen) stringResource(R.string.tour_full_on)
                 else stringResource(R.string.tour_full_off),
-                health.fullScreen.asSetupAccess(), stringResource(R.string.tour_allow), onFullScreen,
+                health.fullScreen.asSetupAccess(),
+                stringResource(R.string.tour_allow),
+                onFullScreen,
             )
             HorizontalDivider()
             SetupRow(
                 stringResource(R.string.tour_background),
                 if (health.batteryUnrestricted) stringResource(R.string.tour_battery_off)
                 else stringResource(R.string.tour_battery_on),
-                health.batteryUnrestricted.asSetupAccess(), stringResource(R.string.tour_allow), onBatterySettings,
+                health.batteryUnrestricted.asSetupAccess(),
+                stringResource(R.string.tour_allow),
+                onBatterySettings,
             )
         }
     }
@@ -301,12 +392,12 @@ private fun SetupRow(
         }
         when (access) {
             SetupAccess.AVAILABLE -> Text(
-                stringResource(R.string.tour_allowed),
+                "✓ " + stringResource(R.string.tour_allowed),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
             SetupAccess.REQUEST, SetupAccess.SETTINGS -> {
-                val label = if (access == SetupAccess.SETTINGS) stringResource(R.string.tour_settings) else actionLabel
+                val label = actionLabel.ifBlank { stringResource(R.string.tour_settings) }
                 val action = stringResource(R.string.tour_action, label, title)
                 TextButton(
                     onClick = onAction,
@@ -333,10 +424,13 @@ private data class AlarmHealth(
 )
 
 private fun readAlarmHealth(context: Context) = AlarmHealth(
-    exact = Build.VERSION.SDK_INT < 31 ||
-        context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true,
-    fullScreen = Build.VERSION.SDK_INT < 34 ||
-        context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true,
-    batteryUnrestricted = context.getSystemService(PowerManager::class.java)
-        ?.isIgnoringBatteryOptimizations(context.packageName) == true,
+    exact = Build.VERSION.SDK_INT < 31 || runCatching {
+        context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+    }.getOrDefault(false),
+    fullScreen = Build.VERSION.SDK_INT < 34 || runCatching {
+        context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true
+    }.getOrDefault(false),
+    batteryUnrestricted = runCatching {
+        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }.getOrDefault(false),
 )

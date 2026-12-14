@@ -1,7 +1,7 @@
 package com.pingmee.app.alarm
 
-import android.app.Notification
 import android.app.KeyguardManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -23,24 +23,27 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 internal fun Context.alarmLanguage(language: String): Context =
-    if (language.isBlank()) this else createConfigurationContext(Configuration(resources.configuration).apply {
-        setLocale(Locale.forLanguageTag(language))
-    })
+    if (language.isBlank()) this else createConfigurationContext(
+        Configuration(resources.configuration).apply {
+            setLocale(Locale.forLanguageTag(language))
+        },
+    )
 
 object NotificationHelper {
     private const val CHANNEL = "reminder-alerts-v1"
-    private const val QUIET = "reminder-visual-v1"
+    private const val QUIET = "reminder-visual-v2"
     private const val EVENT_DAY = "event-day-v1"
     internal const val ALERT_TITLE = "com.pingmee.app.ALERT_TITLE"
     private val cancellations = MutableSharedFlow<String>(extraBufferCapacity = 64)
     internal val dismissed = cancellations.asSharedFlow()
 
     fun createChannel(context: Context) {
-        manager(context).createNotificationChannel(
+        val nm = manager(context)
+        nm.createNotificationChannel(
             NotificationChannel(EVENT_DAY, context.getString(R.string.event_day_notifications), NotificationManager.IMPORTANCE_LOW)
                 .apply { setSound(null, null); enableVibration(false) },
         )
-        manager(context).createNotificationChannel(
+        nm.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.reminder_alerts), NotificationManager.IMPORTANCE_HIGH)
                 .apply {
                     lockscreenVisibility = Notification.VISIBILITY_PRIVATE
@@ -48,18 +51,19 @@ object NotificationHelper {
                     setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), audio)
                 },
         )
-        manager(context).createNotificationChannel(
+        nm.createNotificationChannel(
             NotificationChannel(QUIET, context.getString(R.string.visual_reminders), NotificationManager.IMPORTANCE_HIGH)
                 .apply {
                     setSound(null, null)
-                    enableVibration(false)
+                    enableVibration(true)
                 },
         )
     }
 
     internal fun audioAllowed(context: Context): Boolean {
         val audio = context.getSystemService(AudioManager::class.java) ?: return false
-        return audio.mode == AudioManager.MODE_NORMAL && audio.ringerMode == AudioManager.RINGER_MODE_NORMAL &&
+        return audio.mode == AudioManager.MODE_NORMAL &&
+            audio.ringerMode == AudioManager.RINGER_MODE_NORMAL &&
             manager(context).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
     }
 
@@ -107,11 +111,13 @@ object NotificationHelper {
     ): Notification.Builder {
         val done = Notification.Action.Builder(
             Icon.createWithResource(context, android.R.drawable.checkbox_on_background),
-            context.getString(R.string.done), actionIntent(AlarmActionReceiver.DONE),
+            context.getString(R.string.done),
+            actionIntent(AlarmActionReceiver.DONE),
         ).build()
         val snooze = Notification.Action.Builder(
             Icon.createWithResource(context, android.R.drawable.ic_lock_idle_alarm),
-            context.getString(R.string.snooze), actionIntent(AlarmActionReceiver.SNOOZE),
+            context.getString(R.string.snooze),
+            actionIntent(AlarmActionReceiver.SNOOZE),
         ).build()
         val hidden = privateOnLockScreen && context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
         val alert = notification(context)
@@ -138,7 +144,9 @@ object NotificationHelper {
     fun showMissed(context: Context, count: Int, language: String = ""): Boolean {
         val localized = context.alarmLanguage(language)
         return post(
-            context, "missed", notification(localized, quiet = true)
+            context,
+            "missed",
+            notification(localized, quiet = true)
                 .setContentTitle(localized.getString(R.string.missed_reminders))
                 .setContentText(localized.resources.getQuantityString(R.plurals.missed_count, count, count))
                 .setAutoCancel(true)
@@ -171,14 +179,19 @@ object NotificationHelper {
         cancellations.tryEmit(id)
     }
 
-    private fun notification(context: Context, quiet: Boolean = !audioAllowed(context),
-                             channel: String = if (quiet) QUIET else CHANNEL): Notification.Builder =
+    private fun notification(
+        context: Context,
+        quiet: Boolean = !audioAllowed(context),
+        channel: String = if (quiet) QUIET else CHANNEL,
+    ): Notification.Builder =
         Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(
                 PendingIntent.getActivity(
-                    context, 0, Intent(context, MainActivity::class.java),
+                    context,
+                    0,
+                    Intent(context, MainActivity::class.java),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )

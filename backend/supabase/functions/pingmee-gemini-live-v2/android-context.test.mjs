@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { makeSetup, parseSession } from "../pingmee-gemini-live/core.mjs";
+import { makeSetup, parseSession } from "./core.mjs";
 
 const android = {
   mode: "reminder", owner: "12345678-90ab-cdef-1234-567890abcdef",

@@ -69,4 +69,68 @@
     <string name="error_time_skipped_dst">This time is skipped by a clock change. Choose another time.</string>
     <string name="error_choose_future_time">Choose a future date and time.</string>
     <string name="error_save_reminder">Couldn’t save the reminder. Try again.</string>
+
+    <!-- Build 113 QA-only default strings. Translation completion is pending. -->
+    <string name="voice_confirm_send" translatable="false">Send to %1$s in %2$s: %3$s at %4$s (%5$s)?</string>
+    <string name="voice_confirm_shift" translatable="false">Move reminders from %1$s to %2$s (%3$s)?</string>
+    <string name="pm_health" translatable="false">Health</string>
+    <string name="pm_study" translatable="false">Study</string>
+    <string name="pm_bills" translatable="false">Bills</string>
+    <string name="pm_other" translatable="false">Other</string>
+    <string name="fam_rel_none" translatable="false">No relationship selected</string>
+    <string name="fam_my_relation" translatable="false">My %1$s</string>
+    <string name="account_ui_pingmee_id" translatable="false">PingMee ID: %1$s</string>
+    <string name="fam_request_error" translatable="false">Could not complete the family request. Try again.</string>
+    <string name="fam_shared_zone" translatable="false">Shared time zone: %1$s</string>
+    <string name="fam_stop_sharing_zone" translatable="false">Stop sharing time zone</string>
+    <string name="fam_share_zone" translatable="false">Share time zone</string>
+    <string name="fam_no_other_members" translatable="false">No other family members yet.</string>
+    <string name="fam_relation_question" translatable="false">What is your relationship to %1$s?</string>
+    <string name="fam_reminder_changed_past_due" translatable="false">This reminder changed or is past due. Refresh and try again.</string>
+    <string name="fam_recipient_changed" translatable="false">The recipient changed. Refresh and try again.</string>
+    <string name="fam_member_default" translatable="false">Family member</string>
+    <string name="fam_from_sender_relation" translatable="false">From %1$s (%2$s)</string>
+    <string name="fam_from_sender" translatable="false">From %1$s</string>
+    <string name="fam_delivery_scheduled" translatable="false">Scheduled</string>
+    <string name="fam_delivery_inexact" translatable="false">Approximate delivery</string>
+    <string name="fam_delivery_alerts_off" translatable="false">Alerts off</string>
+    <string name="fam_delivery_overdue" translatable="false">Overdue</string>
+    <string name="fam_status_cancelled" translatable="false">Cancelled</string>
+    <string name="fam_status_declined" translatable="false">Declined</string>
+    <string name="fam_status_delivered" translatable="false">Delivered</string>
+    <string name="fam_status_past_due" translatable="false">Past due</string>
+    <string name="fam_status_snoozed" translatable="false">Snoozed</string>
+    <string name="fam_zone_hint" translatable="false">Choose the recipient’s time zone.</string>
+    <string name="fam_delivery_pending_hint" translatable="false">Delivery is pending until the recipient syncs.</string>
+    <string name="fam_invalid_schedule" translatable="false">Choose a valid reminder schedule.</string>
+    <string name="fam_invalid_future_time" translatable="false">Choose a future time.</string>
+    <string name="fam_photo_error" translatable="false">Could not load or save the family photo.</string>
+    <string name="pm_hello_named" translatable="false">Hello, %1$s</string>
+    <string name="pm_prev_month" translatable="false">Previous month</string>
+    <string name="pm_prev_week" translatable="false">Previous week</string>
+    <string name="pm_prev_day" translatable="false">Previous day</string>
+    <string name="pm_next_month" translatable="false">Next month</string>
+    <string name="pm_next_week" translatable="false">Next week</string>
+    <string name="pm_next_day" translatable="false">Next day</string>
+    <string name="util_char_count" translatable="false">%1$d characters</string>
+    <string name="fam_rel_mother" translatable="false">Mother</string>
+    <string name="fam_my_mother" translatable="false">My mother</string>
+    <string name="fam_rel_father" translatable="false">Father</string>
+    <string name="fam_my_father" translatable="false">My father</string>
+    <string name="fam_rel_daughter" translatable="false">Daughter</string>
+    <string name="fam_my_daughter" translatable="false">My daughter</string>
+    <string name="fam_rel_son" translatable="false">Son</string>
+    <string name="fam_my_son" translatable="false">My son</string>
+    <string name="fam_rel_sister" translatable="false">Sister</string>
+    <string name="fam_my_sister" translatable="false">My sister</string>
+    <string name="fam_rel_brother" translatable="false">Brother</string>
+    <string name="fam_my_brother" translatable="false">My brother</string>
+    <string name="fam_rel_spouse" translatable="false">Spouse</string>
+    <string name="fam_my_spouse" translatable="false">My spouse</string>
+    <string name="fam_rel_friend" translatable="false">Friend</string>
+    <string name="fam_my_friend" translatable="false">My friend</string>
+    <plurals name="pm_day_reminders" translatable="false">
+        <item quantity="one">%1$s: %2$d reminder</item>
+        <item quantity="other">%1$s: %2$d reminders</item>
+    </plurals>
 </resources>

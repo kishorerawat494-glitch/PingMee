@@ -25,6 +25,10 @@
     <string name="alarm_failure">Impossible de programmer l’alarme. Vérifiez l’heure et les paramètres.</string>
     <string name="open_settings">Réglages</string>
     <string name="missed_reminders">Rappels manqués</string>
+    <plurals name="missed_count">
+        <item quantity="one">%d rappel demande votre attention.</item>
+        <item quantity="other">%d rappels demandent votre attention.</item>
+    </plurals>
     <string name="event_day_notifications">Notifications le jour de l’événement</string>
     <string name="event_today">Événement du jour</string>
     <string name="back_to_reminders">Retour aux rappels</string>

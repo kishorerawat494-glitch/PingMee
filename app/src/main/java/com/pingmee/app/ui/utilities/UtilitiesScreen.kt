@@ -67,10 +67,21 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private enum class UtilityEntry(val tag: String, val titleRes: Int, val hintRes: Int) {
-    NOTES("util_menu_notes", R.string.pm_notes, R.string.util_notes_hint),
-    TODO("util_menu_todo", R.string.pm_to_do_lists, R.string.util_lists_hint),
-    CALCULATOR("util_menu_calculator", R.string.util_tools, R.string.util_tools_hint),
+private enum class UtilityEntry(
+    val tag: String,
+    val titleRes: Int?,
+    val hintRes: Int?,
+    val customTitle: String?,
+    val customHint: String?,
+    val badge: String?,
+) {
+    NOTES("util_menu_notes", R.string.pm_notes, R.string.util_notes_hint, null, null, null),
+    TODO("util_menu_todo", R.string.pm_to_do_lists, R.string.util_lists_hint, null, null, null),
+    CALCULATOR("util_menu_calculator", R.string.util_tools, R.string.util_tools_hint, null, null, null),
+    FAMILY_TRANSFER("util_menu_family_transfer", null, null, "Family Task Transfer", "Hand off tasks to family members with notes", "⇄"),
+    HABITS("util_menu_habits", null, null, "Habit Tracker", "Track daily habits and build streaks", "✓"),
+    FOCUS("util_menu_focus", null, null, "Focus / Pomodoro", "Timed focus sessions with break presets", "⏱"),
+    EXPENSES("util_menu_expenses", null, null, "Expenses Manager", "Track monthly spending, budgets & categories", "₹"),
 }
 
 private fun String.codePointLength(): Int = codePointCount(0, length)
@@ -81,8 +92,18 @@ private fun String.takeCodePoints(maxCodePoints: Int): String {
 }
 
 @Composable
-fun UtilitiesMenu(onNotes: (Boolean) -> Unit, onCalculator: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+fun UtilitiesMenu(
+    onNotes: (Boolean) -> Unit,
+    onCalculator: () -> Unit,
+    onFamilyTransfer: () -> Unit = {},
+    onHabits: () -> Unit = {},
+    onFocus: () -> Unit = {},
+    onExpenses: () -> Unit = {},
+) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text(
             stringResource(R.string.pm_utilities),
             Modifier.semantics { heading() },
@@ -95,6 +116,10 @@ fun UtilitiesMenu(onNotes: (Boolean) -> Unit, onCalculator: () -> Unit) {
                         UtilityEntry.NOTES -> onNotes(false)
                         UtilityEntry.TODO -> onNotes(true)
                         UtilityEntry.CALCULATOR -> onCalculator()
+                        UtilityEntry.FAMILY_TRANSFER -> onFamilyTransfer()
+                        UtilityEntry.HABITS -> onHabits()
+                        UtilityEntry.FOCUS -> onFocus()
+                        UtilityEntry.EXPENSES -> onExpenses()
                     }
                 },
                 modifier = Modifier.testTag(entry.tag),
@@ -112,13 +137,17 @@ fun UtilitiesMenu(onNotes: (Boolean) -> Unit, onCalculator: () -> Unit) {
                                 UtilityEntry.NOTES -> Icon(Icons.Default.Edit, null)
                                 UtilityEntry.TODO -> Icon(Icons.Default.Check, null)
                                 UtilityEntry.CALCULATOR -> Text("±", style = MaterialTheme.typography.headlineSmall)
+                                else -> Text(entry.badge ?: "•", style = MaterialTheme.typography.headlineSmall)
                             }
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(entry.titleRes), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            stringResource(entry.hintRes),
+                            entry.titleRes?.let { stringResource(it) } ?: entry.customTitle.orEmpty(),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            entry.hintRes?.let { stringResource(it) } ?: entry.customHint.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -299,6 +328,7 @@ private fun ConflictCard(change: NoteSync, local: QuickNote?, choose: (Boolean) 
 private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: () -> Unit, onToggle: (Int) -> Unit) {
     val displayTitle = note.title.ifBlank { stringResource(R.string.util_untitled) }
     val editLabel = stringResource(R.string.pm_edit)
+    val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
     Surface(
         Modifier.fillMaxWidth().testTag("util_note_card_${note.id}"),
         shape = RoundedCornerShape(18.dp),
@@ -344,8 +374,7 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
                 Text(note.content, style = MaterialTheme.typography.bodyMedium)
             }
             if (link != null) Text(stringResource(R.string.util_linked) + " · $link", style = MaterialTheme.typography.labelMedium)
-            val date = Instant.ofEpochMilli(note.updatedAt).atZone(ZoneId.systemDefault())
-                .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+            val date = Instant.ofEpochMilli(note.updatedAt).atZone(ZoneId.systemDefault()).format(dateFormatter)
             Text(if (pending) "$date · " + stringResource(R.string.util_pending) else date, style = MaterialTheme.typography.bodySmall)
         }
     }

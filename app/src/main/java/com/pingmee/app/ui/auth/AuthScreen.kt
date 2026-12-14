@@ -9,14 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -30,7 +30,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,20 +47,26 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.R
 import com.pingmee.app.data.AuthManager
 import com.pingmee.app.data.SupabaseHttpException
 import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val OTP_RESEND_COOLDOWN_SEC = 30
+private val AUTH_PHONE_STRIP_REGEX = Regex("[\\s\\-()]")
+private val AUTH_E164_PHONE_REGEX = Regex("\\+[1-9][0-9]{6,14}")
 
 private enum class AuthStep(val title: Int) {
     SignIn(R.string.auth_welcome),
@@ -81,6 +90,7 @@ fun AuthScreen(
     showWelcome: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
+    val validCountries = remember { Locale.getISOCountries().toSet() }
     val offerWelcome = showWelcome && !resetPassword && onContinueAsGuest != null
     var welcome by rememberSaveable(offerWelcome) { mutableStateOf(offerWelcome) }
     var emailMode by rememberSaveable { mutableStateOf(false) }
@@ -91,13 +101,23 @@ fun AuthScreen(
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
-    var country by rememberSaveable { mutableStateOf(java.util.Locale.getDefault().country.take(2)) }
+    var country by rememberSaveable {
+        mutableStateOf(Locale.getDefault().country.uppercase(Locale.ROOT).take(2))
+    }
     var phone by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
     var waiting by remember { mutableStateOf(false) }
     var status by rememberSaveable { mutableStateOf<Int?>(null) }
     var hasError by rememberSaveable { mutableStateOf(false) }
+    var resendCooldown by rememberSaveable { mutableIntStateOf(0) }
     val disabled = waiting || externalBusy
+
+    LaunchedEffect(resendCooldown) {
+        if (resendCooldown > 0) {
+            delay(1_000L)
+            resendCooldown -= 1
+        }
+    }
 
     fun goTo(next: AuthStep) {
         welcome = false
@@ -126,13 +146,18 @@ fun AuthScreen(
                 auth.abandonPasswordRecovery()
                 onBack()
             }
-            else -> goTo(AuthStep.SignIn)
+            AuthStep.CreateAccount, AuthStep.RecoverEmail -> goTo(AuthStep.SignIn)
         }
     }
 
+    val cleanedPhone = phone.replace(AUTH_PHONE_STRIP_REGEX, "").trim()
+    val phoneValid = cleanedPhone.isEmpty() || AUTH_E164_PHONE_REGEX.matches(cleanedPhone)
+    val countryValid = country.length == 2 && country in validCountries
+
     fun request(resend: Boolean = false) {
         if (disabled) return
-        if (step in listOf(AuthStep.CreateAccount, AuthStep.SetPassword) && !resend && password != confirmation) {
+        if (resend && resendCooldown > 0) return
+        if ((step == AuthStep.CreateAccount || step == AuthStep.SetPassword) && !resend && password != confirmation) {
             status = R.string.auth_mismatch
             hasError = true
             return
@@ -144,37 +169,48 @@ fun AuthScreen(
             try {
                 if (resend) {
                     auth.resendSignupCode(email.trim())
+                    resendCooldown = OTP_RESEND_COOLDOWN_SEC
                     status = R.string.auth_code_requested
-                } else if (step == AuthStep.RecoverEmail) {
-                    auth.requestPasswordReset(email.trim())
-                    status = R.string.auth_link_requested
-                } else if (step == AuthStep.SetPassword) {
-                    auth.resetPassword(password, confirmation)
-                    password = ""
-                    confirmation = ""
-                    onPasswordReset()
                 } else {
-                    val verified = when (step) {
+                    when (step) {
+                        AuthStep.RecoverEmail -> {
+                            auth.requestPasswordReset(email.trim())
+                            status = R.string.auth_link_requested
+                        }
+                        AuthStep.SetPassword -> {
+                            auth.resetPassword(password, confirmation)
+                            password = ""
+                            confirmation = ""
+                            onPasswordReset()
+                        }
                         AuthStep.SignIn -> {
                             auth.signIn(email.trim(), password)
-                            true
+                            password = ""
+                            onSignedIn()
                         }
-                        AuthStep.CreateAccount ->
-                            auth.signUp(name, email.trim(), password, confirmation, country, phone) ==
-                                AuthManager.SignupResult.SIGNED_IN
+                        AuthStep.CreateAccount -> {
+                            val result = auth.signUp(
+                                name.trim(),
+                                email.trim(),
+                                password,
+                                confirmation,
+                                country,
+                                cleanedPhone.ifEmpty { null },
+                            )
+                            if (result == AuthManager.SignupResult.SIGNED_IN) {
+                                password = ""
+                                confirmation = ""
+                                onSignedIn()
+                            } else {
+                                resendCooldown = OTP_RESEND_COOLDOWN_SEC
+                                goTo(AuthStep.VerifyEmail)
+                            }
+                        }
                         AuthStep.VerifyEmail -> {
                             auth.verifySignupCode(email.trim(), code)
-                            true
+                            code = ""
+                            onSignedIn()
                         }
-                        AuthStep.RecoverEmail, AuthStep.SetPassword -> error("Unexpected sign-in step")
-                    }
-                    if (verified) {
-                        password = ""
-                        confirmation = ""
-                        code = ""
-                        onSignedIn()
-                    } else {
-                        goTo(AuthStep.VerifyEmail)
                     }
                 }
             } catch (failure: CancellationException) {
@@ -212,7 +248,7 @@ fun AuthScreen(
     val complete = when (step) {
         AuthStep.SignIn -> emailReady && password.isNotEmpty()
         AuthStep.CreateAccount -> name.isNotBlank() && emailReady &&
-            password.length >= 8 && confirmation.isNotEmpty() && country.length == 2
+            password.length >= 8 && confirmation.isNotEmpty() && countryValid && phoneValid
         AuthStep.VerifyEmail -> code.length == 6
         AuthStep.RecoverEmail -> emailReady
         AuthStep.SetPassword -> password.length >= 8 && confirmation.isNotEmpty()
@@ -221,12 +257,15 @@ fun AuthScreen(
     Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 520.dp).fillMaxWidth()
-                .verticalScroll(androidx.compose.runtime.key(step, welcome) { rememberScrollState() })
+                .verticalScroll(key(step, welcome) { rememberScrollState() })
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (welcome) Arrangement.Center else Arrangement.SpaceBetween) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (welcome) Arrangement.Center else Arrangement.SpaceBetween,
+            ) {
                 if (!welcome) TextButton(onClick = ::back, enabled = !disabled) { Text(stringResource(R.string.auth_back)) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Image(painterResource(R.drawable.pingmee_auth_mark), null, Modifier.size(36.dp))
@@ -243,28 +282,44 @@ fun AuthScreen(
                     Text(stringResource(R.string.auth_signup))
                 }
                 TextButton(onContinueAsGuest, Modifier.fillMaxWidth(), enabled = !disabled) { Text(stringResource(R.string.auth_trial)) }
-                Text(stringResource(R.string.auth_trial_duration),
-                    Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.auth_trial_duration),
+                    Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 return@Column
             }
-            AuthHeader(stringResource(step.title), when (step) {
-                AuthStep.SignIn -> stringResource(R.string.auth_login_hint)
-                AuthStep.CreateAccount -> stringResource(R.string.auth_create_hint)
-                AuthStep.VerifyEmail -> stringResource(R.string.auth_code_hint, email.trim())
-                AuthStep.RecoverEmail -> stringResource(R.string.auth_reset_hint)
-                AuthStep.SetPassword -> stringResource(R.string.auth_minimum)
-            }, step == AuthStep.SignIn)
+            AuthHeader(
+                stringResource(step.title),
+                when (step) {
+                    AuthStep.SignIn -> stringResource(R.string.auth_login_hint)
+                    AuthStep.CreateAccount -> stringResource(R.string.auth_create_hint)
+                    AuthStep.VerifyEmail -> stringResource(R.string.auth_code_hint, email.trim())
+                    AuthStep.RecoverEmail -> stringResource(R.string.auth_reset_hint)
+                    AuthStep.SetPassword -> stringResource(R.string.auth_minimum)
+                },
+                step == AuthStep.SignIn,
+            )
             if (step == AuthStep.SignIn || step == AuthStep.CreateAccount) {
-                OutlinedButton(onClick = onGoogleSignIn, enabled = !disabled,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(15.dp)) {
+                OutlinedButton(
+                    onClick = onGoogleSignIn,
+                    enabled = !disabled,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                    shape = RoundedCornerShape(15.dp),
+                ) {
                     Text(stringResource(R.string.auth_google))
                 }
                 if (step == AuthStep.SignIn) {
-                    OutlinedButton(onClick = {
-                        if (emailMode) goTo(AuthStep.SignIn)
-                        emailMode = !emailMode
-                    }, enabled = !disabled, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                        shape = RoundedCornerShape(15.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            if (emailMode) goTo(AuthStep.SignIn)
+                            emailMode = !emailMode
+                        },
+                        enabled = !disabled,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                        shape = RoundedCornerShape(15.dp),
+                    ) {
                         Text(if (emailMode) stringResource(R.string.auth_hide_email) else stringResource(R.string.auth_email_login))
                     }
                 } else {
@@ -283,52 +338,123 @@ fun AuthScreen(
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (step) {
                         AuthStep.VerifyEmail -> AuthField(
-                            stringResource(R.string.auth_code), code, { code = it.filter { character -> character in '0'..'9' }.take(6) },
-                            disabled, KeyboardType.Number, last = true, onSubmit = submit,
+                            stringResource(R.string.auth_code),
+                            code,
+                            { code = it.filter { character -> character in '0'..'9' }.take(6) },
+                            disabled,
+                            KeyboardType.Number,
+                            last = true,
+                            onSubmit = submit,
                         )
                         AuthStep.RecoverEmail -> AuthField(
-                            stringResource(R.string.auth_email), email, { email = it.take(254) }, disabled, KeyboardType.Email,
-                            last = true, onSubmit = submit,
+                            stringResource(R.string.auth_email),
+                            email,
+                            { email = it.take(254) },
+                            disabled,
+                            KeyboardType.Email,
+                            last = true,
+                            onSubmit = submit,
                         )
                         AuthStep.SetPassword -> {
+                            val passwordTooShort = password.isNotEmpty() && password.length < 8
                             val mismatch = confirmation.isNotEmpty() && confirmation != password
-                            AuthField(stringResource(R.string.auth_new_password), password, { password = it.take(128) }, disabled, KeyboardType.Password)
                             AuthField(
-                                stringResource(R.string.auth_confirm_new), confirmation, { confirmation = it.take(128) },
-                                disabled, KeyboardType.Password,
+                                stringResource(R.string.auth_new_password),
+                                password,
+                                { password = it.take(128) },
+                                disabled,
+                                KeyboardType.Password,
+                                supportingText = stringResource(R.string.auth_length),
+                                isError = passwordTooShort,
+                            )
+                            AuthField(
+                                stringResource(R.string.auth_confirm_new),
+                                confirmation,
+                                { confirmation = it.take(128) },
+                                disabled,
+                                KeyboardType.Password,
                                 supportingText = if (mismatch) stringResource(R.string.auth_mismatch) else null,
-                                isError = mismatch, last = true, onSubmit = submit,
+                                isError = mismatch,
+                                last = true,
+                                onSubmit = submit,
                             )
                         }
                         AuthStep.SignIn, AuthStep.CreateAccount -> {
                             if (step == AuthStep.CreateAccount) {
-                                AuthField(stringResource(R.string.auth_name), name, { name = it.take(60) }, disabled, capitalization = KeyboardCapitalization.Words)
+                                AuthField(
+                                    stringResource(R.string.auth_name),
+                                    name,
+                                    { name = it.take(60) },
+                                    disabled,
+                                    capitalization = KeyboardCapitalization.Words,
+                                )
                             }
-                            AuthField(stringResource(R.string.auth_email), email, { email = it.take(254) }, disabled, KeyboardType.Email)
                             AuthField(
-                                stringResource(R.string.auth_password), password, { password = it.take(128) }, disabled, KeyboardType.Password,
+                                stringResource(R.string.auth_email),
+                                email,
+                                { email = it.take(254) },
+                                disabled,
+                                KeyboardType.Email,
+                            )
+                            val passwordTooShort = step == AuthStep.CreateAccount && password.isNotEmpty() && password.length < 8
+                            AuthField(
+                                stringResource(R.string.auth_password),
+                                password,
+                                { password = it.take(128) },
+                                disabled,
+                                KeyboardType.Password,
                                 supportingText = if (step == AuthStep.CreateAccount) stringResource(R.string.auth_length) else null,
-                                last = step == AuthStep.SignIn, onSubmit = submit,
+                                isError = passwordTooShort,
+                                last = step == AuthStep.SignIn,
+                                onSubmit = submit,
                             )
                             if (step == AuthStep.SignIn) {
                                 TextButton(
-                                    onClick = { goTo(AuthStep.RecoverEmail) }, enabled = !disabled,
+                                    onClick = { goTo(AuthStep.RecoverEmail) },
+                                    enabled = !disabled,
                                     modifier = Modifier.align(Alignment.End),
                                 ) { Text(stringResource(R.string.auth_forgot)) }
                             } else {
                                 val mismatch = confirmation.isNotEmpty() && confirmation != password
+                                val countryError = country.length == 2 && !countryValid
+                                val countryLabel = remember(country) {
+                                    if (country.length == 2 && country in validCountries) {
+                                        Locale("", country).displayCountry.takeIf { it.isNotBlank() }
+                                    } else {
+                                        null
+                                    }
+                                }
                                 AuthField(
-                                    stringResource(R.string.auth_confirm), confirmation, { confirmation = it.take(128) }, disabled, KeyboardType.Password,
+                                    stringResource(R.string.auth_confirm),
+                                    confirmation,
+                                    { confirmation = it.take(128) },
+                                    disabled,
+                                    KeyboardType.Password,
                                     supportingText = if (mismatch) stringResource(R.string.auth_mismatch) else null,
                                     isError = mismatch,
                                 )
-                                AuthField(stringResource(R.string.auth_country), country, { value ->
-                                    country = value.filter { it in 'A'..'Z' || it in 'a'..'z' }
-                                        .take(2).uppercase(java.util.Locale.ROOT)
-                                }, disabled, capitalization = KeyboardCapitalization.Characters, supportingText = stringResource(R.string.auth_country_hint))
                                 AuthField(
-                                    stringResource(R.string.auth_phone), phone, { phone = it.take(16) }, disabled, KeyboardType.Phone,
-                                    supportingText = stringResource(R.string.auth_phone_hint), last = true, onSubmit = submit,
+                                    stringResource(R.string.auth_country),
+                                    country,
+                                    { value ->
+                                        country = value.filter { it in 'A'..'Z' || it in 'a'..'z' }
+                                            .take(2).uppercase(Locale.ROOT)
+                                    },
+                                    disabled,
+                                    capitalization = KeyboardCapitalization.Characters,
+                                    supportingText = countryLabel ?: stringResource(R.string.auth_country_hint),
+                                    isError = countryError,
+                                )
+                                AuthField(
+                                    stringResource(R.string.auth_phone),
+                                    phone,
+                                    { phone = it.take(20) },
+                                    disabled,
+                                    KeyboardType.Phone,
+                                    supportingText = stringResource(R.string.auth_phone_hint),
+                                    isError = cleanedPhone.isNotEmpty() && !phoneValid,
+                                    last = true,
+                                    onSubmit = submit,
                                 )
                             }
                         }
@@ -354,14 +480,22 @@ fun AuthScreen(
             }
             when (step) {
                 AuthStep.SignIn -> {
-                    TextButton(onClick = { goTo(AuthStep.CreateAccount) }, enabled = !disabled,
-                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.auth_new_user)) }
+                    TextButton(
+                        onClick = { goTo(AuthStep.CreateAccount) },
+                        enabled = !disabled,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.auth_new_user)) }
                 }
                 AuthStep.CreateAccount, AuthStep.RecoverEmail -> TextButton(
-                    onClick = { goTo(AuthStep.SignIn) }, enabled = !disabled,
+                    onClick = { goTo(AuthStep.SignIn) },
+                    enabled = !disabled,
                 ) { Text(stringResource(R.string.auth_back_login)) }
-                AuthStep.VerifyEmail -> TextButton(onClick = { request(resend = true) }, enabled = !disabled) {
-                    Text(stringResource(R.string.auth_resend))
+                AuthStep.VerifyEmail -> TextButton(
+                    onClick = { request(resend = true) },
+                    enabled = !disabled && resendCooldown == 0,
+                ) {
+                    val label = stringResource(R.string.auth_resend)
+                    Text(if (resendCooldown > 0) "$label (${resendCooldown}s)" else label)
                 }
                 AuthStep.SetPassword -> Unit
             }
@@ -377,15 +511,24 @@ fun AuthScreen(
 @Composable
 private fun AuthHeader(title: String, description: String, showMark: Boolean) {
     Surface(
-        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             if (showMark) Image(painterResource(R.drawable.pingmee_auth_mark), null, Modifier.size(90.dp))
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center, fontFamily = FontFamily.Serif)
+            Text(
+                title,
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium,
+                textAlign = TextAlign.Center,
+                fontFamily = FontFamily.Serif,
+            )
             Text(description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
     }
@@ -421,7 +564,9 @@ private fun AuthField(
         shape = RoundedCornerShape(14.dp),
         singleLine = true,
         keyboardOptions = KeyboardOptions(
-            capitalization = capitalization, autoCorrectEnabled = false, keyboardType = keyboard,
+            capitalization = capitalization,
+            autoCorrectEnabled = false,
+            keyboardType = keyboard,
             imeAction = if (last) ImeAction.Done else ImeAction.Next,
         ),
         keyboardActions = if (last) KeyboardActions(onDone = { onSubmit?.invoke() }) else KeyboardActions.Default,

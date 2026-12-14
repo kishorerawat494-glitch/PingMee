@@ -1,15 +1,15 @@
 package com.pingmee.app.data
 
 import java.time.Instant
-import java.time.LocalDateTime
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 object WallClockCalculator {
     fun daysUntilEvent(anchor: Long, repeat: String, zone: String, now: Long): Long? {
-        val timeZone = ZoneId.of(zone)
+        val timeZone = safeZone(zone)
         val today = localTime(now, timeZone).toLocalDate()
         val date = eventDateOnOrAfter(anchor, repeat, timeZone, today) ?: return null
         return ChronoUnit.DAYS.between(today, date)
@@ -25,10 +25,10 @@ object WallClockCalculator {
     }
 
     fun sameWallTime(epoch: Long, zone: String, value: LocalDateTime): Boolean =
-        localTime(epoch, ZoneId.of(zone)).truncatedTo(ChronoUnit.MINUTES) == value
+        localTime(epoch, safeZone(zone)).truncatedTo(ChronoUnit.MINUTES) == value
 
     fun eventAlert(anchor: Long, days: Int, zone: String, after: Long, annual: Boolean): Long {
-        val timeZone = ZoneId.of(zone)
+        val timeZone = safeZone(zone)
         val base = localTime(anchor, timeZone)
         if (!annual) return epochMillis(base.minusDays(days.toLong()), timeZone)
 
@@ -44,7 +44,7 @@ object WallClockCalculator {
     fun next(anchor: Long, repeat: String, zone: String, cutoff: Long): Long {
         if (repeat == "Once") return -1L
 
-        val timeZone = ZoneId.of(zone)
+        val timeZone = safeZone(zone)
         val base = localTime(anchor, timeZone)
         val after = localTime(cutoff, timeZone)
         val unit = when (repeat) {
@@ -67,6 +67,9 @@ object WallClockCalculator {
         }
         error("Could not advance recurrence")
     }
+
+    private fun safeZone(zone: String): ZoneId =
+        runCatching { ZoneId.of(zone) }.getOrElse { ZoneId.systemDefault() }
 
     private fun localTime(epoch: Long, zone: ZoneId): LocalDateTime =
         Instant.ofEpochMilli(epoch).atZone(zone).toLocalDateTime()

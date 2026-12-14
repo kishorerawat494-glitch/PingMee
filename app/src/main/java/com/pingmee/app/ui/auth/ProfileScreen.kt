@@ -1,6 +1,16 @@
 package com.pingmee.app.ui.auth
 
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,28 +21,26 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import com.pingmee.app.R
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,18 +52,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.font.FontFamily
+import com.pingmee.app.R
 import com.pingmee.app.data.AccountDeletionState
 import com.pingmee.app.data.AccountDeletionStatus
 import com.pingmee.app.data.AuthManager
@@ -64,8 +77,15 @@ import com.pingmee.app.data.FamilyMember
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val PROFILE_PHONE_STRIP_REGEX = Regex("[\\s\\-()]")
+private val PROFILE_E164_PHONE_REGEX = Regex("\\+[1-9][0-9]{6,14}")
 
 @Composable
 fun ProfileScreen(
@@ -79,8 +99,11 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
     email: String? = null,
     deletionRefreshKey: Int = 0,
+    onLoadProfilePhoto: (suspend () -> ByteArray?)? = null,
+    onUploadProfilePhoto: (suspend (ByteArray) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val validCountries = remember { Locale.getISOCountries().toSet() }
     var current by remember(profile) { mutableStateOf(profile) }
     var editing by rememberSaveable(profile.userId) { mutableStateOf(false) }
     var name by rememberSaveable(profile.userId) { mutableStateOf("") }
@@ -94,6 +117,37 @@ fun ProfileScreen(
     var statusFailed by remember(profile.userId) { mutableStateOf(false) }
     var refresh by rememberSaveable(profile.userId) { mutableIntStateOf(0) }
     var confirmDeletion by rememberSaveable(profile.userId) { mutableStateOf(false) }
+
+    val resolver = LocalContext.current.contentResolver
+    var profilePhoto by remember(profile.userId) { mutableStateOf<Bitmap?>(null) }
+    var photoBusy by remember(profile.userId) { mutableStateOf(false) }
+    var photoError by remember(profile.userId) { mutableStateOf<String?>(null) }
+    var photoRetry by remember(profile.userId) { mutableIntStateOf(0) }
+
+    LaunchedEffect(profile.userId, photoRetry) {
+        val loader = onLoadProfilePhoto ?: return@LaunchedEffect
+        photoBusy = true
+        photoError = null
+        try {
+            val bytes = loader()
+            profilePhoto = if (bytes != null && bytes.isNotEmpty()) {
+                withContext(Dispatchers.Default) {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    require(bounds.outMimeType == "image/webp" && bounds.outWidth in 1..2048 && bounds.outHeight in 1..2048)
+                    requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                }
+            } else {
+                null
+            }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Exception) {
+            photoError = "Couldn't load your profile photo."
+        } finally {
+            photoBusy = false
+        }
+    }
 
     LaunchedEffect(profile.userId, refresh, deletionRefreshKey) {
         loading = true
@@ -123,97 +177,213 @@ fun ProfileScreen(
     Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             TextButton(onClick = ::back, enabled = !saving) { Text(stringResource(R.string.auth_back)) }
-            Text(if (editing) stringResource(R.string.account_ui_edit) else stringResource(R.string.account_ui_profile), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
+            Text(
+                if (editing) stringResource(R.string.account_ui_edit) else stringResource(R.string.account_ui_profile),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+                fontFamily = FontFamily.Serif,
+            )
             if (editing) {
-                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    name, { name = it.take(60) }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
-                    label = { Text(stringResource(R.string.auth_name)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                val countryValid = country.length == 2 && country in validCountries
+                val countryError = country.length == 2 && !countryValid
+                val countryName = remember(country) {
+                    if (countryValid) Locale("", country).displayCountry.takeIf { it.isNotBlank() } else null
+                }
+                val cleanedPhone = phone.replace(PROFILE_PHONE_STRIP_REGEX, "").trim()
+                val phoneValid = cleanedPhone.isEmpty() || PROFILE_E164_PHONE_REGEX.matches(cleanedPhone)
+
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it.take(60) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !saving,
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            label = { Text(stringResource(R.string.auth_name)) },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                        )
+                        OutlinedTextField(
+                            value = country,
+                            onValueChange = { value ->
+                                country = value.filter { it in 'A'..'Z' || it in 'a'..'z' }
+                                    .take(2).uppercase(Locale.ROOT)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !saving,
+                            singleLine = true,
+                            isError = countryError,
+                            shape = RoundedCornerShape(14.dp),
+                            label = { Text(stringResource(R.string.auth_country)) },
+                            supportingText = { Text(countryName ?: stringResource(R.string.auth_country_hint)) },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                        )
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = { phone = it.take(20) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !saving,
+                            singleLine = true,
+                            isError = cleanedPhone.isNotEmpty() && !phoneValid,
+                            shape = RoundedCornerShape(14.dp),
+                            label = { Text(stringResource(R.string.auth_phone)) },
+                            supportingText = { Text(stringResource(R.string.auth_phone_hint)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                        )
+                        Button(
+                            onClick = {
+                                saving = true
+                                profileMessage = null
+                                scope.launch {
+                                    try {
+                                        current = onSaveProfile(name.trim(), country, cleanedPhone.ifEmpty { null })
+                                        editing = false
+                                        profileMessage = R.string.account_ui_saved
+                                    } catch (failure: CancellationException) {
+                                        throw failure
+                                    } catch (_: IllegalArgumentException) {
+                                        profileMessage = R.string.account_ui_check
+                                    } catch (_: Exception) {
+                                        profileMessage = R.string.account_ui_failed
+                                    } finally {
+                                        saving = false
+                                    }
+                                }
+                            },
+                            enabled = !saving && name.isNotBlank() && countryValid && phoneValid,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (saving) stringResource(R.string.pm_saving) else stringResource(R.string.pm_save)) }
+                    }
+                }
+            } else {
+                AccountSummary(
+                    current.displayName,
+                    email ?: stringResource(R.string.account_ui_pingmee_id, current.userId),
+                    photo = profilePhoto,
                 )
-                OutlinedTextField(
-                    country, { country = it.filter(Char::isLetter).take(2) }, Modifier.fillMaxWidth(),
-                    enabled = !saving, singleLine = true, label = { Text(stringResource(R.string.auth_country)) },
-                    supportingText = { Text(stringResource(R.string.auth_country_hint)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
-                )
-                OutlinedTextField(
-                    phone, { phone = it.take(20) }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
-                    label = { Text(stringResource(R.string.auth_phone)) }, supportingText = { Text(stringResource(R.string.auth_phone_hint)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
-                )
-                Button(
-                    onClick = {
-                        saving = true
-                        profileMessage = null
-                        scope.launch {
+                if (onUploadProfilePhoto != null) {
+                    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                        if (uri != null) scope.launch {
+                            photoBusy = true
+                            photoError = null
                             try {
-                                current = onSaveProfile(name, country, phone.ifBlank { null })
-                                editing = false
-                                profileMessage = R.string.account_ui_saved
+                                val (bitmap, bytes) = withContext(Dispatchers.IO) { prepareProfilePhoto(resolver, uri) }
+                                onUploadProfilePhoto(bytes)
+                                profilePhoto = bitmap
                             } catch (failure: CancellationException) {
                                 throw failure
-                            } catch (_: IllegalArgumentException) {
-                                profileMessage = R.string.account_ui_check
+                            } catch (failure: IllegalStateException) {
+                                photoError = failure.message ?: "This photo is too large. Please pick a smaller image."
                             } catch (_: Exception) {
-                                profileMessage = R.string.account_ui_failed
+                                photoError = "Couldn't upload your profile photo. Please try again."
                             } finally {
-                                saving = false
+                                photoBusy = false
                             }
                         }
-                    },
-                    enabled = !saving && name.isNotBlank() && country.length == 2,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (saving) stringResource(R.string.pm_saving) else stringResource(R.string.pm_save)) }
-            } else {
-                AccountSummary(current.displayName, email ?: stringResource(R.string.account_ui_pingmee_id, current.userId))
-                Text(stringResource(R.string.account_ui_details), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                ProfileDetail(stringResource(R.string.account_ui_country), current.countryCode)
-                ProfileDetail(stringResource(R.string.account_ui_phone), current.phoneNumber)
-                TextButton(onClick = {
-                    name = current.displayName
-                    country = current.countryCode.orEmpty()
-                    phone = current.phoneNumber.orEmpty()
-                    profileMessage = null
-                    editing = true
-                }) { Text(stringResource(R.string.account_ui_edit)) }
+                    }
+                    if (photoBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    photoError?.let { msg ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = msg,
+                                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(onClick = { photoRetry++ }, enabled = !photoBusy) { Text("Retry") }
+                        }
+                    }
+                    TextButton(
+                        enabled = !photoBusy,
+                        onClick = {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                    ) { Text(stringResource(R.string.fam_photo)) }
+                }
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            stringResource(R.string.account_ui_details),
+                            Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        ProfileDetail(
+                            stringResource(R.string.account_ui_country),
+                            formatCountryDisplay(current.countryCode),
+                        )
+                        ProfileDetail(stringResource(R.string.account_ui_phone), current.phoneNumber)
+                        TextButton(onClick = {
+                            name = current.displayName
+                            country = current.countryCode.orEmpty().uppercase(Locale.ROOT)
+                            phone = current.phoneNumber.orEmpty()
+                            profileMessage = null
+                            editing = true
+                        }) { Text(stringResource(R.string.account_ui_edit)) }
+                    }
+                }
             }
             profileMessage?.let {
-                Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = if (editing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(it),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = if (editing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             if (!editing) {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Text(stringResource(R.string.account_ui_deletion), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                when {
-                    loading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(stringResource(R.string.account_ui_checking))
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            stringResource(R.string.account_ui_deletion),
+                            Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        when {
+                            loading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Text(stringResource(R.string.account_ui_checking))
+                            }
+                            statusFailed -> Text(
+                                stringResource(R.string.account_ui_status_error),
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            receipt == null -> Text(
+                                stringResource(R.string.account_ui_deletion_hint),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            else -> DeletionReceipt(checkNotNull(receipt))
+                        }
+                        if (!loading && !statusFailed && receipt?.state != AccountDeletionState.IN_REVIEW) {
+                            TextButton(onClick = { confirmDeletion = true }) {
+                                Text(
+                                    if (receipt == null) stringResource(R.string.account_ui_request) else stringResource(R.string.account_ui_review),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                        if (!loading && (statusFailed || receipt != null)) {
+                            TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.account_ui_refresh)) }
+                        }
                     }
-                    statusFailed -> Text(
-                        stringResource(R.string.account_ui_status_error),
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    receipt == null -> Text(
-                        stringResource(R.string.account_ui_deletion_hint),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    else -> DeletionReceipt(checkNotNull(receipt))
-                }
-                if (!loading && !statusFailed && receipt?.state != AccountDeletionState.IN_REVIEW) {
-                    TextButton(onClick = { confirmDeletion = true }) {
-                        Text(if (receipt == null) stringResource(R.string.account_ui_request) else stringResource(R.string.account_ui_review), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                if (!loading && (statusFailed || receipt != null)) {
-                    TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.account_ui_refresh)) }
                 }
             }
         }
@@ -234,16 +404,37 @@ fun ProfileScreen(
     }
 }
 
+private fun formatCountryDisplay(code: String?): String? {
+    val normalized = code?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+    val displayName = Locale("", normalized).displayCountry.takeIf { it.isNotBlank() && !it.equals(normalized, ignoreCase = true) }
+    return if (displayName != null) "$displayName ($normalized)" else normalized
+}
+
 @Composable
-internal fun AccountSummary(name: String, detail: String) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primaryContainer) {
-        Row(Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+internal fun AccountSummary(name: String, detail: String, photo: Bitmap? = null) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Row(
+            Modifier.padding(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Surface(Modifier.size(56.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
                 Box(contentAlignment = Alignment.Center) {
-                    val initial = name.trim().firstOrNull()?.takeIf { it.isLetterOrDigit() }?.uppercase() ?: "P"
-                    Text(initial, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    if (photo != null) {
+                        Image(
+                            bitmap = photo.asImageBitmap(),
+                            contentDescription = name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        val initial = name.trim().firstOrNull()?.takeIf { it.isLetterOrDigit() }?.uppercase() ?: "P"
+                        Text(initial, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -264,8 +455,8 @@ private fun ProfileDetail(label: String, value: String?) {
 
 @Composable
 private fun DeletionReceipt(receipt: AccountDeletionStatus) {
-    val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-        .format(receipt.requestedAt.atZone(ZoneId.systemDefault()))
+    val formatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+    val date = formatter.format(receipt.requestedAt.atZone(ZoneId.systemDefault()))
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             when (receipt.state) {
@@ -274,8 +465,10 @@ private fun DeletionReceipt(receipt: AccountDeletionStatus) {
             },
             style = MaterialTheme.typography.titleMedium,
         )
-        Text(stringResource(R.string.account_ui_requested, date),
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            stringResource(R.string.account_ui_requested, date),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -302,9 +495,13 @@ private fun ConfirmDeletionDialog(
     var plan by rememberSaveable(stateSaver = deletionPlanSaver) { mutableStateOf(emptyMap()) }
     LaunchedEffect(reloadKey) {
         failed = false
-        try { groups = loadOwnedFamilies() }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { failed = true }
+        try {
+            groups = loadOwnedFamilies()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
     }
     val ready = groups?.keys?.all { it.id in plan } == true
 
@@ -319,7 +516,8 @@ private fun ConfirmDeletionDialog(
                 groups?.forEach { (group, members) ->
                     Text(group.label, style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.account_ui_options))
-                    val options = members.map { it.id to stringResource(R.string.account_ui_transfer, it.displayName) } + ("dissolve" to stringResource(R.string.account_ui_remove))
+                    val options = members.map { it.id to stringResource(R.string.account_ui_transfer, it.displayName) } +
+                        ("dissolve" to stringResource(R.string.account_ui_remove))
                     Column(Modifier.selectableGroup()) {
                         options.forEach { (id, label) ->
                             Row(
@@ -333,22 +531,27 @@ private fun ConfirmDeletionDialog(
                                 },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                androidx.compose.material3.RadioButton(plan[group.id] == id, onClick = null)
+                                RadioButton(plan[group.id] == id, onClick = null)
                                 Text(label, Modifier.padding(10.dp))
                             }
                         }
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(accepted, enabled = ready && !working, role = Role.Checkbox) { accepted = it },
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(accepted, enabled = ready && !working, role = Role.Checkbox) { accepted = it },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = accepted, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp))
                     Text(stringResource(R.string.account_ui_accept))
                 }
                 OutlinedTextField(
-                    password, { password = it.take(128) }, Modifier.fillMaxWidth(),
-                    enabled = accepted && !working, singleLine = true, label = { Text(stringResource(R.string.account_ui_password)) },
+                    value = password,
+                    onValueChange = { password = it.take(128) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = accepted && !working,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.account_ui_password)) },
                     trailingIcon = {
                         TextButton(onClick = { passwordVisible = !passwordVisible }, enabled = accepted && !working) {
                             Text(if (passwordVisible) stringResource(R.string.auth_hide) else stringResource(R.string.auth_show))
@@ -357,7 +560,9 @@ private fun ConfirmDeletionDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 )
-                TextButton(onClick = { onGoogle(plan) }, enabled = accepted && ready && !working) { Text(stringResource(R.string.account_ui_google)) }
+                TextButton(onClick = { onGoogle(plan) }, enabled = accepted && ready && !working) {
+                    Text(stringResource(R.string.account_ui_google))
+                }
                 if (failed) {
                     Text(
                         stringResource(R.string.account_ui_error),
@@ -396,4 +601,38 @@ private fun ConfirmDeletionDialog(
         },
         dismissButton = { TextButton(onClick = onCancel, enabled = !working) { Text(stringResource(R.string.pm_cancel)) } },
     )
+}
+
+@Suppress("DEPRECATION")
+private fun prepareProfilePhoto(resolver: ContentResolver, uri: Uri): Pair<Bitmap, ByteArray> {
+    val bitmap = if (Build.VERSION.SDK_INT >= 28) {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val scale = maxOf(info.size.width, info.size.height) / 512.0
+            if (scale > 1) {
+                decoder.setTargetSize(
+                    (info.size.width / scale).toInt().coerceAtLeast(1),
+                    (info.size.height / scale).toInt().coerceAtLeast(1),
+                )
+            }
+        }
+    } else {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        require(options.outWidth > 0 && options.outHeight > 0)
+        while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > 512) {
+            options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+        }
+        options.inJustDecodeBounds = false
+        requireNotNull(resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) })
+    }
+    val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+    val output = ByteArrayOutputStream()
+    for (quality in listOf(86, 72, 55, 38)) {
+        output.reset()
+        if (bitmap.compress(format, quality, output) && output.size() in 1..262_144) {
+            return bitmap to output.toByteArray()
+        }
+    }
+    error("This photo is too large. Please pick a smaller image.")
 }

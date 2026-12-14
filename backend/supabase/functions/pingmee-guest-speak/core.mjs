@@ -1,6 +1,6 @@
-import { fail, json, makeSetup, mintLiveEphemeralToken, parseSession, readJson, SessionError } from "../pingmee-gemini-live/core.mjs";
+import { fail, json, makeSetup, mintLiveEphemeralToken, parseSession, readJson, SessionError } from "../pingmee-gemini-live-v2/core.mjs";
 import { guestTokens, validId } from "./guest-token.mjs";
-import { credentialLane } from "../reminder-assistant/account-access.mjs";
+import { credentialLane } from "../_shared/account-access.mjs";
 
 function createQuota(env,request){
   async function rpc(name,params){

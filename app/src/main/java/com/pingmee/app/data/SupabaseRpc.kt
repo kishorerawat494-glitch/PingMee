@@ -22,6 +22,22 @@ data class FamilyMember(
 
 enum class FamilyDirection { SENT, RECEIVED }
 
+enum class FamilyRole(val wire: String) {
+    ASSIGNEE("assignee"),
+    NOTIFY("notify"),
+}
+
+enum class FamilyCompletionMode(val wire: String) {
+    ANY_ONE("any_one"),
+    EVERYONE("everyone"),
+}
+
+data class FamilyParticipantSpec(
+    val reminderId: String,
+    val memberId: String,
+    val role: FamilyRole = FamilyRole.ASSIGNEE,
+)
+
 enum class FamilyDelivery(val wire: String, val scheduleMode: String? = null) {
     SYNC_PENDING("sync_pending"),
     EXACT("scheduled", "exact"),
@@ -46,6 +62,11 @@ data class FamilyAssignment(
     internal val taskKey: String,
     val repeatRule: String = "Once",
     val announcement: PersonalTaskAnnouncement? = null,
+    val bundleId: String? = null,
+    val role: FamilyRole = FamilyRole.ASSIGNEE,
+    val completionMode: FamilyCompletionMode = FamilyCompletionMode.ANY_ONE,
+    val recipientName: String? = null,
+    val completedByName: String? = null,
 ) {
     fun upcoming(now: Instant): Boolean =
         status == "active" && delivery != FamilyDelivery.OVERDUE && due > now
@@ -451,7 +472,7 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
 
     suspend fun familyTasks(session: VerifiedSession): List<FamilyAssignment> {
         val tasks = mutableListOf<FamilyAssignment>()
-        while (true) {
+        repeat(MAX_FAMILY_PAGES) {
             val args = JSONObject().put("p_after", tasks.lastOrNull()?.id ?: JSONObject.NULL)
             val page = call(session, "pingmee_family_task_page", args).rows(::assignment)
             check(page.size <= 100)
@@ -461,9 +482,43 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
             }
             if (page.size < 100) return tasks.sortedBy { it.due }
         }
+        error("Family task list exceeded the paging limit")
     }
 
     suspend fun taskIcons(session: VerifiedSession, knownRevision: String?): Pair<String, Map<String, ByteArray>>? {
+        check(auth.isCurrentVerifiedSession(session))
+        try {
+            val args = JSONObject().put("action", "task_icons")
+            if (knownRevision != null) args.put("known_revision", knownRevision)
+            val ticket = client.post("/functions/v1/pingmee-media-url", args, session.accessToken) as? JSONObject
+                ?: error("Invalid icon manifest response")
+            val revision = ticket.optionalString("revision") ?: error("Missing icon revision")
+            require(revision.matches(Regex("[A-Za-z0-9._-]{1,64}")))
+            if (ticket.optBoolean("unchanged", false)) {
+                check(revision == knownRevision)
+                return null
+            }
+            val urls = ticket.getJSONObject("urls")
+            require(urls.length() in 1..256)
+            val downloaded = linkedMapOf<String, ByteArray>()
+            val keys = urls.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                require(key.matches(Regex("[a-z0-9][a-z0-9_-]{0,47}")))
+                check(auth.isCurrentVerifiedSession(session))
+                val bytes = client.fetchR2MediaBytes(urls.getString(key))
+                require(bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                    String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP")
+                downloaded[key] = bytes
+            }
+            check(auth.isCurrentVerifiedSession(session))
+            return revision to downloaded.toMap()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // R2 unavailable: retain the existing authenticated catalog as a safe fallback.
+            check(auth.isCurrentVerifiedSession(session))
+        }
         val response = call(session, "pingmee_task_icon_catalog", JSONObject()).jsonObject()
         val revision = response.optionalString("revision") ?: return null
         if (revision == knownRevision) return null
@@ -532,6 +587,47 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         val receipt = family(session, action, args).jsonObject()
         check(receipt.uuid("id") == reminderId && receipt.getString("status") == "active" && receipt.getLong("revision") > 0)
         if (announcement != null) verifyFamilyAnnouncement(receipt, announcement)
+    }
+
+    suspend fun assignFamilyReminderMulti(
+        session: VerifiedSession,
+        groupId: String,
+        bundleId: String,
+        participants: List<FamilyParticipantSpec>,
+        title: String,
+        notes: String,
+        due: Instant,
+        zone: ZoneId,
+        repeatRule: String = "Once",
+        completionMode: FamilyCompletionMode = FamilyCompletionMode.ANY_ONE,
+        announcement: PersonalTaskAnnouncement? = null,
+    ) {
+        require(repeatRule in setOf("Once", "Daily", "Weekly", "Monthly", "Yearly"))
+        require(participants.size in 1..20)
+        require(title.trim().length in 1..120 && notes.length <= 1000 && due > Instant.now())
+        val items = JSONArray()
+        for (part in participants) {
+            require(part.memberId.isNotBlank())
+            items.put(
+                JSONObject()
+                    .put("id", validUuid(part.reminderId))
+                    .put("member_id", part.memberId)
+                    .put("role", part.role.wire),
+            )
+        }
+        val args = JSONObject()
+            .put("group_id", validUuid(groupId))
+            .put("bundle_id", validUuid(bundleId))
+            .put("title", title.trim())
+            .put("notes", notes)
+            .put("due_at", due.toString())
+            .put("time_zone", zone.id)
+            .put("repeat_rule", repeatRule)
+            .put("completion_mode", completionMode.wire)
+            .put("participants", items)
+        if (announcement != null) args.put("announcement", familyAnnouncement(announcement))
+        val receipt = family(session, "assign_multi", args).jsonObject()
+        check(receipt.getBoolean("ok") && receipt.getJSONArray("created").length() == participants.size)
     }
 
     suspend fun editFamilyReminder(
@@ -639,6 +735,17 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         }
     }
 
+    suspend fun profilePhoto(session: VerifiedSession, image: ByteArray? = null): ByteArray? {
+        check(auth.isCurrentVerifiedSession(session))
+        if (image != null) {
+            client.profilePhoto(session.accessToken, image)
+            return image
+        }
+        return client.profilePhoto(session.accessToken)?.also {
+            check(auth.isCurrentVerifiedSession(session))
+        }
+    }
+
     suspend fun shareFamilyZone(session: VerifiedSession, groupId: String, zone: ZoneId?) {
         family(session, "set_zone", JSONObject().put("group_id", validUuid(groupId))
             .put("time_zone", zone?.id ?: JSONObject.NULL)).jsonObject()
@@ -712,6 +819,17 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
             announcement = row.optionalString("announcement_text")?.let {
                 PersonalTaskAnnouncement(row.getString("announcement_language"), it)
             },
+            bundleId = row.optionalString("bundle_id")?.let(::validUuid),
+            role = when (row.optionalString("family_role")) {
+                "notify" -> FamilyRole.NOTIFY
+                else -> FamilyRole.ASSIGNEE
+            },
+            completionMode = when (row.optionalString("completion_mode")) {
+                "everyone" -> FamilyCompletionMode.EVERYONE
+                else -> FamilyCompletionMode.ANY_ONE
+            },
+            recipientName = row.optionalString("recipient_name"),
+            completedByName = row.optionalString("completed_by_name"),
         )
     }
 
@@ -752,6 +870,7 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
     }
 
     private companion object {
+        const val MAX_FAMILY_PAGES = 100
         const val LAST_SUPPORTED_EPOCH_MS = 253402300799999L
         val PERSONAL_LANGUAGE_TAG = Regex("[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,7}")
         val PERSONAL_SNAPSHOT_TOKEN = Regex("[0-9a-f]{64}")

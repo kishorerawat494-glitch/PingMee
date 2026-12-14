@@ -7,15 +7,18 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
 import com.pingmee.app.data.FamilyAlarm
@@ -23,12 +26,13 @@ import com.pingmee.app.data.GUEST_OWNER
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.ui.localizedFamilyRelation
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class TtsEngine : Service() {
     private data class Speech(
@@ -63,10 +67,16 @@ class TtsEngine : Service() {
             val item = current ?: return
             val guard = this
             scope.launch {
-                val settings = (application as PingMeeApp).prefs.settings.first()
-                if (current !== item) return@launch
-                if (!settings.spokenAlertsEnabled || !speechAllowed(settings.privateOnLockScreen)) stopCurrent()
-                else main.postDelayed(guard, 500L)
+                try {
+                    val settings = (application as PingMeeApp).prefs.settings.first()
+                    if (current !== item) return@launch
+                    if (!settings.spokenAlertsEnabled || !speechAllowed(settings.privateOnLockScreen)) stopCurrent()
+                    else main.postDelayed(guard, 500L)
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (_: Exception) {
+                    if (current === item) stopCurrent()
+                }
             }
         }
     }
@@ -83,32 +93,43 @@ class TtsEngine : Service() {
             main.post {
                 if (destroyed) return@post
                 if (result == TextToSpeech.SUCCESS) {
+                    tts?.setAudioAttributes(alarmAudio)
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+                        override fun onDone(utteranceId: String?) = ended(utteranceId)
+                        override fun onError(utteranceId: String?, errorCode: Int) = ended(utteranceId)
+                        override fun onStop(utteranceId: String?, interrupted: Boolean) = ended(utteranceId)
+                        @Deprecated("Required by the Android TTS listener")
+                        override fun onError(utteranceId: String?) = ended(utteranceId)
+                    })
                     ready = true
                     main.removeCallbacks(startupTimeout)
                     playNext()
-                } else stopSelf()
+                } else {
+                    stopSelf()
+                }
             }
         }
-        tts?.setAudioAttributes(alarmAudio)
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
-            override fun onDone(utteranceId: String?) = ended(utteranceId)
-            @Deprecated("Required by the Android TTS listener")
-            override fun onError(utteranceId: String?) = ended(utteranceId)
-        })
         main.postDelayed(startupTimeout, 5_000L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(
-            27,
-            Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle(getString(R.string.reminder_alerts))
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setOngoing(true)
-                .build(),
-        )
+        val foregroundNotice = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(getString(R.string.reminder_alerts))
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                startForeground(FOREGROUND_ID, foregroundNotice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } catch (_: SecurityException) {
+                startForeground(FOREGROUND_ID, foregroundNotice)
+            }
+        } else {
+            startForeground(FOREGROUND_ID, foregroundNotice)
+        }
+
         val id = intent?.getStringExtra("id")
         val text = intent?.getStringExtra("text")
         val language = intent?.getStringExtra("language")
@@ -131,16 +152,27 @@ class TtsEngine : Service() {
         }
         checking = item
         scope.launch {
-            val app = application as PingMeeApp
-            val valid = item.family?.let { family ->
-                app.familyAlarms.hasActiveAlert(family.owner, family.id, family.revision, family.fireAt)
-            } ?: app.reminders.hasActiveAlert(item.id, item.revision)
-            val settings = app.prefs.settings.first()
-            if (checking !== item) return@launch
-            checking = null
-            if (!valid || !settings.spokenAlertsEnabled || !speechAllowed(settings.privateOnLockScreen)) {
-                playNext()
-            } else if (!speak(item)) playNext()
+            try {
+                val app = application as PingMeeApp
+                val valid = item.family?.let { family ->
+                    app.familyAlarms.hasActiveAlert(family.owner, family.id, family.revision, family.fireAt)
+                } ?: app.reminders.hasActiveAlert(item.id, item.revision)
+                val settings = app.prefs.settings.first()
+                if (checking !== item) return@launch
+                checking = null
+                if (!valid || !settings.spokenAlertsEnabled || !speechAllowed(settings.privateOnLockScreen)) {
+                    playNext()
+                } else if (!speak(item)) {
+                    playNext()
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                if (checking === item) {
+                    checking = null
+                    playNext()
+                }
+            }
         }
     }
 
@@ -149,17 +181,42 @@ class TtsEngine : Service() {
         return (!locked || !privateOnLockScreen) && NotificationHelper.audioAllowed(this)
     }
 
+    private fun selectOfflineVoice(engine: TextToSpeech, locale: Locale): Voice? {
+        val offlineVoices = engine.voices.orEmpty().filter {
+            !it.isNetworkConnectionRequired &&
+                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+        }
+        val exactOrScript = offlineVoices
+            .filter {
+                it.locale.language == locale.language &&
+                    (locale.script.isEmpty() || locale.script == it.locale.script)
+            }
+            .maxWithOrNull(compareBy<Voice>({ it.locale == locale }, { it.quality }))
+        if (exactOrScript != null) return exactOrScript
+
+        val sameLanguage = offlineVoices
+            .filter { it.locale.language == locale.language }
+            .maxByOrNull { it.quality }
+        if (sameLanguage != null) return sameLanguage
+
+        return engine.defaultVoice?.takeIf {
+            !it.isNetworkConnectionRequired &&
+                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+        } ?: offlineVoices.maxByOrNull { it.quality }
+    }
+
     private fun speak(item: Speech): Boolean {
         val engine = tts ?: return false
         val locale = Locale.forLanguageTag(item.language)
-        val voice = engine.voices.orEmpty()
-            .filter {
-                !it.isNetworkConnectionRequired && it.locale.language == locale.language &&
-                    (locale.script.isEmpty() || locale.script == it.locale.script) &&
-                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+        val voice = selectOfflineVoice(engine, locale)
+        if (voice != null) {
+            if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return false
+        } else {
+            val langStatus = engine.setLanguage(locale)
+            if (langStatus == TextToSpeech.LANG_MISSING_DATA || langStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                return false
             }
-            .maxWithOrNull(compareBy<android.speech.tts.Voice>({ it.locale == locale }, { it.quality })) ?: return false
-        if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return false
+        }
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(alarmAudio)
             .setOnAudioFocusChangeListener({ if (it < 0 && current === item) stopCurrent() }, main)
@@ -212,6 +269,7 @@ class TtsEngine : Service() {
 
     companion object {
         private const val CHANNEL = "reminder-speech"
+        private const val FOREGROUND_ID = 27
         @Volatile private var active: TtsEngine? = null
 
         suspend fun enqueue(context: Context, reminder: Reminder) {
@@ -223,7 +281,7 @@ class TtsEngine : Service() {
             val sentence = reminder.announcementText.takeUnless { it.isBlank() || it == reminder.title }
                 ?: strings.getString(R.string.personal_speech, reminder.title)
             val text = if (name == null || sentence.startsWith(name, ignoreCase = true)) sentence
-                else strings.getString(R.string.personal_speech_named, name, sentence)
+            else strings.getString(R.string.personal_speech_named, name, sentence)
             enqueue(context, reminder.id, reminder.revision, language, text)
         }
 
@@ -232,7 +290,6 @@ class TtsEngine : Service() {
             val sentence = reminder.announcementText ?: reminder.title
             val strings = context.alarmLanguage(spokenLanguage)
             val sender = reminder.senderName?.trim()?.takeIf { it.isNotBlank() }
-            // Relation describes the sender as seen by this recipient, never the inverse.
             val relation = localizedFamilyRelation(strings, reminder.senderRelation)
             val text = when {
                 sender == null -> strings.getString(R.string.family_speech, sentence)

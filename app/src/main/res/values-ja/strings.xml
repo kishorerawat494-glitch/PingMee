@@ -25,6 +25,9 @@
     <string name="alarm_failure">アラームを設定できません。時刻と設定を確認してください。</string>
     <string name="open_settings">設定</string>
     <string name="missed_reminders">見逃したリマインダー</string>
+    <plurals name="missed_count">
+        <item quantity="other">%d件のリマインダーを確認してください。</item>
+    </plurals>
     <string name="event_day_notifications">イベント当日の通知</string>
     <string name="event_today">今日のイベント</string>
     <string name="back_to_reminders">リマインダーに戻る</string>

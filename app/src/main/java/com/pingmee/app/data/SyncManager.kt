@@ -401,7 +401,6 @@ class PingMeeMessagingService : FirebaseMessagingService() {
         FamilyPush.owner(this)?.let { FamilySyncWorker.enqueue(this, it) }
     }
 
-    @Suppress("DEPRECATION")
     override fun onNewToken(token: String) {
         FamilyPush.owner(this)?.let { FamilySyncWorker.enqueue(this, it, registerPush = true) }
     }
@@ -629,7 +628,11 @@ class RoomFamilyAlarmStore(
         if (alarm.missed) return FamilyDelivery.OVERDUE
         val now = System.currentTimeMillis()
         if (alarm.fireAt <= now) return FamilyDelivery.OVERDUE
-        val receipt = callbacks.schedule(alarm)
+        val receipt = try {
+            callbacks.schedule(alarm)
+        } catch (_: SecurityException) {
+            AlarmScheduleReceipt.BLOCKED
+        }
         // Snooze changes only local delivery. The server's original due time already passed.
         if (alarm.dueAt <= now) return null
         return when (receipt) {

@@ -2,37 +2,21 @@ package com.pingmee.app
 
 import android.Manifest
 import android.app.AlarmManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.net.Uri
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.core.view.WindowCompat
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.annotation.StringRes
-import com.pingmee.app.alarm.alarmLanguage
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import com.pingmee.app.data.PersonalSyncWorker
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -40,15 +24,36 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.pingmee.app.ui.navigation.NavGraph
-import com.pingmee.app.ui.theme.PingMeeTheme
+import androidx.lifecycle.repeatOnLifecycle
+import com.pingmee.app.alarm.NotificationHelper
+import com.pingmee.app.alarm.alarmLanguage
 import com.pingmee.app.data.AuthManager
 import com.pingmee.app.data.FamilyPush
 import com.pingmee.app.data.FamilySyncWorker
 import com.pingmee.app.data.GUEST_OWNER
+import com.pingmee.app.data.PersonalSyncWorker
+import com.pingmee.app.data.ReminderRepository
 import com.pingmee.app.speak.LiveTokenClient
 import com.pingmee.app.ui.auth.AuthScreen
 import com.pingmee.app.ui.auth.GuestImportScreen
@@ -58,14 +63,16 @@ import com.pingmee.app.ui.auth.ProfileScreen
 import com.pingmee.app.ui.auth.SettingsScreen
 import com.pingmee.app.ui.auth.SetupAccess
 import com.pingmee.app.ui.family.FamilyScreen
+import com.pingmee.app.ui.navigation.NavGraph
 import com.pingmee.app.ui.speak.SpeakScreen
+import com.pingmee.app.ui.theme.PingMeeTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private enum class Page { REMINDERS, SETTINGS, SPEAK, ACCOUNT, RECOVERY, IMPORT, PROFILE, FAMILY }
@@ -93,6 +100,7 @@ class MainActivity : ComponentActivity() {
         permissionsChanged.value++
         if (granted) lifecycleScope.launch { app.restoreAlarms() }
     }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
@@ -103,7 +111,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         savedInstanceState?.getString("page")?.let { saved ->
-            if (saved in listOf(Page.ACCOUNT.name, Page.RECOVERY.name, Page.SETTINGS.name)) page.value = Page.valueOf(saved)
+            if (saved in RESTORABLE_PAGES) page.value = Page.valueOf(saved)
         }
         route(intent)
         enableEdgeToEdge()
@@ -137,247 +145,268 @@ class MainActivity : ComponentActivity() {
                 LocalLayoutDirection provides if (configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL)
                     LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-            val darkMode = settings?.darkMode == true
-            SideEffect {
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !darkMode
-                    isAppearanceLightNavigationBars = !darkMode
+                val darkMode = settings?.darkMode == true
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !darkMode
+                        isAppearanceLightNavigationBars = !darkMode
+                    }
                 }
-            }
-            PingMeeTheme(dark = darkMode) {
-                settings?.let { preferences ->
-                    val owner = preferences.activeAuthId ?: GUEST_OWNER
-                    val backend = app.backend
-                    val guest = owner == GUEST_OWNER
-                    var welcome by rememberSaveable { mutableStateOf(false) }
-                    LaunchedEffect(requestedPage) { if (requestedPage != Page.ACCOUNT) welcome = false }
-                    val trialEndsAt = preferences.guestTrialEndsAt
-                    var now by remember(trialEndsAt) { mutableStateOf(System.currentTimeMillis()) }
-                    LaunchedEffect(guest, preferences.setupComplete, trialEndsAt) {
-                        if (!guest || !preferences.setupComplete) return@LaunchedEffect
-                        if (trialEndsAt == null) {
-                            app.prefs.startGuestTrialIfNeeded()
-                            return@LaunchedEffect
-                        }
-                        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                            do {
-                                now = System.currentTimeMillis()
-                                if (now >= trialEndsAt) break
-                                delay((trialEndsAt - now).coerceAtMost(30_000L))
-                            } while (true)
-                        }
-                    }
-                    val guestExpired = guest && trialEndsAt != null && now >= trialEndsAt
-                    val destination = if (guestExpired && requestedPage !in setOf(Page.RECOVERY, Page.IMPORT)) {
-                        Page.ACCOUNT
-                    } else requestedPage
-                    val currentIdentity: suspend () -> LiveTokenClient.Identity? = {
-                        backend?.auth?.let { auth ->
-                            if (guest) trialEndsAt?.let { auth.guestSpeakIdentity(it) }
-                            else auth.verifiedSession()?.takeIf { it.authUserId == owner }?.let { verified ->
-                                LiveTokenClient.Identity(verified.authUserId, verified.accessToken) {
-                                    auth.isCurrentVerifiedSession(verified)
-                                }
+                PingMeeTheme(dark = darkMode) {
+                    settings?.let { preferences ->
+                        val owner = preferences.activeAuthId ?: GUEST_OWNER
+                        val backend = app.backend
+                        val guest = owner == GUEST_OWNER
+                        var welcome by rememberSaveable { mutableStateOf(false) }
+                        LaunchedEffect(requestedPage) { if (requestedPage != Page.ACCOUNT) welcome = false }
+                        val trialEndsAt = preferences.guestTrialEndsAt
+                        var now by remember(trialEndsAt) { mutableLongStateOf(System.currentTimeMillis()) }
+                        LaunchedEffect(guest, preferences.setupComplete, trialEndsAt) {
+                            if (!guest || !preferences.setupComplete) return@LaunchedEffect
+                            if (trialEndsAt == null) {
+                                app.prefs.startGuestTrialIfNeeded()
+                                return@LaunchedEffect
                             }
-                        }
-                    }
-                    LaunchedEffect(owner, preferences.languageTag, preferences.speakEnabled, preferences.setupComplete,
-                        backend, trialEndsAt, guestExpired, destination) {
-                        if (guestExpired) backend?.speak?.stop()
-                        else if (destination == Page.SPEAK && backend != null && preferences.speakEnabled && preferences.setupComplete) {
                             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                                backend.speak.standby(owner, preferences.languageTag, currentIdentity)
+                                do {
+                                    now = System.currentTimeMillis()
+                                    if (now >= trialEndsAt) break
+                                    delay((trialEndsAt - now).coerceAtMost(30_000L))
+                                } while (true)
                             }
                         }
-                    }
-                    BackHandler(!guestExpired && destination != Page.REMINDERS) {
-                        if (!working) page.value = Page.REMINDERS
-                    }
-                    if (destination == Page.REMINDERS && !preferences.setupComplete && target == null) {
-                        var language by rememberSaveable {
-                            mutableStateOf(app.prefs.suggestedLanguage(OnboardingLanguageTags))
-                        }
-                        val notifications = remember(permissionVersion) { notificationSetupAccess() }
-                        Scaffold { padding ->
-                            OnboardingScreen(
-                                language, notifications,
-                                onLanguageChange = { language = it },
-                                onEnableNotifications = ::enableAlerts,
-                                onExactAlarms = ::enableExactAlarms,
-                                onFullScreen = ::enableFullScreen,
-                                onContinue = {
-                                    accountAction(localized.getString(R.string.error_save_setup)) {
-                                        app.prefs.completeSetup(language, OnboardingLanguageTags)
-                                        if (backend != null && guest) {
-                                            welcome = true
-                                            page.value = Page.ACCOUNT
-                                        }
+                        val guestExpired = guest && trialEndsAt != null && now >= trialEndsAt
+                        val destination = if (guestExpired && requestedPage != Page.RECOVERY && requestedPage != Page.IMPORT) {
+                            Page.ACCOUNT
+                        } else requestedPage
+                        val currentIdentity: suspend () -> LiveTokenClient.Identity? = {
+                            backend?.auth?.let { auth ->
+                                if (guest) trialEndsAt?.let { auth.guestSpeakIdentity(it) }
+                                else auth.verifiedSession()?.takeIf { it.authUserId == owner }?.let { verified ->
+                                    LiveTokenClient.Identity(verified.authUserId, verified.accessToken) {
+                                        auth.isCurrentVerifiedSession(verified)
                                     }
-                                },
-                                modifier = Modifier.padding(padding),
-                            )
+                                }
+                            }
                         }
-                    } else if (destination == Page.REMINDERS) {
-                        key(owner) {
-                            NavGraph(
-                                app.reminders, app.notes, owner, preferences.languageTag, target, { notesTarget.value = null },
-                                add, { manualAdd.value = false }, { speakTapOwner = owner; page.value = Page.SPEAK },
-                                { page.value = Page.SETTINGS }, ::enableAlerts, ::enableExactAlarms,
-                                preferences.displayName, { if (backend == null) status.value = localized.getString(R.string.family_needs_account) else if (guest) openAccount() else openFamily() },
-                            )
+                        LaunchedEffect(
+                            owner, preferences.languageTag, preferences.speakEnabled, preferences.setupComplete,
+                            backend, trialEndsAt, guestExpired, destination,
+                        ) {
+                            if (guestExpired) backend?.speak?.stop()
+                            else if (destination == Page.SPEAK && backend != null && preferences.speakEnabled && preferences.setupComplete) {
+                                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                    backend.speak.standby(owner, preferences.languageTag, currentIdentity)
+                                }
+                            }
                         }
-                    } else {
-                        Scaffold { padding ->
-                            Column(Modifier.fillMaxSize().padding(padding)) {
-                                if (destination !in listOf(Page.ACCOUNT, Page.RECOVERY, Page.PROFILE)) TextButton(
-                                    enabled = !working,
-                                    onClick = { page.value = Page.REMINDERS },
-                                ) { Text(stringResource(R.string.back_to_reminders)) }
-                                when (destination) {
-                                    Page.SETTINGS -> SettingsScreen(
-                                        preferences, backend != null,
-                                        repository = app.reminders,
-                                        onSync = { PersonalSyncWorker.enqueue(app, owner) },
-                                        onResolve = { conflict, local, useCloud ->
-                                            accountAction(localized.getString(R.string.error_reminder_changed_review)) {
-                                                app.reminders.resolveConflict(conflict, local, useCloud)
-                                            }
-                                        },
-                                        onSignIn = ::openAccount,
-                                        onProfile = ::openProfile,
-                                        onSignOut = ::signOut,
-                                        onFamily = ::openFamily,
-                                        onNotifications = ::enableAlerts,
-                                        onExactAlarms = ::enableExactAlarms,
-                                        onFullScreen = ::enableFullScreen,
-                                        onBatterySettings = ::openBatterySettings,
-                                        onLanguageChanged = { language ->
-                                            accountAction(localized.getString(R.string.error_save_language)) {
-                                                app.prefs.setLanguage(language, OnboardingLanguageTags)
-                                            }
-                                        },
-                                        onAlertsChanged = { speech, privateWhenLocked ->
-                                            accountAction(localized.getString(R.string.error_save_alerts)) {
-                                                app.prefs.setAlertPreferences(speech, privateWhenLocked)
-                                            }
-                                        },
-                                        onAppearanceChanged = { dark ->
-                                            accountAction(localized.getString(R.string.error_save_appearance)) {
-                                                app.prefs.setDarkMode(dark)
-                                            }
-                                        },
-                                        onSpeakChanged = { enabled ->
-                                            accountAction(localized.getString(R.string.error_save_speak)) {
-                                                app.prefs.setSpeakEnabled(enabled)
-                                            }
-                                        },
-                                    )
-                                    Page.SPEAK -> SpeakScreen(
-                                        onSignIn = ::openAccount,
-                                        session = backend?.speak?.takeIf { preferences.speakEnabled },
-                                        owner = owner,
-                                        consumeTap = { (speakTapOwner == owner).also { speakTapOwner = null } },
-                                        currentIdentity = currentIdentity,
-                                        onManualAdd = {
-                                            manualAdd.value = true
-                                            page.value = Page.REMINDERS
-                                        },
-                                        languageTag = preferences.languageTag,
-                                    )
-                                    Page.ACCOUNT, Page.RECOVERY -> if (backend != null) {
-                                        if (guestExpired) Text(stringResource(R.string.guest_access_ended))
-                                        AuthScreen(
-                                            backend.auth,
-                                            onSignedIn = ::prepareAccount,
-                                            onBack = { if (guestExpired) finish() else page.value = Page.SETTINGS },
-                                            onGoogleSignIn = ::startGoogleSignIn,
-                                            onPasswordReset = {
+                        BackHandler(!guestExpired && destination != Page.REMINDERS) {
+                            if (!working) page.value = Page.REMINDERS
+                        }
+                        if (destination == Page.REMINDERS && !preferences.setupComplete && target == null) {
+                            var language by rememberSaveable {
+                                mutableStateOf(app.prefs.suggestedLanguage(OnboardingLanguageTags))
+                            }
+                            val notifications = remember(permissionVersion) { notificationSetupAccess() }
+                            Scaffold { padding ->
+                                OnboardingScreen(
+                                    language,
+                                    notifications,
+                                    onLanguageChange = { language = it },
+                                    onEnableNotifications = ::enableAlerts,
+                                    onExactAlarms = ::enableExactAlarms,
+                                    onFullScreen = ::enableFullScreen,
+                                    onContinue = {
+                                        accountAction(localized.getString(R.string.error_save_setup)) {
+                                            app.prefs.completeSetup(language, OnboardingLanguageTags)
+                                            if (backend != null && guest) {
+                                                welcome = true
                                                 page.value = Page.ACCOUNT
-                                                status.value = localized.getString(R.string.password_updated_sign_in)
-                                            },
-                                            showWelcome = welcome && !guestExpired && destination == Page.ACCOUNT,
-                                            onContinueAsGuest = if (guestExpired || !guest) null else ({ page.value = Page.REMINDERS }),
-                                            resetPassword = destination == Page.RECOVERY,
-                                            externalBusy = working,
-                                        )
-                                    } else Text(stringResource(R.string.sign_in_unavailable))
-                                    Page.PROFILE -> if (backend != null) accountProfile?.let { current ->
-                                        ProfileScreen(
-                                            current,
-                                            onBack = { page.value = Page.SETTINGS },
-                                            onSaveProfile = { name, country, phone ->
-                                                val verified = verifyActiveAccount(backend.auth)
-                                                backend.rpc.updateAccountProfile(verified, name, country, phone).also {
-                                                    app.prefs.updateDisplayName(verified.authUserId, it.displayName)
-                                                    profile.value = it
-                                                }
-                                            },
-                                            onLoadDeletionStatus = {
-                                                val verified = verifyActiveAccount(backend.auth)
-                                                backend.rpc.accountDeletionStatus(verified)?.also {
-                                                    backend.auth.rememberDeletionRequest(verified.authUserId, it.requestId)
-                                                }
-                                            },
-                                            loadOwnedFamilies = {
-                                                val verified = verifyActiveAccount(backend.auth)
-                                                backend.rpc.familyGroups(verified).filter { it.owner }.associateWith {
-                                                    backend.rpc.familyMembers(verified, it.id)
-                                                }
-                                            },
-                                            onRequestDeletionWithPassword = { password, plan ->
-                                                val verified = backend.auth.reauthenticatePassword(password)
-                                                check(app.prefs.settings.first().activeAuthId == verified.authUserId)
-                                                backend.rpc.requestAccountDeletion(verified, plan).also {
-                                                    backend.auth.rememberDeletionRequest(verified.authUserId, it.requestId)
-                                                }
-                                            },
-                                            onGoogleReauthenticate = ::startGoogleDeletionConfirmation,
-                                            deletionRefreshKey = refresh,
-                                        )
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.padding(padding),
+                                )
+                            }
+                        } else if (destination == Page.REMINDERS) {
+                            key(owner) {
+                                NavGraph(
+                                    app.reminders, app.notes, owner, preferences.languageTag, target, { notesTarget.value = null },
+                                    add, { manualAdd.value = false }, { speakTapOwner = owner; page.value = Page.SPEAK },
+                                    { page.value = Page.SETTINGS }, ::enableAlerts, ::enableExactAlarms,
+                                    preferences.displayName,
+                                    {
+                                        if (backend == null) status.value = localized.getString(R.string.family_needs_account)
+                                        else if (guest) openAccount()
+                                        else openFamily()
+                                    },
+                                )
+                            }
+                        } else {
+                            Scaffold { padding ->
+                                Column(Modifier.fillMaxSize().padding(padding)) {
+                                    if (destination != Page.ACCOUNT && destination != Page.RECOVERY && destination != Page.PROFILE) {
+                                        TextButton(
+                                            enabled = !working,
+                                            onClick = { page.value = Page.REMINDERS },
+                                        ) { Text(stringResource(R.string.back_to_reminders)) }
                                     }
-                                    Page.IMPORT -> {
-                                        val guest by app.reminders.rememberGuestReminders()
-                                            .collectAsStateWithLifecycle(emptyList())
-                                        val guestNotes by remember { app.notes.observeAll(GUEST_OWNER) }
-                                            .collectAsStateWithLifecycle(emptyList())
-                                        GuestImportScreen(guest, guestNotes, ::activateAccount, {
-                                            activateAccount(emptySet(), emptySet())
-                                        }, working)
-                                    }
-                                    Page.FAMILY -> if (backend != null) {
-                                        FamilyScreen(
-                                            session, backend.rpc, onSignIn = ::openAccount,
-                                            onAssignmentsChanged = {
-                                                session?.let { app.queueFamilySync(it.authUserId) }
+                                    when (destination) {
+                                        Page.SETTINGS -> SettingsScreen(
+                                            preferences,
+                                            backend != null,
+                                            repository = app.reminders,
+                                            onSync = { PersonalSyncWorker.enqueue(app, owner) },
+                                            onResolve = { conflict, local, useCloud ->
+                                                accountAction(localized.getString(R.string.error_reminder_changed_review)) {
+                                                    app.reminders.resolveConflict(conflict, local, useCloud)
+                                                }
                                             },
-                                            onEnableDelivery = {
-                                                val verified = session
-                                                if (verified != null && verified.authUserId == owner &&
-                                                    backend.auth.isCurrentVerifiedSession(verified)
-                                                ) {
-                                                    if (FamilyPush.enable(app, owner)) {
-                                                        status.value = localized.getString(R.string.family_device_register_online)
-                                                    } else {
-                                                        status.value = localized.getString(R.string.firebase_config_unavailable)
+                                            onSignIn = ::openAccount,
+                                            onProfile = ::openProfile,
+                                            onSignOut = ::signOut,
+                                            onFamily = ::openFamily,
+                                            onNotifications = ::enableAlerts,
+                                            onExactAlarms = ::enableExactAlarms,
+                                            onFullScreen = ::enableFullScreen,
+                                            onBatterySettings = ::openBatterySettings,
+                                            onLanguageChanged = { language ->
+                                                accountAction(localized.getString(R.string.error_save_language)) {
+                                                    app.prefs.setLanguage(language, OnboardingLanguageTags)
+                                                }
+                                            },
+                                            onAlertsChanged = { speech, privateWhenLocked ->
+                                                accountAction(localized.getString(R.string.error_save_alerts)) {
+                                                    app.prefs.setAlertPreferences(speech, privateWhenLocked)
+                                                }
+                                            },
+                                            onAppearanceChanged = { dark ->
+                                                accountAction(localized.getString(R.string.error_save_appearance)) {
+                                                    app.prefs.setDarkMode(dark)
+                                                }
+                                            },
+                                            onSpeakChanged = { enabled ->
+                                                accountAction(localized.getString(R.string.error_save_speak)) {
+                                                    app.prefs.setSpeakEnabled(enabled)
+                                                }
+                                            },
+                                        )
+                                        Page.SPEAK -> SpeakScreen(
+                                            onSignIn = ::openAccount,
+                                            session = backend?.speak?.takeIf { preferences.speakEnabled },
+                                            owner = owner,
+                                            consumeTap = { (speakTapOwner == owner).also { speakTapOwner = null } },
+                                            currentIdentity = currentIdentity,
+                                            onManualAdd = {
+                                                manualAdd.value = true
+                                                page.value = Page.REMINDERS
+                                            },
+                                            languageTag = preferences.languageTag,
+                                        )
+                                        Page.ACCOUNT, Page.RECOVERY -> if (backend != null) {
+                                            if (guestExpired) Text(stringResource(R.string.guest_access_ended))
+                                            AuthScreen(
+                                                backend.auth,
+                                                onSignedIn = ::prepareAccount,
+                                                onBack = { if (guestExpired) finish() else page.value = Page.SETTINGS },
+                                                onGoogleSignIn = ::startGoogleSignIn,
+                                                onPasswordReset = {
+                                                    page.value = Page.ACCOUNT
+                                                    status.value = localized.getString(R.string.password_updated_sign_in)
+                                                },
+                                                showWelcome = welcome && !guestExpired && destination == Page.ACCOUNT,
+                                                onContinueAsGuest = if (guestExpired || !guest) null else ({ page.value = Page.REMINDERS }),
+                                                resetPassword = destination == Page.RECOVERY,
+                                                externalBusy = working,
+                                            )
+                                        } else Text(stringResource(R.string.sign_in_unavailable))
+                                        Page.PROFILE -> if (backend != null) accountProfile?.let { current ->
+                                            ProfileScreen(
+                                                current,
+                                                onBack = { page.value = Page.SETTINGS },
+                                                onSaveProfile = { name, country, phone ->
+                                                    val verified = verifyActiveAccount(backend.auth)
+                                                    backend.rpc.updateAccountProfile(verified, name, country, phone).also {
+                                                        app.prefs.updateDisplayName(verified.authUserId, it.displayName)
+                                                        profile.value = it
                                                     }
-                                                }
-                                            },
-                                        )
+                                                },
+                                                onLoadDeletionStatus = {
+                                                    val verified = verifyActiveAccount(backend.auth)
+                                                    backend.rpc.accountDeletionStatus(verified)?.also {
+                                                        backend.auth.rememberDeletionRequest(verified.authUserId, it.requestId)
+                                                    }
+                                                },
+                                                loadOwnedFamilies = {
+                                                    val verified = verifyActiveAccount(backend.auth)
+                                                    backend.rpc.familyGroups(verified).filter { it.owner }.associateWith {
+                                                        backend.rpc.familyMembers(verified, it.id)
+                                                    }
+                                                },
+                                                onRequestDeletionWithPassword = { password, plan ->
+                                                    val verified = backend.auth.reauthenticatePassword(password)
+                                                    check(app.prefs.settings.first().activeAuthId == verified.authUserId)
+                                                    backend.rpc.requestAccountDeletion(verified, plan).also {
+                                                        backend.auth.rememberDeletionRequest(verified.authUserId, it.requestId)
+                                                    }
+                                                },
+                                                onGoogleReauthenticate = ::startGoogleDeletionConfirmation,
+                                                deletionRefreshKey = refresh,
+                                                onLoadProfilePhoto = {
+                                                    val verified = verifyActiveAccount(backend.auth)
+                                                    backend.rpc.profilePhoto(verified)
+                                                },
+                                                onUploadProfilePhoto = { bytes ->
+                                                    val verified = verifyActiveAccount(backend.auth)
+                                                    backend.rpc.profilePhoto(verified, bytes)
+                                                },
+                                            )
+                                        }
+                                        Page.IMPORT -> {
+                                            val guestReminders by app.reminders.rememberGuestReminders()
+                                                .collectAsStateWithLifecycle(emptyList())
+                                            val guestNotes by remember { app.notes.observeAll(GUEST_OWNER) }
+                                                .collectAsStateWithLifecycle(emptyList())
+                                            GuestImportScreen(guestReminders, guestNotes, ::activateAccount, {
+                                                activateAccount(emptySet(), emptySet())
+                                            }, working)
+                                        }
+                                        Page.FAMILY -> if (backend != null) {
+                                            FamilyScreen(
+                                                session,
+                                                backend.rpc,
+                                                onSignIn = ::openAccount,
+                                                onAssignmentsChanged = {
+                                                    session?.let { app.queueFamilySync(it.authUserId) }
+                                                },
+                                                onEnableDelivery = {
+                                                    val verified = session
+                                                    if (verified != null && verified.authUserId == owner &&
+                                                        backend.auth.isCurrentVerifiedSession(verified)
+                                                    ) {
+                                                        if (FamilyPush.enable(app, owner)) {
+                                                            status.value = localized.getString(R.string.family_device_register_online)
+                                                        } else {
+                                                            status.value = localized.getString(R.string.firebase_config_unavailable)
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        Page.REMINDERS -> Unit
                                     }
-                                    Page.REMINDERS -> Unit
                                 }
                             }
                         }
                     }
+                    message?.let {
+                        AlertDialog(
+                            onDismissRequest = { status.value = null },
+                            text = { Text(it) },
+                            confirmButton = { TextButton(onClick = { status.value = null }) { Text(stringResource(R.string.ok)) } },
+                        )
+                    }
                 }
-                message?.let {
-                    AlertDialog(
-                        onDismissRequest = { status.value = null },
-                        text = { Text(it) },
-                        confirmButton = { TextButton(onClick = { status.value = null }) { Text(stringResource(R.string.ok)) } },
-                    )
-                }
-            }
             }
         }
     }
@@ -393,9 +422,9 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    @androidx.compose.runtime.Composable
-    private fun com.pingmee.app.data.ReminderRepository.rememberGuestReminders() =
-        androidx.compose.runtime.remember(this) { reminders(GUEST_OWNER) }
+    @Composable
+    private fun ReminderRepository.rememberGuestReminders() =
+        remember(this) { reminders(GUEST_OWNER) }
 
     private fun route(intent: Intent) {
         intent.getStringExtra(LINKED_REMINDER)?.let {
@@ -472,9 +501,9 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun loadAccount(auth: AuthManager) {
         val session = requireNotNull(auth.verifiedSession())
-        val profile = requireNotNull(auth.readProfile())
+        val loadedProfile = requireNotNull(auth.readProfile())
         check(auth.isCurrentVerifiedSession(session))
-        account.value = Account(session, profile)
+        account.value = Account(session, loadedProfile)
         val hasGuestData = app.prefs.settings.first().activeAuthId == null &&
             (app.reminders.reminders(GUEST_OWNER).first().isNotEmpty() || app.notes.observeAll(GUEST_OWNER).first().isNotEmpty())
         if (hasGuestData) page.value = Page.IMPORT
@@ -562,9 +591,10 @@ class MainActivity : ComponentActivity() {
                 if (FamilyPush.pendingUnbinds(app, it).isNotEmpty()) app.queueFamilySync(it)
             }
         }
-        val visible = com.pingmee.app.alarm.NotificationHelper.allowed(this)
-        val exact = Build.VERSION.SDK_INT < 31 ||
+        val visible = NotificationHelper.allowed(this)
+        val exact = Build.VERSION.SDK_INT < 31 || runCatching {
             getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+        }.getOrDefault(false)
         if (visible && (!alertsAvailable || exact != exactAvailable)) {
             lifecycleScope.launch {
                 app.restoreAlarms()
@@ -610,12 +640,24 @@ class MainActivity : ComponentActivity() {
     private fun localizedString(@StringRes id: Int): String =
         alarmLanguage(activeLanguageTag.orEmpty()).getString(id)
 
+    private fun openSettingsSafely(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+        }
+    }
+
     private fun enableAlerts() {
         if (Build.VERSION.SDK_INT >= 33 && setupAccess(Manifest.permission.POST_NOTIFICATIONS) == SetupAccess.REQUEST) {
             requestPermission(Manifest.permission.POST_NOTIFICATIONS, notificationPermission)
         } else {
-            startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+            openSettingsSafely(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+            )
         }
     }
 
@@ -627,18 +669,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun notificationSetupAccess(): SetupAccess =
-        if (com.pingmee.app.alarm.NotificationHelper.allowed(this)) SetupAccess.AVAILABLE
+        if (NotificationHelper.allowed(this)) SetupAccess.AVAILABLE
         else if (Build.VERSION.SDK_INT >= 33 && setupAccess(Manifest.permission.POST_NOTIFICATIONS) == SetupAccess.REQUEST) {
             SetupAccess.REQUEST
         } else SetupAccess.SETTINGS
 
-    private fun requestPermission(permission: String, launcher: androidx.activity.result.ActivityResultLauncher<String>) {
+    private fun requestPermission(permission: String, launcher: ActivityResultLauncher<String>) {
         when (setupAccess(permission)) {
             SetupAccess.REQUEST -> {
                 getPreferences(MODE_PRIVATE).edit().putBoolean(permission, true).apply()
                 launcher.launch(permission)
             }
-            SetupAccess.SETTINGS -> startActivity(
+            SetupAccess.SETTINGS -> openSettingsSafely(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")),
             )
             SetupAccess.AVAILABLE -> Unit
@@ -647,22 +689,23 @@ class MainActivity : ComponentActivity() {
 
     private fun enableExactAlarms() {
         if (Build.VERSION.SDK_INT >= 31) {
-            startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+            openSettingsSafely(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
         }
     }
 
     private fun enableFullScreen() {
         if (Build.VERSION.SDK_INT >= 34) {
-            startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+            openSettingsSafely(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
         }
     }
 
     private fun openBatterySettings() {
-        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        openSettingsSafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
     }
 
     companion object {
         private const val LINKED_REMINDER = "linked_reminder"
+        private val RESTORABLE_PAGES = setOf(Page.ACCOUNT.name, Page.RECOVERY.name, Page.SETTINGS.name)
 
         fun linkedNotesIntent(context: Context, id: String) =
             Intent(context, MainActivity::class.java).putExtra(LINKED_REMINDER, id)

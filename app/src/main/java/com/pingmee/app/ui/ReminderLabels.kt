@@ -44,6 +44,7 @@ internal fun reminderLabel(value: String): String = when (value) {
     "Personal" -> stringResource(R.string.pm_personal)
     "Work" -> stringResource(R.string.pm_work)
     "Health" -> stringResource(R.string.pm_health)
+    "Fitness" -> "Fitness"
     "Study" -> stringResource(R.string.pm_study)
     "Bills" -> stringResource(R.string.pm_bills)
     "Other" -> stringResource(R.string.pm_other)
@@ -74,6 +75,7 @@ internal fun reminderLabel(value: String): String = when (value) {
     "Delete this reminder?" -> stringResource(R.string.pm_delete_this_reminder)
     "Missed" -> stringResource(R.string.pm_missed)
     "To-do lists" -> stringResource(R.string.pm_to_do_lists)
+    "To-dos" -> stringResource(R.string.pm_to_do_lists)
     "Add note" -> stringResource(R.string.pm_add_note)
     "Add checklist" -> stringResource(R.string.pm_add_checklist)
     else -> value

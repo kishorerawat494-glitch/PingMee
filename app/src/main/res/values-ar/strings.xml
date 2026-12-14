@@ -25,6 +25,14 @@
     <string name="alarm_failure">تعذر ضبط المنبه. تحقق من الوقت والإعدادات.</string>
     <string name="open_settings">الإعدادات</string>
     <string name="missed_reminders">التذكيرات الفائتة</string>
+    <plurals name="missed_count">
+        <item quantity="zero">لا توجد تذكيرات فائتة (%d).</item>
+        <item quantity="one">تذكير واحد (%d) يحتاج إلى انتباهك.</item>
+        <item quantity="two">تذكيران (%d) يحتاجان إلى انتباهك.</item>
+        <item quantity="few">%d تذكيرات تحتاج إلى انتباهك.</item>
+        <item quantity="many">%d تذكيرًا تحتاج إلى انتباهك.</item>
+        <item quantity="other">%d تذكير تحتاج إلى انتباهك.</item>
+    </plurals>
     <string name="event_day_notifications">إشعارات يوم المناسبة</string>
     <string name="event_today">مناسبة اليوم</string>
     <string name="back_to_reminders">العودة إلى التذكيرات</string>

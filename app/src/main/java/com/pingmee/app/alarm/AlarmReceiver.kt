@@ -8,9 +8,10 @@ import android.net.Uri
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.data.FamilyAlarm
 import com.pingmee.app.data.Reminder
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AlarmReceiver : BroadcastReceiver() {
@@ -24,6 +25,10 @@ class AlarmReceiver : BroadcastReceiver() {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     (context.applicationContext as PingMeeApp).reminders.fireEventDay(id)
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (_: Exception) {
+                    // Prevent unhandled background broadcast crash.
                 } finally {
                     pending.finish()
                 }
@@ -57,6 +62,10 @@ class AlarmReceiver : BroadcastReceiver() {
                         TtsEngine.enqueueFamily(context, it, settings.languageTag)
                     }
                 }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                // Prevent unhandled background broadcast crash.
             } finally {
                 pending.finish()
             }
@@ -87,7 +96,10 @@ class AlarmReceiver : BroadcastReceiver() {
                 .setAction(action)
                 .setData(target)
             return PendingIntent.getBroadcast(
-                context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                context,
+                0,
+                intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         }
     }

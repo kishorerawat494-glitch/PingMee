@@ -4,8 +4,11 @@ import android.content.Context
 import com.pingmee.app.R
 import com.pingmee.app.alarm.AlarmScheduleReceipt
 import com.pingmee.app.data.AuthManager
+import com.pingmee.app.data.FamilyCompletionMode
 import com.pingmee.app.data.FamilyGroup
 import com.pingmee.app.data.FamilyMember
+import com.pingmee.app.data.FamilyParticipantSpec
+import com.pingmee.app.data.FamilyRole
 import com.pingmee.app.data.GUEST_OWNER
 import com.pingmee.app.data.PersonalTaskAnnouncement
 import com.pingmee.app.data.QuickNote
@@ -52,6 +55,19 @@ internal interface SpeakFamilyGateway {
         due: Instant,
         zone: ZoneId,
         repeatRule: String = "Once",
+        announcement: PersonalTaskAnnouncement? = null,
+    )
+    suspend fun assignFamilyReminderMulti(
+        session: AuthManager.VerifiedSession,
+        groupId: String,
+        bundleId: String,
+        participants: List<FamilyParticipantSpec>,
+        title: String,
+        notes: String,
+        due: Instant,
+        zone: ZoneId,
+        repeatRule: String = "Once",
+        completionMode: FamilyCompletionMode = FamilyCompletionMode.ANY_ONE,
         announcement: PersonalTaskAnnouncement? = null,
     )
 }
@@ -135,6 +151,21 @@ class SpeakToolHandler internal constructor(
                 repeatRule: String,
                 announcement: PersonalTaskAnnouncement?,
             ) = rpc.assignFamilyReminder(session, groupId, memberId, reminderId, title, notes, due, zone, repeatRule, announcement)
+            override suspend fun assignFamilyReminderMulti(
+                session: AuthManager.VerifiedSession,
+                groupId: String,
+                bundleId: String,
+                participants: List<FamilyParticipantSpec>,
+                title: String,
+                notes: String,
+                due: Instant,
+                zone: ZoneId,
+                repeatRule: String,
+                completionMode: FamilyCompletionMode,
+                announcement: PersonalTaskAnnouncement?,
+            ) = rpc.assignFamilyReminderMulti(
+                session, groupId, bundleId, participants, title, notes, due, zone, repeatRule, completionMode, announcement,
+            )
         },
         use24HourClock = use24HourClock,
         clock = Instant::now,
@@ -168,68 +199,152 @@ class SpeakToolHandler internal constructor(
         return response
     }
 
+    private fun canonicalRelation(raw: String): String {
+        return when (raw.trim().lowercase(Locale.ROOT)) {
+            "dad", "papa", "baba", "abbu", "pitaji", "father" -> "father"
+            "mom", "mummy", "maa", "amma", "ammi", "mother" -> "mother"
+            "wife", "husband", "partner", "spouse" -> "spouse"
+            "bro", "bhaiya", "bhai", "brother" -> "brother"
+            "sis", "didi", "behen", "sister" -> "sister"
+            "beta", "son" -> "son"
+            "beti", "daughter" -> "daughter"
+            else -> raw.trim().lowercase(Locale.ROOT)
+        }
+    }
+
+    private fun refList(args: JSONObject, key: String): List<Recipient> {
+        val arr = args.optJSONArray(key) ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val ref = arr.optString(i).trim()
+                recipients[ref]?.let(::add)
+            }
+        }
+    }
+
     private suspend fun family(name: String, callId: String, args: JSONObject): JSONObject {
         if (owner == GUEST_OWNER) return status("rejected")
         try {
             val session = familyGateway.verifiedSession()?.takeIf { it.authUserId == owner } ?: return status("rejected")
             if (name == "get_family_members") {
-                recipients.clear()
                 val query = args.text("query", 60) ?: return status("needs_review")
+                val normalizedQuery = canonicalRelation(query)
+                val matchAll = normalizedQuery in setOf("everyone", "all", "family")
                 val assignable = buildList {
                     for (group in familyGateway.familyGroups(session)) {
                         for (member in familyGateway.familyMembers(session, group.id)) {
-                            if (member.iCanAssign && member.timeZone != null) add(Recipient(group, member))
+                            if (member.iCanAssign) add(Recipient(group, member))
                         }
                     }
                 }
-                val exactMatches = assignable.filter { (_, member) ->
-                    member.displayName.equals(query, ignoreCase = true) ||
-                        member.relation.equals(query, ignoreCase = true)
-                }
-                val matched = exactMatches.ifEmpty {
-                    assignable.filter { (_, member) ->
-                        member.displayName.contains(query, ignoreCase = true) ||
-                            member.relation.contains(query, ignoreCase = true)
+                val matched = if (matchAll) {
+                    assignable
+                } else {
+                    val exactMatches = assignable.filter { (_, member) ->
+                        member.displayName.equals(query, ignoreCase = true) ||
+                            member.relation?.equals(normalizedQuery, ignoreCase = true) == true
+                    }
+                    exactMatches.ifEmpty {
+                        assignable.filter { (_, member) ->
+                            member.displayName.contains(query, ignoreCase = true) ||
+                                member.relation?.contains(normalizedQuery, ignoreCase = true) == true
+                        }
                     }
                 }
                 val results = JSONArray()
                 for (candidate in matched) {
-                    val memberZone = candidate.member.timeZone ?: continue
-                    val ref = UUID.randomUUID().toString()
+                    val memberZone = candidate.member.timeZone ?: zone
+                    val existingRef = recipients.entries.firstOrNull {
+                        it.value.group.id == candidate.group.id && it.value.member.id == candidate.member.id
+                    }?.key
+                    val ref = existingRef ?: UUID.randomUUID().toString()
                     recipients[ref] = candidate
                     results.put(JSONObject()
                         .put("recipient", ref)
                         .put("name", candidate.member.displayName)
+                        .put("relation", candidate.member.relation ?: "")
                         .put("group", candidate.group.label)
                         .put("zone", memberZone.id)
                         .put("local_time", ZonedDateTime.ofInstant(clock(), memberZone).toOffsetDateTime().toString()))
                 }
                 return status("matches").put("members", results)
             }
-            val target = recipients[args.text("recipient", 36) ?: return status("needs_review")] ?: return status("needs_review")
+            val primaryTarget = recipients[args.text("recipient", 36) ?: return status("needs_review")]
+                ?: return status("needs_review")
+            val extraAssignees = refList(args, "additional_recipients")
+                .filter { it.group.id == primaryTarget.group.id && it.member.id != primaryTarget.member.id }
+            val allAssignees = (listOf(primaryTarget) + extraAssignees).distinctBy { it.member.id }
+            val assigneeIds = allAssignees.map { it.member.id }.toSet()
+            val notifyTargets = refList(args, "notify_recipients")
+                .filter { it.group.id == primaryTarget.group.id && it.member.id !in assigneeIds }
+                .distinctBy { it.member.id }
+            val completionMode = when (args.text("completion_mode", 16)?.lowercase(Locale.ROOT)) {
+                "everyone" -> FamilyCompletionMode.EVERYONE
+                else -> FamilyCompletionMode.ANY_ONE
+            }
             val title = args.text("title", 120) ?: return status("needs_review")
             val announcement = if (args.has("announcement_text") || args.has("language")) {
                 val sentence = args.text("announcement_text", 240) ?: return status("needs_review")
                 val tag = language(args.text("language", 64)) ?: return status("needs_review")
                 PersonalTaskAnnouncement(tag, sentence)
             } else null
-            val recipientZone = target.member.timeZone ?: return status("needs_review")
+            val recipientZone = primaryTarget.member.timeZone ?: zone
             val instant = due(args.text("date", 24), args.text("time", 5), ZonedDateTime.ofInstant(clock(), recipientZone))
                 ?.let(Instant::ofEpochMilli) ?: return status("needs_review")
+            val assigneeNames = allAssignees.joinToString(", ") { it.member.displayName }
+            val notifyLine = notifyTargets.takeIf { it.isNotEmpty() }
+                ?.joinToString(", ") { it.member.displayName }
+                ?.let { "\nAlso notify: $it" }
+                .orEmpty()
+            val zoneDisplay = if (recipientZone == zone) {
+                ""
+            } else {
+                recipientZone.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            }
             val preview = formatter.formatSendPreview(
-                target.member.displayName,
-                target.group.label,
+                assigneeNames,
+                primaryTarget.group.label,
                 title,
                 instant.atZone(recipientZone).toLocalDateTime(),
-                recipientZone.id,
-            ) + (announcement?.let { "\n${it.text} (${it.languageTag})" } ?: "")
+                zoneDisplay,
+            ) + notifyLine + (announcement?.let { "\n${it.text}" } ?: "")
             if (!confirmShift(preview)) return status("declined")
             if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
-            val current = familyGateway.familyMembers(session, target.group.id).singleOrNull { it.id == target.member.id }
-            if (current == null || current != target.member || instant <= clock()) return status("needs_review")
-            familyGateway.assignFamilyReminder(session, target.group.id, current.id, mutationId(callId, 0), title, "", instant,
-                recipientZone, announcement = announcement)
+            val latestMembers = familyGateway.familyMembers(session, primaryTarget.group.id)
+            val assignableSet = latestMembers.filter { it.iCanAssign }.map { it.id }.toSet()
+            if (primaryTarget.member.id !in assignableSet || instant <= clock()) return status("needs_review")
+            val validAssignees = allAssignees.filter { it.member.id in assignableSet }
+            val validNotify = notifyTargets.filter { it.member.id in assignableSet }
+            if (validAssignees.size == 1 && validNotify.isEmpty()) {
+                familyGateway.assignFamilyReminder(
+                    session, primaryTarget.group.id, validAssignees.first().member.id, mutationId(callId, 0),
+                    title, "", instant, recipientZone, announcement = announcement,
+                )
+            } else {
+                val specs = buildList {
+                    validAssignees.forEachIndexed { idx, rec ->
+                        add(FamilyParticipantSpec(mutationId(callId, idx + 1), rec.member.id, FamilyRole.ASSIGNEE))
+                    }
+                    validNotify.forEachIndexed { idx, rec ->
+                        add(FamilyParticipantSpec(mutationId(callId, validAssignees.size + idx + 1), rec.member.id, FamilyRole.NOTIFY))
+                    }
+                }
+                familyGateway.assignFamilyReminderMulti(
+                    session = session,
+                    groupId = primaryTarget.group.id,
+                    bundleId = mutationId(callId, 0),
+                    participants = specs,
+                    title = title,
+                    notes = "",
+                    due = instant,
+                    zone = recipientZone,
+                    completionMode = completionMode,
+                    announcement = announcement,
+                )
+            }
             return status("committed").put("action", "assign_family").put("delivery", "pending")
+                .put("assigned_count", validAssignees.size)
+                .put("notified_count", validNotify.size)
                 .put("scheduled_local_datetime", instant.atZone(recipientZone).toOffsetDateTime().toString())
         } catch (failure: CancellationException) {
             throw failure

@@ -4,6 +4,7 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FCM_URL = 'https://fcm.googleapis.com/v1/projects/' + PROJECT + '/messages:send';
 const encoder = new TextEncoder();
 const reply = (status, body) => Response.json(body, {status, headers: {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+const discardBody = message => { void message.body?.cancel().catch(() => {}); };
 // A single deadline covers the entire stream, including slow partial reads.
 // Never await cancellation: an uncooperative producer must not keep the request alive.
 async function readBoundedJson(message, maxBytes, timeoutMs){
@@ -49,7 +50,7 @@ async function googleToken(raw, request) {
   const unsigned=encode({alg:'RS256',typ:'JWT'})+'.'+encode({iss:sa.client_email,scope:'https://www.googleapis.com/auth/firebase.messaging',aud:TOKEN_URL,iat:now,exp:now+3600});
   const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,encoder.encode(unsigned));
   const res=await request(TOKEN_URL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:unsigned+'.'+b64url(new Uint8Array(signature))}),redirect:'error',signal:AbortSignal.timeout(10000)});
-  if(!res.ok) throw Error('oauth');
+  if(!res.ok) { discardBody(res); throw Error('oauth'); }
   const data=await readBoundedJson(res,32768,10000);
   if(typeof data.access_token!=='string'||!data.access_token||data.access_token.length>16384||/[\s\u0000-\u001f\u007f-\u009f]/u.test(data.access_token)) throw Error('oauth');
   return data.access_token;
@@ -64,9 +65,14 @@ async function sendToken(token, accessToken, expiresAt, request) {
   if(!Number.isFinite(ttl)||ttl<=0) return 'expired';
   try {
     const res=await request(FCM_URL,{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({message:{token,data:{type:'family_sync'},android:{priority:'NORMAL',ttl:ttl+'s',collapse_key:'family_sync'}}}),redirect:'error',signal:AbortSignal.timeout(10000)});
-    if(res.ok) return 'accepted';
-    const data=await readBoundedJson(res,32768,10000).catch(()=>({}));
-    if(res.status===404&&data.error?.details?.some(d=>d.errorCode==='UNREGISTERED')) return 'invalid';
+    if(res.ok) { discardBody(res); return 'accepted'; }
+    if(res.status===404) {
+      const data=await readBoundedJson(res,32768,10000).catch(()=>null);
+      const details=data?.error?.details;
+      if(Array.isArray(details)&&details.some(d=>d?.['@type']==='type.googleapis.com/google.firebase.fcm.v1.FcmError'&&d.errorCode==='UNREGISTERED')) {
+        return 'invalid';
+      }
+    } else discardBody(res);
     return 'retry';
   }catch{return 'retry';}
 }
@@ -88,7 +94,7 @@ export function makeHandler(env,request=fetch) {
       const headers={apikey:key,'Content-Type':'application/json'};
       if(!key.startsWith('sb_secret_')) headers.Authorization='Bearer '+key;
       const res=await request(base+'/rest/v1/rpc/'+name,{method:'POST',headers,body:JSON.stringify(args),redirect:'error',signal:AbortSignal.timeout(10000)});
-      if(!res.ok) throw Error('database_rpc');
+      if(!res.ok) { discardBody(res); throw Error('database_rpc'); }
       return res.status===204?null:readBoundedJson(res,131072,10000);
     }
     try {

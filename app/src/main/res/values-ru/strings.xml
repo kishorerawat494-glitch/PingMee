@@ -25,6 +25,12 @@
     <string name="alarm_failure">Не удалось установить будильник. Проверьте время и настройки.</string>
     <string name="open_settings">Настройки</string>
     <string name="missed_reminders">Пропущенные напоминания</string>
+    <plurals name="missed_count">
+        <item quantity="one">%d напоминание требует внимания.</item>
+        <item quantity="few">%d напоминания требуют внимания.</item>
+        <item quantity="many">%d напоминаний требуют внимания.</item>
+        <item quantity="other">%d напоминания требуют внимания.</item>
+    </plurals>
     <string name="event_day_notifications">Уведомления в день события</string>
     <string name="event_today">Событие сегодня</string>
     <string name="back_to_reminders">Назад к напоминаниям</string>

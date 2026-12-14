@@ -32,12 +32,123 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
 
     suspend fun familyCover(groupId: String, accessToken: String, image: ByteArray? = null): ByteArray? {
         val id = java.util.UUID.fromString(groupId).toString()
-        val path = "pingmee-family-photos/$id/cover.webp"
-        if (image == null) return request("GET", "/storage/v1/object/authenticated/$path", null, accessToken) as ByteArray
-        require(image.size in 1..262144)
-        request("POST", "/storage/v1/object/$path", null, accessToken, image)
+        val action = if (image == null) "family_cover_download" else "family_cover_upload"
+        val presigned = post(
+            "/functions/v1/pingmee-media-url",
+            JSONObject().put("action", action).put("group_id", id),
+            accessToken,
+        ) as? JSONObject ?: throw IOException("Invalid media URL response")
+        val url = presigned.optString("url").takeIf { it.isNotBlank() } ?: throw IOException("Missing media URL")
+        if (image == null) {
+            return try {
+                r2Request("GET", url, null, maxBytes = 262_144)
+            } catch (e: SupabaseHttpException) {
+                if (e.status == 404) {
+                    // Backward-compatible fallback for family covers uploaded to Supabase Storage before R2 migration.
+                    request("GET", "/storage/v1/object/authenticated/pingmee-family-photos/$id/cover.webp", null, accessToken) as ByteArray
+                } else {
+                    throw e
+                }
+            }
+        }
+        require(image.size in 1..262_144)
+        r2Request("PUT", url, image, maxBytes = 262_144)
         return null
     }
+
+    suspend fun profilePhoto(accessToken: String, image: ByteArray? = null): ByteArray? {
+        val action = if (image == null) "profile_photo_download" else "profile_photo_upload"
+        val presigned = post(
+            "/functions/v1/pingmee-media-url",
+            JSONObject().put("action", action),
+            accessToken,
+        ) as? JSONObject ?: throw IOException("Invalid media URL response")
+        val url = presigned.optString("url").takeIf { it.isNotBlank() } ?: throw IOException("Missing media URL")
+        if (image == null) {
+            return try {
+                r2Request("GET", url, null, maxBytes = 262_144)
+            } catch (e: SupabaseHttpException) {
+                if (e.status == 404) null else throw e
+            }
+        }
+        require(image.size in 1..262_144)
+        r2Request("PUT", url, image, maxBytes = 262_144)
+        return null
+    }
+
+    suspend fun fetchR2MediaBytes(presignedUrl: String, maxBytes: Int = 131_072): ByteArray =
+        withContext(Dispatchers.IO) {
+            val uri = URI(presignedUrl)
+            require(uri.scheme == "https" && uri.userInfo == null && uri.rawFragment == null &&
+                uri.port in listOf(-1, 443) &&
+                uri.host?.matches(Regex("[a-f0-9]{32}\\.r2\\.cloudflarestorage\\.com")) == true)
+            require(maxBytes in 1..131_072)
+            val connection = uri.toURL().openConnection() as HttpsURLConnection
+            try {
+                connection.requestMethod = "GET"
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.setRequestProperty("Accept", "image/webp")
+                val status = connection.responseCode
+                if (status !in 200..299) throw SupabaseHttpException(status)
+                connection.inputStream.use { stream ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val length = stream.read(buffer)
+                        if (length < 0) break
+                        if (output.size() + length > maxBytes) throw IOException("R2 icon exceeds local limit")
+                        output.write(buffer, 0, length)
+                    }
+                    output.toByteArray()
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    private suspend fun r2Request(method: String, presignedUrl: String, payload: ByteArray?, maxBytes: Int): ByteArray? =
+        withContext(Dispatchers.IO) {
+            val uri = URI(presignedUrl)
+            require(
+                uri.scheme == "https" && uri.userInfo == null && uri.rawFragment == null &&
+                    uri.port in listOf(-1, 443) &&
+                    uri.host?.matches(Regex("[a-f0-9]{32}\\.r2\\.cloudflarestorage\\.com")) == true,
+            )
+            require(maxBytes in 1..262_144)
+            val connection = uri.toURL().openConnection() as HttpsURLConnection
+            try {
+                connection.requestMethod = method
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                if (payload != null) {
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "image/webp")
+                    connection.setFixedLengthStreamingMode(payload.size)
+                    connection.outputStream.use { it.write(payload) }
+                } else {
+                    connection.setRequestProperty("Accept", "image/webp")
+                }
+                val status = connection.responseCode
+                if (status !in 200..299) throw SupabaseHttpException(status)
+                if (payload != null || status == 204 || status == 205) return@withContext null
+                connection.inputStream.use { stream ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val length = stream.read(buffer)
+                        if (length < 0) break
+                        if (output.size() + length > maxBytes) throw IOException("R2 media exceeds local limit")
+                        output.write(buffer, 0, length)
+                    }
+                    output.toByteArray()
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
 
     private fun endpoint(path: String): URI {
         val relative = URI(path)

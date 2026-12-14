@@ -25,6 +25,10 @@
     <string name="alarm_failure">Impossibile impostare la sveglia. Controlla l’ora e le impostazioni.</string>
     <string name="open_settings">Impostazioni</string>
     <string name="missed_reminders">Promemoria persi</string>
+    <plurals name="missed_count">
+        <item quantity="one">%d promemoria richiede la tua attenzione.</item>
+        <item quantity="other">%d promemoria richiedono la tua attenzione.</item>
+    </plurals>
     <string name="event_day_notifications">Notifiche del giorno dell’evento</string>
     <string name="event_today">Evento di oggi</string>
     <string name="back_to_reminders">Torna ai promemoria</string>

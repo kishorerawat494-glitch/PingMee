@@ -25,6 +25,10 @@
     <string name="alarm_failure">Der Alarm konnte nicht geplant werden. Prüfe die Uhrzeit und die Einstellungen.</string>
     <string name="open_settings">Einstellungen</string>
     <string name="missed_reminders">Verpasste Erinnerungen</string>
+    <plurals name="missed_count">
+        <item quantity="one">%d Erinnerung erfordert Ihre Aufmerksamkeit.</item>
+        <item quantity="other">%d Erinnerungen erfordern Ihre Aufmerksamkeit.</item>
+    </plurals>
     <string name="event_day_notifications">Benachrichtigungen am Ereignistag</string>
     <string name="event_today">Ereignis heute</string>
     <string name="back_to_reminders">Zurück zu Erinnerungen</string>

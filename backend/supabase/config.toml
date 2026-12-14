@@ -9,3 +9,11 @@ verify_jwt = false
 # mobile/web clients. Existing owner confirmation remains Supabase-authenticated.
 [functions.pingmee-account-purge]
 verify_jwt = false
+
+# Already deployed with independent single-use scheduler ticket validation.
+[functions.pingmee-family-push]
+verify_jwt = false
+
+# Uses internal JWT verification via _shared/account-access.mjs for R2 presigned media URLs.
+[functions.pingmee-media-url]
+verify_jwt = false

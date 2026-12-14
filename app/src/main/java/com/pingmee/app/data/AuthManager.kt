@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.io.IOException
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -21,6 +22,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 import org.json.JSONObject
 
 class AuthManager(context: Context, private val client: SupabaseClient, private val prefs: UserPrefs) {
@@ -76,15 +78,23 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         require(displayName.length in 1..60 && displayName.none { Character.isISOControl(it) })
         require(password.length >= 8 && password == confirmPassword)
         val country = countryCode.trim().uppercase(Locale.ROOT)
-        require(country in Locale.getISOCountries())
-        val normalizedPhone = phone?.trim()?.takeIf { it.isNotEmpty() }
-        require(normalizedPhone == null || normalizedPhone.matches(Regex("\\+[1-9][0-9]{6,14}")))
-        val metadata = JSONObject().put("display_name", displayName).put("name", displayName).put("country_code", country)
+        require(country in ISO_COUNTRIES)
+        val normalizedPhone = phone
+            ?.replace(PHONE_STRIP_REGEX, "")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        require(normalizedPhone == null || E164_PHONE_REGEX.matches(normalizedPhone))
+        val metadata = JSONObject()
+            .put("display_name", displayName)
+            .put("name", displayName)
+            .put("country_code", country)
         if (normalizedPhone != null) metadata.put("phone", normalizedPhone)
         val response = client.post(
             "/auth/v1/signup",
-            JSONObject().put("email", validatedEmail(email))
-                .put("password", validatedPassword(password)).put("data", metadata),
+            JSONObject()
+                .put("email", validatedEmail(email))
+                .put("password", validatedPassword(password))
+                .put("data", metadata),
         ).asObject()
         if (response.optString("access_token").isBlank()) {
             SignupResult.VERIFY_EMAIL
@@ -96,7 +106,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
 
     suspend fun verifySignupCode(email: String, code: String) = locked {
         checkCanSignIn()
-        require(code.matches(Regex("[0-9]{6}")))
+        require(OTP_CODE_REGEX.matches(code))
         saveSession(client.post(
             "/auth/v1/verify",
             JSONObject().put("type", "email").put("email", validatedEmail(email)).put("token", code),
@@ -399,7 +409,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
 
     private fun validatedEmail(value: String): String = value.trim().also {
         require(it.length <= 254 && it.none { char -> Character.isISOControl(char) } &&
-            it.matches(Regex("[^\\s@]+@[^\\s@]+[.][^\\s@]+")))
+            EMAIL_REGEX.matches(it))
     }
 
     private fun validatedPassword(password: String): String = password.also { require(it.length in 1..128) }
@@ -413,13 +423,32 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
     }
 
     private fun read(name: String): JSONObject? {
-        val value = authStorage.getString(storageKey(name), null) ?: return null
-        val packed = Base64.decode(value, Base64.NO_WRAP)
-        require(packed.size > IV_BYTES)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, packed.copyOfRange(0, IV_BYTES)))
-        cipher.updateAAD(storageKey(name).toByteArray(Charsets.UTF_8))
-        return JSONObject(cipher.doFinal(packed, IV_BYTES, packed.size - IV_BYTES).toString(Charsets.UTF_8))
+        val key = storageKey(name)
+        val value = authStorage.getString(key, null) ?: return null
+        return try {
+            val packed = Base64.decode(value, Base64.NO_WRAP)
+            if (packed.size <= IV_BYTES) {
+                clearCorruptedEntry(key)
+                return null
+            }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, packed.copyOfRange(0, IV_BYTES)))
+            cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
+            JSONObject(cipher.doFinal(packed, IV_BYTES, packed.size - IV_BYTES).toString(Charsets.UTF_8))
+        } catch (_: GeneralSecurityException) {
+            clearCorruptedEntry(key)
+            null
+        } catch (_: IllegalArgumentException) {
+            clearCorruptedEntry(key)
+            null
+        } catch (_: JSONException) {
+            clearCorruptedEntry(key)
+            null
+        }
+    }
+
+    private fun clearCorruptedEntry(key: String) {
+        authStorage.edit().remove(key).apply()
     }
 
     private fun write(name: String, value: JSONObject?) {
@@ -464,5 +493,10 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         const val KEY_ALIAS = "pingmee.supabase.auth.v1"
         const val IV_BYTES = 12
         const val URL_FLAGS = Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE
+        val EMAIL_REGEX = Regex("[^\\s@]+@[^\\s@]+[.][^\\s@]+")
+        val E164_PHONE_REGEX = Regex("\\+[1-9][0-9]{6,14}")
+        val OTP_CODE_REGEX = Regex("[0-9]{6}")
+        val PHONE_STRIP_REGEX = Regex("[\\s\\-()]")
+        val ISO_COUNTRIES: Set<String> = Locale.getISOCountries().toSet()
     }
 }

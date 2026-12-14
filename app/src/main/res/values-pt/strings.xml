@@ -25,6 +25,10 @@
     <string name="alarm_failure">Não foi possível agendar o alarme. Confira o horário e as configurações.</string>
     <string name="open_settings">Ajustes</string>
     <string name="missed_reminders">Lembretes perdidos</string>
+    <plurals name="missed_count">
+        <item quantity="one">%d lembrete precisa da sua atenção.</item>
+        <item quantity="other">%d lembretes precisam da sua atenção.</item>
+    </plurals>
     <string name="event_day_notifications">Notificações no dia do evento</string>
     <string name="event_today">Evento de hoje</string>
     <string name="back_to_reminders">Voltar aos lembretes</string>

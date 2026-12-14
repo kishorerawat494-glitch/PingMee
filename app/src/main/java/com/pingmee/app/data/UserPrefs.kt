@@ -3,11 +3,14 @@ package com.pingmee.app.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 private val Context.pingMeePreferences by preferencesDataStore("pingmee_user_preferences")
@@ -38,20 +41,24 @@ class UserPrefs(context: Context) {
     private val guestTrialEndsAt = longPreferencesKey("guest_trial_ends_at")
     private val darkMode = booleanPreferencesKey("appearance_dark")
 
-    val settings: Flow<Settings> = store.data.map { values ->
-        Settings(
-            languageTag = values[languageTag] ?: "en",
-            speakEnabled = values[speakEnabled] ?: true,
-            spokenAlertsEnabled = values[spokenAlertsEnabled] ?: true,
-            privateOnLockScreen = values[privateOnLockScreen] ?: true,
-            activeUserId = values[activeUserId],
-            activeAuthId = values[activeAuthId],
-            setupComplete = values[setupComplete] ?: false,
-            displayName = values[displayName],
-            guestTrialEndsAt = values[guestTrialEndsAt],
-            darkMode = values[darkMode] ?: false,
-        )
-    }
+    val settings: Flow<Settings> = store.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { values ->
+            Settings(
+                languageTag = values[languageTag] ?: "en",
+                speakEnabled = values[speakEnabled] ?: true,
+                spokenAlertsEnabled = values[spokenAlertsEnabled] ?: true,
+                privateOnLockScreen = values[privateOnLockScreen] ?: true,
+                activeUserId = values[activeUserId],
+                activeAuthId = values[activeAuthId],
+                setupComplete = values[setupComplete] ?: false,
+                displayName = values[displayName],
+                guestTrialEndsAt = values[guestTrialEndsAt],
+                darkMode = values[darkMode] ?: false,
+            )
+        }
 
     fun suggestedLanguage(supportedTags: Collection<String>, system: Locale = Locale.getDefault()): String =
         supportedTags.firstOrNull { it.equals(system.toLanguageTag(), ignoreCase = true) }

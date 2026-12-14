@@ -8,31 +8,39 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import com.pingmee.app.ui.navigation.SpeakIcon
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,14 +55,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -63,6 +80,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.R
 import com.pingmee.app.speak.GeminiLiveSession
 import com.pingmee.app.speak.LiveTokenClient
+import com.pingmee.app.ui.navigation.SpeakIcon
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -88,13 +109,25 @@ fun SpeakScreen(
     val state = session?.state?.collectAsStateWithLifecycle()?.value ?: GeminiLiveSession.State.Idle
     val notice = session?.notice?.collectAsStateWithLifecycle()?.value
     val shift = session?.shift?.collectAsStateWithLifecycle()?.value
-    val capturing = state == GeminiLiveSession.State.Buffering || state == GeminiLiveSession.State.Listening
-    val retry = state == GeminiLiveSession.State.ManualOnly || state == GeminiLiveSession.State.BufferFull ||
-        state == GeminiLiveSession.State.MicUnavailable
+    val rawLevel = session?.level?.collectAsStateWithLifecycle()?.value ?: 0f
+
+    val listening = state == GeminiLiveSession.State.Listening
+    val connecting = !listening && (
+        state == GeminiLiveSession.State.Starting ||
+            state == GeminiLiveSession.State.Buffering ||
+            job != null
+        )
+    val capturing = state == GeminiLiveSession.State.Buffering || listening
+    val signInBlocked = state == GeminiLiveSession.State.SignInRequired
+    val retry = state == GeminiLiveSession.State.ManualOnly ||
+        state == GeminiLiveSession.State.BufferFull ||
+        state == GeminiLiveSession.State.MicUnavailable ||
+        state == GeminiLiveSession.State.QuotaReached ||
+        state == GeminiLiveSession.State.ServiceDisabled
 
     fun start() {
         if (job != null || session == null || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
-        job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+        job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 session.listen(owner, languageTag, identity)
             } finally {
@@ -103,6 +136,7 @@ fun SpeakScreen(
         }
         job?.start()
     }
+
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!requesting) return@rememberLauncherForActivityResult
         requesting = false
@@ -146,110 +180,527 @@ fun SpeakScreen(
             onDismissRequest = { request.respond(false) },
             title = { Text(stringResource(R.string.voice_review)) },
             text = { Text(request.preview, Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton(onClick = { request.respond(true) }) { Text(stringResource(R.string.voice_confirm)) } },
-            dismissButton = { TextButton(onClick = { request.respond(false) }) { Text(stringResource(R.string.voice_cancel)) } },
+            confirmButton = {
+                Button(onClick = { request.respond(true) }) {
+                    Text(stringResource(R.string.voice_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { request.respond(false) }) {
+                    Text(stringResource(R.string.voice_cancel))
+                }
+            },
         )
     }
 
+    val colors = MaterialTheme.colorScheme
+    val smoothLevel by animateFloatAsState(
+        targetValue = if (capturing) rawLevel.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+        label = "speak_voice_level",
+    )
+
+    val statusPill = when {
+        session == null -> "Unavailable"
+        permissionsDenied -> "Mic permission needed"
+        requesting -> "Checking mic"
+        signInBlocked -> "Sign in required"
+        state == GeminiLiveSession.State.QuotaReached -> "Daily limit reached"
+        state == GeminiLiveSession.State.ServiceDisabled -> "Temporarily paused"
+        listening -> "Listening"
+        connecting -> "Connecting"
+        state == GeminiLiveSession.State.ManualOnly -> "Offline"
+        else -> "Ready"
+    }
+
+    val summary = when {
+        session == null -> stringResource(R.string.voice_unavailable)
+        permissionsDenied -> stringResource(R.string.voice_denied)
+        requesting -> stringResource(R.string.voice_permission)
+        state == GeminiLiveSession.State.BufferFull -> stringResource(R.string.voice_slow)
+        state == GeminiLiveSession.State.MicUnavailable -> stringResource(R.string.voice_mic_error)
+        signInBlocked -> "Your 3-day guest voice trial has ended. Sign in to keep creating reminders by voice."
+        state == GeminiLiveSession.State.QuotaReached ->
+            "You've reached today's voice limit. You can still type your reminder below."
+        state == GeminiLiveSession.State.ServiceDisabled ->
+            "Voice is temporarily paused for maintenance. Please type your reminder below."
+        state == GeminiLiveSession.State.ManualOnly -> stringResource(R.string.voice_offline)
+        listening -> stringResource(R.string.voice_listening)
+        connecting -> stringResource(R.string.voice_connecting)
+        else -> stringResource(R.string.voice_prompt)
+    }
+
+    val action = stringResource(when {
+        job != null -> if (capturing) R.string.voice_stop else R.string.voice_cancel
+        permissionsDenied && !settingsUnavailable -> R.string.open_settings
+        retry || settingsUnavailable -> R.string.voice_retry
+        else -> R.string.voice_start
+    })
+
     Column(
-        modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier
+            .widthIn(max = 560.dp)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
         horizontalAlignment = Alignment.Start,
     ) {
-        Text(stringResource(R.string.nav_speak), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge,
-            fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
-        val summary = stringResource(when {
-            session == null -> R.string.voice_unavailable
-            permissionsDenied -> R.string.voice_denied
-            requesting -> R.string.voice_permission
-            state == GeminiLiveSession.State.BufferFull -> R.string.voice_slow
-            state == GeminiLiveSession.State.MicUnavailable -> R.string.voice_mic_error
-            state == GeminiLiveSession.State.SignInRequired -> R.string.voice_unavailable
-            state == GeminiLiveSession.State.ManualOnly -> R.string.voice_offline
-            state == GeminiLiveSession.State.Listening -> R.string.voice_listening
-            state == GeminiLiveSession.State.Buffering -> R.string.voice_connecting
-            job != null -> R.string.voice_starting
-            else -> R.string.voice_prompt
-        })
-        val action = stringResource(when {
-            job != null -> if (capturing) R.string.voice_stop else R.string.voice_cancel
-            permissionsDenied && !settingsUnavailable -> R.string.open_settings
-            retry || settingsUnavailable -> R.string.voice_retry
-            else -> R.string.voice_start
-        })
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF392853), contentColor = Color.White) {
-            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                if (session != null) {
-                    Surface(enabled = !requesting, onClick = {
-                        when {
-                            job != null -> job?.cancel()
-                            permissionsDenied && !settingsUnavailable -> {
-                                try {
-                                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
-                                } catch (_: ActivityNotFoundException) {
-                                    settingsUnavailable = true
-                                } catch (_: SecurityException) {
-                                    settingsUnavailable = true
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.nav_speak),
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+            )
+            StatusBadge(
+                label = statusPill,
+                active = listening || connecting,
+                modifier = Modifier.testTag("speak_status_badge"),
+            )
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("speak_hero_card"),
+            shape = RoundedCornerShape(32.dp),
+            color = colors.surfaceVariant.copy(alpha = 0.48f),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (listening || connecting) colors.primary.copy(alpha = 0.45f)
+                else colors.outlineVariant.copy(alpha = 0.6f),
+            ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                if (session != null && !signInBlocked) {
+                    GeminiVoiceOrb(
+                        active = job != null,
+                        connecting = connecting,
+                        listening = listening,
+                        amplitude = smoothLevel,
+                        enabled = !requesting,
+                        actionLabel = action,
+                        onClick = {
+                            when {
+                                job != null -> job?.cancel()
+                                permissionsDenied && !settingsUnavailable -> {
+                                    try {
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.parse("package:${context.packageName}"),
+                                            ),
+                                        )
+                                    } catch (_: ActivityNotFoundException) {
+                                        settingsUnavailable = true
+                                    } catch (_: SecurityException) {
+                                        settingsUnavailable = true
+                                    }
                                 }
+                                else -> requestCapture()
                             }
-                            else -> requestCapture()
-                        }
-                    }, shape = CircleShape, color = Color.White,
-                        border = androidx.compose.foundation.BorderStroke(7.dp, Color(0xFFC8B2ED)),
-                        modifier = Modifier.semantics { contentDescription = action }) {
-                        Column(Modifier.padding(18.dp)) {
-                            if (job != null) Icon(Icons.Default.Close, null, Modifier.size(72.dp).padding(10.dp),
-                                tint = Color(0xFF392853))
-                            else SpeakIcon(72)
-                        }
+                        },
+                    )
+                    if (!requesting) {
+                        Text(
+                            text = action,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
                     }
-                    if (!requesting) Text(action, style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 }
-                if (capturing && session != null) VoiceLevel(session)
-                else if (session != null && (state == GeminiLiveSession.State.Starting || state == GeminiLiveSession.State.Buffering || job != null)) {
-                    LinearProgressIndicator(
-                        Modifier.fillMaxWidth(),
-                        color = Color(0xFFD5B9FF),
-                        trackColor = Color(0xFF564079),
+
+                if (session != null && !signInBlocked && (capturing || connecting)) {
+                    GeminiVoiceWaveform(
+                        amplitude = smoothLevel,
+                        connecting = connecting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(72.dp)
+                            .testTag("speak_waveform"),
                     )
                 }
-                Text(summary, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    textAlign = TextAlign.Center, color = Color(0xFFEDE4FF))
+
+                Text(
+                    text = summary,
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        .testTag("speak_status_text")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                    color = colors.onSurfaceVariant,
+                )
             }
         }
-        notice?.let {
-            Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(18.dp)) {
-                Text(it, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodyLarge)
+
+        notice?.let { receiptText ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("speak_receipt_card"),
+                color = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer,
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = receiptText,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 4.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    if (session != null) {
+                        IconButton(onClick = { session.clearNotice() }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.voice_cancel),
+                            )
+                        }
+                    }
+                }
             }
         }
-        if (state == GeminiLiveSession.State.SignInRequired) {
-            androidx.compose.material3.Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) {
+
+        if (session != null && state == GeminiLiveSession.State.Idle && job == null && !permissionsDenied && notice == null) {
+            SpeakExamplePrompts()
+        }
+
+        if (signInBlocked) {
+            Button(
+                onClick = onSignIn,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("speak_sign_in_button"),
+            ) {
                 Text(stringResource(R.string.auth_login))
             }
         }
-        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-            job?.cancel()
-            onManualAdd()
-        }) { Text(stringResource(R.string.voice_type)) }
+
+        OutlinedButton(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("speak_manual_button"),
+            onClick = {
+                job?.cancel()
+                onManualAdd()
+            },
+        ) {
+            Text(stringResource(R.string.voice_type))
+        }
     }
 }
 
 @Composable
-private fun VoiceLevel(session: GeminiLiveSession) {
-    val level = session.level.collectAsStateWithLifecycle()
-    val color = Color(0xFFD5B9FF)
-    val weight = remember { floatArrayOf(0.35f, 0.67f, 1f, 0.53f, 0.88f, 0.42f, 0.82f, 0.56f, 0.32f) }
-    Canvas(Modifier.fillMaxWidth().height(52.dp)) {
-        val amplitude = level.value.coerceIn(0f, 1f)
-        weight.forEachIndexed { index, scale ->
-            val x = size.width / (weight.size + 1) * (index + 1)
-            val half = size.height * (0.06f + amplitude * scale * 0.4f)
-            drawLine(color, Offset(x, center.y - half), Offset(x, center.y + half), 5.dp.toPx(), StrokeCap.Round)
+private fun StatusBadge(
+    label: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "status_dot")
+    val dotAlpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "dot_alpha",
+    )
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(999.dp),
+        color = if (active) colors.primaryContainer else colors.surfaceVariant,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Canvas(Modifier.size(8.dp)) {
+                drawCircle(
+                    color = if (active) colors.primary.copy(alpha = dotAlpha) else colors.outline,
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GeminiVoiceOrb(
+    active: Boolean,
+    connecting: Boolean,
+    listening: Boolean,
+    amplitude: Float,
+    enabled: Boolean,
+    actionLabel: String,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "gemini_orb_motion")
+    val breathe by transition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2_100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "orb_breathe",
+    )
+    val orbitAngle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2_200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "orb_orbit",
+    )
+
+    Box(
+        modifier = Modifier.size(168.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(168.dp)) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val baseRadius = size.minDimension / 2f
+            val reactiveScale = when {
+                listening -> 0.80f + (amplitude * 0.20f)
+                connecting -> 0.86f
+                else -> 0.78f * breathe
+            }
+            val glowRadius = (baseRadius * reactiveScale).coerceAtMost(baseRadius)
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        colors.primary.copy(alpha = if (listening) 0.34f + amplitude * 0.22f else 0.22f),
+                        colors.tertiary.copy(alpha = if (listening) 0.20f else 0.12f),
+                        colors.surface.copy(alpha = 0f),
+                    ),
+                    center = center,
+                    radius = glowRadius,
+                ),
+                radius = glowRadius,
+                center = center,
+            )
+
+            if (connecting || listening) {
+                val ringRadius = baseRadius * (0.64f + if (listening) amplitude * 0.08f else 0.03f)
+                rotate(degrees = orbitAngle, pivot = center) {
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                colors.primary,
+                                colors.tertiary,
+                                colors.secondary,
+                                colors.primary,
+                            ),
+                            center = center,
+                        ),
+                        radius = ringRadius,
+                        center = center,
+                        style = Stroke(width = if (listening) 4.dp.toPx() else 3.dp.toPx()),
+                    )
+                }
+            }
+        }
+
+        Surface(
+            enabled = enabled,
+            onClick = onClick,
+            shape = CircleShape,
+            color = if (active) colors.primary else colors.surface,
+            contentColor = if (active) colors.onPrimary else colors.primary,
+            shadowElevation = if (active) 8.dp else 4.dp,
+            border = BorderStroke(
+                width = 3.dp,
+                color = if (active) colors.primaryContainer else colors.primary.copy(alpha = 0.35f),
+            ),
+            modifier = Modifier
+                .size(96.dp)
+                .testTag("speak_mic_button")
+                .semantics { contentDescription = actionLabel },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (active) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp),
+                        tint = colors.onPrimary,
+                    )
+                } else {
+                    SpeakIcon(54)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GeminiVoiceWaveform(
+    amplitude: Float,
+    connecting: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "gemini_waveform")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wave_phase",
+    )
+
+    Canvas(modifier) {
+        val width = size.width
+        val midY = size.height / 2f
+        val effectiveAmp = if (connecting) 0.24f else (0.16f + amplitude * 0.84f)
+        val maxHeight = size.height * 0.42f * effectiveAmp
+        val steps = 64
+
+        fun drawWave(
+            frequency: Float,
+            phaseShift: Float,
+            heightScale: Float,
+            strokeWidthPx: Float,
+            brush: Brush,
+        ) {
+            val path = Path()
+            for (i in 0..steps) {
+                val fraction = i / steps.toFloat()
+                val x = fraction * width
+                // Taper ends smoothly so the ribbon floats gracefully inside the card.
+                val envelope = sin(fraction * PI).toFloat()
+                val angle = (fraction * frequency * 2f * PI.toFloat()) + phase + phaseShift
+                val y = midY + sin(angle) * maxHeight * heightScale * envelope
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(
+                path = path,
+                brush = brush,
+                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+
+        drawWave(
+            frequency = 1.6f,
+            phaseShift = 1.8f,
+            heightScale = 0.65f,
+            strokeWidthPx = 2.5.dp.toPx(),
+            brush = Brush.horizontalGradient(
+                listOf(
+                    colors.secondary.copy(alpha = 0.15f),
+                    colors.tertiary.copy(alpha = 0.55f),
+                    colors.secondary.copy(alpha = 0.15f),
+                ),
+            ),
+        )
+        drawWave(
+            frequency = 2.2f,
+            phaseShift = 0.9f,
+            heightScale = 0.85f,
+            strokeWidthPx = 3.5.dp.toPx(),
+            brush = Brush.horizontalGradient(
+                listOf(
+                    colors.primary.copy(alpha = 0.2f),
+                    colors.secondary.copy(alpha = 0.8f),
+                    colors.tertiary.copy(alpha = 0.8f),
+                    colors.primary.copy(alpha = 0.2f),
+                ),
+            ),
+        )
+        drawWave(
+            frequency = 1.9f,
+            phaseShift = 0f,
+            heightScale = 1.0f,
+            strokeWidthPx = 4.5.dp.toPx(),
+            brush = Brush.horizontalGradient(
+                listOf(
+                    colors.tertiary.copy(alpha = 0.25f),
+                    colors.primary,
+                    colors.tertiary,
+                    colors.primary.copy(alpha = 0.25f),
+                ),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SpeakExamplePrompts() {
+    val examples = remember {
+        listOf(
+            "\"Remind me at 8 PM to take medicine\"",
+            "\"What's on my schedule tomorrow?\"",
+            "\"Move today's evening tasks to tomorrow\"",
+        )
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("speak_examples_card"),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Try saying",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            examples.forEach { sample ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = sample,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            Spacer(Modifier.height(2.dp))
         }
     }
 }

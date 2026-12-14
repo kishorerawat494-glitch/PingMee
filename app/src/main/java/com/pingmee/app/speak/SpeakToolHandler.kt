@@ -142,7 +142,7 @@ class SpeakToolHandler internal constructor(
     )
     private val conversation = UUID.randomUUID()
     private val receipts = mutableMapOf<String, Pair<String, JSONObject>>()
-    private data class Recipient(val group: com.pingmee.app.data.FamilyGroup, val member: com.pingmee.app.data.FamilyMember)
+    private data class Recipient(val group: FamilyGroup, val member: FamilyMember)
     private val recipients = mutableMapOf<String, Recipient>()
 
     internal suspend fun execute(name: String, callId: String, args: JSONObject): JSONObject {
@@ -175,17 +175,34 @@ class SpeakToolHandler internal constructor(
             if (name == "get_family_members") {
                 recipients.clear()
                 val query = args.text("query", 60) ?: return status("needs_review")
-                val results = JSONArray()
-                for (group in familyGateway.familyGroups(session)) {
-                    for (member in familyGateway.familyMembers(session, group.id)) {
-                        if (!member.iCanAssign || member.timeZone == null) continue
-                        if (!member.displayName.equals(query, true) && !member.relation.equals(query, true)) continue
-                        val ref = UUID.randomUUID().toString()
-                        recipients[ref] = Recipient(group, member)
-                        results.put(JSONObject().put("recipient", ref).put("name", member.displayName)
-                            .put("group", group.label).put("zone", member.timeZone.id)
-                            .put("local_time", ZonedDateTime.ofInstant(clock(), member.timeZone).toOffsetDateTime().toString()))
+                val assignable = buildList {
+                    for (group in familyGateway.familyGroups(session)) {
+                        for (member in familyGateway.familyMembers(session, group.id)) {
+                            if (member.iCanAssign && member.timeZone != null) add(Recipient(group, member))
+                        }
                     }
+                }
+                val exactMatches = assignable.filter { (_, member) ->
+                    member.displayName.equals(query, ignoreCase = true) ||
+                        member.relation.equals(query, ignoreCase = true)
+                }
+                val matched = exactMatches.ifEmpty {
+                    assignable.filter { (_, member) ->
+                        member.displayName.contains(query, ignoreCase = true) ||
+                            member.relation.contains(query, ignoreCase = true)
+                    }
+                }
+                val results = JSONArray()
+                for (candidate in matched) {
+                    val memberZone = candidate.member.timeZone ?: continue
+                    val ref = UUID.randomUUID().toString()
+                    recipients[ref] = candidate
+                    results.put(JSONObject()
+                        .put("recipient", ref)
+                        .put("name", candidate.member.displayName)
+                        .put("group", candidate.group.label)
+                        .put("zone", memberZone.id)
+                        .put("local_time", ZonedDateTime.ofInstant(clock(), memberZone).toOffsetDateTime().toString()))
                 }
                 return status("matches").put("members", results)
             }
@@ -262,8 +279,14 @@ class SpeakToolHandler internal constructor(
             "checklist" -> true
             else -> return null
         }
-        val text = data.text("content", 500) ?: return null
-        val content = if (checklist) text.lineSequence().map(String::trim).filter(String::isNotEmpty).joinToString("\n") else text
+        val rawText = data.text("content", 500)?.replace("\r", "") ?: return null
+        val content = if (checklist) {
+            val lines = rawText.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+            if (lines.isEmpty() || lines.size > MAX_CHECKLIST_ITEMS) return null
+            lines.joinToString("\n")
+        } else {
+            rawText
+        }
         return QuickNote(
             UUID.nameUUIDFromBytes("note:${task.id}".toByteArray()).toString(), task.title, content,
             checklist, "", task.id, clock().toEpochMilli(), owner,
@@ -340,8 +363,13 @@ class SpeakToolHandler internal constructor(
         val event = if (task.has("event_type")) {
             task.text("event_type", 24)?.takeIf { it in setOf("Birthday", "Anniversary", "Event") } ?: return null
         } else null
-        val priority = task.text("priority", 10)?.takeIf { it in priorities } ?: return null
-        val notes = (task.opt("notes") as? String)?.trim()?.takeIf { it.length <= 1000 } ?: return null
+        val priority = task.text("priority", 12)?.takeIf { it in priorities } ?: return null
+        val rawNotes = task.opt("notes")
+        val notes = when {
+            rawNotes == null || rawNotes === JSONObject.NULL -> ""
+            rawNotes is String -> rawNotes.trim().takeIf { it.codePointCount(0, it.length) <= 1000 } ?: return null
+            else -> return null
+        }
         val language = language(task.text("language", 64)) ?: return null
         val announcement = task.text("announcement_text", 240) ?: return null
         return Reminder(id, title, due, due, zone.id, event ?: category, priority, repeat, notes, announcement, language,
@@ -351,8 +379,11 @@ class SpeakToolHandler internal constructor(
     private suspend fun update(args: JSONObject): JSONObject {
         val action = args.text("action", 12) ?: return status("needs_review")
         val query = args.text("target_query", 120) ?: return status("needs_review")
-        val original = repository.reminders(owner).first().filter { !it.done && it.title.equals(query, true) }
-            .singleOrNull() ?: return status("needs_review")
+        val activeReminders = repository.reminders(owner).first().filter { !it.done }
+        val exact = activeReminders.filter { it.title.equals(query, ignoreCase = true) }
+        val original = exact.singleOrNull()
+            ?: activeReminders.filter { it.title.contains(query, ignoreCase = true) }.singleOrNull()
+            ?: return status("needs_review")
         if (!isCurrentIdentity()) return status("rejected")
         if (action == "cancel" || action == "complete") {
             return try {
@@ -381,7 +412,7 @@ class SpeakToolHandler internal constructor(
         if ((language == null) != (announcement == null)) return status("needs_review")
         if (title != null && announcement == null) return status("needs_review")
         if (date == null && time == null && title == null && announcement == null) return status("needs_review")
-        val previous = java.time.Instant.ofEpochMilli(original.dueAt).atZone(zone)
+        val previous = Instant.ofEpochMilli(original.dueAt).atZone(zone)
         val at = if (date != null || time != null) {
             due(date ?: previous.toLocalDate().toString(), time ?: previous.toLocalTime().toString().take(5))
                 ?: return status("needs_review")
@@ -443,11 +474,12 @@ class SpeakToolHandler internal constructor(
         .put("cloud_sync", if (owner == GUEST_OWNER) "not_requested" else "pending")
 
     private fun JSONObject.text(key: String, limit: Int): String? =
-        (opt(key) as? String)?.trim()?.takeIf { it.isNotBlank() && it.length <= limit }
+        (opt(key) as? String)?.trim()?.takeIf { it.isNotBlank() && it.codePointCount(0, it.length) <= limit }
 
     private companion object {
+        const val MAX_CHECKLIST_ITEMS = 100
         val repeats = setOf("Once", "Daily", "Weekly", "Monthly", "Yearly")
-        val categories = setOf("Personal", "Work", "Health", "Study", "Bills", "Other")
-        val priorities = setOf("Low", "Normal", "High", "Urgent")
+        val categories = setOf("Personal", "Work", "Health", "Fitness", "Study", "Bills", "Other")
+        val priorities = setOf("Low", "Normal", "Important", "High", "Urgent")
     }
 }

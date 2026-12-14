@@ -3,9 +3,8 @@ package com.pingmee.app.speak
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.Configuration
-import com.pingmee.app.R
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
@@ -17,12 +16,15 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
+import com.pingmee.app.R
 import com.pingmee.app.data.ReminderRepository
 import java.io.IOException
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +51,6 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.abs
 
 class GeminiLiveSession(
     context: Context,
@@ -59,7 +60,18 @@ class GeminiLiveSession(
     private val auth: com.pingmee.app.data.AuthManager,
     private val rpc: com.pingmee.app.data.SupabaseRpc,
 ) {
-    enum class State { Idle, Starting, Buffering, Listening, BufferFull, MicUnavailable, ManualOnly, SignInRequired }
+    enum class State {
+        Idle,
+        Starting,
+        Buffering,
+        Listening,
+        BufferFull,
+        MicUnavailable,
+        ManualOnly,
+        SignInRequired,
+        QuotaReached,
+        ServiceDisabled,
+    }
     private class BufferFull : IOException()
     private class MicUnavailable : IOException()
     private class PlaybackPacket(val pcm: ByteArray, val epoch: Int)
@@ -114,8 +126,9 @@ class GeminiLiveSession(
             return socket != null && !event.isClosed && !event.isSuccess
         }
 
-        var needsAccount = false
+        var failureState: State? = null
             private set
+
         val ready = scope.async {
             try {
                 val user = currentIdentity()?.takeIf { it.owner == owner } ?: return@async null
@@ -131,8 +144,14 @@ class GeminiLiveSession(
                 throw failure
             } catch (failure: Exception) {
                 runCatching { Log.w(TAG, "Speak connection setup failed: ${failure::class.java.simpleName}: ${failure.message}") }
-                needsAccount = failure is com.pingmee.app.data.GuestSignInDisabled ||
-                    failure is LiveTokenClient.SignInRequired
+                failureState = when (failure) {
+                    is com.pingmee.app.data.GuestSignInDisabled,
+                    is LiveTokenClient.SignInRequired,
+                    -> State.SignInRequired
+                    is LiveTokenClient.QuotaReached -> State.QuotaReached
+                    is LiveTokenClient.ServiceDisabled -> State.ServiceDisabled
+                    else -> null
+                }
                 null
             }
         }
@@ -171,6 +190,10 @@ class GeminiLiveSession(
         mutableNotice.value = null
     }
 
+    fun clearNotice() {
+        mutableNotice.value = null
+    }
+
     suspend fun listen(
         owner: String,
         languageTag: String,
@@ -189,6 +212,10 @@ class GeminiLiveSession(
             throw failure
         } catch (_: LiveTokenClient.SignInRequired) {
             mutableState.value = State.SignInRequired
+        } catch (_: LiveTokenClient.QuotaReached) {
+            mutableState.value = State.QuotaReached
+        } catch (_: LiveTokenClient.ServiceDisabled) {
+            mutableState.value = State.ServiceDisabled
         } catch (_: BufferFull) {
             mutableState.value = State.BufferFull
         } catch (_: MicUnavailable) {
@@ -222,9 +249,12 @@ class GeminiLiveSession(
             Connection(this, owner, locale, currentIdentity)
         }
         try {
-            val identity = connection.ready.await() ?: if (connection.needsAccount) {
-                throw LiveTokenClient.SignInRequired()
-            } else throw IOException("Speak setup unavailable")
+            val identity = connection.ready.await() ?: when (connection.failureState) {
+                State.SignInRequired -> throw LiveTokenClient.SignInRequired()
+                State.QuotaReached -> throw LiveTokenClient.QuotaReached()
+                State.ServiceDisabled -> throw LiveTokenClient.ServiceDisabled()
+                else -> throw IOException("Speak setup unavailable")
+            }
             if (!connection.validContext() || repository.activeOwner.first() != owner) throw IOException("Speak context changed")
             val webSocket = requireNotNull(connection.socket)
             val incoming = connection.incoming
@@ -293,7 +323,7 @@ class GeminiLiveSession(
                             val saved = response.optJSONArray("tasks")?.length() ?: 0
                             val unresolved = response.optJSONArray("unresolved_items")?.length() ?: 0
                             val failed = response.optJSONArray("failed_items")?.length() ?: 0
-                            if (response.optString("status") == "committed") {
+                            if (status == "committed") {
                                 val alarms = response.optJSONArray("tasks")
                                 val signals = (0 until saved).map { alarms?.optJSONObject(it)?.optString("alarm_delivery") }
                                 mutableNotice.value = buildList {
@@ -309,8 +339,10 @@ class GeminiLiveSession(
                                         val task = alarms?.optJSONObject(position) ?: continue
                                         val title = task.optString("title")
                                         when (signals[position]) {
-                                            "inexact_fallback" -> add("$title · " + strings.getString(R.string.alarm_inexact))
-                                            "schedule_pending" -> add("$title · " + strings.getString(R.string.alarm_failure))
+                                            "inexact_fallback", "inexact_fallback_permission_missing" ->
+                                                add("$title · " + strings.getString(R.string.alarm_inexact))
+                                            "schedule_pending" ->
+                                                add("$title · " + strings.getString(R.string.alarm_failure))
                                         }
                                         if (task.has("linked_note")) add("$title · " + strings.getString(R.string.voice_receipt_linked))
                                     }
@@ -379,8 +411,12 @@ class GeminiLiveSession(
 
     private fun connect(token: LiveTokenClient.Token, events: Channel<String>): WebSocket {
         val request = Request.Builder().url(ENDPOINT).header("Authorization", "Token ${token.value}").build()
-        return http.newBuilder().followRedirects(false).followSslRedirects(false)
-            .retryOnConnectionFailure(false).build()
+        return http.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .pingInterval(15, TimeUnit.SECONDS)
+            .build()
             .newWebSocket(request, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     if (!webSocket.send(JSONObject().put("setup", token.setup).toString())) events.close()
@@ -467,7 +503,7 @@ class GeminiLiveSession(
             .build()
         var activeFocus: AudioFocusRequest? = null
         var playbackEpoch = epoch.get()
-        var silence = 0
+        var silenceMs = 0
         fun park() {
             if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
                 track.pause()
@@ -486,11 +522,11 @@ class GeminiLiveSession(
                 }
                 val packet = if (activeFocus == null) packets.receive() else withTimeoutOrNull(40L) { packets.receive() }
                 if (packet == null) {
-                    silence += 40
-                    if (silence >= 320) park()
+                    silenceMs += 40
+                    if (silenceMs >= PLAYBACK_SILENCE_PARK_MS) park()
                     continue
                 }
-                silence = 0
+                silenceMs = 0
                 try {
                     if (packet.epoch != playbackEpoch || playbackEpoch != epoch.get()) continue
                     if (activeFocus == null) {
@@ -538,6 +574,7 @@ class GeminiLiveSession(
         const val TAG = "PingMeeSpeak"
         const val INPUT_RATE = 16_000
         const val OUTPUT_RATE = 24_000
+        const val PLAYBACK_SILENCE_PARK_MS = 1_200
         const val ENDPOINT =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained"
     }

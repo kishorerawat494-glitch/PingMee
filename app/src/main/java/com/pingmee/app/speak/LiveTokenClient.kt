@@ -34,6 +34,7 @@ class LiveTokenClient(
         root.newBuilder().encodedPath("/functions/v1/pingmee-gemini-live-v2")
             .query(null).fragment(null).build()
     }
+
     // Each token is consumed once by its connection, including foreground standby.
     internal suspend fun take(identity: Identity, zone: ZoneId, locale: Locale, use24HourClock: Boolean): Token {
         if (!identity.isCurrent()) throw IOException("Speak identity changed")
@@ -48,23 +49,14 @@ class LiveTokenClient(
             .put("protocol", "structured-v2")
             .put("announcement_version", "native-v1")
             .put("calendar_version", "relative-v1")
-        try {
-            return requestToken(identity, body)
-        } catch (_: UnsupportedContextFields) {
-            // Older V2 issuers reject optional fields before minting. Keep the same
-            // authenticated V2 protocol and never retry ambiguous transport failures.
-            if (!identity.isCurrent()) throw IOException("Speak identity changed")
-            body.remove("calendar_version")
-            body.remove("clock_format")
-            body.put("current_datetime", ZonedDateTime.now(zone).toOffsetDateTime().toString())
-            return requestToken(identity, body)
-        }
+        return requestToken(identity, body)
     }
 
     internal class SignInRequired : IOException("Speak requires sign-in")
+    internal class QuotaReached : IOException("Speak daily limit reached")
+    internal class ServiceDisabled : IOException("Speak is temporarily unavailable")
     internal class AdmissionException(val statusCode: Int, val errorCode: String?) :
         IOException("Speak admission failed (HTTP $statusCode${errorCode?.let { ": $it" } ?: ""})")
-    private class UnsupportedContextFields : IOException("Unsupported Speak context")
 
     private suspend fun requestToken(identity: Identity, body: JSONObject): Token {
         val request = Request.Builder().url(endpoint)
@@ -95,15 +87,23 @@ class LiveTokenClient(
     private fun parse(resultResponse: Response): Token =
         resultResponse.use { response ->
             if (!response.isSuccessful) {
-                val error = response.body?.source()
-                val reason = if (error != null && !error.request(1025L)) {
-                    runCatching { JSONObject(error.readUtf8()).optString("error").takeIf { it.isNotBlank() } }.getOrNull()
-                } else null
+                val reason = response.body?.source()?.let { source ->
+                    runCatching {
+                        source.request(MAX_ERROR_BYTES)
+                        val snippet = source.buffer.clone().readUtf8(minOf(source.buffer.size, MAX_ERROR_BYTES))
+                        JSONObject(snippet).optString("error").takeIf { it.isNotBlank() }
+                    }.getOrNull()
+                }
                 runCatching { Log.w(TAG, "Speak token request failed: status=${response.code} error=${reason ?: "unknown"}") }
-                if (response.code == 400 && reason == "unknown_field") throw UnsupportedContextFields()
                 if ((response.code == 401 && reason == "sign_in_required") ||
                     (response.code == 403 && reason == "guest_trial_expired")
                 ) throw SignInRequired()
+                if (response.code == 429 || reason == "quota_exceeded" || reason == "gemini_busy") {
+                    throw QuotaReached()
+                }
+                if (response.code == 503 && reason == "speak_disabled") {
+                    throw ServiceDisabled()
+                }
                 throw AdmissionException(response.code, reason)
             }
             val source = response.body?.source() ?: throw IOException("Missing Speak admission")
@@ -111,14 +111,18 @@ class LiveTokenClient(
             val result = JSONObject(source.readUtf8())
             val setup = result.getJSONObject("setup")
             val token = result.getString("token")
-            if (result.optString("model") != MODEL || setup.optString("model") != "models/$MODEL" ||
+            val model = result.optString("model")
+            if (!MODEL_PATTERN.matcher(model).matches() ||
+                setup.optString("model") != "models/$model" ||
                 !TOKEN.matcher(token).matches()
             ) throw IOException("Unexpected Speak admission")
             Token(token, setup)
         }
+
     private companion object {
         const val TAG = "PingMeeSpeak"
-        const val MODEL = "gemini-4-live"
+        const val MAX_ERROR_BYTES = 4_096L
+        val MODEL_PATTERN = java.util.regex.Pattern.compile("gemini-[A-Za-z0-9._-]{1,64}")
         val TOKEN = java.util.regex.Pattern.compile("auth_tokens/[A-Za-z0-9._~+%=-]{1,4070}")
     }
 }

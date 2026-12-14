@@ -69,6 +69,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -239,6 +240,7 @@ fun NavGraph(
         snackbarHost = { SnackbarHost(snack) },
         floatingActionButton = {
             if (screen == "Notes") ExtendedFloatingActionButton(
+                modifier = Modifier.testTag("notes_add_fab"),
                 text = { Text(reminderLabel(if (checklistOnly) "Add checklist" else "Add note")) },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 onClick = { editingNote = "" },
@@ -248,6 +250,7 @@ fun NavGraph(
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 tabs.forEach { (name, label, icon) ->
                     NavigationBarItem(
+                        modifier = Modifier.testTag("nav_tab_${name.lowercase()}"),
                         selected = screen == name,
                         onClick = {
                             if (name == "Speak") onOpenSpeak() else {

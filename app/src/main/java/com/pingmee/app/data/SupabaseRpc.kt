@@ -119,7 +119,7 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
                 val data = JSONObject().put("id", change.noteId).put("mutation_id", mutation)
                     .put("expected_updated_at", change.serverStamp ?: JSONObject.NULL)
                 if (note != null) {
-                    val lines = if (note.checklist) note.content.lines() else null
+                    val lines = if (note.checklist) note.content.lines().map { it.replace("\r", "") } else null
                     // The server compares content with the checklist joined using LF, including for old CRLF notes.
                     data.put("title", note.title).put("content", lines?.joinToString("\n") ?: note.content)
                         .put("note_type", if (note.checklist) "checklist" else "note")
@@ -147,7 +147,7 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
                     continue
                 }
                 if (result.optBoolean("link_unavailable")) {
-                    dao.acknowledge(change, null)
+                    dao.unlinkStaleReminder(change)
                     complete = false
                     continue
                 }

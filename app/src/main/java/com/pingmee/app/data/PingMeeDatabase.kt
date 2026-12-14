@@ -159,8 +159,14 @@ abstract class QuickNoteDao {
     @Query("SELECT * FROM quick_notes WHERE id = :id")
     abstract suspend fun find(id: String): QuickNote?
 
+    @Query("SELECT * FROM quick_notes WHERE owner = :owner AND id = :id")
+    abstract suspend fun findForOwner(owner: String, id: String): QuickNote?
+
     @Query("SELECT EXISTS(SELECT 1 FROM quick_notes WHERE reminderId = :reminderId)")
     abstract suspend fun hasLinked(reminderId: String): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM quick_notes WHERE owner = :owner AND reminderId = :reminderId)")
+    abstract suspend fun hasLinkedForOwner(owner: String, reminderId: String): Boolean
 
     @Query("SELECT * FROM quick_notes WHERE owner = :owner AND reminderId = :id")
     protected abstract suspend fun linked(owner: String, id: String): List<QuickNote>
@@ -233,13 +239,19 @@ abstract class QuickNoteDao {
         require(UUID.fromString(note.id).toString() == note.id)
         require(note.content.isNotBlank() && note.content.codePointCount(0, note.content.length) <= 500)
         require(note.title.codePointCount(0, note.title.length) <= 120)
-        if (note.checklist) require(note.content.lines().let { it.size <= 100 && it.none(String::isBlank) })
+        val lines = if (note.checklist) note.content.lines() else null
+        if (lines != null) require(lines.size <= 100 && lines.none(String::isBlank))
         if (note.reminderId != null) require(ownsReminder(note.owner, note.reminderId))
-        val old = find(note.id)
-        val sync = state(note.owner, note.id)
-        require(if (old == null) sync == null else old.owner == note.owner)
-        putNote(note)
-        queue(note, sync)
+        val normalizedChecked = if (lines != null) {
+            note.checkedItems.split(',').mapNotNull(String::toIntOrNull)
+                .filter { it in lines.indices }.distinct().sorted().joinToString(",")
+        } else ""
+        val sanitized = if (normalizedChecked == note.checkedItems) note else note.copy(checkedItems = normalizedChecked)
+        val old = find(sanitized.id)
+        val sync = state(sanitized.owner, sanitized.id)
+        require(if (old == null) sync == null else old.owner == sanitized.owner)
+        putNote(sanitized)
+        queue(sanitized, sync)
     }
 
     @Transaction
@@ -261,7 +273,9 @@ abstract class QuickNoteDao {
             it.owner == displayed.owner && it.checklist && it.content == displayed.content
         }) { "Checklist changed" }
         require(index in note.content.lines().indices)
-        val checked = note.checkedItems.split(',').mapNotNull(String::toIntOrNull).toMutableSet()
+        val validIndices = note.content.lines().indices
+        val checked = note.checkedItems.split(',').mapNotNull(String::toIntOrNull)
+            .filterTo(mutableSetOf()) { it in validIndices }
         if (!checked.add(index)) checked.remove(index)
         save(note.copy(checkedItems = checked.sorted().joinToString(","), updatedAt = System.currentTimeMillis()))
     }
@@ -285,6 +299,17 @@ abstract class QuickNoteDao {
         if (state(change.owner, change.noteId) != change) return
         val dirty = stamp == null || find(change.noteId) != change.sent
         track(NoteSync(change.owner, change.noteId, stamp ?: change.serverStamp, pending = dirty))
+    }
+
+    @Transaction
+    open suspend fun unlinkStaleReminder(change: NoteSync) {
+        if (state(change.owner, change.noteId) != change) return
+        val current = findForOwner(change.owner, change.noteId)
+        val staleReminderId = change.sent?.reminderId
+        if (current != null && staleReminderId != null && current.reminderId == staleReminderId) {
+            putNote(current.copy(reminderId = null, updatedAt = System.currentTimeMillis()))
+        }
+        track(NoteSync(change.owner, change.noteId, change.serverStamp, pending = true))
     }
 
     @Transaction

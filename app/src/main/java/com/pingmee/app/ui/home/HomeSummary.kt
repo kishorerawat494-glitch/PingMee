@@ -1,10 +1,13 @@
 package com.pingmee.app.ui.home
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.pingmee.app.R
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.ui.reminderLabel
@@ -57,6 +61,7 @@ fun HomeHeader(name: String?, today: LocalDate, count: Int, settings: () -> Unit
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.4.sp,
             )
             Text(
                 greeting,
@@ -145,27 +150,28 @@ private fun StatPill(
 
     Surface(
         onClick = onClick,
-        modifier = modifier.testTag(tag),
+        modifier = modifier.heightIn(min = 64.dp).testTag(tag),
         shape = RoundedCornerShape(16.dp),
         color = bg,
         border = BorderStroke(1.dp, border),
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         ) {
             Text(
                 count.toString(),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = fg,
             )
             Text(
                 reminderLabel(key),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 color = fg.copy(alpha = 0.85f),
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -185,20 +191,29 @@ private fun ShortcutTile(
 
     Surface(
         onClick = onClick,
-        modifier = modifier.testTag(tag),
+        modifier = modifier.heightIn(min = 68.dp).testTag(tag),
         shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceVariant.copy(alpha = 0.55f),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.75f)),
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
-            Glyph(glyphName, Modifier.size(18.dp), colors.primary)
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .background(colors.primaryContainer, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(glyphName, Modifier.size(16.dp), colors.onPrimaryContainer)
+            }
             Text(
                 if (key == "To-do lists") reminderLabel("To-dos") else reminderLabel(key),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

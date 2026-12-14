@@ -69,11 +69,14 @@ class GeminiLiveSession(
         MicUnavailable,
         ManualOnly,
         SignInRequired,
+        TrialExpired,
+        GuestSignInUnavailable,
         QuotaReached,
         ServiceDisabled,
     }
     private class BufferFull : IOException()
     private class MicUnavailable : IOException()
+    private class GuestSignInUnavailable : IOException()
     private class PlaybackPacket(val pcm: ByteArray, val epoch: Int)
 
     private val app = context.applicationContext
@@ -145,9 +148,9 @@ class GeminiLiveSession(
             } catch (failure: Exception) {
                 runCatching { Log.w(TAG, "Speak connection setup failed: ${failure::class.java.simpleName}: ${failure.message}") }
                 failureState = when (failure) {
-                    is com.pingmee.app.data.GuestSignInDisabled,
-                    is LiveTokenClient.SignInRequired,
-                    -> State.SignInRequired
+                    is com.pingmee.app.data.GuestSignInDisabled -> State.GuestSignInUnavailable
+                    is LiveTokenClient.SignInRequired -> State.SignInRequired
+                    is LiveTokenClient.TrialExpired -> State.TrialExpired
                     is LiveTokenClient.QuotaReached -> State.QuotaReached
                     is LiveTokenClient.ServiceDisabled -> State.ServiceDisabled
                     else -> null
@@ -210,8 +213,12 @@ class GeminiLiveSession(
             stream(owner, Locale.forLanguageTag(languageTag), currentIdentity)
         } catch (failure: CancellationException) {
             throw failure
+        } catch (_: GuestSignInUnavailable) {
+            mutableState.value = State.GuestSignInUnavailable
         } catch (_: LiveTokenClient.SignInRequired) {
             mutableState.value = State.SignInRequired
+        } catch (_: LiveTokenClient.TrialExpired) {
+            mutableState.value = State.TrialExpired
         } catch (_: LiveTokenClient.QuotaReached) {
             mutableState.value = State.QuotaReached
         } catch (_: LiveTokenClient.ServiceDisabled) {
@@ -250,7 +257,9 @@ class GeminiLiveSession(
         }
         try {
             val identity = connection.ready.await() ?: when (connection.failureState) {
+                State.GuestSignInUnavailable -> throw GuestSignInUnavailable()
                 State.SignInRequired -> throw LiveTokenClient.SignInRequired()
+                State.TrialExpired -> throw LiveTokenClient.TrialExpired()
                 State.QuotaReached -> throw LiveTokenClient.QuotaReached()
                 State.ServiceDisabled -> throw LiveTokenClient.ServiceDisabled()
                 else -> throw IOException("Speak setup unavailable")

@@ -21,8 +21,8 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
 
     internal fun authUri(path: String): Uri = Uri.parse(endpoint(path).toString())
 
-    suspend fun get(path: String, accessToken: String? = null): Any? =
-        request("GET", path, null, accessToken)
+    suspend fun get(path: String, accessToken: String? = null, onServerTime: ((Long) -> Unit)? = null): Any? =
+        request("GET", path, null, accessToken, onServerTime = onServerTime)
 
     suspend fun post(path: String, body: JSONObject, accessToken: String? = null): Any? =
         request("POST", path, body, accessToken)
@@ -160,7 +160,14 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
         return origin.resolve(relative)
     }
 
-    private suspend fun request(method: String, path: String, body: JSONObject?, accessToken: String?, image: ByteArray? = null): Any? =
+    private suspend fun request(
+        method: String,
+        path: String,
+        body: JSONObject?,
+        accessToken: String?,
+        image: ByteArray? = null,
+        onServerTime: ((Long) -> Unit)? = null,
+    ): Any? =
         withContext(Dispatchers.IO) {
             val connection = endpoint(path).toURL().openConnection() as HttpsURLConnection
             try {
@@ -201,6 +208,7 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
                     if (disabled == true) throw GuestSignInDisabled()
                 }
                 if (status !in 200..299) throw SupabaseHttpException(status)
+                connection.getHeaderFieldDate("Date", 0L).takeIf { it > 0L }?.let { onServerTime?.invoke(it) }
                 if (status == 204 || status == 205) return@withContext null
                 val payload = connection.inputStream.use { stream ->
                     val output = java.io.ByteArrayOutputStream()

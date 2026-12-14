@@ -53,6 +53,7 @@ class LiveTokenClient(
     }
 
     internal class SignInRequired : IOException("Speak requires sign-in")
+    internal class TrialExpired : IOException("Guest voice trial ended")
     internal class QuotaReached : IOException("Speak daily limit reached")
     internal class ServiceDisabled : IOException("Speak is temporarily unavailable")
     internal class AdmissionException(val statusCode: Int, val errorCode: String?) :
@@ -95,9 +96,8 @@ class LiveTokenClient(
                     }.getOrNull()
                 }
                 runCatching { Log.w(TAG, "Speak token request failed: status=${response.code} error=${reason ?: "unknown"}") }
-                if ((response.code == 401 && reason == "sign_in_required") ||
-                    (response.code == 403 && reason == "guest_trial_expired")
-                ) throw SignInRequired()
+                if (response.code == 401 && reason == "sign_in_required") throw SignInRequired()
+                if (response.code == 403 && reason == "guest_trial_expired") throw TrialExpired()
                 if (response.code == 429 || reason == "quota_exceeded" || reason == "gemini_busy") {
                     throw QuotaReached()
                 }

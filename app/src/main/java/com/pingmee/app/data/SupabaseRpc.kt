@@ -9,6 +9,8 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
+class FamilyRequestRejected(val reason: String) : Exception("Family request rejected: $reason")
+
 data class FamilyGroup(val id: String, val label: String, val owner: Boolean, val sharedZone: String?, val coverPath: String?)
 
 data class FamilyMember(
@@ -540,10 +542,12 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         }
     }
 
-    suspend fun createFamilyGroup(session: VerifiedSession, label: String) {
+    suspend fun createFamilyGroup(session: VerifiedSession, label: String): String? {
         val name = label.trim()
         require(name.length in 1..50)
-        family(session, "create_group", JSONObject().put("label", name)).jsonObject()
+        return family(session, "create_group", JSONObject().put("label", name)).jsonObject()
+            .requireOk()
+            .optionalString("id")
     }
 
     suspend fun familyAssignmentConsent(
@@ -701,24 +705,28 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         return permanentCode(session, if (rotate) "rotate_code" else "code", args).getString("token")
     }
 
-    suspend fun joinByFamilyCode(session: VerifiedSession, code: String) {
+    suspend fun joinByFamilyCode(session: VerifiedSession, code: String): String? {
         val normalized = code.trim().uppercase(Locale.ROOT)
         require(normalized.matches(Regex("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}")))
-        permanentCode(session, "join_code", JSONObject().put("token", normalized))
+        return permanentCode(session, "join_code", JSONObject().put("token", normalized))
+            .optionalString("id")
     }
 
     suspend fun issueFamilyInvite(session: VerifiedSession, groupId: String): String =
         family(session, "invite", JSONObject().put("group_id", validUuid(groupId)))
-            .jsonObject().getString("token")
+            .jsonObject().requireOk().getString("token")
 
-    suspend fun joinByFamilyInvite(session: VerifiedSession, invite: String) {
+    suspend fun joinByFamilyInvite(session: VerifiedSession, invite: String): String? {
         val token = invite.trim().uppercase(Locale.ROOT)
         require(token.matches(Regex("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}")))
-        family(session, "join", JSONObject().put("token", token)).jsonObject()
+        return family(session, "join", JSONObject().put("token", token)).jsonObject()
+            .requireOk()
+            .optionalString("id")
     }
 
     suspend fun revokeFamilyInvite(session: VerifiedSession, groupId: String, token: String) {
-        family(session, "revoke_invite", JSONObject().put("group_id", validUuid(groupId)).put("token", token)).jsonObject()
+        family(session, "revoke_invite", JSONObject().put("group_id", validUuid(groupId)).put("token", token))
+            .jsonObject().requireOk()
     }
 
     suspend fun familyCover(session: VerifiedSession, group: FamilyGroup, image: ByteArray? = null): ByteArray {
@@ -777,7 +785,14 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
     private suspend fun permanentCode(session: VerifiedSession, action: String, args: JSONObject): JSONObject =
         call(
             session, "pingmee_permanent_family_code", JSONObject().put("p_action", action).put("p_args", args),
-        ).jsonObject()
+        ).jsonObject().requireOk()
+
+    private fun JSONObject.requireOk(): JSONObject {
+        if (has("ok") && !getBoolean("ok")) {
+            throw FamilyRequestRejected(optionalString("reason") ?: "rejected")
+        }
+        return this
+    }
 
     private suspend fun family(session: VerifiedSession, action: String, args: JSONObject = JSONObject()): Any? =
         call(session, "pingmee_family_app_v2", JSONObject().put("action", action).put("args", args))

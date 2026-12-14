@@ -756,11 +756,13 @@ private fun NextReminder(
     open: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val cardBg = if (reminder != null) colors.primary else colors.primaryContainer
+    val cardFg = if (reminder != null) colors.onPrimary else colors.onPrimaryContainer
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = colors.primary,
-        contentColor = colors.onPrimary,
+        color = cardBg,
+        contentColor = cardFg,
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -771,13 +773,13 @@ private fun NextReminder(
                 Text(
                     reminderLabel("Next reminder"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.onPrimary.copy(alpha = 0.8f),
+                    color = cardFg.copy(alpha = 0.8f),
                 )
                 if (reminder != null) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = colors.onPrimary.copy(alpha = 0.18f),
-                        contentColor = colors.onPrimary,
+                        color = cardFg.copy(alpha = 0.18f),
+                        contentColor = cardFg,
                     ) {
                         Text(
                             countdownLabel(reminder.dueAt, now),
@@ -803,7 +805,7 @@ private fun NextReminder(
                         Text(
                             "${formattedDue(reminder)} · ${reminderLabel(reminder.category)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.onPrimary.copy(alpha = 0.85f),
+                            color = cardFg.copy(alpha = 0.85f),
                         )
                     }
                 }
@@ -933,15 +935,15 @@ private fun ReminderRow(
         color = colors.surface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isUrgent) colors.error.copy(alpha = 0.45f) else colors.outlineVariant,
+            color = if (reminder.missed && !reminder.done) colors.error.copy(alpha = 0.45f) else colors.outlineVariant,
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Art(reminder.category)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(reminder.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(reminder.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
                         "${formattedDue(reminder)} · ${reminderLabel(reminder.category)}",
                         style = MaterialTheme.typography.bodySmall,
@@ -959,14 +961,23 @@ private fun ReminderRow(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         if (isUrgent) {
-                            Text(
-                                reminderLabel(if (reminder.missed) "Missed" else reminder.priority),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.error,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.errorContainer,
+                                contentColor = colors.onErrorContainer,
+                            ) {
+                                Text(
+                                    reminderLabel(if (reminder.missed) "Missed" else reminder.priority),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                         if (linkedNoteCount > 0 || linkedChecklistCount > 0) {
                             val parts = buildList {

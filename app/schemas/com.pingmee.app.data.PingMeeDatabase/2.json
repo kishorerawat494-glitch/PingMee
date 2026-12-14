@@ -1,0 +1,784 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "1162fd9fb03fb7c83c4ce7a283d39d68",
+    "entities": [
+      {
+        "tableName": "reminders",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `dueAt` INTEGER NOT NULL, `anchorAt` INTEGER NOT NULL, `zone` TEXT NOT NULL, `category` TEXT NOT NULL, `priority` TEXT NOT NULL, `repeatRule` TEXT NOT NULL, `notes` TEXT NOT NULL, `announcementText` TEXT NOT NULL, `languageTag` TEXT NOT NULL, `revision` INTEGER NOT NULL, `done` INTEGER NOT NULL, `notified` INTEGER NOT NULL, `missed` INTEGER NOT NULL, `owner` TEXT NOT NULL, `eventCategory` TEXT, `advanceDays` INTEGER NOT NULL, `alarm_mode` INTEGER, `alarm_voice` INTEGER, `alarm_spokenType` INTEGER, `alarm_fullScreen` INTEGER, `alarm_followupAt` INTEGER, `alarm_snoozedUntil` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dueAt",
+            "columnName": "dueAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "anchorAt",
+            "columnName": "anchorAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zone",
+            "columnName": "zone",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "priority",
+            "columnName": "priority",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "repeatRule",
+            "columnName": "repeatRule",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "announcementText",
+            "columnName": "announcementText",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "languageTag",
+            "columnName": "languageTag",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "done",
+            "columnName": "done",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notified",
+            "columnName": "notified",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "missed",
+            "columnName": "missed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eventCategory",
+            "columnName": "eventCategory",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "advanceDays",
+            "columnName": "advanceDays",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cloudAlarm.mode",
+            "columnName": "alarm_mode",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cloudAlarm.voice",
+            "columnName": "alarm_voice",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cloudAlarm.spokenType",
+            "columnName": "alarm_spokenType",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cloudAlarm.fullScreen",
+            "columnName": "alarm_fullScreen",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cloudAlarm.followupAt",
+            "columnName": "alarm_followupAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cloudAlarm.snoozedUntil",
+            "columnName": "alarm_snoozedUntil",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_reminders_owner_dueAt",
+            "unique": false,
+            "columnNames": [
+              "owner",
+              "dueAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_reminders_owner_dueAt` ON `${TABLE_NAME}` (`owner`, `dueAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "quick_notes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `content` TEXT NOT NULL, `checklist` INTEGER NOT NULL, `checkedItems` TEXT NOT NULL, `reminderId` TEXT, `updatedAt` INTEGER NOT NULL, `owner` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`reminderId`) REFERENCES `reminders`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "content",
+            "columnName": "content",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checklist",
+            "columnName": "checklist",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkedItems",
+            "columnName": "checkedItems",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reminderId",
+            "columnName": "reminderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_quick_notes_reminderId",
+            "unique": false,
+            "columnNames": [
+              "reminderId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_quick_notes_reminderId` ON `${TABLE_NAME}` (`reminderId`)"
+          },
+          {
+            "name": "index_quick_notes_owner",
+            "unique": false,
+            "columnNames": [
+              "owner"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_quick_notes_owner` ON `${TABLE_NAME}` (`owner`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "reminders",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "reminderId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "family_alarms",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner` TEXT NOT NULL, `id` TEXT NOT NULL, `revision` INTEGER NOT NULL, `title` TEXT NOT NULL, `notes` TEXT NOT NULL, `dueAt` INTEGER NOT NULL, `zone` TEXT NOT NULL, `senderName` TEXT, `senderRelation` TEXT, `fireAt` INTEGER NOT NULL, `notified` INTEGER NOT NULL, `done` INTEGER NOT NULL, `missed` INTEGER NOT NULL, `taskKey` TEXT NOT NULL, `announcementText` TEXT, `announcementLanguage` TEXT, PRIMARY KEY(`owner`, `id`))",
+        "fields": [
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dueAt",
+            "columnName": "dueAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zone",
+            "columnName": "zone",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "senderName",
+            "columnName": "senderName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "senderRelation",
+            "columnName": "senderRelation",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fireAt",
+            "columnName": "fireAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notified",
+            "columnName": "notified",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "done",
+            "columnName": "done",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "missed",
+            "columnName": "missed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "taskKey",
+            "columnName": "taskKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "announcementText",
+            "columnName": "announcementText",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "announcementLanguage",
+            "columnName": "announcementLanguage",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner",
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "personal_sync",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner` TEXT NOT NULL, `reminderId` TEXT NOT NULL, `cloudRevision` INTEGER NOT NULL, `pending` INTEGER NOT NULL, `mutationId` TEXT, `conflictRevision` INTEGER, `sent_id` TEXT, `sent_title` TEXT, `sent_dueAt` INTEGER, `sent_anchorAt` INTEGER, `sent_zone` TEXT, `sent_category` TEXT, `sent_priority` TEXT, `sent_repeatRule` TEXT, `sent_notes` TEXT, `sent_announcementText` TEXT, `sent_languageTag` TEXT, `sent_revision` INTEGER, `sent_done` INTEGER, `sent_notified` INTEGER, `sent_missed` INTEGER, `sent_owner` TEXT, `sent_eventCategory` TEXT, `sent_advanceDays` INTEGER, `sent_alarm_mode` INTEGER, `sent_alarm_voice` INTEGER, `sent_alarm_spokenType` INTEGER, `sent_alarm_fullScreen` INTEGER, `sent_alarm_followupAt` INTEGER, `sent_alarm_snoozedUntil` INTEGER, `remote_id` TEXT, `remote_title` TEXT, `remote_dueAt` INTEGER, `remote_anchorAt` INTEGER, `remote_zone` TEXT, `remote_category` TEXT, `remote_priority` TEXT, `remote_repeatRule` TEXT, `remote_notes` TEXT, `remote_announcementText` TEXT, `remote_languageTag` TEXT, `remote_revision` INTEGER, `remote_done` INTEGER, `remote_notified` INTEGER, `remote_missed` INTEGER, `remote_owner` TEXT, `remote_eventCategory` TEXT, `remote_advanceDays` INTEGER, `remote_alarm_mode` INTEGER, `remote_alarm_voice` INTEGER, `remote_alarm_spokenType` INTEGER, `remote_alarm_fullScreen` INTEGER, `remote_alarm_followupAt` INTEGER, `remote_alarm_snoozedUntil` INTEGER, PRIMARY KEY(`owner`, `reminderId`))",
+        "fields": [
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reminderId",
+            "columnName": "reminderId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cloudRevision",
+            "columnName": "cloudRevision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pending",
+            "columnName": "pending",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mutationId",
+            "columnName": "mutationId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "conflictRevision",
+            "columnName": "conflictRevision",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.id",
+            "columnName": "sent_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.title",
+            "columnName": "sent_title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.dueAt",
+            "columnName": "sent_dueAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.anchorAt",
+            "columnName": "sent_anchorAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.zone",
+            "columnName": "sent_zone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.category",
+            "columnName": "sent_category",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.priority",
+            "columnName": "sent_priority",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.repeatRule",
+            "columnName": "sent_repeatRule",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.notes",
+            "columnName": "sent_notes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.announcementText",
+            "columnName": "sent_announcementText",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.languageTag",
+            "columnName": "sent_languageTag",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.revision",
+            "columnName": "sent_revision",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.done",
+            "columnName": "sent_done",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.notified",
+            "columnName": "sent_notified",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.missed",
+            "columnName": "sent_missed",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.owner",
+            "columnName": "sent_owner",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.eventCategory",
+            "columnName": "sent_eventCategory",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.advanceDays",
+            "columnName": "sent_advanceDays",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.cloudAlarm.mode",
+            "columnName": "sent_alarm_mode",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.cloudAlarm.voice",
+            "columnName": "sent_alarm_voice",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.cloudAlarm.spokenType",
+            "columnName": "sent_alarm_spokenType",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.cloudAlarm.fullScreen",
+            "columnName": "sent_alarm_fullScreen",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.cloudAlarm.followupAt",
+            "columnName": "sent_alarm_followupAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.cloudAlarm.snoozedUntil",
+            "columnName": "sent_alarm_snoozedUntil",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.id",
+            "columnName": "remote_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.title",
+            "columnName": "remote_title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.dueAt",
+            "columnName": "remote_dueAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.anchorAt",
+            "columnName": "remote_anchorAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.zone",
+            "columnName": "remote_zone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.category",
+            "columnName": "remote_category",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.priority",
+            "columnName": "remote_priority",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.repeatRule",
+            "columnName": "remote_repeatRule",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.notes",
+            "columnName": "remote_notes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.announcementText",
+            "columnName": "remote_announcementText",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.languageTag",
+            "columnName": "remote_languageTag",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.revision",
+            "columnName": "remote_revision",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.done",
+            "columnName": "remote_done",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.notified",
+            "columnName": "remote_notified",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.missed",
+            "columnName": "remote_missed",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.owner",
+            "columnName": "remote_owner",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.eventCategory",
+            "columnName": "remote_eventCategory",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.advanceDays",
+            "columnName": "remote_advanceDays",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.cloudAlarm.mode",
+            "columnName": "remote_alarm_mode",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.cloudAlarm.voice",
+            "columnName": "remote_alarm_voice",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.cloudAlarm.spokenType",
+            "columnName": "remote_alarm_spokenType",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.cloudAlarm.fullScreen",
+            "columnName": "remote_alarm_fullScreen",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.cloudAlarm.followupAt",
+            "columnName": "remote_alarm_followupAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.cloudAlarm.snoozedUntil",
+            "columnName": "remote_alarm_snoozedUntil",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner",
+            "reminderId"
+          ]
+        }
+      },
+      {
+        "tableName": "note_sync",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner` TEXT NOT NULL, `noteId` TEXT NOT NULL, `serverStamp` TEXT, `pending` INTEGER NOT NULL, `mutationId` TEXT, `conflictStamp` TEXT, `sent_id` TEXT, `sent_title` TEXT, `sent_content` TEXT, `sent_checklist` INTEGER, `sent_checkedItems` TEXT, `sent_reminderId` TEXT, `sent_updatedAt` INTEGER, `sent_owner` TEXT, `remote_id` TEXT, `remote_title` TEXT, `remote_content` TEXT, `remote_checklist` INTEGER, `remote_checkedItems` TEXT, `remote_reminderId` TEXT, `remote_updatedAt` INTEGER, `remote_owner` TEXT, PRIMARY KEY(`owner`, `noteId`))",
+        "fields": [
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "noteId",
+            "columnName": "noteId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serverStamp",
+            "columnName": "serverStamp",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "pending",
+            "columnName": "pending",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mutationId",
+            "columnName": "mutationId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "conflictStamp",
+            "columnName": "conflictStamp",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.id",
+            "columnName": "sent_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.title",
+            "columnName": "sent_title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.content",
+            "columnName": "sent_content",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.checklist",
+            "columnName": "sent_checklist",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.checkedItems",
+            "columnName": "sent_checkedItems",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.reminderId",
+            "columnName": "sent_reminderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sent.updatedAt",
+            "columnName": "sent_updatedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sent.owner",
+            "columnName": "sent_owner",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.id",
+            "columnName": "remote_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.title",
+            "columnName": "remote_title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.content",
+            "columnName": "remote_content",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.checklist",
+            "columnName": "remote_checklist",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.checkedItems",
+            "columnName": "remote_checkedItems",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.reminderId",
+            "columnName": "remote_reminderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remote.updatedAt",
+            "columnName": "remote_updatedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "remote.owner",
+            "columnName": "remote_owner",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner",
+            "noteId"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1162fd9fb03fb7c83c4ce7a283d39d68')"
+    ]
+  }
+}

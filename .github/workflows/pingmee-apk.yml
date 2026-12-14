@@ -42,7 +42,11 @@ jobs:
 
       - name: Run active backend Edge Function tests
         run: |
-          node --test backend/supabase/functions/pingmee-gemini-live-v2/*.test.mjs             backend/supabase/functions/pingmee-family-push/*.test.mjs             backend/supabase/functions/pingmee-account-purge/*.test.mjs             backend/supabase/functions/pingmee-guest-speak/*.test.mjs backend/supabase/functions/pingmee-media-url/*.test.mjs
+          node --test backend/supabase/functions/pingmee-gemini-live-v2/*.test.mjs \
+            backend/supabase/functions/pingmee-family-push/*.test.mjs \
+            backend/supabase/functions/pingmee-account-purge/*.test.mjs \
+            backend/supabase/functions/pingmee-guest-speak/*.test.mjs \
+            backend/supabase/functions/pingmee-media-url/*.test.mjs
 
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with:
@@ -129,7 +133,7 @@ jobs:
         timeout-minutes: 16
         run: |
           set -euo pipefail
-          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chgrp "$(id-gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"

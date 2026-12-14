@@ -1,4 +1,6 @@
-# PingMee — Supabase SQL Architecture & How Each File Works
+# PingMee — historical SQL architecture
+
+Use [the active backend tracker](README.md) for the current Android project. The older filenames, run order and deployment commands below are historical only. Do not run them against the active project.
 
 Is folder mein PingMee ke **saare SQL schemas alag-alag files** mein organized hain. Neeche har file ka exact kaam aur app ke saath uska connection diya gaya hai:
 

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -118,7 +119,9 @@ fun SpeakScreen(
             job != null
         )
     val capturing = state == GeminiLiveSession.State.Buffering || listening
-    val signInBlocked = state == GeminiLiveSession.State.SignInRequired
+    val signInBlocked = state == GeminiLiveSession.State.SignInRequired ||
+        state == GeminiLiveSession.State.TrialExpired ||
+        state == GeminiLiveSession.State.GuestSignInUnavailable
     val retry = state == GeminiLiveSession.State.ManualOnly ||
         state == GeminiLiveSession.State.BufferFull ||
         state == GeminiLiveSession.State.MicUnavailable ||
@@ -219,7 +222,12 @@ fun SpeakScreen(
         requesting -> stringResource(R.string.voice_permission)
         state == GeminiLiveSession.State.BufferFull -> stringResource(R.string.voice_slow)
         state == GeminiLiveSession.State.MicUnavailable -> stringResource(R.string.voice_mic_error)
-        signInBlocked -> "Your 3-day guest voice trial has ended. Sign in to keep creating reminders by voice."
+        state == GeminiLiveSession.State.GuestSignInUnavailable ->
+            "Guest voice is unavailable right now. Sign in or type your reminder below."
+        state == GeminiLiveSession.State.TrialExpired ->
+            "Your 3-day guest voice trial has ended. Sign in to keep creating reminders by voice."
+        state == GeminiLiveSession.State.SignInRequired ->
+            "Sign in to keep creating reminders by voice."
         state == GeminiLiveSession.State.QuotaReached ->
             "You've reached today's voice limit. You can still type your reminder below."
         state == GeminiLiveSession.State.ServiceDisabled ->
@@ -255,7 +263,6 @@ fun SpeakScreen(
                 text = stringResource(R.string.nav_speak),
                 modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
-                fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
             )
             StatusBadge(
@@ -356,6 +363,7 @@ fun SpeakScreen(
                 color = colors.primaryContainer,
                 contentColor = colors.onPrimaryContainer,
                 shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
             ) {
                 Row(
                     modifier = Modifier
@@ -393,6 +401,7 @@ fun SpeakScreen(
                 onClick = onSignIn,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("speak_sign_in_button"),
             ) {
                 Text(stringResource(R.string.auth_login))
@@ -402,6 +411,7 @@ fun SpeakScreen(
         OutlinedButton(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .testTag("speak_manual_button"),
             onClick = {
                 job?.cancel()

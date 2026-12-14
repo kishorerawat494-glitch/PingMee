@@ -23,7 +23,14 @@ if (providers.gradleProperty("requireFirebase").orNull == "true" && !hasFirebase
     throw GradleException("Firebase-enabled verification requires the private PingMee google-services.json.")
 }
 if (firebaseSource != null) {
-    val config = JsonSlurper().parse(firebaseSource) as? Map<*, *>
+    if (firebaseSource.length() == 0L) {
+        throw GradleException("Firebase google-services.json at $firebaseSource is empty.")
+    }
+    val config = try {
+        JsonSlurper().parse(firebaseSource) as? Map<*, *>
+    } catch (e: Exception) {
+        throw GradleException("Invalid JSON in Firebase config at $firebaseSource: ${e.message}", e)
+    }
     val projectInfo = config?.get("project_info") as? Map<*, *>
     val clients = config?.get("client") as? List<*>
     val packageMatches = clients.orEmpty().any { client ->

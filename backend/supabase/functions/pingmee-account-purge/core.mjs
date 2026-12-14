@@ -1,3 +1,5 @@
+import { readJson } from "../pingmee-gemini-live-v2/core.mjs";
+
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const reply=(status,body)=>new Response(JSON.stringify(body), {status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 async function constantMatch(expected,input) {
@@ -10,17 +12,12 @@ export function purgeHandler({secret,prepare,remove,deleteAuth}) {
   return async req=>{
     if(req.method!=="POST")return reply(405,{error:"method_not_allowed"});
     if(!await constantMatch(secret,req.headers.get("x-pingmee-purge-secret")))return reply(403,{error:"forbidden"});
-    let input;
-    try {
-      const reader=req.body?.getReader(); if(!reader) throw Error();
-      let size=0;const decoder=new TextDecoder("utf-8",{fatal:true});let raw="";
-      while(true){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>16384){await reader.cancel();throw Error();}raw+=decoder.decode(x.value,{stream:true});}
-      input=JSON.parse(raw+decoder.decode());
-    }catch{return reply(400,{error:"invalid_request"});}
-    const {request_id,confirmation,family_transfers={}}=input??{};
-    if(!UUID.test(request_id??"") || confirmation!=="purge permanently" ||
+    const input=await readJson(req,16_384,4_000,400).catch(()=>null);
+    if(!input)return reply(400,{error:"invalid_request"});
+    const {request_id,confirmation,family_transfers={}}=input;
+    if(typeof request_id!=="string" || !UUID.test(request_id) || confirmation!=="purge permanently" ||
        !family_transfers || typeof family_transfers!=="object" || Array.isArray(family_transfers) ||
-       !Object.entries(family_transfers).every(([k,v])=>UUID.test(k)&&typeof v==="string"&&UUID.test(v)) ||
+       !Object.entries(family_transfers).every(([k,v])=>UUID.test(k)&&typeof v==="string"&&(v==="dissolve"||UUID.test(v))) ||
        Object.keys(input).some(k=>!["request_id","confirmation","family_transfers"].includes(k)))
       return reply(400,{error:"invalid_request"});
     const lease=crypto.randomUUID();
@@ -28,10 +25,11 @@ export function purgeHandler({secret,prepare,remove,deleteAuth}) {
     const ensureBudget=()=>{if(Date.now()>=deadline)throw Error();};
     try {
       let plan=await prepare(request_id,family_transfers,lease);
-      if(plan?.status==="completed")return reply(200,{status:"completed",request_id});
-      if(plan?.status==="busy")return reply(409,{status:"in_review",retry:true,request_id});
-      for(let batch=0;batch<4;batch++){
-        if(plan?.status!=="in_review" || !UUID.test(plan.actor??"") || !Array.isArray(plan.media) || plan.media.length>100)
+      for(let batch=0;batch<=4;batch++){
+        if(plan?.status==="completed")return reply(200,{status:"completed",request_id});
+        if(plan?.status==="busy")return reply(409,{status:"in_review",retry:true,request_id});
+        if(plan?.status!=="in_review" || typeof plan.actor!=="string" || !UUID.test(plan.actor) ||
+           !Array.isArray(plan.media) || plan.media.length>100)
           throw Error();
         if(!plan.media.length){
           ensureBudget(); await deleteAuth(plan.actor);
@@ -39,6 +37,7 @@ export function purgeHandler({secret,prepare,remove,deleteAuth}) {
           if(done?.status!=="completed") throw Error();
           return reply(200,{status:"completed",request_id});
         }
+        if(batch===4)break;
         const byBucket=new Map();
         for(const {bucket,path} of plan.media){
           if(typeof bucket!=="string"||typeof path!=="string"||!bucket||!path)throw Error();

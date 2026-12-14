@@ -12,6 +12,8 @@ test('requires operator authorization and explicit confirmation plus request cap
   assert.equal((await h(req({confirmation:false}))).status,400);
   assert.equal((await h(req({actor}))).status,400);
   assert.equal((await h(req({family_transfers:{wrong:actor}}))).status,400);
+  assert.equal((await h(req({request_id:[request_id]}))).status,400);
+  assert.equal((await h(req({padding:'x'.repeat(16_384)}))).status,400);
 });
 test('media first, hard Auth delete last, only DB completion proof is success',async()=>{
   const seen=[];
@@ -38,4 +40,18 @@ test('retry is fail-closed after Storage failure or missing DB proof; worker bus
   assert.equal((await noProof(req())).status,503);assert.equal(del,1);
   const busy=purgeHandler({secret,prepare:async()=>({status:'busy'}),deleteAuth:async()=>assert.fail()});
   assert.equal((await busy(req())).status,409);
+});
+
+test('finishes if the fourth media batch empties storage without starting a fifth removal',async()=>{
+  let removed=0;
+  let deleted=false;
+  const h=purgeHandler({secret,
+    prepare:async()=>deleted ? {status:'completed'} : {
+      status:'in_review',actor,media:removed===4 ? [] : [{bucket:'b',path:`p${removed}`}],
+    },
+    remove:async()=>{removed++;},
+    deleteAuth:async()=>{assert.equal(removed,4);deleted=true;},
+  });
+  assert.equal((await h(req())).status,200);
+  assert.equal(deleted,true);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { makeSetup, parseSession } from "./core.mjs";
+import { createSessionHandler, makeSetup, parseSession } from "./core.mjs";
 
 const android = {
   mode: "reminder", owner: "12345678-90ab-cdef-1234-567890abcdef",
@@ -37,27 +37,54 @@ test("Baseline V2 clients still receive the timezone and an unambiguous calendar
   assert.doesNotMatch(text, /next_occurrence/);
 });
 
-test("Authenticated Speak admission builds family tools without throwing", () => {
-  const session = parseSession(android, new Date("2026-12-14T14:15:00Z"));
+test("Verified family-enabled Speak setup builds valid array schemas without throwing", () => {
+  const session = parseSession(android, new Date("2027-01-01T08:30:00Z"), true);
   const { setup } = makeSetup({ ...session, familyEnabled: true, guest: false });
-  const tools = setup.tools[0].functionDeclarations;
-  const family = tools.find(tool => tool.name === "assign_family_reminder");
-  assert.ok(family);
+  const decls = setup.tools[0].functionDeclarations;
+  const assign = decls.find((d) => d.name === "assign_family_reminder");
+  assert.ok(assign);
   for (const field of ["additional_recipients", "notify_recipients"]) {
-    const schema = family.parameters.properties[field];
+    const schema = assign.parameters.properties[field];
     assert.equal(schema.type, "ARRAY");
     assert.equal(schema.items.type, "STRING");
     assert.equal(schema.minItems, 1);
     assert.equal(schema.maxItems, 19);
-    assert.ok(!family.parameters.required.includes(field));
+    assert.ok(!assign.parameters.required.includes(field));
   }
-  assert.ok(tools.some(tool => tool.name === "create_tasks"));
+  assert.ok(decls.some((d) => d.name === "create_tasks"));
 });
 
 test("Guest Speak keeps family tools unavailable", () => {
-  const session = parseSession(android, new Date("2026-12-14T14:15:00Z"));
+  const session = parseSession(android, new Date("2027-01-01T08:30:00Z"));
   const { setup } = makeSetup({ ...session, familyEnabled: false, guest: true });
   const tools = setup.tools[0].functionDeclarations;
-  assert.ok(tools.some(tool => tool.name === "create_tasks"));
-  assert.ok(!tools.some(tool => tool.name === "assign_family_reminder" || tool.name === "get_family_members"));
+  assert.ok(tools.some((tool) => tool.name === "create_tasks"));
+  assert.ok(!tools.some((tool) => tool.name === "assign_family_reminder" || tool.name === "get_family_members"));
+});
+
+test("Fresh anonymous guest with minor Auth clock skew gets an ephemeral token", async () => {
+  const clockNow = Date.parse("2027-01-01T08:30:00.000Z");
+  const authCreatedAt = new Date(clockNow + 500).toISOString();
+  const handler = createSessionHandler({
+    env: (k) => (k === "GEMINI_API_KEY" ? "test-key" : undefined),
+    clock: () => new Date(clockNow),
+    enabled: async () => true,
+    access: {
+      async verifyAccount(_req, { allowAnonymousSpeak, onAnonymous }) {
+        assert.equal(allowAnonymousSpeak, true);
+        onAnonymous(authCreatedAt);
+        return android.owner;
+      },
+    },
+    quota: { begin: async () => true, settle: async () => true },
+    request: async () => Response.json({ name: "auth_tokens/test-guest-token" }),
+  });
+  const res = await handler(new Request("https://example.invalid/functions/v1/pingmee-gemini-live-v2", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(android),
+  }));
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.token, "auth_tokens/test-guest-token");
 });

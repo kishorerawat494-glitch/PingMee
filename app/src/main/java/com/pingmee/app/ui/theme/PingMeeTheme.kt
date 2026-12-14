@@ -42,24 +42,24 @@ internal val PingMeeFontFamily = FontFamily(
 @Composable fun PingMeeTheme(dark: Boolean = false, content: @Composable () -> Unit){
     // Bundled Tinos (SIL OFL 1.1); Android supplies missing-script glyph fallback.
     val t=Typography()
-    val serifTypography=t.copy(
+    val appTypography=t.copy(
         displayLarge=t.displayLarge.copy(fontFamily=PingMeeFontFamily),
         displayMedium=t.displayMedium.copy(fontFamily=PingMeeFontFamily),
         displaySmall=t.displaySmall.copy(fontFamily=PingMeeFontFamily),
         headlineLarge=t.headlineLarge.copy(fontFamily=PingMeeFontFamily,fontSize=30.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.35).sp),
-        headlineMedium=t.headlineMedium.copy(fontFamily=PingMeeFontFamily),
+        headlineMedium=t.headlineMedium.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
         headlineSmall=t.headlineSmall.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
-        titleLarge=t.titleLarge.copy(fontFamily=PingMeeFontFamily),
-        titleMedium=t.titleMedium.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.SemiBold),
-        titleSmall=t.titleSmall.copy(fontFamily=PingMeeFontFamily,fontSize=16.sp,fontWeight=FontWeight.SemiBold),
-        bodyLarge=t.bodyLarge.copy(fontFamily=PingMeeFontFamily),
-        bodyMedium=t.bodyMedium.copy(fontFamily=PingMeeFontFamily),
-        bodySmall=t.bodySmall.copy(fontFamily=PingMeeFontFamily,fontSize=14.sp,lineHeight=19.sp),
-        labelLarge=t.labelLarge.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
-        labelMedium=t.labelMedium.copy(fontFamily=PingMeeFontFamily),
-        labelSmall=t.labelSmall.copy(fontFamily=PingMeeFontFamily)
+        titleLarge=t.titleLarge.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
+        titleMedium=t.titleMedium.copy(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.SemiBold),
+        titleSmall=t.titleSmall.copy(fontFamily=FontFamily.SansSerif,fontSize=15.sp,fontWeight=FontWeight.SemiBold),
+        bodyLarge=t.bodyLarge.copy(fontFamily=FontFamily.SansSerif),
+        bodyMedium=t.bodyMedium.copy(fontFamily=FontFamily.SansSerif),
+        bodySmall=t.bodySmall.copy(fontFamily=FontFamily.SansSerif,fontSize=14.sp,lineHeight=20.sp),
+        labelLarge=t.labelLarge.copy(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.SemiBold),
+        labelMedium=t.labelMedium.copy(fontFamily=FontFamily.SansSerif),
+        labelSmall=t.labelSmall.copy(fontFamily=FontFamily.SansSerif)
     )
-    MaterialTheme(colorScheme=if(dark)Dark else Light,typography=serifTypography,shapes=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(18.dp),large=RoundedCornerShape(24.dp)),content=content)
+    MaterialTheme(colorScheme=if(dark)Dark else Light,typography=appTypography,shapes=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(18.dp),large=RoundedCornerShape(24.dp)),content=content)
 }
 
 // Approved vector artwork, independent of the preview-only state model.

@@ -99,7 +99,7 @@ export function parseSession(body, now) {
 
 const str = (description, values) => ({type:"STRING",description,...(values ? {enum:values} : {})});
 const record = (properties,required) => ({type:"OBJECT",properties,required});
-const arrayOf = (items,minItems,maxItems,description) => ({type:"ARRAY",items,minItems,maxItems,description});
+const arrayOf = (items, minItems, maxItems, description) => ({type:"ARRAY",items,minItems,maxItems,description});
 const baseTask = record({
   title:str("User's task title, with names unchanged; 1–120 characters."),
   due_date:str("Local calendar date YYYY-MM-DD."),
@@ -309,7 +309,7 @@ export function createSessionHandler({
       const guestDeadline=!verified ? guestCreatedAt+3*24*60*60_000 : Infinity;
       if(!verified) {
         const checkedAt=clock().getTime();
-        if(!Number.isFinite(guestCreatedAt) || guestCreatedAt>checkedAt || checkedAt>=guestDeadline) {
+        if(!Number.isFinite(guestCreatedAt) || guestCreatedAt>checkedAt+60_000 || checkedAt>=guestDeadline) {
           fail(403,"guest_trial_expired");
         }
       }

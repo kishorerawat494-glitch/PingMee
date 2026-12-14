@@ -86,6 +86,7 @@ import com.pingmee.app.data.FamilyDirection
 import com.pingmee.app.data.FamilyGroup
 import com.pingmee.app.data.FamilyMember
 import com.pingmee.app.data.FamilyParticipantSpec
+import com.pingmee.app.data.FamilyRequestRejected
 import com.pingmee.app.data.FamilyRole
 import com.pingmee.app.data.PersonalTaskAnnouncement
 import com.pingmee.app.data.SupabaseHttpException
@@ -182,6 +183,10 @@ private fun differentZoneLabel(zone: ZoneId?, localZone: ZoneId = ZoneId.systemD
 }
 
 private fun friendlyFamilyError(context: Context, error: Exception): String = when {
+    error is FamilyRequestRejected && error.reason == "try_later" ->
+        "Too many code attempts. Please wait a few minutes and try again."
+    error is FamilyRequestRejected && error.reason == "invite_unavailable" ->
+        "That code or invitation isn't valid anymore. Please check and try again."
     error is IOException -> "No internet connection. Please check your network and try again."
     error is SupabaseHttpException && error.status in setOf(400, 404, 422) ->
         "That code or request isn't valid anymore. Please check and try again."
@@ -389,9 +394,11 @@ private fun SignedInFamily(
                 ?.let { action -> task to action }
         }
 
-    suspend fun refresh() {
+    suspend fun refresh(preferredGroupId: String? = null) {
         val latestGroups = rpc.familyGroups(session)
-        val selected = latestGroups.firstOrNull { it.id == group?.id } ?: latestGroups.firstOrNull()
+        val selected = preferredGroupId?.let { target -> latestGroups.firstOrNull { it.id == target } }
+            ?: latestGroups.firstOrNull { it.id == group?.id }
+            ?: latestGroups.firstOrNull()
         if (selected?.id != group?.id) {
             codeDialog = null
             composingNew = false
@@ -845,12 +852,13 @@ private fun SignedInFamily(
     }
 
     form?.let { input ->
+        LaunchedEffect(input) { problem = null }
         var value by rememberSaveable(input) { mutableStateOf("") }
         val creating = input == FamilyForm.CREATE
         val normalized = if (creating) value.trim() else normalizeFamilyCode(value)
         val valid = if (creating) normalized.isNotEmpty() else normalized.matches(FAMILY_CODE_PATTERN)
         AlertDialog(
-            onDismissRequest = { if (!busy) formName = null },
+            onDismissRequest = { if (!busy) { formName = null; problem = null } },
             title = { Text(stringResource(input.title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -884,20 +892,20 @@ private fun SignedInFamily(
                 TextButton(
                     onClick = {
                         launch {
-                            when (input) {
+                            val createdOrJoinedId = when (input) {
                                 FamilyForm.CREATE -> rpc.createFamilyGroup(session, normalized)
                                 FamilyForm.JOIN_CODE -> rpc.joinByFamilyCode(session, normalized)
                                 FamilyForm.JOIN_INVITE -> rpc.joinByFamilyInvite(session, normalized)
                             }
                             formName = null
-                            runCatching { refresh() }
+                            refresh(preferredGroupId = createdOrJoinedId)
                         }
                     },
                     enabled = !busy && valid,
                 ) { Text(if (creating) stringResource(R.string.fam_create_action) else stringResource(R.string.fam_join)) }
             },
             dismissButton = {
-                TextButton(onClick = { formName = null }, enabled = !busy) { Text(reminderLabel("Cancel")) }
+                TextButton(onClick = { formName = null; problem = null }, enabled = !busy) { Text(reminderLabel("Cancel")) }
             },
         )
     }

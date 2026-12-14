@@ -88,7 +88,10 @@ class LiveTokenClientTest {
         assertThrows(LiveTokenClient.SignInRequired::class.java) {
             issue { 401 to """{"error":"sign_in_required"}""" }
         }
-        assertEquals(1, bodies.size)
+        assertThrows(LiveTokenClient.TrialExpired::class.java) {
+            issue { 403 to """{"error":"guest_trial_expired"}""" }
+        }
+        assertEquals(2, bodies.size)
     }
 
     @Test fun revokedSessionCannotRetryOrUseReturnedToken() {

@@ -1,4 +1,16 @@
-# Operator-only account purge (Phase 2D; not deployed by this patch)
+# Operator-only account purge
+
+## Current native contract after migrations 009 and 012
+
+The worker source requires `pingmee_prepare_confirmed_purge`. An ordinary legacy request is insufficient. The signed-in owner first reauthenticates and calls `pingmee_confirm_account_deletion` with `p_confirmation` set to `delete permanently` and `p_family_plan` containing one choice for each owned group. A choice is the consenting successor's Auth UUID or the literal `dissolve`. With no owned groups send an empty object. The server requires a recent session, records the current members and rejects any changed roster or different plan before authorizing the purge. The client retains the private receipt until the completion check returns true.
+
+An authorized operator must independently confirm intent and verify successor consent. Send the same complete plan as `family_transfers` with the server-only request below. Never choose dissolution on the owner's behalf. A dissolution removes the shared group and its reminders while preserving other members' personal data. An interrupted job can have partially removed media. Escalate changed membership or missing consent for review. Do not expose operator credentials to a client or use the old preparation RPC directly.
+
+The SQL is recorded on the project. The worker has not been deployed or exercised. Verify the flow on an isolated synthetic account before enabling production processing.
+
+## Original operational notes for 009
+
+The confirmation and plan rules above supersede the older request and transfer-only instructions below.
 1. The owner confirms account deletion while signed in. Existing `pingmee_request_account_deletion()` validates the calling Supabase session and returns that owner's `request_id`. Pending/in-review does **not** mean deleted and must not clear local device state.
 2. Operator independently checks owner identity/intent and obtains explicit agreement from each designated successor for families with active survivors. Use the returned request ID, not an email or an arbitrary user ID. Never copy the request ID, credentials or image names to logs, shared tickets or frontend code. With no active surviving members, the family dissolves. Otherwise the operator must provide an existing active eligible member's Auth UUID; all maps are keyed by Family UUID. Clear the old cover and outstanding invite links on transfer; do not transfer the departing user's data. Membership/ownership changes during the job require manual review, not a blind retry.
 3. Staging only: verify live schema dependencies, API exposure and restrictive Storage policies, auth-user delete trigger privileges, GoTrue admin permissions, expected FK cascades, and completion RPC behavior with a synthetic account. The public-profile BIGINT `user_id` is not the Auth UUID. The migration targets the actual public production schema topology seen by read-only inspection and is not a bootstrap migration for an empty Supabase project. Set a random independent `PINGMEE_ACCOUNT_PURGE_OPERATOR_SECRET` via server secret management and never commit it. The endpoint's gateway issuer is *not* the operator authorization; keep the independent operator header and restrict invocation to authorized operators.

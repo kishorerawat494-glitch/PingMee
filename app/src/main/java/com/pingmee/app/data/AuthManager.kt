@@ -388,7 +388,8 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         val access = result.getString("access_token")
         val refresh = result.getString("refresh_token")
         require(access.length in 20..12000 && refresh.length in 8..2000)
-        val user = client.get("/auth/v1/user", access).asObject()
+        var serverNow = 0L
+        val user = client.get("/auth/v1/user", access) { serverNow = it }.asObject()
         val id = UUID.fromString(user.getString("id")).toString()
         require(expectedOwner == null || id == expectedOwner)
         require(user.optBoolean("is_anonymous", false) == anonymous)
@@ -398,7 +399,10 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
             .put("expiresAt", System.currentTimeMillis() + ttl * 1000L)
         if (anonymous) {
             val createdAt = java.time.Instant.parse(user.getString("created_at")).toEpochMilli()
-            session.put("trialEndsAt", createdAt + UserPrefs.GUEST_TRIAL_MS)
+            val serverDeadline = createdAt + UserPrefs.GUEST_TRIAL_MS
+            // Anchor server remaining window to device clock so device-vs-server date skew does not expire fresh installs.
+            val deadline = if (serverNow > 0L) System.currentTimeMillis() + (serverDeadline - serverNow) else serverDeadline
+            session.put("trialEndsAt", deadline)
         }
         return session
     }

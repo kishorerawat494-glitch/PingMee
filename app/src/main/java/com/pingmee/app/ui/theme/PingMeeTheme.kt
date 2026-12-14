@@ -23,6 +23,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontStyle
+import com.pingmee.app.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -30,25 +33,31 @@ internal val Plum = Color(0xFF392854)
 internal val Lavender = Color(0xFFF0EAF8)
 private val Light = lightColorScheme(surfaceContainer=Color(0xFFFAF8FC),surfaceContainerLow=Color(0xFFFAF8FC),surfaceContainerHighest=Color(0xFFF1EDF7),secondaryContainer=Color(0xFFF0EAF8),onSecondaryContainer=Color(0xFF51338C),tertiaryContainer=Color(0xFFFFF2DC),onTertiaryContainer=Color(0xFF925A21),primary=Color(0xFF6845A3),onPrimary=Color.White,primaryContainer=Lavender,onPrimaryContainer=Color(0xFF51338C),background=Color(0xFFF7F5FA),onBackground=Color(0xFF272137),surface=Color.White,onSurface=Color(0xFF272137),surfaceVariant=Color(0xFFF1EDF7),onSurfaceVariant=Color(0xFF625A70),outlineVariant=Color(0xFFE3DDEA),error=Color(0xFFB1425C))
 private val Dark = darkColorScheme(surfaceContainer=Color(0xFF2A2535),surfaceContainerLow=Color(0xFF242030),surfaceContainerHighest=Color(0xFF332D40),secondaryContainer=Color(0xFF3A2B55),onSecondaryContainer=Color(0xFFE2D0FF),tertiaryContainer=Color(0xFF443323),onTertiaryContainer=Color(0xFFFFD090),primary=Color(0xFFD0B9FF),onPrimary=Color(0xFF2A1B45),primaryContainer=Color(0xFF3A2B55),onPrimaryContainer=Color(0xFFE2D0FF),background=Color(0xFF181522),onBackground=Color(0xFFF4EFFF),surface=Color(0xFF242030),onSurface=Color(0xFFF4EFFF),surfaceVariant=Color(0xFF332D40),onSurfaceVariant=Color(0xFFC7BED6),outlineVariant=Color(0xFF443A52),error=Color(0xFFFFB4C5))
+internal val PingMeeFontFamily = FontFamily(
+    Font(R.font.tinos_regular, FontWeight.Normal),
+    Font(R.font.tinos_bold, FontWeight.Bold),
+    Font(R.font.tinos_italic, FontWeight.Normal, FontStyle.Italic),
+    Font(R.font.tinos_bold_italic, FontWeight.Bold, FontStyle.Italic)
+)
 @Composable fun PingMeeTheme(dark: Boolean = false, content: @Composable () -> Unit){
-    // Match the Times-style preview with Android's system serif. Exact Times New Roman requires a licensed app font asset.
+    // Bundled Tinos (SIL OFL 1.1); Android supplies missing-script glyph fallback.
     val t=Typography()
     val serifTypography=t.copy(
-        displayLarge=t.displayLarge.copy(fontFamily=FontFamily.Serif),
-        displayMedium=t.displayMedium.copy(fontFamily=FontFamily.Serif),
-        displaySmall=t.displaySmall.copy(fontFamily=FontFamily.Serif),
-        headlineLarge=t.headlineLarge.copy(fontFamily=FontFamily.Serif,fontSize=30.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.35).sp),
-        headlineMedium=t.headlineMedium.copy(fontFamily=FontFamily.Serif),
-        headlineSmall=t.headlineSmall.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold),
-        titleLarge=t.titleLarge.copy(fontFamily=FontFamily.Serif),
-        titleMedium=t.titleMedium.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold),
-        titleSmall=t.titleSmall.copy(fontFamily=FontFamily.Serif,fontSize=16.sp,fontWeight=FontWeight.SemiBold),
-        bodyLarge=t.bodyLarge.copy(fontFamily=FontFamily.Serif),
-        bodyMedium=t.bodyMedium.copy(fontFamily=FontFamily.Serif),
-        bodySmall=t.bodySmall.copy(fontFamily=FontFamily.Serif,fontSize=14.sp,lineHeight=19.sp),
-        labelLarge=t.labelLarge.copy(fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold),
-        labelMedium=t.labelMedium.copy(fontFamily=FontFamily.Serif),
-        labelSmall=t.labelSmall.copy(fontFamily=FontFamily.Serif)
+        displayLarge=t.displayLarge.copy(fontFamily=PingMeeFontFamily),
+        displayMedium=t.displayMedium.copy(fontFamily=PingMeeFontFamily),
+        displaySmall=t.displaySmall.copy(fontFamily=PingMeeFontFamily),
+        headlineLarge=t.headlineLarge.copy(fontFamily=PingMeeFontFamily,fontSize=30.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.35).sp),
+        headlineMedium=t.headlineMedium.copy(fontFamily=PingMeeFontFamily),
+        headlineSmall=t.headlineSmall.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
+        titleLarge=t.titleLarge.copy(fontFamily=PingMeeFontFamily),
+        titleMedium=t.titleMedium.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.SemiBold),
+        titleSmall=t.titleSmall.copy(fontFamily=PingMeeFontFamily,fontSize=16.sp,fontWeight=FontWeight.SemiBold),
+        bodyLarge=t.bodyLarge.copy(fontFamily=PingMeeFontFamily),
+        bodyMedium=t.bodyMedium.copy(fontFamily=PingMeeFontFamily),
+        bodySmall=t.bodySmall.copy(fontFamily=PingMeeFontFamily,fontSize=14.sp,lineHeight=19.sp),
+        labelLarge=t.labelLarge.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
+        labelMedium=t.labelMedium.copy(fontFamily=PingMeeFontFamily),
+        labelSmall=t.labelSmall.copy(fontFamily=PingMeeFontFamily)
     )
     MaterialTheme(colorScheme=if(dark)Dark else Light,typography=serifTypography,shapes=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(18.dp),large=RoundedCornerShape(24.dp)),content=content)
 }

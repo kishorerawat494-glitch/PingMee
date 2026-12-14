@@ -52,30 +52,36 @@ class LiveTokenClientTest {
         assertEquals("+05:30", OffsetDateTime.parse(body.getString("current_datetime")).offset.id)
     }
 
-    @Test fun olderV2RetainsAuthenticatedReminderContext() {
-        issue { if (bodies.size == 1) 400 to unsupported else 200 to success }
-        assertEquals(2, bodies.size)
-        val retry = bodies.last()
-        assertFalse(retry.has("calendar_version") || retry.has("clock_format"))
-        for (key in listOf("mode", "owner", "timezone", "locale", "protocol", "thinking_level", "announcement_version")) {
-            assertEquals(bodies.first().getString(key), retry.getString(key))
+    @Test fun unsupportedContextFailsClosedWithoutDowngradingAuthenticatedV2() {
+        val error = assertThrows(LiveTokenClient.AdmissionException::class.java) {
+            issue { 400 to unsupported }
         }
-        assertEquals(owner, retry.getString("owner"))
-        assertEquals(zone.id, retry.getString("timezone"))
-        assertEquals("structured-v2", retry.getString("protocol"))
-        assertEquals("native-v1", retry.getString("announcement_version"))
-        OffsetDateTime.parse(retry.getString("current_datetime"))
+        assertEquals(400, error.statusCode)
+        assertEquals("unknown_field", error.errorCode)
+        val body = bodies.single()
+        assertEquals(owner, body.getString("owner"))
+        assertEquals(zone.id, body.getString("timezone"))
+        assertEquals("structured-v2", body.getString("protocol"))
+        assertEquals("native-v1", body.getString("announcement_version"))
+        assertEquals("relative-v1", body.getString("calendar_version"))
+        assertEquals("12h", body.getString("clock_format"))
+        OffsetDateTime.parse(body.getString("current_datetime"))
     }
 
-    @Test fun retryIsBoundedAndOnlyForExplicitFieldRejection() {
-        assertThrows(IOException::class.java) { issue { 400 to unsupported } }
-        assertEquals(2, bodies.size)
-        for (response in listOf(401 to unsupported, 403 to unsupported, 503 to unsupported,
-            400 to """{"error":"invalid_owner"}""", 400 to "bad", 200 to success.replace("4-live", "other"))) {
+    @Test fun admissionFailuresNeverRetryOrDowngrade() {
+        for (response in listOf(400 to unsupported, 401 to unsupported, 403 to unsupported,
+            503 to unsupported, 400 to """{"error":"invalid_owner"}""", 400 to "bad",
+            200 to success.replace("models/gemini-4-live", "models/gemini-other"),
+            200 to success.replace("gemini-4-live", "untrusted-model"))) {
             bodies.clear()
             assertThrows(IOException::class.java) { issue { response } }
             assertEquals(1, bodies.size)
         }
+    }
+
+    @Test fun validMatchingGeminiModelIsAccepted() {
+        assertEquals("auth_tokens/test", issue { 200 to success.replace("gemini-4-live", "gemini-other") }.value)
+        assertEquals(1, bodies.size)
     }
 
     @Test fun accountRequiredIsNotRetriedAsAClockFormatError() {

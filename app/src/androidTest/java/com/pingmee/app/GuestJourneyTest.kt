@@ -18,6 +18,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import com.pingmee.app.data.UserPrefs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -38,13 +44,28 @@ class GuestJourneyTest {
         return rule.onNodeWithTag(tag)
     }
 
+    private fun preferences(): UserPrefs.Settings =
+        runBlocking { (rule.activity.application as PingMeeApp).prefs.settings.first() }
+
     @Test fun guestPlanningAndSpeakFallback() {
         find(R.string.tour_continue).performClick()
         find(R.string.tour_skip).performClick()
         if (BuildConfig.PINGMEE_SUPABASE_URL.isNotEmpty()) {
-            find(R.string.auth_trial).performScrollTo().performClick()
+            findTag("auth_continue_guest").performScrollTo().assertIsDisplayed()
+            assertNull(preferences().guestTrialEndsAt)
+            // Returning to an interrupted welcome must still offer Guest without spending trial time.
+            rule.activityRule.scenario.recreate()
+            findTag("auth_continue_guest").performScrollTo().assertIsEnabled().performClick()
         }
-        find(R.string.pm_at_a_glance).assertIsDisplayed()
+        // Assert Home, not a heading removed by the redesign.
+        findTag("home_inbox_button").assertIsDisplayed()
+        rule.waitUntil(15_000) { preferences().guestTrialEndsAt != null }
+        val deadline = requireNotNull(preferences().guestTrialEndsAt)
+        assertTrue(deadline > System.currentTimeMillis())
+        assertNull(preferences().activeAuthId)
+        rule.activityRule.scenario.recreate()
+        findTag("home_inbox_button").assertIsDisplayed()
+        assertEquals(deadline, preferences().guestTrialEndsAt)
         findTag("nav_tab_tasks").performClick()
         find(R.string.pm_search_reminders).assertIsDisplayed()
         findTag("nav_tab_planner").performClick()

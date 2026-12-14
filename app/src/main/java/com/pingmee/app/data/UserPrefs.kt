@@ -75,9 +75,6 @@ class UserPrefs(context: Context) {
         store.edit {
             it[languageTag] = tag
             it[setupComplete] = true
-            if (it[activeAuthId] == null && it[guestTrialEndsAt] == null) {
-                it[guestTrialEndsAt] = System.currentTimeMillis() + GUEST_TRIAL_MS
-            }
         }
     }
 

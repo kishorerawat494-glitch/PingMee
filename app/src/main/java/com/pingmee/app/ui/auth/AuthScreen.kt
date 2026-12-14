@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -281,7 +282,11 @@ fun AuthScreen(
                 OutlinedButton({ goTo(AuthStep.CreateAccount) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !disabled) {
                     Text(stringResource(R.string.auth_signup))
                 }
-                TextButton(onContinueAsGuest, Modifier.fillMaxWidth(), enabled = !disabled) { Text(stringResource(R.string.auth_trial)) }
+                TextButton(
+                    onContinueAsGuest,
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("auth_continue_guest"),
+                    enabled = !disabled,
+                ) { Text(stringResource(R.string.auth_trial)) }
                 Text(
                     stringResource(R.string.auth_trial_duration),
                     Modifier.fillMaxWidth(),
@@ -500,7 +505,11 @@ fun AuthScreen(
                 AuthStep.SetPassword -> Unit
             }
             if (onContinueAsGuest != null && (step == AuthStep.SignIn || step == AuthStep.CreateAccount)) {
-                OutlinedButton(onContinueAsGuest, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !disabled) {
+                OutlinedButton(
+                    onContinueAsGuest,
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("auth_continue_guest"),
+                    enabled = !disabled,
+                ) {
                     Text(stringResource(R.string.auth_guest))
                 }
             }

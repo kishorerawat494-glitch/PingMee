@@ -157,14 +157,14 @@ class MainActivity : ComponentActivity() {
                         val owner = preferences.activeAuthId ?: GUEST_OWNER
                         val backend = app.backend
                         val guest = owner == GUEST_OWNER
-                        var welcome by rememberSaveable { mutableStateOf(false) }
-                        LaunchedEffect(requestedPage) { if (requestedPage != Page.ACCOUNT) welcome = false }
                         val trialEndsAt = preferences.guestTrialEndsAt
+                        // Persist the Guest choice with its deadline, not in the onboarding page state.
+                        val needsGuestChoice = guest && preferences.setupComplete && trialEndsAt == null && backend != null
                         var now by remember(trialEndsAt) { mutableLongStateOf(System.currentTimeMillis()) }
-                        LaunchedEffect(guest, preferences.setupComplete, trialEndsAt) {
+                        LaunchedEffect(guest, preferences.setupComplete, trialEndsAt, backend) {
                             if (!guest || !preferences.setupComplete) return@LaunchedEffect
                             if (trialEndsAt == null) {
-                                app.prefs.startGuestTrialIfNeeded()
+                                if (backend == null) app.prefs.startGuestTrialIfNeeded()
                                 return@LaunchedEffect
                             }
                             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -176,9 +176,11 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         val guestExpired = guest && trialEndsAt != null && now >= trialEndsAt
-                        val destination = if (guestExpired && requestedPage != Page.RECOVERY && requestedPage != Page.IMPORT) {
-                            Page.ACCOUNT
-                        } else requestedPage
+                        val destination = when {
+                            requestedPage == Page.RECOVERY || requestedPage == Page.IMPORT -> requestedPage
+                            guestExpired || needsGuestChoice -> Page.ACCOUNT
+                            else -> requestedPage
+                        }
                         val currentIdentity: suspend () -> LiveTokenClient.Identity? = {
                             backend?.auth?.let { auth ->
                                 if (guest) trialEndsAt?.let { auth.guestSpeakIdentity(it) }
@@ -200,7 +202,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        BackHandler(!guestExpired && destination != Page.REMINDERS) {
+                        BackHandler(!guestExpired && !needsGuestChoice && destination != Page.REMINDERS) {
                             if (!working) page.value = Page.REMINDERS
                         }
                         if (destination == Page.REMINDERS && !preferences.setupComplete && target == null) {
@@ -219,10 +221,6 @@ class MainActivity : ComponentActivity() {
                                     onContinue = {
                                         accountAction(localized.getString(R.string.error_save_setup)) {
                                             app.prefs.completeSetup(language, OnboardingLanguageTags)
-                                            if (backend != null && guest) {
-                                                welcome = true
-                                                page.value = Page.ACCOUNT
-                                            }
                                         }
                                     },
                                     modifier = Modifier.padding(padding),
@@ -308,14 +306,22 @@ class MainActivity : ComponentActivity() {
                                             AuthScreen(
                                                 backend.auth,
                                                 onSignedIn = ::prepareAccount,
-                                                onBack = { if (guestExpired) finish() else page.value = Page.SETTINGS },
+                                                onBack = {
+                                                    if (guestExpired || needsGuestChoice) finish()
+                                                    else page.value = Page.SETTINGS
+                                                },
                                                 onGoogleSignIn = ::startGoogleSignIn,
                                                 onPasswordReset = {
                                                     page.value = Page.ACCOUNT
                                                     status.value = localized.getString(R.string.password_updated_sign_in)
                                                 },
-                                                showWelcome = welcome && !guestExpired && destination == Page.ACCOUNT,
-                                                onContinueAsGuest = if (guestExpired || !guest) null else ({ page.value = Page.REMINDERS }),
+                                                showWelcome = needsGuestChoice && destination == Page.ACCOUNT,
+                                                onContinueAsGuest = if (guestExpired || !guest || destination == Page.RECOVERY) null else ({
+                                                    accountAction(localized.getString(R.string.error_save_setup)) {
+                                                        app.prefs.startGuestTrialIfNeeded()
+                                                        page.value = Page.REMINDERS
+                                                    }
+                                                }),
                                                 resetPassword = destination == Page.RECOVERY,
                                                 externalBusy = working,
                                             )

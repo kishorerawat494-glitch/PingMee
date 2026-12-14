@@ -59,4 +59,7 @@
     <string name="util_unlink">Nessun collegamento</string>
     <string name="util_failed">Salvataggio non riuscito. Riapri la nota.</string>
     <string name="util_limit">Fino a 100 voci</string>
+    <string name="util_cached">Salvato offline</string>
+    <string name="util_rate_stale">Il tasso del %1$s potrebbe non essere aggiornato. Aggiorna online quando sei connesso.</string>
+    <string name="util_overflow_error">Numero troppo grande per essere convertito.</string>
 </resources>

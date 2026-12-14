@@ -23,26 +23,49 @@ internal val converterUnits = linkedMapOf(
 internal fun convertUnit(amount: Double, category: String, from: String, to: String): Double {
     val units = converterUnits[category] ?: return Double.NaN
     if (!amount.isFinite() || from !in units || to !in units) return Double.NaN
+    val normalized = if (amount == 0.0) 0.0 else amount
     if (category != "Temperature") {
-        return if (amount < 0) Double.NaN else amount * (units.getValue(from) / units.getValue(to))
+        if (normalized < 0.0) return Double.NaN
+        if (from == to) return normalized
+        val converted = normalized * (units.getValue(from) / units.getValue(to))
+        return if (converted.isFinite()) (if (converted == 0.0) 0.0 else converted) else Double.NaN
     }
     val kelvin = when (from) {
-        "°F" -> (amount - 32) * 5 / 9 + 273.15
-        "°C" -> amount + 273.15
-        else -> amount
+        "°F" -> (normalized - 32.0) * 5.0 / 9.0 + 273.15
+        "°C" -> normalized + 273.15
+        else -> normalized
     }
-    if (kelvin < -1e-9) return Double.NaN
-    val celsius = kelvin.coerceAtLeast(0.0) - 273.15
-    return when (to) {
-        "°F" -> celsius * 9 / 5 + 32
+    // Only °F -> K conversion near -459.67 °F can produce tiny IEEE-754 negative noise.
+    val tolerance = if (from == "°F") -1e-9 else 0.0
+    if (!kelvin.isFinite() || kelvin < tolerance) return Double.NaN
+    if (from == to) return normalized
+    val clampedKelvin = if (kelvin <= 0.0) 0.0 else kelvin
+    val celsius = clampedKelvin - 273.15
+    val converted = when (to) {
+        "°F" -> celsius * 9.0 / 5.0 + 32.0
         "°C" -> celsius
-        else -> kelvin.coerceAtLeast(0.0)
+        else -> clampedKelvin
     }
+    return if (converted.isFinite()) (if (converted == 0.0) 0.0 else converted) else Double.NaN
+}
+
+private val DECIMAL_INPUT_REGEX = Regex("[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?")
+
+internal fun isDecimalSyntax(raw: String): Boolean = DECIMAL_INPUT_REGEX.matches(raw.trim())
+
+internal fun parseDecimalInput(raw: String): Double? {
+    val trimmed = raw.trim()
+    if (!DECIMAL_INPUT_REGEX.matches(trimmed)) return null
+    val parsed = trimmed.toDoubleOrNull() ?: return null
+    if (!parsed.isFinite()) return null
+    return if (parsed == 0.0) 0.0 else parsed
 }
 
 internal fun displayNumber(value: Double): String {
     if (!value.isFinite()) return "Error"
+    if (value == 0.0) return "0"
     val rounded = BigDecimal.valueOf(value).round(MathContext(12)).stripTrailingZeros()
+    if (rounded.compareTo(BigDecimal.ZERO) == 0) return "0"
     return if (abs(value) in 0.000001..999999999999.0) rounded.toPlainString() else rounded.toString()
 }
 

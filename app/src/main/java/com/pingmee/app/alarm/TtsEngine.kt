@@ -21,6 +21,7 @@ import com.pingmee.app.R
 import com.pingmee.app.data.FamilyAlarm
 import com.pingmee.app.data.GUEST_OWNER
 import com.pingmee.app.data.Reminder
+import com.pingmee.app.ui.localizedFamilyRelation
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -232,7 +233,7 @@ class TtsEngine : Service() {
             val strings = context.alarmLanguage(spokenLanguage)
             val sender = reminder.senderName?.trim()?.takeIf { it.isNotBlank() }
             // Relation describes the sender as seen by this recipient, never the inverse.
-            val relation = reminder.senderRelation?.replace('_', ' ')?.trim()?.takeIf { it.isNotBlank() }
+            val relation = localizedFamilyRelation(strings, reminder.senderRelation)
             val text = when {
                 sender == null -> strings.getString(R.string.family_speech, sentence)
                 relation == null -> strings.getString(R.string.family_speech_sender, sender, sentence)

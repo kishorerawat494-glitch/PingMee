@@ -1,5 +1,6 @@
 package com.pingmee.app.ui.tasks
 
+import com.pingmee.app.R
 import com.pingmee.app.ui.reminderLabel
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -10,10 +11,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -28,6 +31,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.ui.auth.ReminderLanguagePicker
@@ -84,25 +94,41 @@ fun ReminderEditor(
         }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val editable = !saving && !stale
+                val dateText = due.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(context.resources.configuration.locales[0]))
+                val timeText = due.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", context.resources.configuration.locales[0]))
+                val chooseDateLabel = stringResource(R.string.fam_date)
+                val chooseTimeLabel = stringResource(R.string.fam_time)
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                 OutlinedTextField(
                     value = title, onValueChange = { input ->
                         if (input.length <= 120 && input.none { Character.isISOControl(it) }) title = input
                     },
+                    enabled = editable,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                     singleLine = true, label = { Text(reminderLabel("Title")) }, modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedButton(onClick = {
-                    DatePickerDialog(context, { _, year, month, day ->
-                        dueValue = java.time.LocalDate.of(year, month + 1, day).atTime(due.toLocalTime()).toString()
-                    }, due.year, due.monthValue - 1, due.dayOfMonth).show()
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Text(due.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(context.resources.configuration.locales[0])))
+                OutlinedButton(
+                    onClick = {
+                        DatePickerDialog(context, { _, year, month, day ->
+                            dueValue = java.time.LocalDate.of(year, month + 1, day).atTime(due.toLocalTime()).toString()
+                        }, due.year, due.monthValue - 1, due.dayOfMonth).show()
+                    },
+                    enabled = editable,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$chooseDateLabel · $dateText" },
+                ) {
+                    Text(dateText)
                 }
-                OutlinedButton(onClick = {
-                    TimePickerDialog(context, { _, hour, minute ->
-                        dueValue = due.toLocalDate().atTime(hour, minute).toString()
-                    }, due.hour, due.minute, DateFormat.is24HourFormat(context)).show()
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Text(due.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", context.resources.configuration.locales[0])))
+                OutlinedButton(
+                    onClick = {
+                        TimePickerDialog(context, { _, hour, minute ->
+                            dueValue = due.toLocalDate().atTime(hour, minute).toString()
+                        }, due.hour, due.minute, DateFormat.is24HourFormat(context)).show()
+                    },
+                    enabled = editable,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$chooseTimeLabel · $timeText" },
+                ) {
+                    Text(timeText)
                 }
                 val offsets = zone.rules.getValidOffsets(due)
                 val offset = if (existing != null && due == initial) {
@@ -113,16 +139,18 @@ fun ReminderEditor(
                     style = MaterialTheme.typography.labelMedium,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Choice("Category", category, listOf("Personal", "Work", "Event", "Birthday", "Anniversary")) {
+                    Choice("Category", category, listOf("Personal", "Work", "Event", "Birthday", "Anniversary"), editable) {
                         category = it
                         if (it == "Birthday" || it == "Anniversary") repeat = "Yearly"
                         else if (existing == null) repeat = "Once"
                     }
-                    Choice("Priority", priority, listOf("Low", "Normal", "High", "Urgent", "Important")) { priority = it }
+                    Choice("Priority", priority, listOf("Low", "Normal", "High", "Urgent", "Important"), editable) { priority = it }
                 }
-                Choice("Repeat", repeat, listOf("Once", "Daily", "Weekly", "Monthly", "Yearly")) { repeat = it }
+                Choice("Repeat", repeat, listOf("Once", "Daily", "Weekly", "Monthly", "Yearly"), editable) { repeat = it }
                 OutlinedTextField(
                     value = notes, onValueChange = { notes = it.take(1000) },
+                    enabled = editable,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     label = { Text(reminderLabel("Notes (optional)")) }, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -131,13 +159,21 @@ fun ReminderEditor(
                             announcement = input
                         }
                     },
+                    enabled = editable,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     label = { Text(reminderLabel("Spoken announcement (optional)")) },
-                    supportingText = { Text("Uses the title when blank · ${announcement.codePointCount(0, announcement.length)}/240") },
+                    supportingText = { Text(stringResource(R.string.announcement_uses_title_when_blank, announcement.codePointCount(0, announcement.length))) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                ReminderLanguagePicker(spokenLanguage, { spokenLanguage = it })
-                if (stale) Text("This reminder changed. Reopen it before saving.", color = MaterialTheme.colorScheme.error)
-                formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                ReminderLanguagePicker(spokenLanguage, { spokenLanguage = it }, enabled = editable)
+                if (stale) Text(
+                    stringResource(R.string.reminder_changed_reopen_save),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error,
+                )
+                formError?.let {
+                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = {
@@ -148,8 +184,8 @@ fun ReminderEditor(
                     due.toInstant(it).toEpochMilli()
                 }
                 if (at == null || at <= System.currentTimeMillis()) {
-                    formError = if (at == null) "This time is skipped by a clock change. Choose another time."
-                    else "Choose a future date and time."
+                    formError = if (at == null) context.getString(R.string.error_time_skipped_dst)
+                    else context.getString(R.string.error_choose_future_time)
                     return@TextButton
                 }
                 val reminder = Reminder(
@@ -175,7 +211,7 @@ fun ReminderEditor(
                     } catch (failure: CancellationException) {
                         throw failure
                     } catch (_: Exception) {
-                        formError = "Couldn’t save the reminder. Try again."
+                        formError = context.getString(R.string.error_save_reminder)
                     } finally {
                         saving = false
                     }
@@ -187,10 +223,10 @@ fun ReminderEditor(
 }
 
 @Composable
-private fun Choice(label: String, selected: String, values: List<String>, onSelect: (String) -> Unit) {
+private fun Choice(label: String, selected: String, values: List<String>, enabled: Boolean = true, onSelect: (String) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box {
-        OutlinedButton(onClick = { expanded = true }) { Text("${reminderLabel(label)} · ${reminderLabel(selected)}") }
+        OutlinedButton(onClick = { expanded = true }, enabled = enabled) { Text("${reminderLabel(label)} · ${reminderLabel(selected)}") }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             values.forEach { value ->
                 DropdownMenuItem(text = { Text(reminderLabel(value)) }, onClick = {

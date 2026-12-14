@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Card
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilterChip
@@ -36,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.data.Reminder
@@ -62,7 +67,7 @@ fun SettingsScreen(
     onAppearanceChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var confirmingSignOut by remember(settings.activeAuthId) { mutableStateOf(false) }
+    var confirmingSignOut by rememberSaveable(settings.activeAuthId) { mutableStateOf(false) }
     if (confirmingSignOut) {
         AlertDialog(
             onDismissRequest = { confirmingSignOut = false },
@@ -79,7 +84,7 @@ fun SettingsScreen(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Text(stringResource(R.string.open_settings), style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
+            Text(stringResource(R.string.open_settings), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
             if (accountAvailable) {
                 if (settings.activeAuthId == null) {
                     AccountSummary(stringResource(R.string.account_ui_guest), stringResource(R.string.account_ui_guest_hint))
@@ -97,14 +102,14 @@ fun SettingsScreen(
                     PersonalBackup(settings.activeAuthId, repository, onSync, onResolve)
                 }
             }
-            Text(stringResource(R.string.pm_appearance), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.pm_appearance), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !settings.darkMode, onClick = { onAppearanceChanged(false) },
                     label = { Text(stringResource(R.string.pm_appearance_light)) }, modifier = Modifier.weight(1f))
                 FilterChip(selected = settings.darkMode, onClick = { onAppearanceChanged(true) },
                     label = { Text(stringResource(R.string.pm_appearance_dark)) }, modifier = Modifier.weight(1f))
             }
-            Text(stringResource(R.string.reminder_alerts), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.reminder_alerts), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             SettingToggle(stringResource(R.string.account_ui_read), settings.spokenAlertsEnabled) {
                 onAlertsChanged(it, settings.privateOnLockScreen)
             }
@@ -113,7 +118,7 @@ fun SettingsScreen(
             }
             TextButton(onClick = onNotifications) { Text(stringResource(R.string.tour_notifications)) }
             AlarmHealthCard(onExactAlarms, onFullScreen, onBatterySettings)
-            Text(stringResource(R.string.account_ui_voice), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.account_ui_voice), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             SettingToggle(stringResource(R.string.account_ui_enable), settings.speakEnabled, onSpeakChanged)
             ReminderLanguagePicker(settings.languageTag, onLanguageChanged)
             if (accountAvailable && settings.activeAuthId != null) {
@@ -136,7 +141,7 @@ private fun PersonalBackup(
     val rows = changes ?: return
     val conflicts = rows.filter { it.conflictRevision != null }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.account_ui_backup), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.account_ui_backup), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         Text(when {
             rows.isEmpty() -> stringResource(R.string.account_ui_synced)
             else -> stringResource(R.string.account_ui_changes, rows.size)
@@ -197,43 +202,55 @@ fun GuestImportScreen(
     modifier: Modifier = Modifier,
 ) {
     var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(stringResource(R.string.account_ui_import), style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(R.string.account_ui_import_hint))
-        val noteType = stringResource(R.string.account_ui_note)
-        val todoType = stringResource(R.string.account_ui_todo)
-        val items = reminders.map { it.id to it.title } + notes.map {
-            "note:${it.id}" to (if (it.checklist) todoType else noteType) + " · " + it.title.ifBlank { it.content.lineSequence().first().take(80) }
-        }
-        items.forEach { (id, label) ->
-            val checked = id in selected
-            val toggle: (Boolean) -> Unit = { add ->
-                selected = if (add) ArrayList(selected + id) else ArrayList(selected - id)
+    Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(stringResource(R.string.account_ui_import), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.account_ui_import_hint))
+            val noteType = stringResource(R.string.account_ui_note)
+            val todoType = stringResource(R.string.account_ui_todo)
+            val items = reminders.map { it.id to it.title } + notes.map {
+                "note:${it.id}" to (if (it.checklist) todoType else noteType) + " · " + it.title.ifBlank { it.content.lineSequence().first().take(80) }
             }
-            Row(
-                Modifier.fillMaxWidth().toggleable(checked, !busy, Role.Checkbox, toggle),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Checkbox(checked, onCheckedChange = null)
-                Text(label)
+            if (items.isEmpty()) {
+                Text(stringResource(R.string.pm_no_reminders_here_yet), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            items.forEach { (id, label) ->
+                val checked = id in selected
+                val toggle: (Boolean) -> Unit = { add ->
+                    selected = if (add) ArrayList(selected + id) else ArrayList(selected - id)
+                }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, !busy, Role.Checkbox, toggle),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Checkbox(checked, onCheckedChange = null)
+                    Text(label)
+                }
+            }
+            Button(
+                onClick = {
+                    onContinue(
+                        reminders.filter { it.id in selected }.map { it.id }.toSet(),
+                        notes.filter { "note:${it.id}" in selected }.map { it.id }.toSet(),
+                    )
+                },
+                enabled = !busy && selected.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.account_ui_import_selected)) }
+            TextButton(onClick = onSkip, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.account_ui_skip)) }
         }
-        Button(onClick = { onContinue(reminders.filter { it.id in selected }.map { it.id }.toSet(),
-            notes.filter { "note:${it.id}" in selected }.map { it.id }.toSet()) }, enabled = !busy && selected.isNotEmpty()) {
-            Text(stringResource(R.string.account_ui_import_selected))
-        }
-        TextButton(onClick = onSkip, enabled = !busy) { Text(stringResource(R.string.account_ui_skip)) }
     }
 }
 
 @Composable
 private fun SettingToggle(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChecked),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChecked),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -7,6 +7,7 @@ import com.pingmee.app.alarm.AlarmScheduleReceipt
 import com.pingmee.app.alarm.AlarmScheduler
 import com.pingmee.app.alarm.NotificationHelper
 import com.pingmee.app.alarm.TtsEngine
+import com.pingmee.app.speak.SpeakReminderStore
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -22,13 +23,13 @@ class ReminderRepository(
     private val database: PingMeeDatabase,
     private val prefs: UserPrefs,
     private val scheduler: AlarmScheduler,
-) {
+) : SpeakReminderStore {
     private val lock = Mutex()
     private val dao = database.reminders()
     private val notes = database.quickNotes()
     private val eventNotices = context.getSharedPreferences("event_day_notices", Context.MODE_PRIVATE)
-    val activeOwner = prefs.settings.map { it.activeAuthId ?: GUEST_OWNER }.distinctUntilChanged()
-    fun reminders(owner: String) = dao.observeAll(owner)
+    override val activeOwner = prefs.settings.map { it.activeAuthId ?: GUEST_OWNER }.distinctUntilChanged()
+    override fun reminders(owner: String) = dao.observeAll(owner)
     fun pendingSync(owner: String) = dao.pendingSync(owner)
 
     private suspend fun persist(item: Reminder, insert: Boolean = false, delete: Boolean = false,
@@ -56,7 +57,7 @@ class ReminderRepository(
         current(id)?.let { it.revision == revision && it.notified && !it.done } == true
     }
 
-    suspend fun create(reminder: Reminder, linkedNote: QuickNote? = null): AlarmScheduleReceipt = lock.withLock {
+    override suspend fun create(reminder: Reminder, linkedNote: QuickNote?): AlarmScheduleReceipt = lock.withLock {
         UUID.fromString(reminder.id)
         require(reminder.owner == activeOwner.first())
         val current = dao.find(reminder.id)
@@ -74,7 +75,7 @@ class ReminderRepository(
         schedule(reminder)
     }
 
-    suspend fun edit(updated: Reminder): AlarmScheduleReceipt? = lock.withLock {
+    override suspend fun edit(updated: Reminder): AlarmScheduleReceipt? = lock.withLock {
         val current = current(updated.id)?.takeIf { !it.done && it.revision == updated.revision && it.owner == updated.owner }
             ?: return@withLock null
         require(updated.title.isNotBlank() && updated.title.length <= 120)
@@ -151,7 +152,7 @@ class ReminderRepository(
         }
     }
 
-    suspend fun finish(id: String, revision: Long, snooze: Boolean) = lock.withLock {
+    override suspend fun finish(id: String, revision: Long, snooze: Boolean) = lock.withLock {
         val reminder = current(id)?.takeIf { !it.done && it.revision == revision } ?: return@withLock false
         val now = System.currentTimeMillis()
         val nextAt = when {
@@ -171,7 +172,7 @@ class ReminderRepository(
         true
     }
 
-    suspend fun cancel(id: String, revision: Long): Boolean = lock.withLock {
+    override suspend fun cancel(id: String, revision: Long): Boolean = lock.withLock {
         val reminder = current(id)?.takeIf { it.revision == revision } ?: return@withLock false
         persist(reminder, delete = true)
         clear(reminder)
@@ -370,11 +371,12 @@ class ReminderRepository(
         val now = System.currentTimeMillis()
         dao.occasions(owner).forEach(::scheduleEventNotice)
         val missedRecurring = dao.notifiedRecurring(owner).count { rearmNotified(it, now) }
+        dao.notifiedActive(owner).forEach { scheduleRepeat(it) }
         val (missed, future) = dao.pending(owner).partition { it.dueAt <= now }
         future.forEach { schedule(it) }
         val count = missed.size + missedRecurring + additionalMissed
         if (count == 0) return false
-        val shown = NotificationHelper.showMissed(context, count)
+        val shown = NotificationHelper.showMissed(context, count, prefs.settings.first().languageTag)
         missed.forEach { reminder ->
             val nextDue = reminder.nextAfter(now)
             clear(reminder)

@@ -33,7 +33,31 @@ class GuestJourneyTest {
         find(R.string.pm_cancel).performClick()
         find(R.string.nav_home).performClick()
         find(R.string.pm_notes).performClick()
-        find(R.string.pm_add_note).assertIsDisplayed()
+        find(R.string.util_search).assertIsDisplayed()
+        find(R.string.pm_add_note).assertIsDisplayed().assertIsEnabled().performClick()
+        val noteFields = rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        noteFields[0].performTextInput("Guest Note")
+        noteFields[1].performTextInput("Initial note body")
+        find(R.string.pm_save).assertIsEnabled().performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithText("Guest Note").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Guest Note").assertIsDisplayed()
+        rule.onNodeWithText("Initial note body").assertIsDisplayed()
+        find(R.string.pm_edit).performClick()
+        rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))[1].performTextReplacement("Updated note body")
+        find(R.string.pm_save).performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithText("Updated note body").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Updated note body").assertIsDisplayed()
+        find(R.string.pm_edit).performClick()
+        find(R.string.pm_delete).performClick()
+        find(R.string.pm_delete).performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithText("Guest Note").fetchSemanticsNodes().isEmpty()
+        }
+        rule.onNodeWithText("Guest Note").assertDoesNotExist()
         find(R.string.nav_home).performClick()
         find(R.string.pm_utilities).performClick()
         find(R.string.util_tools).performClick()

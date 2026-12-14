@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -89,13 +90,13 @@ fun AuthScreen(
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     var country by rememberSaveable { mutableStateOf(java.util.Locale.getDefault().country.take(2)) }
-    var phone by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
     var waiting by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<Int?>(null) }
-    var hasError by remember { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf<Int?>(null) }
+    var hasError by rememberSaveable { mutableStateOf(false) }
     val disabled = waiting || externalBusy
 
     fun goTo(next: AuthStep) {
@@ -232,6 +233,7 @@ fun AuthScreen(
                     Text(stringResource(R.string.app_name), fontFamily = FontFamily.Serif, style = MaterialTheme.typography.headlineSmall)
                 }
             }
+            if (disabled) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (welcome && onContinueAsGuest != null) {
                 AuthHeader(stringResource(R.string.auth_intro), stringResource(R.string.auth_intro_subtitle), true)
                 Button({ goTo(AuthStep.SignIn) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !disabled) {
@@ -289,10 +291,13 @@ fun AuthScreen(
                             last = true, onSubmit = submit,
                         )
                         AuthStep.SetPassword -> {
+                            val mismatch = confirmation.isNotEmpty() && confirmation != password
                             AuthField(stringResource(R.string.auth_new_password), password, { password = it.take(128) }, disabled, KeyboardType.Password)
                             AuthField(
                                 stringResource(R.string.auth_confirm_new), confirmation, { confirmation = it.take(128) },
-                                disabled, KeyboardType.Password, last = true, onSubmit = submit,
+                                disabled, KeyboardType.Password,
+                                supportingText = if (mismatch) stringResource(R.string.auth_mismatch) else null,
+                                isError = mismatch, last = true, onSubmit = submit,
                             )
                         }
                         AuthStep.SignIn, AuthStep.CreateAccount -> {
@@ -311,7 +316,12 @@ fun AuthScreen(
                                     modifier = Modifier.align(Alignment.End),
                                 ) { Text(stringResource(R.string.auth_forgot)) }
                             } else {
-                                AuthField(stringResource(R.string.auth_confirm), confirmation, { confirmation = it.take(128) }, disabled, KeyboardType.Password)
+                                val mismatch = confirmation.isNotEmpty() && confirmation != password
+                                AuthField(
+                                    stringResource(R.string.auth_confirm), confirmation, { confirmation = it.take(128) }, disabled, KeyboardType.Password,
+                                    supportingText = if (mismatch) stringResource(R.string.auth_mismatch) else null,
+                                    isError = mismatch,
+                                )
                                 AuthField(stringResource(R.string.auth_country), country, { value ->
                                     country = value.filter { it in 'A'..'Z' || it in 'a'..'z' }
                                         .take(2).uppercase(java.util.Locale.ROOT)
@@ -390,6 +400,7 @@ private fun AuthField(
     keyboard: KeyboardType = KeyboardType.Text,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     supportingText: String? = null,
+    isError: Boolean = false,
     last: Boolean = false,
     onSubmit: (() -> Unit)? = null,
 ) {
@@ -399,6 +410,7 @@ private fun AuthField(
         onValueChange = onChange,
         label = { Text(label) },
         supportingText = if (supportingText == null) null else { { Text(supportingText) } },
+        isError = isError,
         trailingIcon = if (keyboard != KeyboardType.Password) null else { {
             TextButton(onClick = { visible = !visible }, enabled = !waiting) {
                 Text(if (visible) stringResource(R.string.auth_hide) else stringResource(R.string.auth_show))

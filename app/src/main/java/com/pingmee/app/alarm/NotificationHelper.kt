@@ -135,13 +135,16 @@ object NotificationHelper {
         return alert
     }
 
-    fun showMissed(context: Context, count: Int): Boolean = post(
-        context, "missed", notification(context, quiet = true)
-            .setContentTitle(context.getString(R.string.missed_reminders))
-            .setContentText(context.resources.getQuantityString(R.plurals.missed_count, count, count))
-            .setAutoCancel(true)
-            .build(),
-    )
+    fun showMissed(context: Context, count: Int, language: String = ""): Boolean {
+        val localized = context.alarmLanguage(language)
+        return post(
+            context, "missed", notification(localized, quiet = true)
+                .setContentTitle(localized.getString(R.string.missed_reminders))
+                .setContentText(localized.resources.getQuantityString(R.plurals.missed_count, count, count))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
 
     fun eventDayAllowed(context: Context): Boolean = manager(context).run {
         areNotificationsEnabled() &&

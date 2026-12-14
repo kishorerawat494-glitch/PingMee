@@ -1,0 +1,239 @@
+package com.pingmee.app.speak
+
+import com.pingmee.app.alarm.AlarmScheduleReceipt
+import com.pingmee.app.data.AuthManager
+import com.pingmee.app.data.FamilyGroup
+import com.pingmee.app.data.FamilyMember
+import com.pingmee.app.data.PersonalTaskAnnouncement
+import com.pingmee.app.data.QuickNote
+import com.pingmee.app.data.Reminder
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GeminiLiveVoiceDatasetTest {
+    private val owner = "12345678-90ab-4def-8234-567890abcdef"
+
+    private class FakeStore(ownerId: String) : SpeakReminderStore {
+        private val ownerFlow = MutableStateFlow(ownerId)
+        private val listFlow = MutableStateFlow<List<Reminder>>(emptyList())
+        val created = mutableListOf<Pair<Reminder, QuickNote?>>()
+
+        override val activeOwner: Flow<String> = ownerFlow
+        override fun reminders(owner: String): Flow<List<Reminder>> = listFlow
+
+        override suspend fun create(reminder: Reminder, linkedNote: QuickNote?): AlarmScheduleReceipt {
+            created += reminder to linkedNote
+            listFlow.value = created.map { it.first }
+            return AlarmScheduleReceipt.EXACT
+        }
+
+        override suspend fun edit(updated: Reminder): AlarmScheduleReceipt? {
+            val idx = created.indexOfFirst { it.first.id == updated.id }
+            if (idx < 0) return null
+            created[idx] = updated.copy(revision = updated.revision + 1) to created[idx].second
+            listFlow.value = created.map { it.first }
+            return AlarmScheduleReceipt.EXACT
+        }
+
+        override suspend fun cancel(id: String, revision: Long): Boolean = true
+        override suspend fun finish(id: String, revision: Long, snooze: Boolean): Boolean = true
+    }
+
+    private class FakeFamilyGateway(
+        private val groups: List<FamilyGroup> = emptyList(),
+        private val members: Map<String, List<FamilyMember>> = emptyMap(),
+        private val session: AuthManager.VerifiedSession? = null,
+    ) : SpeakFamilyGateway {
+        val assigned = mutableListOf<Triple<String, Instant, ZoneId>>()
+
+        override suspend fun verifiedSession(): AuthManager.VerifiedSession? = session
+        override suspend fun familyGroups(session: AuthManager.VerifiedSession): List<FamilyGroup> = groups
+        override suspend fun familyMembers(session: AuthManager.VerifiedSession, groupId: String): List<FamilyMember> =
+            members[groupId].orEmpty()
+
+        override suspend fun assignFamilyReminder(
+            session: AuthManager.VerifiedSession,
+            groupId: String,
+            memberId: String,
+            reminderId: String,
+            title: String,
+            notes: String,
+            due: Instant,
+            zone: ZoneId,
+            repeatRule: String,
+            announcement: PersonalTaskAnnouncement?,
+        ) {
+            assigned += Triple(title, due, zone)
+        }
+    }
+
+    private val formatter = object : SpeakPromptFormatter {
+        override fun formatSendPreview(
+            recipientName: String,
+            groupLabel: String,
+            title: String,
+            localDateTime: LocalDateTime,
+            zoneId: String,
+        ) = "Send to $recipientName ($groupLabel): $title @ $localDateTime [$zoneId]"
+
+        override fun formatShiftPreview(fromDay: LocalDate, targetDay: LocalDate, zoneId: String) =
+            "Shift $fromDay -> $targetDay [$zoneId]"
+    }
+
+    private fun loadDataset(): JSONArray {
+        val stream = checkNotNull(javaClass.classLoader?.getResourceAsStream("gemini_live_voice_dataset.json")) {
+            "Missing gemini_live_voice_dataset.json"
+        }
+        return JSONObject(stream.bufferedReader().use { it.readText() }).getJSONArray("scenarios")
+    }
+
+    @Test
+    fun datasetHasExactly20DeterministicScenariosAndAllPassRealProductionLogic() = runBlocking {
+        val scenarios = loadDataset()
+        assertEquals(20, scenarios.length())
+
+        for (i in 0 until scenarios.length()) {
+            val scenario = scenarios.getJSONObject(i)
+            val id = scenario.getString("id")
+            val zone = ZoneId.of(scenario.getString("zone"))
+            val now = OffsetDateTime.parse(scenario.getString("now_iso")).atZoneSameInstant(zone)
+            val store = FakeStore(owner)
+            val expected = scenario.getJSONObject("expected")
+            val tool = scenario.getString("tool")
+            val callId = scenario.getString("call_id")
+
+            val gateway = if (scenario.has("family_member")) {
+                val fm = scenario.getJSONObject("family_member")
+                val groupId = fm.getString("group_id")
+                val member = FamilyMember(
+                    id = fm.getString("member_id"),
+                    displayName = fm.getString("display_name"),
+                    canAssignToMe = true,
+                    iCanAssign = true,
+                    timeZone = ZoneId.of(fm.getString("recipient_zone")),
+                    relation = fm.getString("relation"),
+                )
+                FakeFamilyGateway(
+                    groups = listOf(FamilyGroup(groupId, fm.getString("group_label"), true, null, null)),
+                    members = mapOf(groupId to listOf(member)),
+                    session = AuthManager.VerifiedSession(owner, "jwt-token", 1L),
+                )
+            } else {
+                FakeFamilyGateway()
+            }
+
+            val handler = SpeakToolHandler(
+                formatter = formatter,
+                repository = store,
+                zone = zone,
+                owner = owner,
+                isCurrentIdentity = { true },
+                familyGateway = gateway,
+                use24HourClock = scenario.getBoolean("use_24h"),
+                clock = { now.toInstant() },
+                confirmShift = { true },
+            )
+
+            // Verify SpokenDate.resolve directly when scenario specifies spoken_date_expected.
+            if (expected.has("spoken_date_expected")) {
+                val item = scenario.getJSONObject("args").getJSONArray("tasks").getJSONObject(0)
+                val resolved = SpokenDate.resolve(
+                    item.getString("due_date"),
+                    now,
+                    LocalTime.parse(item.getString("due_time")),
+                )
+                assertEquals("[$id] SpokenDate.resolve mismatch", expected.getString("spoken_date_expected"), resolved?.toString())
+            }
+
+            val response = if (tool == "assign_family_reminder") {
+                val fm = scenario.getJSONObject("family_member")
+                val lookup = handler.execute(
+                    "get_family_members",
+                    "$callId-lookup",
+                    JSONObject().put("query", fm.getString("display_name")),
+                )
+                assertEquals("[$id] family lookup status", "matches", lookup.getString("status"))
+                val ref = lookup.getJSONArray("members").getJSONObject(0).getString("recipient")
+                val args = JSONObject(scenario.getJSONObject("args").toString()).put("recipient", ref)
+                handler.execute("assign_family_reminder", callId, args)
+            } else {
+                handler.execute(tool, callId, scenario.getJSONObject("args"))
+            }
+
+            assertEquals("[$id] status mismatch", expected.getString("status"), response.getString("status"))
+            assertNotNull("[$id] missing device_clock", response.optJSONObject("device_clock"))
+            assertEquals("[$id] device_clock timezone", zone.id, response.getJSONObject("device_clock").getString("timezone"))
+
+            if (expected.has("saved_count")) {
+                val savedCount = expected.getInt("saved_count")
+                assertEquals("[$id] persisted reminder count", savedCount, store.created.size)
+                assertEquals("[$id] receipt tasks length", savedCount, response.getJSONArray("tasks").length())
+            }
+            if (expected.has("scheduled_local_datetimes")) {
+                val expectedTimes = expected.getJSONArray("scheduled_local_datetimes")
+                if (tool == "assign_family_reminder") {
+                    assertEquals(expectedTimes.getString(0), response.getString("scheduled_local_datetime"))
+                    assertEquals(expected.getString("action"), response.getString("action"))
+                    assertEquals(expected.getString("delivery"), response.getString("delivery"))
+                } else {
+                    val tasks = response.getJSONArray("tasks")
+                    for (idx in 0 until expectedTimes.length()) {
+                        assertEquals(
+                            "[$id] scheduled_local_datetime[$idx]",
+                            expectedTimes.getString(idx),
+                            tasks.getJSONObject(idx).getString("scheduled_local_datetime"),
+                        )
+                    }
+                }
+            }
+            if (expected.has("unresolved_items")) {
+                assertEquals(
+                    "[$id] unresolved_items",
+                    expected.getJSONArray("unresolved_items").toString(),
+                    response.getJSONArray("unresolved_items").toString(),
+                )
+            }
+            if (expected.has("linked_note_type")) {
+                assertEquals(
+                    expected.getString("linked_note_type"),
+                    response.getJSONArray("tasks").getJSONObject(0).getString("linked_note"),
+                )
+                assertEquals("Milk\nEggs", store.created.single().second?.content)
+            }
+            if (expected.optBoolean("extra_rejected_checks", false)) {
+                assertEquals("rejected", handler.execute("create_tasks", "empty-tasks", JSONObject().put("tasks", JSONArray())).getString("status"))
+                assertEquals("rejected", handler.execute("unknown_tool", "bad-tool", JSONObject()).getString("status"))
+                assertEquals("rejected", handler.execute("ask_clarification", "blank-q", JSONObject().put("question", "   ")).getString("status"))
+                val oversized = JSONArray()
+                repeat(7) { oversized.put(JSONObject()) }
+                assertEquals("rejected", handler.execute("create_tasks", "too-many", JSONObject().put("tasks", oversized)).getString("status"))
+            }
+            if (expected.optBoolean("verify_duplicate_replay", false)) {
+                val replay = handler.execute(tool, callId, scenario.getJSONObject("args"))
+                assertEquals(response.toString(), replay.toString())
+                assertEquals(1, store.created.size)
+
+                val mutated = JSONObject(scenario.getJSONObject("args").toString())
+                mutated.getJSONArray("tasks").getJSONObject(0).put("title", "Tampered title")
+                val tampered = handler.execute(tool, callId, mutated)
+                assertEquals("rejected", tampered.getString("status"))
+                assertEquals(1, store.created.size)
+                assertTrue(store.created.single().first.title == "Pay rent")
+            }
+        }
+    }
+}

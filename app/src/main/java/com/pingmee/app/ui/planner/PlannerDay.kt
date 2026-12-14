@@ -7,16 +7,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import com.pingmee.app.R
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -36,6 +38,7 @@ fun PlannerDay(day: LocalDate, dates: List<LocalDate>, onChange: (LocalDate) -> 
     val locale = context.resources.configuration.locales[0]
     val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
     val counts = dates.groupingBy { it }.eachCount()
+    val remindersLabel = reminderLabel("Reminders")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (label in listOf("Day", "Week", "Month")) {
@@ -45,13 +48,23 @@ fun PlannerDay(day: LocalDate, dates: List<LocalDate>, onChange: (LocalDate) -> 
         Surface(shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ step(-1) }) { Icon(Icons.Default.ArrowBack, "Previous $view") }
+                    val prevDesc = stringResource(when (view) {
+                        "Month" -> R.string.pm_prev_month
+                        "Week" -> R.string.pm_prev_week
+                        else -> R.string.pm_prev_day
+                    })
+                    val nextDesc = stringResource(when (view) {
+                        "Month" -> R.string.pm_next_month
+                        "Week" -> R.string.pm_next_week
+                        else -> R.string.pm_next_day
+                    })
+                    IconButton({ step(-1) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, prevDesc) }
                     TextButton(modifier = Modifier.weight(1f), onClick = {
                         DatePickerDialog(context, { _, year, month, date ->
                             onChange(LocalDate.of(year, month + 1, date))
                         }, day.year, day.monthValue - 1, day.dayOfMonth).show()
                     }) { Text(day.format(format)) }
-                    IconButton({ step(1) }) { Icon(Icons.Default.ArrowForward, "Next $view") }
+                    IconButton({ step(1) }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, nextDesc) }
                 }
                 if (view != "Day") {
                     val first = WeekFields.of(locale).firstDayOfWeek
@@ -67,11 +80,12 @@ fun PlannerDay(day: LocalDate, dates: List<LocalDate>, onChange: (LocalDate) -> 
                         Row {
                             week.forEach { date ->
                                 val count = counts[date] ?: 0
+                                val dayDesc = context.resources.getQuantityString(R.plurals.pm_day_reminders, count, date.format(format), count)
                                 Surface(onClick = { onChange(date) }, shape = RoundedCornerShape(14.dp),
                                     color = if (date == day) colors.primary else colors.surface,
                                     modifier = Modifier.weight(1f).semantics {
                                         selected = date == day
-                                        contentDescription = "${date.format(format)}, $count reminders"
+                                        contentDescription = dayDesc
                                     }) {
                                     Column(Modifier.heightIn(min = 48.dp), verticalArrangement = Arrangement.Center,
                                         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -91,7 +105,7 @@ fun PlannerDay(day: LocalDate, dates: List<LocalDate>, onChange: (LocalDate) -> 
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val count = counts[day] ?: 0
-            Text("${reminderLabel("Reminders")} · $count", Modifier.weight(1f),
+            Text("$remindersLabel · $count", Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium)
             TextButton({ onChange(LocalDate.now()) }) { Text(reminderLabel("Today")) }
         }

@@ -21,7 +21,9 @@ import androidx.core.view.WindowCompat
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.annotation.StringRes
+import com.pingmee.app.alarm.alarmLanguage
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -81,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private val deletionRefresh = MutableStateFlow(0)
     private val familySession = MutableStateFlow<AuthManager.VerifiedSession?>(null)
     private val permissionsChanged = MutableStateFlow(0)
+    private var activeLanguageTag: String? = null
     private var alertsAvailable = false
     private var exactAvailable: Boolean? = null
     private var deletionCheck: Job? = null
@@ -116,6 +119,7 @@ class MainActivity : ComponentActivity() {
             val permissionVersion by permissionsChanged.collectAsStateWithLifecycle()
             val settings by app.prefs.settings.collectAsStateWithLifecycle(null)
             val tag = settings?.takeIf { it.setupComplete }?.languageTag
+            activeLanguageTag = tag
             val base = LocalConfiguration.current
             val localized = remember(tag, base) {
                 if (tag == null) this@MainActivity else android.view.ContextThemeWrapper(
@@ -178,9 +182,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     LaunchedEffect(owner, preferences.languageTag, preferences.speakEnabled, preferences.setupComplete,
-                        backend, trialEndsAt, guestExpired) {
+                        backend, trialEndsAt, guestExpired, destination) {
                         if (guestExpired) backend?.speak?.stop()
-                        else if (backend != null && preferences.speakEnabled && preferences.setupComplete) {
+                        else if (destination == Page.SPEAK && backend != null && preferences.speakEnabled && preferences.setupComplete) {
                             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                                 backend.speak.standby(owner, preferences.languageTag, currentIdentity)
                             }
@@ -202,7 +206,7 @@ class MainActivity : ComponentActivity() {
                                 onExactAlarms = ::enableExactAlarms,
                                 onFullScreen = ::enableFullScreen,
                                 onContinue = {
-                                    accountAction("Couldn’t save setup. Try again.") {
+                                    accountAction(localized.getString(R.string.error_save_setup)) {
                                         app.prefs.completeSetup(language, OnboardingLanguageTags)
                                         if (backend != null && guest) {
                                             welcome = true
@@ -219,7 +223,7 @@ class MainActivity : ComponentActivity() {
                                 app.reminders, app.notes, owner, preferences.languageTag, target, { notesTarget.value = null },
                                 add, { manualAdd.value = false }, { speakTapOwner = owner; page.value = Page.SPEAK },
                                 { page.value = Page.SETTINGS }, ::enableAlerts, ::enableExactAlarms,
-                                preferences.displayName, { if (backend == null) status.value = "Family needs an account connection." else if (guest) openAccount() else openFamily() },
+                                preferences.displayName, { if (backend == null) status.value = localized.getString(R.string.family_needs_account) else if (guest) openAccount() else openFamily() },
                             )
                         }
                     } else {
@@ -228,14 +232,14 @@ class MainActivity : ComponentActivity() {
                                 if (destination !in listOf(Page.ACCOUNT, Page.RECOVERY, Page.PROFILE)) TextButton(
                                     enabled = !working,
                                     onClick = { page.value = Page.REMINDERS },
-                                ) { Text("Back to reminders") }
+                                ) { Text(stringResource(R.string.back_to_reminders)) }
                                 when (destination) {
                                     Page.SETTINGS -> SettingsScreen(
                                         preferences, backend != null,
                                         repository = app.reminders,
                                         onSync = { PersonalSyncWorker.enqueue(app, owner) },
                                         onResolve = { conflict, local, useCloud ->
-                                            accountAction("The reminder changed. Review both versions again.") {
+                                            accountAction(localized.getString(R.string.error_reminder_changed_review)) {
                                                 app.reminders.resolveConflict(conflict, local, useCloud)
                                             }
                                         },
@@ -248,22 +252,22 @@ class MainActivity : ComponentActivity() {
                                         onFullScreen = ::enableFullScreen,
                                         onBatterySettings = ::openBatterySettings,
                                         onLanguageChanged = { language ->
-                                            accountAction("Couldn’t save the reminder language.") {
+                                            accountAction(localized.getString(R.string.error_save_language)) {
                                                 app.prefs.setLanguage(language, OnboardingLanguageTags)
                                             }
                                         },
                                         onAlertsChanged = { speech, privateWhenLocked ->
-                                            accountAction("Couldn’t save alert preferences.") {
+                                            accountAction(localized.getString(R.string.error_save_alerts)) {
                                                 app.prefs.setAlertPreferences(speech, privateWhenLocked)
                                             }
                                         },
                                         onAppearanceChanged = { dark ->
-                                            accountAction("Couldn’t save appearance preferences.") {
+                                            accountAction(localized.getString(R.string.error_save_appearance)) {
                                                 app.prefs.setDarkMode(dark)
                                             }
                                         },
                                         onSpeakChanged = { enabled ->
-                                            accountAction("Couldn’t save Speak preferences.") {
+                                            accountAction(localized.getString(R.string.error_save_speak)) {
                                                 app.prefs.setSpeakEnabled(enabled)
                                             }
                                         },
@@ -281,7 +285,7 @@ class MainActivity : ComponentActivity() {
                                         languageTag = preferences.languageTag,
                                     )
                                     Page.ACCOUNT, Page.RECOVERY -> if (backend != null) {
-                                        if (guestExpired) Text("Your 3-day guest access has ended. Sign up or sign in to continue.")
+                                        if (guestExpired) Text(stringResource(R.string.guest_access_ended))
                                         AuthScreen(
                                             backend.auth,
                                             onSignedIn = ::prepareAccount,
@@ -289,14 +293,14 @@ class MainActivity : ComponentActivity() {
                                             onGoogleSignIn = ::startGoogleSignIn,
                                             onPasswordReset = {
                                                 page.value = Page.ACCOUNT
-                                                status.value = "Password updated. Sign in with your new password."
+                                                status.value = localized.getString(R.string.password_updated_sign_in)
                                             },
                                             showWelcome = welcome && !guestExpired && destination == Page.ACCOUNT,
                                             onContinueAsGuest = if (guestExpired || !guest) null else ({ page.value = Page.REMINDERS }),
                                             resetPassword = destination == Page.RECOVERY,
                                             externalBusy = working,
                                         )
-                                    } else Text("Sign-in is unavailable. Check the app configuration and try again.")
+                                    } else Text(stringResource(R.string.sign_in_unavailable))
                                     Page.PROFILE -> if (backend != null) accountProfile?.let { current ->
                                         ProfileScreen(
                                             current,
@@ -352,9 +356,9 @@ class MainActivity : ComponentActivity() {
                                                     backend.auth.isCurrentVerifiedSession(verified)
                                                 ) {
                                                     if (FamilyPush.enable(app, owner)) {
-                                                        status.value = "This device will register for Family reminders when online."
+                                                        status.value = localized.getString(R.string.family_device_register_online)
                                                     } else {
-                                                        status.value = "Firebase configuration is unavailable on this build."
+                                                        status.value = localized.getString(R.string.firebase_config_unavailable)
                                                     }
                                                 }
                                             },
@@ -370,7 +374,7 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { status.value = null },
                         text = { Text(it) },
-                        confirmButton = { TextButton(onClick = { status.value = null }) { Text("OK") } },
+                        confirmButton = { TextButton(onClick = { status.value = null }) { Text(stringResource(R.string.ok)) } },
                     )
                 }
             }
@@ -402,7 +406,7 @@ class MainActivity : ComponentActivity() {
         if (intent.action != Intent.ACTION_VIEW || callback.scheme != packageName) return
         val backend = app.backend ?: return
         val auth = backend.auth
-        accountAction("Couldn’t complete account verification. Open the link again or restart the request.") {
+        accountAction(localizedString(R.string.error_account_verification)) {
             when (val result = auth.completeAuthCallback(callback)) {
                 AuthManager.CallbackResult.SIGNED_IN -> loadAccount(auth)
                 AuthManager.CallbackResult.PASSWORD_RECOVERY -> page.value = Page.RECOVERY
@@ -422,19 +426,19 @@ class MainActivity : ComponentActivity() {
 
     private fun startGoogleSignIn() {
         val auth = app.backend?.auth ?: return
-        accountAction("Couldn’t open Google sign-in.") {
+        accountAction(localizedString(R.string.error_open_google_sign_in)) {
             startActivity(Intent(Intent.ACTION_VIEW, auth.beginGoogleSignIn()))
         }
     }
 
     private fun prepareAccount() {
         val auth = app.backend?.auth ?: return
-        accountAction("Couldn’t load your account. Try again.") { loadAccount(auth) }
+        accountAction(localizedString(R.string.error_load_account)) { loadAccount(auth) }
     }
 
     private fun openAccount() {
         val auth = app.backend?.auth ?: return
-        accountAction("Couldn’t open your account. Try again.") {
+        accountAction(localizedString(R.string.error_open_account)) {
             when {
                 auth.hasStoredAccount() -> loadAccount(auth)
                 auth.hasPasswordRecovery() -> page.value = Page.RECOVERY
@@ -445,7 +449,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openProfile() {
         val auth = app.backend?.auth ?: return
-        accountAction("Couldn’t load your profile. Check your connection and try again.") {
+        accountAction(localizedString(R.string.error_load_profile)) {
             verifyActiveAccount(auth)
             profile.value = requireNotNull(auth.readProfile())
             page.value = Page.PROFILE
@@ -454,7 +458,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startGoogleDeletionConfirmation(plan: Map<String, String>) {
         val auth = app.backend?.auth ?: return
-        accountAction("Couldn’t start Google account verification.") {
+        accountAction(localizedString(R.string.error_start_google_verification)) {
             val owner = requireNotNull(app.prefs.settings.first().activeAuthId)
             startActivity(Intent(Intent.ACTION_VIEW, auth.beginGoogleReauthentication(owner, plan)))
         }
@@ -478,7 +482,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun activateAccount(importIds: Set<String>, noteIds: Set<String>) {
-        accountAction("Couldn’t switch accounts. Try again.") { finishAccount(importIds, noteIds) }
+        accountAction(localizedString(R.string.error_switch_accounts)) { finishAccount(importIds, noteIds) }
     }
 
     private suspend fun finishAccount(importIds: Set<String>, noteIds: Set<String>) {
@@ -492,7 +496,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openFamily() {
         val backend = app.backend ?: return
-        accountAction("Couldn’t connect to Family. Try again.") {
+        accountAction(localizedString(R.string.error_connect_family)) {
             val owner = app.prefs.settings.first().activeAuthId
             familySession.value = backend.auth.verifiedSession()?.takeIf { it.authUserId == owner }
             page.value = Page.FAMILY
@@ -502,7 +506,7 @@ class MainActivity : ComponentActivity() {
 
     private fun signOut() {
         val backend = app.backend ?: return
-        accountAction("Couldn’t finish signing out. Try again.") {
+        accountAction(localizedString(R.string.error_sign_out)) {
             var deviceUnregistered = true
             val revoked = backend.auth.signOut { session ->
                 val owner = session.authUserId
@@ -528,7 +532,7 @@ class MainActivity : ComponentActivity() {
             }
             page.value = Page.REMINDERS
             if (!revoked || !deviceUnregistered) {
-                status.value = "Signed out on this device. The server could not confirm remote cleanup."
+                status.value = localizedString(R.string.signed_out_remote_unconfirmed)
             }
         }
     }
@@ -592,7 +596,7 @@ class MainActivity : ComponentActivity() {
                         profile.value = null
                         account.value = null
                         page.value = Page.REMINDERS
-                        status.value = "Account deletion confirmed. Its data was removed from this device."
+                        status.value = localizedString(R.string.account_deletion_confirmed)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -602,6 +606,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun localizedString(@StringRes id: Int): String =
+        alarmLanguage(activeLanguageTag.orEmpty()).getString(id)
 
     private fun enableAlerts() {
         if (Build.VERSION.SDK_INT >= 33 && setupAccess(Manifest.permission.POST_NOTIFICATIONS) == SetupAccess.REQUEST) {

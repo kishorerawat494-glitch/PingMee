@@ -37,4 +37,15 @@ class SpokenDateTest {
         assertNull(SpokenDate.futureInstant("2026-03-08", LocalTime.of(2, 30), newYork))
         assertNull(SpokenDate.futureInstant("2026-11-01", LocalTime.of(1, 30), newYork))
     }
+
+    @Test fun resolvesHindiAndHinglishRelativeDates() {
+        assertEquals("2026-12-31", SpokenDate.resolve("aaj", now).toString())
+        assertEquals("2026-12-31", SpokenDate.resolve("आज", now).toString())
+        assertEquals("2027-01-01", SpokenDate.resolve("Kal", now).toString())
+        assertEquals("2027-01-01", SpokenDate.resolve("कल", now).toString())
+        assertEquals("2027-01-02", SpokenDate.resolve("parso", now).toString())
+        assertEquals("2027-01-02", SpokenDate.resolve("परसों", now).toString())
+        assertEquals("2027-01-03", SpokenDate.resolve("tarso", now).toString())
+        assertEquals("2027-01-03", SpokenDate.resolve("तरसों", now).toString())
+    }
 }

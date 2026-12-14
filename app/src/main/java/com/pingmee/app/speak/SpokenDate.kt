@@ -21,6 +21,10 @@ internal object SpokenDate {
             when {
                 value == null -> null
                 value == "next_occurrence" -> if (time == null) null else today.plusDays(if (passed(today)) 1 else 0)
+                value.trim().lowercase() in setOf("aaj", "आज") -> today
+                value.trim().lowercase() in setOf("kal", "कल") -> today.plusDays(1)
+                value.trim().lowercase() in setOf("parso", "परसों") -> today.plusDays(2)
+                value.trim().lowercase() in setOf("tarso", "तरसों") -> today.plusDays(3)
                 value.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) -> LocalDate.parse(value)
                 value.matches(Regex("\\+\\d{1,5}")) -> today.plusDays(value.substring(1).toLong())
                 value.matches(Regex("\\d{2}-\\d{2}")) -> {

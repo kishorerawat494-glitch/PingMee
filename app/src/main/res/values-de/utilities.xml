@@ -59,4 +59,7 @@
     <string name="util_unlink">Keine Verknüpfung</string>
     <string name="util_failed">Speichern fehlgeschlagen. Notiz erneut öffnen.</string>
     <string name="util_limit">Bis zu 100 Einträge</string>
+    <string name="util_cached">Offline gespeichert</string>
+    <string name="util_rate_stale">Der Kurs vom %1$s ist möglicherweise veraltet. Bei Verbindung online aktualisieren.</string>
+    <string name="util_overflow_error">Zahl ist zu groß zum Umrechnen.</string>
 </resources>

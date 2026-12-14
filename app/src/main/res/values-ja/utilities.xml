@@ -59,4 +59,7 @@
     <string name="util_unlink">リンクなし</string>
     <string name="util_failed">保存できませんでした。メモを再度開いてください。</string>
     <string name="util_limit">最大 100 項目</string>
+    <string name="util_cached">オフライン保存</string>
+    <string name="util_rate_stale">%1$s のレートは古い可能性があります。オンライン接続時に更新してください。</string>
+    <string name="util_overflow_error">数値が大きすぎて変換できません。</string>
 </resources>

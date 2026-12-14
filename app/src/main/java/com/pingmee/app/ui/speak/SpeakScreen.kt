@@ -22,6 +22,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -79,9 +82,9 @@ fun SpeakScreen(
     val scope = rememberCoroutineScope()
     var job by remember(session, owner) { mutableStateOf<Job?>(null) }
     val identity by rememberUpdatedState(currentIdentity)
-    var permissionsDenied by remember(session, owner) { mutableStateOf(false) }
-    var settingsUnavailable by remember(session, owner) { mutableStateOf(false) }
-    var requesting by remember(session, owner) { mutableStateOf(false) }
+    var permissionsDenied by rememberSaveable(owner) { mutableStateOf(false) }
+    var settingsUnavailable by rememberSaveable(owner) { mutableStateOf(false) }
+    var requesting by rememberSaveable(owner) { mutableStateOf(false) }
     val state = session?.state?.collectAsStateWithLifecycle()?.value ?: GeminiLiveSession.State.Idle
     val notice = session?.notice?.collectAsStateWithLifecycle()?.value
     val shift = session?.shift?.collectAsStateWithLifecycle()?.value
@@ -153,7 +156,7 @@ fun SpeakScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.Start,
     ) {
-        Text(stringResource(R.string.nav_speak), style = MaterialTheme.typography.headlineLarge,
+        Text(stringResource(R.string.nav_speak), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge,
             fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
         val summary = stringResource(when {
             session == null -> R.string.voice_unavailable
@@ -206,6 +209,13 @@ fun SpeakScreen(
                         fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 }
                 if (capturing && session != null) VoiceLevel(session)
+                else if (session != null && (state == GeminiLiveSession.State.Starting || state == GeminiLiveSession.State.Buffering || job != null)) {
+                    LinearProgressIndicator(
+                        Modifier.fillMaxWidth(),
+                        color = Color(0xFFD5B9FF),
+                        trackColor = Color(0xFF564079),
+                    )
+                }
                 Text(summary, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     textAlign = TextAlign.Center, color = Color(0xFFEDE4FF))
             }

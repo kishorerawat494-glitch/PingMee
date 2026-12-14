@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -168,7 +169,11 @@ private fun TourSlide(index: Int) {
             }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+        Modifier.semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         repeat(3) {
             Box(Modifier.width(if (it == index) 24.dp else 8.dp).height(8.dp)
                 .background(if (it == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
@@ -184,13 +189,20 @@ fun ReminderLanguagePicker(
     languageTag: String,
     onLanguageChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val pickerLabel = stringResource(R.string.tour_language)
+    val selectedName = languageName(languageTag)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.tour_language), style = MaterialTheme.typography.titleMedium)
+        Text(pickerLabel, style = MaterialTheme.typography.titleMedium)
         Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(languageName(languageTag))
+            OutlinedButton(
+                onClick = { expanded = true },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$pickerLabel · $selectedName" },
+            ) {
+                Text(selectedName)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 OnboardingLanguageTags.forEach { tag ->
@@ -275,7 +287,7 @@ private fun SetupRow(
     onAction: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

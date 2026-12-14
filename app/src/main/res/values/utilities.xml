@@ -59,4 +59,7 @@
     <string name="util_unlink">No link</string>
     <string name="util_failed">Could not save changes. Reopen the note.</string>
     <string name="util_limit">Up to 100 items</string>
+    <string name="util_cached">Cached offline</string>
+    <string name="util_rate_stale">Rate from %1$s may be outdated. Refresh online when connected.</string>
+    <string name="util_overflow_error">Number is too large to convert.</string>
 </resources>

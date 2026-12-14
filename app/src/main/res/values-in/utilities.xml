@@ -59,4 +59,7 @@
     <string name="util_unlink">Tanpa tautan</string>
     <string name="util_failed">Gagal menyimpan. Buka kembali catatan.</string>
     <string name="util_limit">Maksimal 100 item</string>
+    <string name="util_cached">Tersimpan luring</string>
+    <string name="util_rate_stale">Kurs tanggal %1$s mungkin sudah usang. Perbarui saat terhubung daring.</string>
+    <string name="util_overflow_error">Angka terlalu besar untuk dikonversi.</string>
 </resources>

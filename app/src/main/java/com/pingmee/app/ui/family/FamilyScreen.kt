@@ -2,6 +2,9 @@ package com.pingmee.app.ui.family
 
 import androidx.compose.ui.res.stringResource
 import com.pingmee.app.R
+import com.pingmee.app.ui.displayFamilyRelation
+import com.pingmee.app.ui.localizedFamilyRelation
+import com.pingmee.app.ui.localizedMyFamilyRelation
 import com.pingmee.app.ui.reminderLabel
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -26,11 +29,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -57,7 +63,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -115,12 +128,14 @@ fun FamilyScreen(
     modifier: Modifier = Modifier,
 ) {
     if (session == null) {
-        Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(reminderLabel("Family"), style = MaterialTheme.typography.headlineLarge)
-            FamilyPanel {
-                Text(stringResource(R.string.fam_share), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.fam_create) + " · " + stringResource(R.string.fam_join_invite))
-                Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.fam_login)) }
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(reminderLabel("Family"), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+                FamilyPanel {
+                    Text(stringResource(R.string.fam_share), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.fam_create) + " · " + stringResource(R.string.fam_join_invite))
+                    Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.fam_login)) }
+                }
             }
         }
     } else key(session) {
@@ -143,7 +158,8 @@ private fun SignedInFamily(
     modifier: Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val app = LocalContext.current.applicationContext as PingMeeApp
+    val context = LocalContext.current
+    val app = context.applicationContext as PingMeeApp
     val sync = requireNotNull(app.backend).sync
     val alarms by remember(session) { app.familyAlarms.observe(session.authUserId) }
         .collectAsStateWithLifecycle(emptyList())
@@ -151,25 +167,31 @@ private fun SignedInFamily(
     var assignments by remember { mutableStateOf(emptyList<FamilyAssignment>()) }
     var showPast by rememberSaveable(session.authUserId) { mutableStateOf(false) }
     var now by remember { mutableStateOf(Instant.now()) }
-    var editing by remember { mutableStateOf<FamilyAssignment?>(null) }
+    var editingId by rememberSaveable(session.authUserId) { mutableStateOf<String?>(null) }
     var members by remember { mutableStateOf(emptyList<FamilyMember>()) }
     var group by remember { mutableStateOf<FamilyGroup?>(null) }
-    var form by remember { mutableStateOf<FamilyForm?>(null) }
-    var memberToAssign by remember { mutableStateOf<FamilyMember?>(null) }
-    var pickingRecipient by remember { mutableStateOf(false) }
-    var managing by remember { mutableStateOf(false) }
+    var formName by rememberSaveable(session.authUserId) { mutableStateOf<String?>(null) }
+    var memberToAssignId by rememberSaveable(session.authUserId) { mutableStateOf<String?>(null) }
+    var pickingRecipient by rememberSaveable(session.authUserId) { mutableStateOf(false) }
+    var managing by rememberSaveable(session.authUserId) { mutableStateOf(false) }
     var historyLimit by rememberSaveable(session.authUserId) { mutableStateOf(20) }
-    var pendingAction by remember { mutableStateOf<Pair<FamilyAssignment, String>?>(null) }
+    var pendingActionId by rememberSaveable(session.authUserId) { mutableStateOf<String?>(null) }
+    var pendingActionType by rememberSaveable(session.authUserId) { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf<Pair<String, String>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    val form = formName?.let { runCatching { FamilyForm.valueOf(it) }.getOrNull() }
+    val editing = editingId?.let { id -> assignments.firstOrNull { it.id == id } }
+    val memberToAssign = memberToAssignId?.let { id -> members.firstOrNull { it.id == id } }
+    val pendingAction = pendingActionId?.let { id -> assignments.firstOrNull { it.id == id } }
+        ?.let { task -> pendingActionType?.let { task to it } }
 
     suspend fun refresh() {
         val latestGroups = rpc.familyGroups(session)
         val selected = latestGroups.firstOrNull { it.id == group?.id } ?: latestGroups.firstOrNull()
         if (selected?.id != group?.id) {
             code = null
-            memberToAssign = null
+            memberToAssignId = null
             managing = false
             pickingRecipient = false
         }
@@ -189,7 +211,7 @@ private fun SignedInFamily(
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: Exception) {
-            problem = "Couldn’t complete the Family request. Refresh and try again."
+            problem = context.getString(R.string.fam_request_error)
         } finally {
             busy = false
         }
@@ -231,20 +253,21 @@ private fun SignedInFamily(
     fun stillActive(task: FamilyAssignment) = upcoming.any {
         it.id == task.id && it.revision == task.revision && it.upcoming(Instant.now())
     }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(reminderLabel("Family"), Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
+                Text(reminderLabel("Family"), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
                 TextButton(onClick = { launch { refresh(); onAssignmentsChanged() } }, enabled = !busy) {
                     Text(stringResource(R.string.fam_refresh))
                 }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
         }
         val selected = group
         if (selected == null && !busy && problem == null) {
@@ -252,9 +275,9 @@ private fun SignedInFamily(
                 FamilyPanel {
                     Text(stringResource(R.string.fam_your_family), style = MaterialTheme.typography.titleLarge)
                     Text(stringResource(R.string.fam_share))
-                    Button(onClick = { form = FamilyForm.CREATE }, enabled = !busy) { Text(stringResource(R.string.fam_create)) }
-                    TextButton(onClick = { form = FamilyForm.JOIN_CODE }, enabled = !busy) { Text(stringResource(R.string.fam_join_code)) }
-                    TextButton(onClick = { form = FamilyForm.JOIN_INVITE }, enabled = !busy) { Text(stringResource(R.string.fam_join_invite)) }
+                    Button(onClick = { formName = FamilyForm.CREATE.name }, enabled = !busy) { Text(stringResource(R.string.fam_create)) }
+                    TextButton(onClick = { formName = FamilyForm.JOIN_CODE.name }, enabled = !busy) { Text(stringResource(R.string.fam_join_code)) }
+                    TextButton(onClick = { formName = FamilyForm.JOIN_INVITE.name }, enabled = !busy) { Text(stringResource(R.string.fam_join_invite)) }
                     TextButton(onClick = onEnableDelivery, enabled = !busy) { Text(stringResource(R.string.fam_enable)) }
                 }
             }
@@ -303,7 +326,7 @@ private fun SignedInFamily(
             }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.fam_members), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.fam_members), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = { managing = !managing }, enabled = !busy) {
                         Text(if (managing) stringResource(R.string.fam_close) else stringResource(R.string.fam_manage))
                     }
@@ -311,48 +334,48 @@ private fun SignedInFamily(
             }
             if (managing) item {
                 FamilyPanel {
-                    Text(stringResource(R.string.fam_settings), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.fam_settings), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = onEnableDelivery, enabled = !busy) { Text(stringResource(R.string.fam_enable)) }
                     val localZone = ZoneId.systemDefault()
-                    selected.sharedZone?.let { Text("Shared time zone · $it") }
+                    selected.sharedZone?.let { Text(stringResource(R.string.fam_shared_zone, it)) }
                     TextButton(onClick = {
                         launch {
                             rpc.shareFamilyZone(session, selected.id, localZone.takeUnless { selected.sharedZone == it.id })
                             refresh()
                         }
                     }, enabled = !busy) {
-                        Text(if (selected.sharedZone == localZone.id) "Stop sharing time zone" else "Share ${localZone.id} with this family")
+                        Text(if (selected.sharedZone == localZone.id) stringResource(R.string.fam_stop_sharing_zone) else stringResource(R.string.fam_share_zone, localZone.id))
                     }
                     if (selected.owner) {
                         TextButton(onClick = {
                             launch { code = "Family code" to rpc.familyCode(session, selected.id, rotate = false) }
                         }, enabled = !busy) { Text(stringResource(R.string.fam_show_code)) }
                     }
-                    TextButton(onClick = { form = FamilyForm.CREATE }, enabled = !busy) { Text(stringResource(R.string.fam_create)) }
-                    TextButton(onClick = { form = FamilyForm.JOIN_CODE }, enabled = !busy) { Text(stringResource(R.string.fam_join_code)) }
-                    TextButton(onClick = { form = FamilyForm.JOIN_INVITE }, enabled = !busy) { Text(stringResource(R.string.fam_join_invite)) }
+                    TextButton(onClick = { formName = FamilyForm.CREATE.name }, enabled = !busy) { Text(stringResource(R.string.fam_create)) }
+                    TextButton(onClick = { formName = FamilyForm.JOIN_CODE.name }, enabled = !busy) { Text(stringResource(R.string.fam_join_code)) }
+                    TextButton(onClick = { formName = FamilyForm.JOIN_INVITE.name }, enabled = !busy) { Text(stringResource(R.string.fam_join_invite)) }
                 }
             }
             item {
                 FamilyPanel {
                     MemberHeading(stringResource(R.string.fam_you), if (selected.owner) stringResource(R.string.fam_owner) else stringResource(R.string.fam_member))
-                    if (members.isEmpty()) Text("No other members yet.")
+                    if (members.isEmpty()) Text(stringResource(R.string.fam_no_other_members))
                 }
             }
             items(members, key = { "member:${it.id}" }) { member ->
                 FamilyPanel {
-                    MemberHeading(member.displayName, listOfNotNull(member.relation, member.timeZone?.id).joinToString(" · "))
+                    MemberHeading(member.displayName, listOfNotNull(displayFamilyRelation(context, member.relation), member.timeZone?.id).joinToString(" · "))
                     if (member.iCanAssign) {
-                        OutlinedButton(onClick = { memberToAssign = member }, enabled = !busy) { Text(stringResource(R.string.fam_assign)) }
+                        OutlinedButton(onClick = { memberToAssignId = member.id }, enabled = !busy) { Text(stringResource(R.string.fam_assign)) }
                     } else Text(stringResource(R.string.fam_blocked), style = MaterialTheme.typography.labelMedium)
                     if (managing) {
                         var choosing by remember { mutableStateOf(false) }
                         TextButton(onClick = { choosing = true }, enabled = !busy) {
-                            Text(member.relation?.let { "My $it" } ?: stringResource(R.string.fam_relationship))
+                            Text(member.relation?.let { localizedMyFamilyRelation(context, it) } ?: stringResource(R.string.fam_relationship))
                         }
                         if (choosing) AlertDialog(
                             onDismissRequest = { choosing = false },
-                            title = { Text("Who is ${member.displayName} to you?") },
+                            title = { Text(stringResource(R.string.fam_relation_question, member.displayName)) },
                             text = {
                                 Column(Modifier.verticalScroll(rememberScrollState())) {
                                     listOf("mother","father","daughter","son","sister","brother","spouse","friend","").forEach { role ->
@@ -363,7 +386,7 @@ private fun SignedInFamily(
                                                 refresh()
                                                 onAssignmentsChanged()
                                             }
-                                        }) { Text(role.ifEmpty { "No relationship label" }) }
+                                        }) { Text(if (role.isEmpty()) stringResource(R.string.fam_rel_none) else displayFamilyRelation(context, role).orEmpty()) }
                                     }
                                 }
                             },
@@ -384,6 +407,7 @@ private fun SignedInFamily(
         }
         item {
             Text(stringResource(R.string.fam_shared) + if (groups.size > 1) " · " + reminderLabel("All") else "",
+                Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!showPast, { showPast = false }, { Text(reminderLabel("Upcoming") + " (${upcoming.size})") })
@@ -394,13 +418,15 @@ private fun SignedInFamily(
             Text(stringResource(R.string.fam_empty))
         }
         items(visible, key = FamilyAssignment::id) { task ->
-            FamilyAssignmentRow(task, busy, showPast, onEdit = { editing = task }) { action ->
-                pendingAction = task to action
+            FamilyAssignmentRow(task, busy, showPast, onEdit = { editingId = task.id }) { action ->
+                pendingActionId = task.id
+                pendingActionType = action
             }
         }
         if (showPast && visible.size < past.size) item {
             OutlinedButton(onClick = { historyLimit += 20 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.fam_history)) }
         }
+    }
     }
 
     if (pickingRecipient) AlertDialog(
@@ -411,8 +437,8 @@ private fun SignedInFamily(
                 members.filter { it.iCanAssign }.forEach { member ->
                     TextButton(onClick = {
                         pickingRecipient = false
-                        memberToAssign = member
-                    }) { Text(listOfNotNull(member.displayName, member.relation, member.timeZone?.id).joinToString(" · ")) }
+                        memberToAssignId = member.id
+                    }) { Text(listOfNotNull(member.displayName, displayFamilyRelation(context, member.relation), member.timeZone?.id).joinToString(" · ")) }
                 }
             }
         },
@@ -420,20 +446,28 @@ private fun SignedInFamily(
     )
 
     form?.let { input ->
-        var value by remember(input) { mutableStateOf("") }
+        var value by rememberSaveable(input) { mutableStateOf("") }
         val creating = input == FamilyForm.CREATE
         val valid = if (creating) value.isNotBlank() else value.matches(Regex("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}"))
         AlertDialog(
-            onDismissRequest = { if (!busy) form = null },
+            onDismissRequest = { if (!busy) formName = null },
             title = { Text(stringResource(input.title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value, {
-                        value = if (creating) it.take(50) else it.trim().uppercase(Locale.ROOT)
-                    }, label = { Text(stringResource(input.field)) }, singleLine = true, enabled = !busy,
+                    OutlinedTextField(
+                        value,
+                        { value = if (creating) it.take(50) else it.trim().uppercase(Locale.ROOT) },
+                        label = { Text(stringResource(input.field)) },
+                        singleLine = true,
+                        enabled = !busy,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = if (creating) KeyboardCapitalization.Words else KeyboardCapitalization.Characters,
+                            imeAction = ImeAction.Done,
+                        ),
                         isError = !creating && value.length >= 8 && !valid,
-                        supportingText = { if (!creating) Text(stringResource(R.string.fam_code)) })
-                    problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        supportingText = { if (!creating) Text(stringResource(R.string.fam_code)) },
+                    )
+                    problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
@@ -444,12 +478,12 @@ private fun SignedInFamily(
                             FamilyForm.JOIN_CODE -> rpc.joinByFamilyCode(session, value)
                             FamilyForm.JOIN_INVITE -> rpc.joinByFamilyInvite(session, value)
                         }
-                        form = null
+                        formName = null
                         refresh()
                     }
                 }, enabled = !busy && valid) { Text(if (creating) stringResource(R.string.fam_create_action) else stringResource(R.string.fam_join)) }
             },
-            dismissButton = { TextButton(onClick = { form = null }, enabled = !busy) { Text(reminderLabel("Cancel")) } },
+            dismissButton = { TextButton(onClick = { formName = null }, enabled = !busy) { Text(reminderLabel("Cancel")) } },
         )
     }
     code?.let { (label, value) ->
@@ -459,7 +493,7 @@ private fun SignedInFamily(
             text = {
                 Column {
                     SelectionContainer { Text(value) }
-                    problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
                 }
             },
             dismissButton = {
@@ -474,13 +508,13 @@ private fun SignedInFamily(
     pendingAction?.let { (task, action) ->
         val current = stillActive(task)
         AlertDialog(
-            onDismissRequest = { if (!busy) pendingAction = null },
+            onDismissRequest = { if (!busy) { pendingActionId = null; pendingActionType = null } },
             title = { Text(when (action) { "Decline" -> stringResource(R.string.fam_decline); "Mark done" -> stringResource(R.string.fam_done); else -> stringResource(R.string.fam_cancel) }) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(task.title)
-                    if (!current) Text("This reminder has changed or is already past due.")
-                    problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (!current) Text(stringResource(R.string.fam_reminder_changed_past_due))
+                    problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
@@ -496,13 +530,14 @@ private fun SignedInFamily(
                         assignments = assignments.map {
                             if (it.id == task.id) it.copy(status = status, revision = task.revision + 1) else it
                         }
-                        pendingAction = null
+                        pendingActionId = null
+                        pendingActionType = null
                         onAssignmentsChanged()
                         refresh()
                     }
                 }, enabled = !busy && current) { Text(when (action) { "Decline" -> stringResource(R.string.fam_decline); "Mark done" -> stringResource(R.string.fam_done); else -> stringResource(R.string.fam_cancel) }) }
             },
-            dismissButton = { TextButton(onClick = { pendingAction = null }, enabled = !busy) { Text(stringResource(R.string.fam_back)) } },
+            dismissButton = { TextButton(onClick = { pendingActionId = null; pendingActionType = null }, enabled = !busy) { Text(stringResource(R.string.fam_back)) } },
         )
     }
     val recipient = memberToAssign
@@ -510,33 +545,33 @@ private fun SignedInFamily(
     editing?.let { task ->
         val current = stillActive(task)
         FamilyAssignmentEditor(
-            member = null, busy = busy, problem = problem, onClose = { editing = null },
+            member = null, busy = busy, problem = problem, onClose = { editingId = null },
             existing = task, current = current,
         ) { draft ->
             launch {
                 val updated = rpc.editFamilyReminder(session, task, draft.title, draft.notes, draft.due,
                     draft.zone, announcement = draft.announcement)
                 assignments = assignments.map { if (it.id == task.id) updated else it }
-                editing = null
+                editingId = null
                 onAssignmentsChanged()
                 refresh()
             }
         }
     }
     if (recipient != null && recipientGroup != null) {
-        FamilyAssignmentEditor(recipient, busy, problem, onClose = { memberToAssign = null }) { draft ->
+        FamilyAssignmentEditor(recipient, busy, problem, onClose = { memberToAssignId = null }) { draft ->
             launch {
                 val latest = rpc.familyMembers(session, recipientGroup.id)
                 members = latest
                 val current = latest.singleOrNull { it.id == recipient.id && it.iCanAssign }
                 if (current != recipient) {
-                    memberToAssign = null
-                    problem = "The recipient’s details or permissions changed. Review the member list."
+                    memberToAssignId = null
+                    problem = context.getString(R.string.fam_recipient_changed)
                     return@launch
                 }
                 rpc.assignFamilyReminder(session, recipientGroup.id, recipient.id, draft.id,
                     draft.title, draft.notes, draft.due, draft.zone, draft.repeatRule, draft.announcement)
-                memberToAssign = null
+                memberToAssignId = null
                 onAssignmentsChanged()
                 refresh()
             }
@@ -558,26 +593,27 @@ private fun FamilyAssignmentRow(
             .format(task.due.atZone(task.timeZone))
         Text("$due · ${task.timeZone.id} · ${reminderLabel(task.repeatRule)}", style = MaterialTheme.typography.bodySmall)
         if (task.direction == FamilyDirection.RECEIVED) {
-            val sender = task.senderName ?: "Family member"
-            Text(task.senderRelation?.let { "From $sender · $it" } ?: "From $sender")
+            val context = LocalContext.current
+            val sender = task.senderName ?: stringResource(R.string.fam_member_default)
+            val relation = localizedFamilyRelation(context, task.senderRelation)
+            Text(if (relation != null) stringResource(R.string.fam_from_sender_relation, sender, relation) else stringResource(R.string.fam_from_sender, sender))
         } else if (!past) {
             Text(when (task.delivery) {
-                FamilyDelivery.EXACT -> "Scheduled on recipient device"
-                FamilyDelivery.INEXACT -> "Scheduled on recipient device · may arrive late"
-                FamilyDelivery.SCHEDULED -> "Scheduled on recipient device"
-                FamilyDelivery.ALERTS_OFF -> "Recipient alerts are off"
-                FamilyDelivery.OVERDUE -> "Overdue"
+                FamilyDelivery.EXACT, FamilyDelivery.SCHEDULED -> stringResource(R.string.fam_delivery_scheduled)
+                FamilyDelivery.INEXACT -> stringResource(R.string.fam_delivery_inexact)
+                FamilyDelivery.ALERTS_OFF -> stringResource(R.string.fam_delivery_alerts_off)
+                FamilyDelivery.OVERDUE -> stringResource(R.string.fam_delivery_overdue)
                 FamilyDelivery.SYNC_PENDING -> stringResource(R.string.fam_pending)
             })
         } else Text(stringResource(R.string.fam_sent))
         if (past || task.status == "snoozed") Text(when (task.status) {
             "done" -> reminderLabel("Done")
-            "cancelled" -> "Cancelled"
-            "declined" -> "Declined"
+            "cancelled" -> stringResource(R.string.fam_status_cancelled)
+            "declined" -> stringResource(R.string.fam_status_declined)
             "missed" -> reminderLabel("Missed")
-            "delivered" -> "Delivered"
-            "snoozed" -> if (past) "Past due" else "Snoozed on this device"
-            else -> "Past due"
+            "delivered" -> stringResource(R.string.fam_status_delivered)
+            "snoozed" -> stringResource(if (past) R.string.fam_status_past_due else R.string.fam_status_snoozed)
+            else -> stringResource(R.string.fam_status_past_due)
         }, color = MaterialTheme.colorScheme.onSurfaceVariant)
         task.announcement?.let {
             Text(stringResource(R.string.fam_announcement) + " · ${it.languageTag}", style = MaterialTheme.typography.labelMedium)
@@ -619,46 +655,73 @@ private fun FamilyAssignmentEditor(
     val context = LocalContext.current
     val id = rememberSaveable { existing?.id ?: UUID.randomUUID().toString() }
     val original = existing?.let { it.due.atZone(it.timeZone) }
-    var title by remember { mutableStateOf(existing?.title.orEmpty()) }
-    var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
-    var repeatRule by remember { mutableStateOf(existing?.repeatRule ?: "Once") }
+    var title by rememberSaveable(id) { mutableStateOf(existing?.title.orEmpty()) }
+    var notes by rememberSaveable(id) { mutableStateOf(existing?.notes.orEmpty()) }
+    var repeatRule by rememberSaveable(id) { mutableStateOf(existing?.repeatRule ?: "Once") }
     val previous = existing?.announcement
     val defaultLanguage = context.resources.configuration.locales[0].toLanguageTag()
-    var speech by remember { mutableStateOf(previous?.text.orEmpty()) }
-    var language by remember { mutableStateOf(previous?.languageTag ?: defaultLanguage) }
-    var languagesOpen by remember { mutableStateOf(false) }
-    var date by remember { mutableStateOf(original?.toLocalDate()) }
-    var time by remember { mutableStateOf(original?.toLocalTime()) }
-    var zoneText by remember { mutableStateOf((existing?.timeZone ?: member?.timeZone)?.id.orEmpty()) }
-    var invalid by remember { mutableStateOf<String?>(null) }
+    var speech by rememberSaveable(id) { mutableStateOf(previous?.text.orEmpty()) }
+    var language by rememberSaveable(id) { mutableStateOf(previous?.languageTag ?: defaultLanguage) }
+    var languagesOpen by rememberSaveable(id) { mutableStateOf(false) }
+    var dateText by rememberSaveable(id) { mutableStateOf(original?.toLocalDate()?.toString()) }
+    var timeText by rememberSaveable(id) { mutableStateOf(original?.toLocalTime()?.toString()) }
+    val date = dateText?.let(LocalDate::parse)
+    val time = timeText?.let(LocalTime::parse)
+    var zoneText by rememberSaveable(id) { mutableStateOf((existing?.timeZone ?: member?.timeZone)?.id.orEmpty()) }
+    var invalid by rememberSaveable(id) { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
         title = { Text(if (existing == null) stringResource(R.string.fam_assign) else reminderLabel("Edit reminder")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                member?.let { MemberHeading(it.displayName, it.relation.orEmpty()) }
-                if (!current) Text("This reminder has changed or is already past due.", color = MaterialTheme.colorScheme.error)
-                OutlinedTextField(title, { title = it.take(120) }, label = { Text(reminderLabel("Title")) }, singleLine = true)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                member?.let { MemberHeading(it.displayName, displayFamilyRelation(context, it.relation).orEmpty()) }
+                if (!current) Text(
+                    stringResource(R.string.fam_reminder_changed_past_due),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error,
+                )
                 OutlinedTextField(
-                    zoneText, { zoneText = it.take(80) }, label = { Text(stringResource(R.string.fam_zone)) },
-                    supportingText = { if (existing == null && member?.timeZone == null) Text("Enter an IANA time zone, such as Asia/Kolkata.") },
-                    readOnly = member?.timeZone != null,
+                    title, { title = it.take(120) },
+                    label = { Text(reminderLabel("Title")) },
+                    enabled = !busy,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                     singleLine = true,
                 )
-                TextButton(onClick = {
-                    val initial = date ?: LocalDate.now(runCatching { ZoneId.of(zoneText.trim()) }.getOrDefault(ZoneId.systemDefault()))
-                    DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day) },
-                        initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
-                }, enabled = !busy) {
-                    Text(date?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) ?: stringResource(R.string.fam_date))
+                OutlinedTextField(
+                    zoneText, { zoneText = it.take(80) }, label = { Text(stringResource(R.string.fam_zone)) },
+                    supportingText = { if (existing == null && member?.timeZone == null) Text(stringResource(R.string.fam_zone_hint)) },
+                    readOnly = member?.timeZone != null,
+                    enabled = !busy,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    singleLine = true,
+                )
+                val datePrompt = stringResource(R.string.fam_date)
+                val dateDisplay = date?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) ?: datePrompt
+                TextButton(
+                    onClick = {
+                        val initial = date ?: LocalDate.now(runCatching { ZoneId.of(zoneText.trim()) }.getOrDefault(ZoneId.systemDefault()))
+                        DatePickerDialog(context, { _, year, month, day -> dateText = LocalDate.of(year, month + 1, day).toString() },
+                            initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.semantics { contentDescription = "$datePrompt · $dateDisplay" },
+                ) {
+                    Text(dateDisplay)
                 }
-                TextButton(onClick = {
-                    val initial = time ?: LocalTime.NOON
-                    TimePickerDialog(context, { _, hour, minute -> time = LocalTime.of(hour, minute) },
-                        initial.hour, initial.minute, DateFormat.is24HourFormat(context)).show()
-                }, enabled = !busy) {
-                    Text(time?.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)) ?: stringResource(R.string.fam_time))
+                val timePrompt = stringResource(R.string.fam_time)
+                val timeDisplay = time?.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)) ?: timePrompt
+                TextButton(
+                    onClick = {
+                        val initial = time ?: LocalTime.NOON
+                        TimePickerDialog(context, { _, hour, minute -> timeText = LocalTime.of(hour, minute).toString() },
+                            initial.hour, initial.minute, DateFormat.is24HourFormat(context)).show()
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.semantics { contentDescription = "$timePrompt · $timeDisplay" },
+                ) {
+                    Text(timeDisplay)
                 }
                 if (existing == null) {
                     Text(reminderLabel("Repeat"), style = MaterialTheme.typography.labelLarge)
@@ -668,8 +731,13 @@ private fun FamilyAssignmentEditor(
                         }
                     }
                 } else Text(reminderLabel("Repeat") + " · " + reminderLabel(repeatRule))
-                OutlinedTextField(speech, { speech = it.take(500) }, label = { Text(stringResource(R.string.fam_announcement)) },
-                    placeholder = { Text(stringResource(R.string.fam_use_title)) }, enabled = !busy)
+                OutlinedTextField(
+                    speech, { speech = it.take(500) },
+                    label = { Text(stringResource(R.string.fam_announcement)) },
+                    placeholder = { Text(stringResource(R.string.fam_use_title)) },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    enabled = !busy,
+                )
                 if (speech.isNotBlank()) {
                     Box {
                         TextButton(onClick = { languagesOpen = true }, enabled = !busy) {
@@ -678,7 +746,7 @@ private fun FamilyAssignmentEditor(
                         DropdownMenu(expanded = languagesOpen, onDismissRequest = { languagesOpen = false }) {
                             val languages = "ar bn de en es fa fr gu hi id it ja kn ko ml mr nl pa pl pt ru ta te th tr uk ur vi zh-CN zh-TW"
                             (listOfNotNull(defaultLanguage, previous?.languageTag) + languages.split(" ")).distinct().forEach { tag ->
-                                DropdownMenuItem(text = { Text(Locale.forLanguageTag(tag).displayName) }, onClick = {
+                                DropdownMenuItem(text = { Text(Locale.forLanguageTag(tag).getDisplayName(context.resources.configuration.locales[0])) }, onClick = {
                                     language = tag
                                     languagesOpen = false
                                 })
@@ -692,10 +760,17 @@ private fun FamilyAssignmentEditor(
                         Text(stringResource(R.string.fam_original))
                     }
                 }
-                OutlinedTextField(notes, { notes = it.take(1000) }, label = { Text(reminderLabel("Notes")) })
-                Text("Delivery stays pending until the recipient’s device confirms scheduling.",
+                OutlinedTextField(
+                    notes, { notes = it.take(1000) },
+                    label = { Text(reminderLabel("Notes")) },
+                    enabled = !busy,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+                Text(stringResource(R.string.fam_delivery_pending_hint),
                     style = MaterialTheme.typography.bodySmall)
-                (invalid ?: problem)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                (invalid ?: problem)?.let {
+                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = {
@@ -704,7 +779,7 @@ private fun FamilyAssignmentEditor(
                 val day = date
                 val at = time
                 if (zone == null || day == null || at == null) {
-                    invalid = "Choose a date, time, and valid recipient time zone."
+                    invalid = context.getString(R.string.fam_invalid_schedule)
                     return@TextButton
                 }
                 val local = day.atTime(at)
@@ -713,7 +788,7 @@ private fun FamilyAssignmentEditor(
                     original.toInstant()
                 } else offset?.let(local::toInstant)
                 if (due == null || due <= Instant.now()) {
-                    invalid = "Choose a future time that occurs once in this time zone."
+                    invalid = context.getString(R.string.fam_invalid_future_time)
                     return@TextButton
                 }
                 invalid = null
@@ -751,7 +826,11 @@ private fun FamilyCover(group: FamilyGroup, session: VerifiedSession, rpc: Supab
         Image(it.asImageBitmap(), stringResource(R.string.fam_photo), Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Fit)
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (error) Text("Couldn’t load the family photo. Check the connection or choose a smaller image.")
+    if (error) Text(
+        stringResource(R.string.fam_photo_error),
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.error,
+    )
     if (!group.owner || !managing) return
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {

@@ -16,6 +16,7 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.os.SystemClock
 import android.util.Base64
+import android.util.Log
 import com.pingmee.app.data.ReminderRepository
 import java.io.IOException
 import java.time.ZoneId
@@ -101,14 +102,12 @@ class GeminiLiveSession(
             val now = ZonedDateTime.now(zone)
             val elapsed = SystemClock.elapsedRealtime() - started
             val drift = now.toInstant().toEpochMilli() - clock.toInstant().toEpochMilli() - elapsed
-            return now.toLocalDate() == clock.toLocalDate() && now.offset == clock.offset && abs(drift) < 5_000
+            return now.toLocalDate() == clock.toLocalDate() && now.offset == clock.offset && abs(drift) < 30_000
         }
 
         fun reusable(): Boolean {
             if (SystemClock.elapsedRealtime() - started >= 40_000L || !validContext()) return false
             if (use24HourClock != android.text.format.DateFormat.is24HourFormat(app)) return false
-            val now = ZonedDateTime.now(zone)
-            if (now.hour != clock.hour || now.minute != clock.minute) return false
             if (!ready.isCompleted) return true
             // Never accept pre-tap tool calls or reuse an already closed socket.
             val event = incoming.tryReceive()
@@ -126,11 +125,12 @@ class GeminiLiveSession(
                 ensureActive()
                 if (!validContext()) return@async null
                 socket = connect(token, incoming)
-                val setup = withTimeoutOrNull(6_000L) { incoming.receive() }
+                val setup = withTimeoutOrNull(12_000L) { incoming.receive() }
                 if (setup != null && JSONObject(setup).has("setupComplete") && validContext()) user else null
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
+                runCatching { Log.w(TAG, "Speak connection setup failed: ${failure::class.java.simpleName}: ${failure.message}") }
                 needsAccount = failure is com.pingmee.app.data.GuestSignInDisabled ||
                     failure is LiveTokenClient.SignInRequired
                 null
@@ -193,7 +193,8 @@ class GeminiLiveSession(
             mutableState.value = State.BufferFull
         } catch (_: MicUnavailable) {
             mutableState.value = State.MicUnavailable
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            runCatching { Log.w(TAG, "Speak session failed: ${failure::class.java.simpleName}: ${failure.message}") }
             mutableState.value = State.ManualOnly
         } finally {
             active = null
@@ -207,8 +208,8 @@ class GeminiLiveSession(
         locale: Locale,
         currentIdentity: suspend () -> LiveTokenClient.Identity?,
     ): Unit = coroutineScope {
-        // 120 x 30 ms of PCM. The opening is never evicted to make room for later words.
-        val mic = Channel<ShortArray>(120, onUndeliveredElement = { it.fill(0) })
+        // 250 x 30 ms (~7.5 s) of PCM. The opening is never evicted to make room for later words.
+        val mic = Channel<ShortArray>(250, onUndeliveredElement = { it.fill(0) })
         val playback = Channel<PlaybackPacket>(32, onUndeliveredElement = { it.pcm.fill(0) })
         val playbackEpoch = AtomicInteger()
         val capture = launch(Dispatchers.IO) { record(mic) }
@@ -230,7 +231,7 @@ class GeminiLiveSession(
             val strings = app.createConfigurationContext(
                 Configuration(app.resources.configuration).apply { setLocale(connection.locale) }
             )
-            val tools = SpeakToolHandler(repository, connection.zone, owner, connection::validContext, auth, rpc,
+            val tools = SpeakToolHandler(strings, repository, connection.zone, owner, connection::validContext, auth, rpc,
                 connection.use24HourClock) { preview ->
                 val request = ShiftConfirmation(preview)
                 mutableShift.value = request
@@ -260,21 +261,23 @@ class GeminiLiveSession(
                     }
                 }
             }
-            var audioAllowed = false
+            var audioAllowed = true
             try {
                 for (message in incoming) {
                     if (!connection.validContext()) throw IOException("Speak context changed")
                     val event = JSONObject(message)
-                    if (event.has("goAway") || event.has("error")) throw IOException("Speak connection ended")
+                    if (event.has("goAway") || event.has("error")) {
+                        runCatching { Log.w(TAG, "Speak server ended session: goAway=${event.has("goAway")} error=${event.has("error")}") }
+                        throw IOException("Speak connection ended")
+                    }
                     val content = event.optJSONObject("serverContent")
                     if (content?.optBoolean("interrupted") == true) {
-                        audioAllowed = false
                         playbackEpoch.incrementAndGet()
                         while (true) (playback.tryReceive().getOrNull() ?: break).pcm.fill(0)
                     }
                     val calls = event.optJSONObject("toolCall")?.optJSONArray("functionCalls")
                     if (calls != null) {
-                        if (mutableState.value != State.Listening) throw IOException("Unexpected Speak command")
+                        if (mutableState.value !in setOf(State.Buffering, State.Listening)) throw IOException("Unexpected Speak command")
                         val responses = JSONArray()
                         var safeResponse = calls.length() in 1..8
                         for (index in 0 until calls.length().coerceAtMost(8)) {
@@ -316,8 +319,15 @@ class GeminiLiveSession(
                                 }.joinToString("\n")
                             } else if (status == "schedule") {
                                 val entries = response.getJSONArray("entries")
+                                val rawDate = response.getString("date")
+                                val formattedDate = runCatching {
+                                    java.time.LocalDate.parse(rawDate).format(
+                                        java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                                            .withLocale(connection.locale),
+                                    )
+                                }.getOrElse { rawDate }
                                 mutableNotice.value = buildList {
-                                    add(response.getString("date") + " · " +
+                                    add(formattedDate + " · " +
                                         strings.getString(R.string.voice_receipt_upcoming, response.getInt("count")))
                                     for (i in 0 until entries.length()) {
                                         val item = entries.getJSONObject(i)
@@ -343,12 +353,15 @@ class GeminiLiveSession(
                             val data = parts?.optJSONObject(index)?.optJSONObject("inlineData") ?: continue
                             val mime = data.optString("mimeType")
                             val encoded = data.optString("data")
-                            if (mime != "audio/pcm;rate=24000" || encoded.length !in 1..98_304) continue
+                            val normalizedMime = mime.lowercase(Locale.ROOT).replace(" ", "")
+                            if (!normalizedMime.startsWith("audio/pcm;") || !normalizedMime.contains("rate=24000") ||
+                                encoded.length !in 1..98_304
+                            ) continue
                             val bytes = Base64.decode(encoded, Base64.DEFAULT)
                             if (!playback.trySend(PlaybackPacket(bytes, playbackEpoch.get())).isSuccess) bytes.fill(0)
                         }
                     }
-                    if (content?.optBoolean("turnComplete") == true) audioAllowed = false
+                    if (content?.optBoolean("turnComplete") == true) audioAllowed = true
                 }
                 throw IOException("Speak connection ended")
             } finally {
@@ -377,13 +390,16 @@ class GeminiLiveSession(
                     if (bytes.size > 262_144) webSocket.cancel() else receive(webSocket, bytes.utf8())
                 }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    runCatching { Log.w(TAG, "Speak WebSocket closed: code=$code") }
                     events.close()
                 }
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    runCatching { Log.w(TAG, "Speak WebSocket closing: code=$code") }
                     webSocket.close(1000, null)
                     events.close()
                 }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    runCatching { Log.w(TAG, "Speak WebSocket failed: http=${response?.code} error=${t::class.java.simpleName}") }
                     events.close()
                 }
                 private fun receive(socket: WebSocket, text: String) {
@@ -519,6 +535,7 @@ class GeminiLiveSession(
     }
 
     private companion object {
+        const val TAG = "PingMeeSpeak"
         const val INPUT_RATE = 16_000
         const val OUTPUT_RATE = 24_000
         const val ENDPOINT =

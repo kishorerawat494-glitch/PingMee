@@ -59,4 +59,7 @@
     <string name="util_unlink">بلا رابط</string>
     <string name="util_failed">تعذر الحفظ. أعد فتح الملاحظة.</string>
     <string name="util_limit">حتى 100 عنصر</string>
+    <string name="util_cached">محفوظ دون اتصال</string>
+    <string name="util_rate_stale">قد يكون السعر بتاريخ %1$s قديمًا. حدّثه عند الاتصال بالإنترنت.</string>
+    <string name="util_overflow_error">الرقم كبير جدًا للتحويل.</string>
 </resources>

@@ -59,4 +59,7 @@
     <string name="util_unlink">Sem vínculo</string>
     <string name="util_failed">Não foi possível salvar. Reabra a nota.</string>
     <string name="util_limit">Até 100 itens</string>
+    <string name="util_cached">Salvo offline</string>
+    <string name="util_rate_stale">A taxa de %1$s pode estar desatualizada. Atualize online quando estiver conectado.</string>
+    <string name="util_overflow_error">Número grande demais para converter.</string>
 </resources>

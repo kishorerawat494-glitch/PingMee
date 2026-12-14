@@ -11,30 +11,38 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import com.pingmee.app.ui.theme.Glyph
@@ -85,9 +93,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.delay
 import com.pingmee.app.ui.utilities.NoteEditor
 import java.time.Instant
@@ -127,9 +137,9 @@ fun NavGraph(
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingNote by rememberSaveable { mutableStateOf<String?>(null) }
     var linkedReminderId by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf<Reminder?>(null) }
+    var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
     var occasionCategory by rememberSaveable { mutableStateOf("All") }
-    var utilitiesVisible by remember { mutableStateOf(false) }
+    var utilitiesVisible by rememberSaveable { mutableStateOf(false) }
     var checklistOnly by rememberSaveable { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -147,12 +157,12 @@ fun NavGraph(
         val missingLink = linkedReminderId != null && reminders.none { it.id == linkedReminderId }
         if (missingEditor) editingId = null
         if (missingLink) linkedReminderId = null
-        if (missingEditor || missingLink) scope.launch { snack.showSnackbar("This reminder is no longer available.") }
+        if (missingEditor || missingLink) scope.launch { snack.showSnackbar(context.getString(R.string.reminder_no_longer_available)) }
     }
     LaunchedEffect(loadedNotes, editingNote) {
         if (loadedNotes != null && !editingNote.isNullOrEmpty() && allNotes.none { it.id == editingNote }) {
             editingNote = null
-            scope.launch { snack.showSnackbar("This note is no longer available.") }
+            scope.launch { snack.showSnackbar(context.getString(R.string.note_no_longer_available)) }
         }
     }
     LaunchedEffect(openNotesFor) {
@@ -186,6 +196,7 @@ fun NavGraph(
     var plannerDay by rememberSaveable { mutableStateOf(today.toString()) }
     val selectedDay = LocalDate.parse(plannerDay)
     val open = reminders.filterNot(Reminder::done)
+    val allOccasions = reminders.filter { it.isOccasion() }
     val occasions = open.filter { it.category in listOf("Event", "Birthday", "Anniversary") }
     val inbox = open.filter { it.notified || it.missed }
     val tasks = reminders.filter { !it.isOccasion() && (it.title.contains(search.trim(), true) ||
@@ -201,8 +212,12 @@ fun NavGraph(
                 else -> !it.done && date(it) <= today
             }
         }
-        "Occasions" -> occasions.filter { occasionCategory == "All" || it.category == occasionCategory }
-            .sortedBy { it.daysUntilEvent(now) ?: Long.MAX_VALUE }
+        "Occasions" -> if (occasionCategory == "Completed") {
+            allOccasions.filter(Reminder::done)
+        } else {
+            occasions.filter { occasionCategory == "All" || it.category == occasionCategory }
+                .sortedBy { it.daysUntilEvent(now) ?: Long.MAX_VALUE }
+        }
         "Inbox" -> inbox
         else -> open.filter { date(it) == today }
     }
@@ -223,7 +238,7 @@ fun NavGraph(
     Scaffold(
         snackbarHost = { SnackbarHost(snack) },
         floatingActionButton = {
-            if (screen == "Notes" && loadedReminders != null) ExtendedFloatingActionButton(
+            if (screen == "Notes") ExtendedFloatingActionButton(
                 text = { Text(reminderLabel(if (checklistOnly) "Add checklist" else "Add note")) },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 onClick = { editingNote = "" },
@@ -260,7 +275,10 @@ fun NavGraph(
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
@@ -291,20 +309,29 @@ fun NavGraph(
                     }
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(reminderLabel("Today’s schedule"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold)
+                            Text(reminderLabel("Today’s schedule"), Modifier.weight(1f).semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             TextButton(onClick = { plannerDay = today.toString(); screen = "Planner" }) { Text(reminderLabel("See all")) }
                         }
                     }
-                } else if (screen != "Calculator") item {
+                } else if (screen == "Calculator") {
+                    item {
+                        IconButton(onClick = { screen = "Home"; linkedReminderId = null }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.auth_back))
+                        }
+                    }
+                } else item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (screen in listOf("Notes", "Inbox")) IconButton(
+                            onClick = { screen = "Home"; linkedReminderId = null },
+                        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.auth_back)) }
                         Text(when {
                             screen == "Notes" && checklistOnly -> reminderLabel("To-do lists")
                             else -> tabs.find { it.first == screen }?.let { stringResource(it.second) } ?: reminderLabel(screen)
-                        }, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        }, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         if (screen in listOf("Tasks", "Occasions", "Planner")) IconButton(
                             onClick = { addTask(if (screen == "Occasions") "Event" else "Personal") }
-                        ) { Icon(Icons.Filled.Add, "Add reminder") }
+                        ) { Icon(Icons.Filled.Add, reminderLabel("Add task")) }
                     }
                 }
                 if (screen == "Occasions") item {
@@ -317,9 +344,9 @@ fun NavGraph(
                 if (screen == "Planner") item {
                     PlannerDay(selectedDay, open.map(::date)) { plannerDay = it.toString() }
                 }
-                if (screen == "Occasions" && occasions.isNotEmpty()) item {
+                if (screen == "Occasions" && allOccasions.isNotEmpty()) item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("All", "Birthday", "Anniversary", "Event").forEach { category ->
+                        listOf("All", "Birthday", "Anniversary", "Event", "Completed").forEach { category ->
                             FilterChip(
                                 selected = occasionCategory == category,
                                 onClick = { occasionCategory = category },
@@ -330,8 +357,19 @@ fun NavGraph(
                 }
                 if (screen == "Tasks") {
                     item {
-                        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-                            placeholder = { Text(reminderLabel("Search reminders")) }, shape = RoundedCornerShape(16.dp))
+                        OutlinedTextField(
+                            search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            trailingIcon = if (search.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { search = "" }) {
+                                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.pm_cancel))
+                                    }
+                                }
+                            } else null,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            placeholder = { Text(reminderLabel("Search reminders")) }, shape = RoundedCornerShape(16.dp),
+                        )
                     }
                     item {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -340,28 +378,43 @@ fun NavGraph(
                             }
                         }
                     }
+                    item {
+                        Text(
+                            "${reminderLabel("Reminders")} · ${visible.size}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
                 if (screen == "Notes") item {
                     NotesScreen(notes, owner, allNotes, reminders, checklistOnly, linkedReminderId,
-                        onShowAll = { linkedReminderId = null }, onEdit = { editingNote = it })
-                } else if (screen == "Calculator") item { CalculatorScreen() } else if (visible.isEmpty()) item {
-                    Text(
-                        reminderLabel("No reminders here yet"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                        onShowAll = { linkedReminderId = null }, onEdit = { editingNote = it }, loading = loadedNotes == null)
+                } else if (screen == "Calculator") item { CalculatorScreen() } else if (loadedReminders == null) item {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else if (visible.isEmpty()) item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            if (screen == "Tasks" && search.isNotBlank()) stringResource(R.string.util_none)
+                            else reminderLabel("No reminders here yet"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (screen in listOf("Tasks", "Planner") && search.isBlank()) {
+                            OutlinedButton(onClick = { addTask() }) { Text(reminderLabel("Add task")) }
+                        }
+                    }
                 }
                 if (screen != "Notes" && screen != "Calculator") items(visible, key = Reminder::id) { reminder ->
-                    ReminderRow(reminder, onEdit = { editingId = reminder.id }, onDelete = { deleting = reminder }, onNotes = {
+                    ReminderRow(reminder, onEdit = { editingId = reminder.id }, onDelete = { deletingId = reminder.id }, onNotes = {
                         showNotes(false)
                         linkedReminderId = reminder.id
                     }, now = now) { snooze ->
                         scope.launch {
                             try {
-                                if (!repository.finish(reminder.id, reminder.revision, snooze)) snack.showSnackbar("Reminder changed. Please reopen it.")
+                                if (!repository.finish(reminder.id, reminder.revision, snooze)) snack.showSnackbar(context.getString(R.string.reminder_changed_reopen))
                             } catch (failure: CancellationException) {
                                 throw failure
                             } catch (_: Exception) {
-                                snack.showSnackbar("Couldn’t update the reminder.")
+                                snack.showSnackbar(context.getString(R.string.error_update_reminder))
                             }
                         }
                     }
@@ -409,7 +462,7 @@ fun NavGraph(
                     when (receipt) {
                         AlarmScheduleReceipt.EXACT, AlarmScheduleReceipt.ALARM_CLOCK ->
                             snack.showSnackbar(context.getString(R.string.alarm_exact_saved))
-                        null -> snack.showSnackbar("This reminder changed. Reopen it to edit.")
+                        null -> snack.showSnackbar(context.getString(R.string.reminder_changed_reopen_edit))
                         else -> {
                             val reason = when (receipt) {
                                 AlarmScheduleReceipt.INEXACT -> R.string.alarm_inexact
@@ -441,28 +494,34 @@ fun NavGraph(
         }
     }
 
+    val deleting = deletingId?.let { id -> reminders.firstOrNull { it.id == id } }
+    LaunchedEffect(loadedReminders, deletingId) {
+        if (loadedReminders != null && deletingId != null && deleting == null) {
+            deletingId = null
+        }
+    }
     deleting?.let { reminder ->
         AlertDialog(
-            onDismissRequest = { deleting = null },
+            onDismissRequest = { deletingId = null },
             title = { Text(reminderLabel("Delete this reminder?")) },
             text = { Text(reminder.title) },
             confirmButton = {
                 TextButton(onClick = {
-                    deleting = null
+                    deletingId = null
                     scope.launch {
                         try {
                             if (!repository.cancel(reminder.id, reminder.revision)) {
-                                snack.showSnackbar("This reminder changed. Reopen it to delete.")
+                                snack.showSnackbar(context.getString(R.string.reminder_changed_reopen_delete))
                             }
                         } catch (failure: CancellationException) {
                             throw failure
                         } catch (_: Exception) {
-                            snack.showSnackbar("Couldn’t delete the reminder.")
+                            snack.showSnackbar(context.getString(R.string.error_delete_reminder))
                         }
                     }
-                }) { Text(reminderLabel("Delete")) }
+                }) { Text(reminderLabel("Delete"), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(reminderLabel("Cancel")) } },
+            dismissButton = { TextButton(onClick = { deletingId = null }) { Text(reminderLabel("Cancel")) } },
         )
     }
 }
@@ -510,9 +569,7 @@ private fun ReminderRow(reminder: Reminder, onEdit: () -> Unit, onDelete: () -> 
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(if (reminder.isOccasion()) Icons.Filled.Star else Icons.Filled.DateRange, null,
-                    Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)).padding(10.dp),
-                    tint = MaterialTheme.colorScheme.primary)
+                Art(reminder.category)
                 Column(Modifier.weight(1f)) {
                     Text(reminder.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(formattedDue(reminder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -525,9 +582,10 @@ private fun ReminderRow(reminder: Reminder, onEdit: () -> Unit, onDelete: () -> 
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                     }
                 }
+                val doneLabel = reminderLabel("Done")
                 if (!reminder.done) Checkbox(false, { finish(false) },
-                    modifier = Modifier.semantics { contentDescription = "Complete ${reminder.title}" })
-                else Text(reminderLabel("Done"), style = MaterialTheme.typography.labelMedium)
+                    modifier = Modifier.semantics { contentDescription = "$doneLabel · ${reminder.title}" })
+                else Text(doneLabel, style = MaterialTheme.typography.labelMedium)
             }
             if (expanded) {
                 Text("${reminderLabel(reminder.category)} · ${reminderLabel(reminder.repeatRule)} · ${reminder.zone}", style = MaterialTheme.typography.bodySmall)
@@ -536,7 +594,7 @@ private fun ReminderRow(reminder: Reminder, onEdit: () -> Unit, onDelete: () -> 
                     if (!reminder.done) TextButton(onClick = onEdit) { Text(reminderLabel("Edit")) }
                     if (reminder.notified && !reminder.done) TextButton(onClick = { finish(true) }) { Text(reminderLabel("Snooze 10 min")) }
                     TextButton(onClick = onNotes) { Text(reminderLabel("View notes")) }
-                    TextButton(onClick = onDelete) { Text(reminderLabel("Delete")) }
+                    TextButton(onClick = onDelete) { Text(reminderLabel("Delete"), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }

@@ -1,8 +1,10 @@
 package com.pingmee.app.ui
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.pingmee.app.R
+import java.util.Locale
 
 // Database and navigation keys must remain stable across language changes.
 @Composable
@@ -41,6 +43,10 @@ internal fun reminderLabel(value: String): String = when (value) {
     "Event" -> stringResource(R.string.pm_event)
     "Personal" -> stringResource(R.string.pm_personal)
     "Work" -> stringResource(R.string.pm_work)
+    "Health" -> stringResource(R.string.pm_health)
+    "Study" -> stringResource(R.string.pm_study)
+    "Bills" -> stringResource(R.string.pm_bills)
+    "Other" -> stringResource(R.string.pm_other)
     "Once" -> stringResource(R.string.pm_once)
     "Daily" -> stringResource(R.string.pm_daily)
     "Weekly" -> stringResource(R.string.pm_weekly)
@@ -71,4 +77,42 @@ internal fun reminderLabel(value: String): String = when (value) {
     "Add note" -> stringResource(R.string.pm_add_note)
     "Add checklist" -> stringResource(R.string.pm_add_checklist)
     else -> value
+}
+
+internal fun localizedFamilyRelation(context: Context, raw: String?): String? {
+    val normalized = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+    val resId = when (normalized) {
+        "mother" -> R.string.fam_rel_mother
+        "father" -> R.string.fam_rel_father
+        "daughter" -> R.string.fam_rel_daughter
+        "son" -> R.string.fam_rel_son
+        "sister" -> R.string.fam_rel_sister
+        "brother" -> R.string.fam_rel_brother
+        "spouse" -> R.string.fam_rel_spouse
+        "friend" -> R.string.fam_rel_friend
+        else -> null
+    }
+    return resId?.let(context::getString) ?: raw.replace('_', ' ').trim().takeIf { it.isNotBlank() }
+}
+
+internal fun displayFamilyRelation(context: Context, raw: String?): String? {
+    val text = localizedFamilyRelation(context, raw) ?: return null
+    val locale = context.resources.configuration.locales[0]
+    return text.replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+}
+
+internal fun localizedMyFamilyRelation(context: Context, raw: String): String {
+    val resId = when (raw.trim().lowercase(Locale.ROOT)) {
+        "mother" -> R.string.fam_my_mother
+        "father" -> R.string.fam_my_father
+        "daughter" -> R.string.fam_my_daughter
+        "son" -> R.string.fam_my_son
+        "sister" -> R.string.fam_my_sister
+        "brother" -> R.string.fam_my_brother
+        "spouse" -> R.string.fam_my_spouse
+        "friend" -> R.string.fam_my_friend
+        else -> null
+    }
+    return resId?.let(context::getString)
+        ?: context.getString(R.string.fam_my_relation, localizedFamilyRelation(context, raw) ?: raw)
 }

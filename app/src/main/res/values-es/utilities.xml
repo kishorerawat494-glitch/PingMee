@@ -59,4 +59,7 @@
     <string name="util_unlink">Sin vínculo</string>
     <string name="util_failed">No se guardaron los cambios. Vuelve a abrir la nota.</string>
     <string name="util_limit">Hasta 100 elementos</string>
+    <string name="util_cached">En caché sin conexión</string>
+    <string name="util_rate_stale">La tasa del %1$s puede estar desactualizada. Actualízala en línea al conectarte.</string>
+    <string name="util_overflow_error">El número es demasiado grande para convertir.</string>
 </resources>

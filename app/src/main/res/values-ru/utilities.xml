@@ -59,4 +59,7 @@
     <string name="util_unlink">Без связи</string>
     <string name="util_failed">Не удалось сохранить. Откройте заметку снова.</string>
     <string name="util_limit">До 100 пунктов</string>
+    <string name="util_cached">Сохранено офлайн</string>
+    <string name="util_rate_stale">Курс от %1$s может быть устаревшим. Обновите при подключении к сети.</string>
+    <string name="util_overflow_error">Число слишком велико для преобразования.</string>
 </resources>

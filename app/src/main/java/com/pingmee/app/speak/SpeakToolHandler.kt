@@ -1,34 +1,145 @@
 package com.pingmee.app.speak
 
+import android.content.Context
+import com.pingmee.app.R
 import com.pingmee.app.alarm.AlarmScheduleReceipt
+import com.pingmee.app.data.AuthManager
+import com.pingmee.app.data.FamilyGroup
+import com.pingmee.app.data.FamilyMember
 import com.pingmee.app.data.GUEST_OWNER
 import com.pingmee.app.data.PersonalTaskAnnouncement
 import com.pingmee.app.data.QuickNote
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.data.ReminderRepository
+import com.pingmee.app.data.SupabaseRpc
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 
-class SpeakToolHandler(
-    private val repository: ReminderRepository,
+internal interface SpeakReminderStore {
+    val activeOwner: Flow<String>
+    fun reminders(owner: String): Flow<List<Reminder>>
+    suspend fun create(reminder: Reminder, linkedNote: QuickNote? = null): AlarmScheduleReceipt
+    suspend fun edit(updated: Reminder): AlarmScheduleReceipt?
+    suspend fun cancel(id: String, revision: Long): Boolean
+    suspend fun finish(id: String, revision: Long, snooze: Boolean): Boolean
+}
+
+internal interface SpeakFamilyGateway {
+    suspend fun verifiedSession(): AuthManager.VerifiedSession?
+    suspend fun familyGroups(session: AuthManager.VerifiedSession): List<FamilyGroup>
+    suspend fun familyMembers(session: AuthManager.VerifiedSession, groupId: String): List<FamilyMember>
+    suspend fun assignFamilyReminder(
+        session: AuthManager.VerifiedSession,
+        groupId: String,
+        memberId: String,
+        reminderId: String,
+        title: String,
+        notes: String,
+        due: Instant,
+        zone: ZoneId,
+        repeatRule: String = "Once",
+        announcement: PersonalTaskAnnouncement? = null,
+    )
+}
+
+internal interface SpeakPromptFormatter {
+    fun formatSendPreview(
+        recipientName: String,
+        groupLabel: String,
+        title: String,
+        localDateTime: LocalDateTime,
+        zoneId: String,
+    ): String
+
+    fun formatShiftPreview(
+        fromDay: LocalDate,
+        targetDay: LocalDate,
+        zoneId: String,
+    ): String
+}
+
+class SpeakToolHandler internal constructor(
+    private val formatter: SpeakPromptFormatter,
+    private val repository: SpeakReminderStore,
     private val zone: ZoneId,
     private val owner: String,
     private val isCurrentIdentity: () -> Boolean,
-    private val auth: com.pingmee.app.data.AuthManager,
-    private val rpc: com.pingmee.app.data.SupabaseRpc,
+    private val familyGateway: SpeakFamilyGateway,
     private val use24HourClock: Boolean,
+    private val clock: () -> Instant = Instant::now,
     private val confirmShift: suspend (String) -> Boolean,
 ) {
+    constructor(
+        strings: Context,
+        repository: ReminderRepository,
+        zone: ZoneId,
+        owner: String,
+        isCurrentIdentity: () -> Boolean,
+        auth: AuthManager,
+        rpc: SupabaseRpc,
+        use24HourClock: Boolean,
+        confirmShift: suspend (String) -> Boolean,
+    ) : this(
+        formatter = object : SpeakPromptFormatter {
+            override fun formatSendPreview(
+                recipientName: String,
+                groupLabel: String,
+                title: String,
+                localDateTime: LocalDateTime,
+                zoneId: String,
+            ): String {
+                val locale = strings.resources.configuration.locales[0]
+                val local = localDateTime
+                    .format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale))
+                return strings.getString(R.string.voice_confirm_send, recipientName, groupLabel, title, local, zoneId)
+            }
+
+            override fun formatShiftPreview(fromDay: LocalDate, targetDay: LocalDate, zoneId: String): String {
+                val locale = strings.resources.configuration.locales[0]
+                val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+                return strings.getString(R.string.voice_confirm_shift, fromDay.format(dateFormat), targetDay.format(dateFormat), zoneId)
+            }
+        },
+        repository = repository,
+        zone = zone,
+        owner = owner,
+        isCurrentIdentity = isCurrentIdentity,
+        familyGateway = object : SpeakFamilyGateway {
+            override suspend fun verifiedSession() = auth.verifiedSession()
+            override suspend fun familyGroups(session: AuthManager.VerifiedSession) = rpc.familyGroups(session)
+            override suspend fun familyMembers(session: AuthManager.VerifiedSession, groupId: String) =
+                rpc.familyMembers(session, groupId)
+            override suspend fun assignFamilyReminder(
+                session: AuthManager.VerifiedSession,
+                groupId: String,
+                memberId: String,
+                reminderId: String,
+                title: String,
+                notes: String,
+                due: Instant,
+                zone: ZoneId,
+                repeatRule: String,
+                announcement: PersonalTaskAnnouncement?,
+            ) = rpc.assignFamilyReminder(session, groupId, memberId, reminderId, title, notes, due, zone, repeatRule, announcement)
+        },
+        use24HourClock = use24HourClock,
+        clock = Instant::now,
+        confirmShift = confirmShift,
+    )
     private val conversation = UUID.randomUUID()
     private val receipts = mutableMapOf<String, Pair<String, JSONObject>>()
     private data class Recipient(val group: com.pingmee.app.data.FamilyGroup, val member: com.pingmee.app.data.FamilyMember)
@@ -60,20 +171,20 @@ class SpeakToolHandler(
     private suspend fun family(name: String, callId: String, args: JSONObject): JSONObject {
         if (owner == GUEST_OWNER) return status("rejected")
         try {
-            val session = auth.verifiedSession()?.takeIf { it.authUserId == owner } ?: return status("rejected")
+            val session = familyGateway.verifiedSession()?.takeIf { it.authUserId == owner } ?: return status("rejected")
             if (name == "get_family_members") {
                 recipients.clear()
                 val query = args.text("query", 60) ?: return status("needs_review")
                 val results = JSONArray()
-                for (group in rpc.familyGroups(session)) {
-                    for (member in rpc.familyMembers(session, group.id)) {
+                for (group in familyGateway.familyGroups(session)) {
+                    for (member in familyGateway.familyMembers(session, group.id)) {
                         if (!member.iCanAssign || member.timeZone == null) continue
                         if (!member.displayName.equals(query, true) && !member.relation.equals(query, true)) continue
                         val ref = UUID.randomUUID().toString()
                         recipients[ref] = Recipient(group, member)
                         results.put(JSONObject().put("recipient", ref).put("name", member.displayName)
                             .put("group", group.label).put("zone", member.timeZone.id)
-                            .put("local_time", ZonedDateTime.now(member.timeZone).toOffsetDateTime().toString()))
+                            .put("local_time", ZonedDateTime.ofInstant(clock(), member.timeZone).toOffsetDateTime().toString()))
                     }
                 }
                 return status("matches").put("members", results)
@@ -86,16 +197,20 @@ class SpeakToolHandler(
                 PersonalTaskAnnouncement(tag, sentence)
             } else null
             val recipientZone = target.member.timeZone ?: return status("needs_review")
-            val instant = due(args.text("date", 24), args.text("time", 5), ZonedDateTime.now(recipientZone))
+            val instant = due(args.text("date", 24), args.text("time", 5), ZonedDateTime.ofInstant(clock(), recipientZone))
                 ?.let(Instant::ofEpochMilli) ?: return status("needs_review")
-            val local = instant.atZone(recipientZone).toLocalDateTime()
-            val preview = "Send to ${target.member.displayName} · ${target.group.label}\n$title\n$local · ${recipientZone.id}" +
-                (announcement?.let { "\n${it.text} (${it.languageTag})" } ?: "")
+            val preview = formatter.formatSendPreview(
+                target.member.displayName,
+                target.group.label,
+                title,
+                instant.atZone(recipientZone).toLocalDateTime(),
+                recipientZone.id,
+            ) + (announcement?.let { "\n${it.text} (${it.languageTag})" } ?: "")
             if (!confirmShift(preview)) return status("declined")
             if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
-            val current = rpc.familyMembers(session, target.group.id).singleOrNull { it.id == target.member.id }
-            if (current == null || current != target.member || instant <= Instant.now()) return status("needs_review")
-            rpc.assignFamilyReminder(session, target.group.id, current.id, mutationId(callId, 0), title, "", instant,
+            val current = familyGateway.familyMembers(session, target.group.id).singleOrNull { it.id == target.member.id }
+            if (current == null || current != target.member || instant <= clock()) return status("needs_review")
+            familyGateway.assignFamilyReminder(session, target.group.id, current.id, mutationId(callId, 0), title, "", instant,
                 recipientZone, announcement = announcement)
             return status("committed").put("action", "assign_family").put("delivery", "pending")
                 .put("scheduled_local_datetime", instant.atZone(recipientZone).toOffsetDateTime().toString())
@@ -112,7 +227,7 @@ class SpeakToolHandler(
         val saved = JSONArray()
         val unclear = JSONArray()
         val failed = JSONArray()
-        val reference = ZonedDateTime.now(zone)
+        val reference = ZonedDateTime.ofInstant(clock(), zone)
         for (index in 0 until items.length()) {
             if (!isCurrentIdentity()) break
             val item = items.optJSONObject(index)
@@ -151,7 +266,7 @@ class SpeakToolHandler(
         val content = if (checklist) text.lineSequence().map(String::trim).filter(String::isNotEmpty).joinToString("\n") else text
         return QuickNote(
             UUID.nameUUIDFromBytes("note:${task.id}".toByteArray()).toString(), task.title, content,
-            checklist, "", task.id, System.currentTimeMillis(), owner,
+            checklist, "", task.id, clock().toEpochMilli(), owner,
         )
     }
 
@@ -161,13 +276,13 @@ class SpeakToolHandler(
     }
 
     private suspend fun schedule(args: JSONObject, shift: Boolean): JSONObject {
-        val reference = ZonedDateTime.now(zone)
+        val reference = ZonedDateTime.ofInstant(clock(), zone)
         val day = SpokenDate.resolve(args.text("date", 24), reference) ?: return status("needs_review")
         val from = time(args.text("from_time", 5)) ?: return status("needs_review")
         val until = args.text("before_time", 5)
         val end = if (until == "24:00") LocalTime.MAX else time(until) ?: return status("needs_review")
         if (from >= end) return status("needs_review")
-        val now = System.currentTimeMillis()
+        val now = clock().toEpochMilli()
         val matches = repository.reminders(owner).first().mapNotNull { task ->
             if (task.done || task.notified || task.missed || task.dueAt <= now) return@mapNotNull null
             val at = Instant.ofEpochMilli(task.dueAt).atZone(zone)
@@ -190,12 +305,13 @@ class SpeakToolHandler(
             val epoch = due(target.toString(), at) ?: return status("needs_review")
             task.copy(dueAt = epoch, anchorAt = epoch)
         }
-        val preview = "From $day to $target · ${zone.id}\n\n" + matches.joinToString("\n") { (task, at) -> "$at  ${task.title}" }
+        val preview = formatter.formatShiftPreview(day, target, zone.id) +
+            "\n\n" + matches.joinToString("\n") { (task, at) -> "$at  ${task.title}" }
         if (!confirmShift(preview)) return status("declined")
         val saved = JSONArray()
         val failed = JSONArray()
         for ((index, task) in edits.withIndex()) {
-            if (!isCurrentIdentity() || matches[index].first.dueAt <= System.currentTimeMillis() ||
+            if (!isCurrentIdentity() || matches[index].first.dueAt <= clock().toEpochMilli() ||
                 repository.activeOwner.first() != owner
             ) {
                 failed.put(index + 1)
@@ -287,7 +403,7 @@ class SpeakToolHandler(
         }
     }
 
-    private fun due(day: String?, at: String?, reference: ZonedDateTime = ZonedDateTime.now(zone)): Long? {
+    private fun due(day: String?, at: String?, reference: ZonedDateTime = ZonedDateTime.ofInstant(clock(), zone)): Long? {
         val clock = time(at) ?: return null
         return SpokenDate.futureInstant(day, clock, reference)?.toEpochMilli()
     }
@@ -302,7 +418,7 @@ class SpeakToolHandler(
     }
 
     private fun deviceClock(): JSONObject {
-        val now = ZonedDateTime.now(zone)
+        val now = ZonedDateTime.ofInstant(clock(), zone)
         return JSONObject()
             .put("current_datetime", now.toOffsetDateTime().toString())
             .put("clock_format", if (use24HourClock) "24h" else "12h")

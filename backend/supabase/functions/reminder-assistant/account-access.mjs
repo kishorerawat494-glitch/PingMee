@@ -8,7 +8,7 @@ export function credentialLane(authorization){
 export function accountAccess(env, request=fetch){
  const base=env("SUPABASE_URL")?.replace(/\/$/,""), publicKey=env("SUPABASE_ANON_KEY"), service=env("SUPABASE_SERVICE_ROLE_KEY");
  return {
-  async verifyAccount(req){
+  async verifyAccount(req, { allowAnonymousSpeak = false, onVerified = () => {}, onAnonymous = () => {} } = {}){
    const authorization=req.headers.get("authorization")||"";
    if(credentialLane(authorization)!=="verified")return null;
    if(!base||!publicKey)throw Error("Auth unavailable");
@@ -16,7 +16,13 @@ export function accountAccess(env, request=fetch){
    if([400,401,403,404].includes(response.status))return null;
    if(!response.ok)throw Error("Auth unavailable");
    const user=await response.json();
-   return uuid.test(user?.id)&&user.is_anonymous!==true&&typeof user.email_confirmed_at==="string"&&user.email_confirmed_at?user.id:null;
+   if(allowAnonymousSpeak && user?.is_anonymous===true && uuid.test(user.id)){
+    onAnonymous(user.created_at);
+    return user.id;
+   }
+   if(!uuid.test(user?.id)||user.is_anonymous===true||typeof user.email_confirmed_at!=="string"||!user.email_confirmed_at)return null;
+   onVerified();
+   return user.id;
   },
   async reserve(id){
    if(!base||!service||!uuid.test(id))throw Error("Usage unavailable");

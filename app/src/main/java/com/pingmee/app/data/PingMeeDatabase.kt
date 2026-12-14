@@ -92,6 +92,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE done = 0 AND notified = 1 AND missed = 0 AND repeatRule != 'Once' AND owner = :owner")
     suspend fun notifiedRecurring(owner: String): List<Reminder>
 
+    @Query("SELECT * FROM reminders WHERE done = 0 AND notified = 1 AND missed = 0 AND owner = :owner")
+    suspend fun notifiedActive(owner: String): List<Reminder>
+
     @Query("SELECT * FROM reminders WHERE done = 0 AND owner = :owner")
     suspend fun active(owner: String): List<Reminder>
 

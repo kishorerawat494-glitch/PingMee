@@ -163,24 +163,25 @@ test("method not allowed without touching auth",async()=>{
  assert.equal(r.status,405);assert.equal(r.headers.get("allow"),"POST");assert.equal(f.auth,0);
 });
 
-test("v2 entrypoint rejects legacy before admission and settles a structured request", async (t) => {
+test("v2 entrypoint requires the current protocol, Speak flag, and quota reservation", async (t) => {
  const fakeOrigin = "https://staging.example.invalid", calls=[], handlers=[];
  const configuration = {
   SUPABASE_URL: fakeOrigin, SUPABASE_ANON_KEY: "fixture-public",
   SUPABASE_SERVICE_ROLE_KEY: "fixture-server", GEMINI_API_KEY: "fixture-upstream"
  };
- const authUrl=fakeOrigin+"/auth/v1/user", rpc=fakeOrigin+"/rest/v1/rpc/";
+ const authUrl=fakeOrigin+"/auth/v1/user", flagUrl=fakeOrigin+"/rest/v1/app_config";
+ const beginUrl=fakeOrigin+"/rest/v1/rpc/pingmee_begin_gemini_live", settleUrl=fakeOrigin+"/rest/v1/rpc/pingmee_settle_gemini_live";
+ let speak=true;
  t.mock.method(globalThis,"fetch",async (url,init) => {
-  calls.push(url);
-  if(url===authUrl) return Response.json({id:owner,is_anonymous:false,email_confirmed_at:clock().toISOString()});
-  if(url===TOKEN_ENDPOINT) return ok();
+  const path = url instanceof URL ? url.origin+url.pathname : url;
+  calls.push(path);
+  if(path===authUrl) return Response.json({id:owner,is_anonymous:false,email_confirmed_at:clock().toISOString()});
+  if(path===beginUrl || path===settleUrl) return Response.json(true);
+  if(path===TOKEN_ENDPOINT) return ok();
+  assert.equal(path,flagUrl);
+  assert.equal(url.searchParams.get("key"),"eq.speak_enabled");
   assert.equal(init.headers.apikey,configuration.SUPABASE_SERVICE_ROLE_KEY);
-  const body=JSON.parse(init.body);
-  assert.equal(body.p_account,owner);
-  if(url===rpc+"pingmee_begin_gemini_live") return Response.json(true);
-  assert.equal(url,rpc+"pingmee_settle_gemini_live");
-  assert.equal(body.p_success,true);
-  return Response.json(true);
+  return Response.json({key:"speak_enabled",value:speak});
  });
  const deno = { env:{get: k=>configuration[k]}, serve: fn=>handlers.push(fn) };
  Object.defineProperty(globalThis,"Deno",{value:deno,configurable:true});
@@ -197,17 +198,78 @@ test("v2 entrypoint rejects legacy before admission and settles a structured req
   assert.deepEqual(calls,[authUrl]);
   calls.length=0;
   const accepted=await post(structured);
-  assert.equal(accepted.status,200);
-  assert.equal((await accepted.json()).model,LIVE_MODEL);
-  assert.deepEqual(calls,[authUrl,rpc+"pingmee_begin_gemini_live",TOKEN_ENDPOINT,rpc+"pingmee_settle_gemini_live"]);
+  assert.equal(accepted.status,400);
+  assert.deepEqual(await accepted.json(),{error:"structured_reminder_required"});
+  assert.deepEqual(calls,[authUrl]);
   calls.length=0;
-  const current=await post({...structured,protocol:"structured-v2"});
+  const v2={...structured,protocol:"structured-v2",announcement_version:"native-v1",clock_format:"12h"};
+  const current=await post(v2);
   assert.equal(current.status,200);
-  assert.ok((await current.json()).setup.tools[0].functionDeclarations.every(t=>t.behavior==="BLOCKING"));
-  assert.deepEqual(calls,[authUrl,rpc+"pingmee_begin_gemini_live",TOKEN_ENDPOINT,rpc+"pingmee_settle_gemini_live"]);
+  const data=await current.json();
+  assert.equal(data.model,LIVE_MODEL);
+  assert.ok(data.setup.tools[0].functionDeclarations.every(t=>t.behavior==="BLOCKING"));
+  assert.ok(data.setup.tools[0].functionDeclarations.some(t=>t.name.includes("family")));
+  assert.deepEqual(calls,[authUrl,flagUrl,beginUrl,TOKEN_ENDPOINT,settleUrl]);
+  calls.length=0;
+  speak="true";
+  const disabled=await post(v2);
+  assert.equal(disabled.status,503);
+  assert.deepEqual(await disabled.json(),{error:"speak_disabled"});
+  assert.deepEqual(calls,[authUrl,flagUrl]);
  } finally {
   delete globalThis.Deno;
  }
+});
+
+test("guest tokens are personal-only and never returned after their start deadline",async()=>{
+ const createdAt=new Date("2026-12-07T22:55:00.000Z").getTime();
+ const cutoff=clock().getTime();
+ const v2={...structured,protocol:"structured-v2",announcement_version:"native-v1"};
+ let now=cutoff-5000, mint, providerCalls=0, providerDelay=0, trialStartedAt=new Date(createdAt).toISOString();
+ const handler=createSessionHandler({env:()=>"fixture-key",clock:()=>new Date(now),allowBlocking:true,openReminderV1:true,
+  enabled:async()=>true,
+  access:{async verifyAccount(_request,{onAnonymous}){onAnonymous(trialStartedAt);return owner;}},
+  quota:{begin:async()=>true,settle:async()=>true},
+  request:async(_url,init)=>{providerCalls++;mint=JSON.parse(init.body);now+=providerDelay;return ok();}});
+ const post=(body=v2,signal)=>handler(new Request("https://example.invalid",{
+  method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal}));
+ const first=await post();
+ assert.equal(first.status,200);
+ assert.ok((await first.json()).setup.tools[0].functionDeclarations.every(t=>!t.name.includes("family")));
+ assert.equal(Date.parse(mint.expireTime),cutoff);
+ assert.equal(Date.parse(mint.newSessionExpireTime),cutoff-1000);
+ providerDelay=4100;
+ assert.deepEqual(await (await post()).json(),{error:"guest_trial_expired"});
+ assert.equal(providerCalls,2);
+ assert.deepEqual(await (await post()).json(),{error:"guest_trial_expired"});
+ assert.equal(providerCalls,2);
+ now=cutoff-5000;
+ trialStartedAt=[trialStartedAt];
+ assert.equal((await post()).status,403);
+ trialStartedAt=new Date(createdAt).toISOString();
+ assert.equal((await post({...v2,owner:other})).status,403);
+ assert.equal((await post(v2,AbortSignal.abort())).status,503);
+ assert.equal(providerCalls,2);
+});
+
+test("calendar reference fields are negotiated without changing older reminder clients",async()=>{
+ const f=fixture({allowBlocking:true});
+ const v2={...structured,protocol:"structured-v2",announcement_version:"native-v1"};
+ const tools=async(body)=>(await (await f.post(body)).json()).setup.tools[0].functionDeclarations;
+ const legacyDate=(await tools(v2))[0].parameters.properties.tasks.items.properties.due_date;
+ assert.match(legacyDate.description,/YYYY-MM-DD/);
+ assert.doesNotMatch(legacyDate.description,/next_occurrence/);
+ const calendar={...v2,calendar_version:"relative-v1"};
+ const current=await tools(calendar);
+ assert.match(current[0].parameters.properties.tasks.items.properties.due_date.description,/next_occurrence/);
+ assert.match(current.find(tool=>tool.name==="update_or_cancel_task").parameters.properties.updated_due_date.description,/this_weekday/);
+ const setup=JSON.parse(f.out.at(-1).init.body).bidiGenerateContentSetup;
+ const prompt=setup.systemInstruction.parts.map(part=>part.text).join(" ");
+ assert.match(prompt,/\+2 for the day after tomorrow/);
+ assert.match(prompt,/scheduled_local_datetime/);
+ assert.match(prompt,/without an explicit calendar recurrence use repeat_rule Once/);
+ assert.match(prompt,/until Snooze or Done/);
+ assert.deepEqual(await (await f.post({...structured,calendar_version:"relative-v1"})).json(),{error:"invalid_calendar_version"});
 });
 
 test("v2 blocking setup is server-authorized, MINIMAL-only, and token-locked",async()=>{
@@ -258,4 +320,28 @@ test("native-script fields are negotiated only within structured-v2", async()=>{
  }
  assert.equal((await f.post({...structured,announcement_version:"native-v1"})).status,400);
  assert.equal((await f.post({...base,announcement_version:"unknown"})).status,400);
+});
+
+test("openReminderV1 enforces quota_exceeded and releases quota on mint failure",async()=>{
+ const v2={...structured,protocol:"structured-v2",announcement_version:"native-v1"};
+ const settled=[];
+ let allowQuota=false, mintCalls=0, failMint=false;
+ const handler=createSessionHandler({env:()=>"fixture-key",clock,allowBlocking:true,openReminderV1:true,
+  enabled:async()=>true,
+  access:{async verifyAccount(_req,{onVerified}){onVerified();return owner;}},
+  quota:{begin:async()=>allowQuota,settle:async(_o,r,s)=>{settled.push({r,s});return true;}},
+  request:async()=>{mintCalls++;if(failMint)return new Response("err",{status:500});return ok();}});
+ const post=()=>handler(new Request("https://example.invalid",{
+  method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(v2)}));
+ const denied=await post();
+ assert.equal(denied.status,429);
+ assert.deepEqual(await denied.json(),{error:"quota_exceeded"});
+ assert.equal(mintCalls,0);
+ allowQuota=true;
+ failMint=true;
+ const failed=await post();
+ assert.equal(failed.status,502);
+ assert.equal(mintCalls,1);
+ assert.equal(settled.length,1);
+ assert.equal(settled[0].s,false);
 });

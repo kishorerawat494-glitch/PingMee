@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.first
 
 class PingMeeApp : Application() {
     val prefs by lazy { UserPrefs(this) }
-    val currencyRates by lazy { CurrencyRateClient() }
+    val currencyRates by lazy { CurrencyRateClient(this) }
     private val database by lazy {
         Room.databaseBuilder(this, PingMeeDatabase::class.java, "pingmee-room.db")
             .addMigrations(object : Migration(1, 2) {

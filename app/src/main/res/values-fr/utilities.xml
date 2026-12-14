@@ -59,4 +59,7 @@
     <string name="util_unlink">Aucun lien</string>
     <string name="util_failed">Échec de l’enregistrement. Rouvrez la note.</string>
     <string name="util_limit">100 éléments maximum</string>
+    <string name="util_cached">En cache hors ligne</string>
+    <string name="util_rate_stale">Le taux du %1$s peut être obsolète. Actualisez en ligne dès que possible.</string>
+    <string name="util_overflow_error">Le nombre est trop grand pour être converti.</string>
 </resources>

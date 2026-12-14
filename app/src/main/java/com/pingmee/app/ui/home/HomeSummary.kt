@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -30,20 +32,23 @@ import java.util.Locale
 fun HomeHeader(name: String?, today: LocalDate, count: Int, settings: () -> Unit, inbox: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.pingmee_auth_mark), null, Modifier.size(36.dp))
-        Text("PingMee", Modifier.weight(1f).padding(start = 8.dp),
+        Text(androidx.compose.ui.res.stringResource(R.string.app_name), Modifier.weight(1f).padding(start = 8.dp),
             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         IconButton(onClick = inbox) {
             BadgedBox(badge = { if (count > 0) Badge { Text(count.toString()) } }) {
-                Icon(Icons.Default.Notifications, reminderLabel("Inbox"))
+                val inboxLabel = reminderLabel("Inbox")
+                Icon(Icons.Default.Notifications, if (count > 0) "$inboxLabel · $count" else inboxLabel)
             }
         }
         FilledTonalIconButton(onClick = settings) { Icon(Icons.Default.Settings, androidx.compose.ui.res.stringResource(R.string.open_settings)) }
     }
     Spacer(Modifier.height(12.dp))
-    Text(today.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", androidx.compose.ui.platform.LocalConfiguration.current.locales[0])),
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    Text(today.format(DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd"), locale)),
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     val greeting = reminderLabel("Hello")
-    Text(name?.takeIf { it.isNotBlank() }?.let { "$greeting, $it" } ?: greeting,
+    Text(name?.takeIf { it.isNotBlank() }?.let { androidx.compose.ui.res.stringResource(R.string.pm_hello_named, it) } ?: greeting,
+        Modifier.semantics { heading() },
         style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
 }
 
@@ -59,14 +64,14 @@ fun HomeSummary(reminders: List<Reminder>, onSelect: (String) -> Unit) {
         "Important" to reminders.count { !it.isOccasion() && it.priority in setOf("Important", "Urgent", "High") },
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(reminderLabel("At a glance"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(reminderLabel("At a glance"), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), maxItemsInEachRow = columns) {
             val icons = listOf(Icons.Default.List, Icons.Default.DateRange, Icons.Default.Star, Icons.Default.Warning)
             counts.forEachIndexed { index, (label, count) ->
                 HomeTile(label, icons[index], Modifier.weight(1f), count) { onSelect(label) }
             }
         }
-        Text(reminderLabel("Quick actions"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(reminderLabel("Quick actions"), Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), maxItemsInEachRow = columns) {
             listOf("Add task" to Icons.Default.Add, "Family" to Icons.Default.Person,
                 "Notes" to Icons.Default.Edit, "Utilities" to Icons.Default.Build).forEach { (label, icon) ->

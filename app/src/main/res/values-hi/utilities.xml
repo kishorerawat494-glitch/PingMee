@@ -59,4 +59,7 @@
     <string name="util_unlink">न जोड़ें</string>
     <string name="util_failed">बदलाव नहीं सहेजे गए। नोट फिर खोलें।</string>
     <string name="util_limit">अधिकतम 100 आइटम</string>
+    <string name="util_cached">ऑफ़लाइन सहेजी गई दर</string>
+    <string name="util_rate_stale">%1$s की दर पुरानी हो सकती है। इंटरनेट से जुड़ने पर अपडेट करें।</string>
+    <string name="util_overflow_error">यह संख्या बदलने के लिए बहुत बड़ी है।</string>
 </resources>

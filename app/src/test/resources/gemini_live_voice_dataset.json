@@ -1,0 +1,679 @@
+{
+  "dataset_version": "1.0",
+  "description": "Deterministic 20-scenario English/Hindi/Hinglish Gemini Live voice dataset covering SpokenDate and SpeakToolHandler production contracts.",
+  "scenarios": [
+    {
+      "id": "01_en_2pm_to_5am_next_day",
+      "language": "en",
+      "utterance": "Remind me to drink warm water at 5 AM",
+      "now_iso": "2026-12-14T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-01",
+      "args": {
+        "tasks": [
+          {
+            "title": "Drink warm water",
+            "due_date": "next_occurrence",
+            "due_time": "05:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Health",
+            "language": "en-IN",
+            "notes": "",
+            "announcement_text": "Time to drink warm water."
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2026-12-15T05:00+05:30"],
+        "spoken_date_expected": "2026-12-15"
+      }
+    },
+    {
+      "id": "02_en_2pm_to_5pm_today",
+      "language": "en",
+      "utterance": "Remind me to call client at 5 PM",
+      "now_iso": "2026-12-14T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-02",
+      "args": {
+        "tasks": [
+          {
+            "title": "Call client",
+            "due_date": "next_occurrence",
+            "due_time": "17:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "High",
+            "category": "Work",
+            "language": "en-IN",
+            "notes": "",
+            "announcement_text": "Time to call the client."
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2026-12-14T17:00+05:30"],
+        "spoken_date_expected": "2026-12-14"
+      }
+    },
+    {
+      "id": "03_hi_kal_subah_midnight_year_rollover",
+      "language": "hi",
+      "utterance": "कल सुबह 7 बजे दवाई लेना याद दिलाना",
+      "now_iso": "2026-12-31T23:55:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-03",
+      "args": {
+        "tasks": [
+          {
+            "title": "दवाई लेना",
+            "due_date": "कल",
+            "due_time": "07:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "High",
+            "category": "Health",
+            "language": "hi-IN",
+            "notes": "",
+            "announcement_text": "दवाई लेने का समय हो गया है।"
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2027-01-01T07:00+05:30"],
+        "spoken_date_expected": "2027-01-01"
+      }
+    },
+    {
+      "id": "04_hinglish_aaj_raat_before_midnight",
+      "language": "hi-Latn",
+      "utterance": "Aaj raat 11:45 baje gate lock karna hai",
+      "now_iso": "2026-12-31T22:30:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-04",
+      "args": {
+        "tasks": [
+          {
+            "title": "Gate lock karna",
+            "due_date": "aaj",
+            "due_time": "23:45",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Personal",
+            "language": "hi-IN",
+            "notes": "",
+            "announcement_text": "गेट लॉक करने का समय हो गया है।"
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2026-12-31T23:45+05:30"],
+        "spoken_date_expected": "2026-12-31"
+      }
+    },
+    {
+      "id": "05_hinglish_parso_month_rollover",
+      "language": "hi-Latn",
+      "utterance": "Parso dopahar 1 baje electricity bill bharna hai",
+      "now_iso": "2026-01-30T10:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-05",
+      "args": {
+        "tasks": [
+          {
+            "title": "Electricity bill bharna",
+            "due_date": "parso",
+            "due_time": "13:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "High",
+            "category": "Bills",
+            "language": "hi-IN",
+            "notes": "",
+            "announcement_text": "बिजली का बिल भरने का समय हो गया है।"
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2026-02-01T13:00+05:30"],
+        "spoken_date_expected": "2026-02-01"
+      }
+    },
+    {
+      "id": "06_hi_tarso_nonleap_feb_rollover",
+      "language": "hi",
+      "utterance": "तरसों सुबह 8 बजे डॉक्टर के पास जाना है",
+      "now_iso": "2027-02-26T18:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": true,
+      "tool": "create_tasks",
+      "call_id": "call-06",
+      "args": {
+        "tasks": [
+          {
+            "title": "डॉक्टर अपॉइंटमेंट",
+            "due_date": "तरसों",
+            "due_time": "08:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Urgent",
+            "category": "Health",
+            "language": "hi-IN",
+            "notes": "",
+            "announcement_text": "डॉक्टर के पास जाने का समय हो गया है।"
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2027-03-01T08:00+05:30"],
+        "spoken_date_expected": "2027-03-01"
+      }
+    },
+    {
+      "id": "07_en_leap_day_mm_dd_rollover_to_2028",
+      "language": "en",
+      "utterance": "Set my leap day checkup on February 29 at 9 AM",
+      "now_iso": "2026-12-31T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-07",
+      "args": {
+        "tasks": [
+          {
+            "title": "Leap day checkup",
+            "due_date": "02-29",
+            "due_time": "09:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Health",
+            "language": "en-IN",
+            "notes": "",
+            "announcement_text": "Time for your leap day checkup."
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2028-02-29T09:00+05:30"],
+        "spoken_date_expected": "2028-02-29"
+      }
+    },
+    {
+      "id": "08_hinglish_leap_day_2028_anniversary",
+      "language": "hi-Latn",
+      "utterance": "Aaj 29 Feb shaam 6 baje anniversary dinner book karna",
+      "now_iso": "2028-02-29T08:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-08",
+      "args": {
+        "tasks": [
+          {
+            "title": "Anniversary dinner",
+            "due_date": "02-29",
+            "due_time": "18:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Yearly",
+            "event_type": "Anniversary",
+            "priority": "High",
+            "category": "Personal",
+            "language": "hi-IN",
+            "notes": "",
+            "announcement_text": "सालगिरह के डिनर की बुकिंग करने का समय हो गया है।"
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2028-02-29T18:00+05:30"],
+        "spoken_date_expected": "2028-02-29"
+      }
+    },
+    {
+      "id": "09_en_impossible_nonleap_2027_02_29_rejected_to_review",
+      "language": "en",
+      "utterance": "Remind me on 2027-02-29 at 10 AM",
+      "now_iso": "2026-12-31T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-09",
+      "args": {
+        "tasks": [
+          {
+            "title": "Impossible leap date",
+            "due_date": "2027-02-29",
+            "due_time": "10:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Personal",
+            "language": "en-US",
+            "notes": "",
+            "announcement_text": "Impossible date."
+          }
+        ]
+      },
+      "expected": {
+        "status": "needs_review",
+        "saved_count": 0,
+        "unresolved_items": [1]
+      }
+    },
+    {
+      "id": "10_hinglish_plus2_year_end_rollover",
+      "language": "hi-Latn",
+      "utterance": "Do din baad subah 9 baje gym jana hai",
+      "now_iso": "2026-12-30T21:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": true,
+      "tool": "create_tasks",
+      "call_id": "call-10",
+      "args": {
+        "tasks": [
+          {
+            "title": "Gym",
+            "due_date": "+2",
+            "due_time": "09:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Health",
+            "language": "hi-IN",
+            "notes": "",
+            "announcement_text": "जिम जाने का समय हो गया है।"
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2027-01-01T09:00+05:30"],
+        "spoken_date_expected": "2027-01-01"
+      }
+    },
+    {
+      "id": "11_en_weekday_and_next_weekday_year_boundary",
+      "language": "en",
+      "utterance": "Friday 10 AM standup and next Thursday 3 PM dentist",
+      "now_iso": "2026-12-31T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-11",
+      "args": {
+        "tasks": [
+          {
+            "title": "Standup",
+            "due_date": "weekday:FRIDAY",
+            "due_time": "10:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Work",
+            "language": "en-IN",
+            "notes": "",
+            "announcement_text": "Time for standup."
+          },
+          {
+            "title": "Dentist",
+            "due_date": "next_weekday:THURSDAY",
+            "due_time": "15:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "High",
+            "category": "Health",
+            "language": "en-IN",
+            "notes": "",
+            "announcement_text": "Time for your dentist appointment."
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 2,
+        "scheduled_local_datetimes": ["2027-01-01T10:00+05:30", "2027-01-07T15:00+05:30"]
+      }
+    },
+    {
+      "id": "12_hinglish_this_weekday_past_never_rolled",
+      "language": "hi-Latn",
+      "utterance": "Is hafte Monday 10 AM ko report bhejni thi",
+      "now_iso": "2026-12-31T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-12",
+      "args": {
+        "tasks": [
+          {
+            "title": "Report bhejni",
+            "due_date": "this_weekday:MONDAY",
+            "due_time": "10:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Work",
+            "language": "hi-IN",
+            "notes": "",
+            "announcement_text": "रिपोर्ट भेजने का समय हो गया है।"
+          }
+        ]
+      },
+      "expected": {
+        "status": "needs_review",
+        "saved_count": 0,
+        "unresolved_items": [1]
+      }
+    },
+    {
+      "id": "13_en_explicit_today_past_time_never_rolled",
+      "language": "en",
+      "utterance": "Remind me today at 5 AM",
+      "now_iso": "2026-12-14T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-13",
+      "args": {
+        "tasks": [
+          {
+            "title": "Morning stretch",
+            "due_date": "+0",
+            "due_time": "05:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Health",
+            "language": "en-IN",
+            "notes": "",
+            "announcement_text": "Time for your morning stretch."
+          }
+        ]
+      },
+      "expected": {
+        "status": "needs_review",
+        "saved_count": 0,
+        "unresolved_items": [1]
+      }
+    },
+    {
+      "id": "14_en_dst_spring_gap_and_fall_fold_rejected",
+      "language": "en",
+      "utterance": "Alarm on March 8 at 2:30 AM and November 1 at 1:30 AM",
+      "now_iso": "2026-03-07T10:00:00-05:00",
+      "zone": "America/New_York",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-14",
+      "args": {
+        "tasks": [
+          {
+            "title": "Spring gap",
+            "due_date": "2026-03-08",
+            "due_time": "02:30",
+            "timezone": "America/New_York",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Personal",
+            "language": "en-US",
+            "notes": "",
+            "announcement_text": "Spring gap alarm."
+          },
+          {
+            "title": "Fall fold",
+            "due_date": "2026-11-01",
+            "due_time": "01:30",
+            "timezone": "America/New_York",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Personal",
+            "language": "en-US",
+            "notes": "",
+            "announcement_text": "Fall fold alarm."
+          }
+        ]
+      },
+      "expected": {
+        "status": "needs_review",
+        "saved_count": 0,
+        "unresolved_items": [1, 2]
+      }
+    },
+    {
+      "id": "15_en_ambiguous_slash_date_05_06",
+      "language": "en",
+      "utterance": "Remind me on 05/06 at 9 AM",
+      "now_iso": "2026-12-14T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-15",
+      "args": {
+        "tasks": [
+          {
+            "title": "Tax filing",
+            "due_date": "05/06",
+            "due_time": "09:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "High",
+            "category": "Bills",
+            "language": "en-IN",
+            "notes": "",
+            "announcement_text": "Time for tax filing."
+          }
+        ]
+      },
+      "expected": {
+        "status": "needs_review",
+        "saved_count": 0,
+        "unresolved_items": [1]
+      }
+    },
+    {
+      "id": "16_hi_ambiguous_bare_5_baje_clarification",
+      "language": "hi",
+      "utterance": "कल 5 बजे मीटिंग याद दिलाना",
+      "now_iso": "2026-12-14T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "ask_clarification",
+      "call_id": "call-16",
+      "args": {
+        "question": "कल 5 बजे सुबह का या शाम का?",
+        "missing_fields": ["time"],
+        "language": "hi-IN"
+      },
+      "expected": {
+        "status": "awaiting_user"
+      }
+    },
+    {
+      "id": "17_hinglish_mixed_batch_linked_checklist_and_bad_item",
+      "language": "hi-Latn",
+      "utterance": "Kal subah 8 baje grocery laani hai milk aur eggs ke saath aur 05/06 ko review",
+      "now_iso": "2026-12-14T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "call-17",
+      "args": {
+        "tasks": [
+          {
+            "title": "Grocery laani",
+            "due_date": "kal",
+            "due_time": "08:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Personal",
+            "language": "hi-IN",
+            "notes": "",
+            "announcement_text": "किराने का सामान लाने का समय हो गया है।",
+            "linked_note": {
+              "type": "checklist",
+              "content": "Milk\nEggs"
+            }
+          },
+          {
+            "title": "Ambiguous review",
+            "due_date": "05/06",
+            "due_time": "09:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Work",
+            "language": "en-IN",
+            "notes": "",
+            "announcement_text": "Time for review."
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2026-12-15T08:00+05:30"],
+        "unresolved_items": [2],
+        "linked_note_type": "checklist"
+      }
+    },
+    {
+      "id": "18_en_invalid_args_and_unknown_tool",
+      "language": "en",
+      "utterance": "Invalid timezone, empty tasks, and bad tool",
+      "now_iso": "2026-12-14T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": true,
+      "tool": "create_tasks",
+      "call_id": "call-18",
+      "args": {
+        "tasks": [
+          {
+            "title": "Wrong zone task",
+            "due_date": "+1",
+            "due_time": "09:00",
+            "timezone": "America/New_York",
+            "repeat_rule": "Once",
+            "priority": "Normal",
+            "category": "Work",
+            "language": "en-US",
+            "notes": "",
+            "announcement_text": "Wrong zone."
+          },
+          {
+            "title": "Invalid repeat",
+            "due_date": "+1",
+            "due_time": "09:00",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Hourly",
+            "priority": "Normal",
+            "category": "Work",
+            "language": "en-US",
+            "notes": "",
+            "announcement_text": "Invalid repeat."
+          }
+        ]
+      },
+      "expected": {
+        "status": "needs_review",
+        "saved_count": 0,
+        "unresolved_items": [1, 2],
+        "extra_rejected_checks": true
+      }
+    },
+    {
+      "id": "19_en_duplicate_call_id_replay_and_tamper",
+      "language": "en",
+      "utterance": "Remind me tomorrow at 8:30 AM to pay rent",
+      "now_iso": "2026-12-14T14:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "create_tasks",
+      "call_id": "dup-call-19",
+      "args": {
+        "tasks": [
+          {
+            "title": "Pay rent",
+            "due_date": "+1",
+            "due_time": "08:30",
+            "timezone": "Asia/Kolkata",
+            "repeat_rule": "Once",
+            "priority": "High",
+            "category": "Bills",
+            "language": "en-IN",
+            "notes": "",
+            "announcement_text": "Time to pay rent."
+          }
+        ]
+      },
+      "expected": {
+        "status": "committed",
+        "saved_count": 1,
+        "scheduled_local_datetimes": ["2026-12-15T08:30+05:30"],
+        "verify_duplicate_replay": true
+      }
+    },
+    {
+      "id": "20_hinglish_family_recipient_timezone_midnight_split",
+      "language": "hi-Latn",
+      "utterance": "Maa ko aaj subah 9 baje paani peene ka reminder bhejo",
+      "now_iso": "2026-12-31T20:00:00+05:30",
+      "zone": "Asia/Kolkata",
+      "use_24h": false,
+      "tool": "assign_family_reminder",
+      "call_id": "call-20",
+      "family_member": {
+        "group_id": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "group_label": "Ghar",
+        "member_id": "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb",
+        "display_name": "Maa",
+        "relation": "mother",
+        "recipient_zone": "Pacific/Auckland"
+      },
+      "args": {
+        "title": "Paani peena",
+        "date": "+0",
+        "time": "09:00",
+        "announcement_text": "पानी पीने का समय हो गया है।",
+        "language": "hi-IN"
+      },
+      "expected": {
+        "status": "committed",
+        "action": "assign_family",
+        "delivery": "pending",
+        "scheduled_local_datetimes": ["2027-01-01T09:00+13:00"]
+      }
+    }
+  ]
+}

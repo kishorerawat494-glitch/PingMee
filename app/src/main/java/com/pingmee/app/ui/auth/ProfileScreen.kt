@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,6 +15,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
@@ -31,9 +35,12 @@ import androidx.compose.ui.res.stringResource
 import com.pingmee.app.R
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,9 +49,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontFamily
 import com.pingmee.app.data.AccountDeletionState
@@ -73,18 +82,18 @@ fun ProfileScreen(
 ) {
     val scope = rememberCoroutineScope()
     var current by remember(profile) { mutableStateOf(profile) }
-    var editing by remember(profile.userId) { mutableStateOf(false) }
-    var name by remember(profile.userId) { mutableStateOf("") }
-    var country by remember(profile.userId) { mutableStateOf("") }
-    var phone by remember(profile.userId) { mutableStateOf("") }
+    var editing by rememberSaveable(profile.userId) { mutableStateOf(false) }
+    var name by rememberSaveable(profile.userId) { mutableStateOf("") }
+    var country by rememberSaveable(profile.userId) { mutableStateOf("") }
+    var phone by rememberSaveable(profile.userId) { mutableStateOf("") }
     var saving by remember(profile.userId) { mutableStateOf(false) }
-    var profileMessage by remember(profile.userId) { mutableStateOf<Int?>(null) }
+    var profileMessage by rememberSaveable(profile.userId) { mutableStateOf<Int?>(null) }
 
     var receipt by remember(profile.userId) { mutableStateOf<AccountDeletionStatus?>(null) }
     var loading by remember(profile.userId) { mutableStateOf(true) }
     var statusFailed by remember(profile.userId) { mutableStateOf(false) }
-    var refresh by remember(profile.userId) { mutableStateOf(0) }
-    var confirmDeletion by remember(profile.userId) { mutableStateOf(false) }
+    var refresh by rememberSaveable(profile.userId) { mutableIntStateOf(0) }
+    var confirmDeletion by rememberSaveable(profile.userId) { mutableStateOf(false) }
 
     LaunchedEffect(profile.userId, refresh, deletionRefreshKey) {
         loading = true
@@ -121,21 +130,22 @@ fun ProfileScreen(
             Text(if (editing) stringResource(R.string.account_ui_edit) else stringResource(R.string.account_ui_profile), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
             if (editing) {
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                 OutlinedTextField(
                     name, { name = it.take(60) }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
                     label = { Text(stringResource(R.string.auth_name)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                 )
                 OutlinedTextField(
                     country, { country = it.filter(Char::isLetter).take(2) }, Modifier.fillMaxWidth(),
                     enabled = !saving, singleLine = true, label = { Text(stringResource(R.string.auth_country)) },
                     supportingText = { Text(stringResource(R.string.auth_country_hint)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
                 )
                 OutlinedTextField(
                     phone, { phone = it.take(20) }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
                     label = { Text(stringResource(R.string.auth_phone)) }, supportingText = { Text(stringResource(R.string.auth_phone_hint)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
                 )
                 Button(
                     onClick = {
@@ -161,7 +171,7 @@ fun ProfileScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (saving) stringResource(R.string.pm_saving) else stringResource(R.string.pm_save)) }
             } else {
-                AccountSummary(current.displayName, email ?: "PingMee ID ${current.userId}")
+                AccountSummary(current.displayName, email ?: stringResource(R.string.account_ui_pingmee_id, current.userId))
                 Text(stringResource(R.string.account_ui_details), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 ProfileDetail(stringResource(R.string.account_ui_country), current.countryCode)
                 ProfileDetail(stringResource(R.string.account_ui_phone), current.phoneNumber)
@@ -182,9 +192,15 @@ fun ProfileScreen(
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text(stringResource(R.string.account_ui_deletion), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 when {
-                    loading -> Text(stringResource(R.string.account_ui_checking))
-                    statusFailed -> Text(stringResource(R.string.account_ui_status_error),
-                        color = MaterialTheme.colorScheme.error)
+                    loading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.account_ui_checking))
+                    }
+                    statusFailed -> Text(
+                        stringResource(R.string.account_ui_status_error),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                    )
                     receipt == null -> Text(
                         stringResource(R.string.account_ui_deletion_hint),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -263,6 +279,11 @@ private fun DeletionReceipt(receipt: AccountDeletionStatus) {
     }
 }
 
+private val deletionPlanSaver = listSaver<Map<String, String>, String>(
+    save = { map -> map.entries.flatMap { listOf(it.key, it.value) } },
+    restore = { flat -> flat.chunked(2).associate { it[0] to it[1] } },
+)
+
 @Composable
 private fun ConfirmDeletionDialog(
     loadOwnedFamilies: suspend () -> Map<FamilyGroup, List<FamilyMember>>,
@@ -271,13 +292,16 @@ private fun ConfirmDeletionDialog(
     onGoogle: (Map<String, String>) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var accepted by remember { mutableStateOf(false) }
+    var accepted by rememberSaveable { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by rememberSaveable { mutableStateOf(false) }
     var groups by remember { mutableStateOf<Map<FamilyGroup, List<FamilyMember>>?>(null) }
-    var plan by remember { mutableStateOf(emptyMap<String, String>()) }
-    LaunchedEffect(Unit) {
+    var reloadKey by rememberSaveable { mutableIntStateOf(0) }
+    var plan by rememberSaveable(stateSaver = deletionPlanSaver) { mutableStateOf(emptyMap()) }
+    LaunchedEffect(reloadKey) {
+        failed = false
         try { groups = loadOwnedFamilies() }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed = true }
@@ -290,23 +314,33 @@ private fun ConfirmDeletionDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.account_ui_verify))
+                if ((groups == null && !failed) || working) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (groups == null && !failed) Text(stringResource(R.string.account_ui_ownership))
                 groups?.forEach { (group, members) ->
                     Text(group.label, style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.account_ui_options))
                     val options = members.map { it.id to stringResource(R.string.account_ui_transfer, it.displayName) } + ("dissolve" to stringResource(R.string.account_ui_remove))
-                    options.forEach { (id, label) ->
-                        Row(Modifier.fillMaxWidth().toggleable(plan[group.id] == id, !working, Role.RadioButton) {
-                            plan = plan + (group.id to id)
-                            accepted = false
-                        }, verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.RadioButton(plan[group.id] == id, onClick = null)
-                            Text(label, Modifier.padding(10.dp))
+                    Column(Modifier.selectableGroup()) {
+                        options.forEach { (id, label) ->
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                                    selected = plan[group.id] == id,
+                                    enabled = !working,
+                                    role = Role.RadioButton,
+                                ) {
+                                    plan = plan + (group.id to id)
+                                    accepted = false
+                                },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.material3.RadioButton(plan[group.id] == id, onClick = null)
+                                Text(label, Modifier.padding(10.dp))
+                            }
                         }
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().toggleable(accepted, enabled = ready && !working, role = Role.Checkbox) { accepted = it },
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(accepted, enabled = ready && !working, role = Role.Checkbox) { accepted = it },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = accepted, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp))
@@ -315,15 +349,27 @@ private fun ConfirmDeletionDialog(
                 OutlinedTextField(
                     password, { password = it.take(128) }, Modifier.fillMaxWidth(),
                     enabled = accepted && !working, singleLine = true, label = { Text(stringResource(R.string.account_ui_password)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    visualTransformation = PasswordVisualTransformation(),
+                    trailingIcon = {
+                        TextButton(onClick = { passwordVisible = !passwordVisible }, enabled = accepted && !working) {
+                            Text(if (passwordVisible) stringResource(R.string.auth_hide) else stringResource(R.string.auth_show))
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 )
                 TextButton(onClick = { onGoogle(plan) }, enabled = accepted && ready && !working) { Text(stringResource(R.string.account_ui_google)) }
-                if (failed) Text(
-                    stringResource(R.string.account_ui_error),
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = MaterialTheme.colorScheme.error,
-                )
+                if (failed) {
+                    Text(
+                        stringResource(R.string.account_ui_error),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    if (groups == null) {
+                        TextButton(onClick = { reloadKey++ }, enabled = !working) {
+                            Text(stringResource(R.string.voice_retry))
+                        }
+                    }
+                }
             }
         },
         confirmButton = {

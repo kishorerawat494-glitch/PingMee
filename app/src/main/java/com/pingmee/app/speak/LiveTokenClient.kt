@@ -1,5 +1,6 @@
 package com.pingmee.app.speak
 
+import android.util.Log
 import java.io.IOException
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -61,6 +62,8 @@ class LiveTokenClient(
     }
 
     internal class SignInRequired : IOException("Speak requires sign-in")
+    internal class AdmissionException(val statusCode: Int, val errorCode: String?) :
+        IOException("Speak admission failed (HTTP $statusCode${errorCode?.let { ": $it" } ?: ""})")
     private class UnsupportedContextFields : IOException("Unsupported Speak context")
 
     private suspend fun requestToken(identity: Identity, body: JSONObject): Token {
@@ -91,16 +94,18 @@ class LiveTokenClient(
 
     private fun parse(resultResponse: Response): Token =
         resultResponse.use { response ->
-            if (response.code == 400 || response.code == 401) {
+            if (!response.isSuccessful) {
                 val error = response.body?.source()
-                if (error != null && !error.request(1025L)) {
-                    val message = runCatching { JSONObject(error.readUtf8()) }.getOrNull()
-                    val reason = message?.optString("error")
-                    if (response.code == 400 && reason == "unknown_field") throw UnsupportedContextFields()
-                    if (response.code == 401 && reason == "sign_in_required") throw SignInRequired()
-                }
+                val reason = if (error != null && !error.request(1025L)) {
+                    runCatching { JSONObject(error.readUtf8()).optString("error").takeIf { it.isNotBlank() } }.getOrNull()
+                } else null
+                runCatching { Log.w(TAG, "Speak token request failed: status=${response.code} error=${reason ?: "unknown"}") }
+                if (response.code == 400 && reason == "unknown_field") throw UnsupportedContextFields()
+                if ((response.code == 401 && reason == "sign_in_required") ||
+                    (response.code == 403 && reason == "guest_trial_expired")
+                ) throw SignInRequired()
+                throw AdmissionException(response.code, reason)
             }
-            if (!response.isSuccessful) throw IOException("Speak admission unavailable")
             val source = response.body?.source() ?: throw IOException("Missing Speak admission")
             if (source.request(65_537L)) throw IOException("Oversized Speak admission")
             val result = JSONObject(source.readUtf8())
@@ -112,6 +117,7 @@ class LiveTokenClient(
             Token(token, setup)
         }
     private companion object {
+        const val TAG = "PingMeeSpeak"
         const val MODEL = "gemini-4-live"
         val TOKEN = java.util.regex.Pattern.compile("auth_tokens/[A-Za-z0-9._~+%=-]{1,4070}")
     }

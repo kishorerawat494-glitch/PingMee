@@ -17,7 +17,7 @@ jobs:
   apk:
     name: Build APK
     if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/native-qa.yml
+    uses: ./.github/workflows/pingmee-apk.yml
     with:
       format: apk
       build_type: ${{ inputs.mode == 'release' && 'release' || 'qa' }}
@@ -25,7 +25,7 @@ jobs:
   aab:
     name: Build AAB
     if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/native-qa.yml
+    uses: ./.github/workflows/pingmee-apk.yml
     with:
       format: aab
       build_type: ${{ inputs.mode == 'release' && 'release' || 'unsigned' }}

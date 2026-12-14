@@ -13,7 +13,7 @@ permissions:
 jobs:
   aab:
     if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/native-qa.yml
+    uses: ./.github/workflows/pingmee-apk.yml
     with:
       format: aab
       build_type: ${{ inputs.build_type }}

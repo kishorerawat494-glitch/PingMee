@@ -1,12 +1,15 @@
 package com.pingmee.app.ui.theme
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -29,10 +34,55 @@ import com.pingmee.app.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val Plum = Color(0xFF392854)
-internal val Lavender = Color(0xFFF0EAF8)
-private val Light = lightColorScheme(surfaceContainer=Color(0xFFFAF8FC),surfaceContainerLow=Color(0xFFFAF8FC),surfaceContainerHighest=Color(0xFFF1EDF7),secondaryContainer=Color(0xFFF0EAF8),onSecondaryContainer=Color(0xFF51338C),tertiaryContainer=Color(0xFFFFF2DC),onTertiaryContainer=Color(0xFF925A21),primary=Color(0xFF6845A3),onPrimary=Color.White,primaryContainer=Lavender,onPrimaryContainer=Color(0xFF51338C),background=Color(0xFFF7F5FA),onBackground=Color(0xFF272137),surface=Color.White,onSurface=Color(0xFF272137),surfaceVariant=Color(0xFFF1EDF7),onSurfaceVariant=Color(0xFF625A70),outlineVariant=Color(0xFFE3DDEA),error=Color(0xFFB1425C))
-private val Dark = darkColorScheme(surfaceContainer=Color(0xFF2A2535),surfaceContainerLow=Color(0xFF242030),surfaceContainerHighest=Color(0xFF332D40),secondaryContainer=Color(0xFF3A2B55),onSecondaryContainer=Color(0xFFE2D0FF),tertiaryContainer=Color(0xFF443323),onTertiaryContainer=Color(0xFFFFD090),primary=Color(0xFFD0B9FF),onPrimary=Color(0xFF2A1B45),primaryContainer=Color(0xFF3A2B55),onPrimaryContainer=Color(0xFFE2D0FF),background=Color(0xFF181522),onBackground=Color(0xFFF4EFFF),surface=Color(0xFF242030),onSurface=Color(0xFFF4EFFF),surfaceVariant=Color(0xFF332D40),onSurfaceVariant=Color(0xFFC7BED6),outlineVariant=Color(0xFF443A52),error=Color(0xFFFFB4C5))
+internal val Plum = Color(0xFF47206B)
+internal val AccentPurple = Color(0xFF6B3FA0)
+internal val Lavender = Color(0xFFF1EAFA)
+private val Light = lightColorScheme(
+    surfaceContainer = Color(0xFFF3ECFC),
+    surfaceContainerLow = Color(0xFFF7F2FD),
+    surfaceContainerHighest = Color(0xFFECE2F9),
+    secondaryContainer = Lavender,
+    onSecondaryContainer = Plum,
+    tertiaryContainer = Color(0xFFFFF2DC),
+    onTertiaryContainer = Color(0xFF925A21),
+    primary = Plum,
+    onPrimary = Color.White,
+    primaryContainer = Lavender,
+    onPrimaryContainer = Plum,
+    secondary = AccentPurple,
+    onSecondary = Color.White,
+    background = Color(0xFFFAF7FE),
+    onBackground = Color(0xFF24113D),
+    surface = Color.White,
+    onSurface = Color(0xFF24113D),
+    surfaceVariant = Color(0xFFF3ECFC),
+    onSurfaceVariant = Color(0xFF645875),
+    outlineVariant = Color(0xFFE6DCF2),
+    error = Color(0xFFB1425C),
+)
+private val Dark = darkColorScheme(
+    surfaceContainer = Color(0xFF261F34),
+    surfaceContainerLow = Color(0xFF201A2C),
+    surfaceContainerHighest = Color(0xFF322942),
+    secondaryContainer = Color(0xFF3E295E),
+    onSecondaryContainer = Color(0xFFE9DAFF),
+    tertiaryContainer = Color(0xFF443323),
+    onTertiaryContainer = Color(0xFFFFD090),
+    primary = Color(0xFFD7C2FF),
+    onPrimary = Color(0xFF2A1645),
+    primaryContainer = Color(0xFF3D235C),
+    onPrimaryContainer = Color(0xFFEBDFFF),
+    secondary = Color(0xFFB995FF),
+    onSecondary = Color(0xFF2A1645),
+    background = Color(0xFF16121F),
+    onBackground = Color(0xFFF5F0FF),
+    surface = Color(0xFF221D2E),
+    onSurface = Color(0xFFF5F0FF),
+    surfaceVariant = Color(0xFF322942),
+    onSurfaceVariant = Color(0xFFC8BED8),
+    outlineVariant = Color(0xFF453A57),
+    error = Color(0xFFFFB4C5),
+)
 internal val PingMeeFontFamily = FontFamily(
     Font(R.font.tinos_regular, FontWeight.Normal),
     Font(R.font.tinos_bold, FontWeight.Bold),
@@ -40,7 +90,7 @@ internal val PingMeeFontFamily = FontFamily(
     Font(R.font.tinos_bold_italic, FontWeight.Bold, FontStyle.Italic)
 )
 @Composable fun PingMeeTheme(dark: Boolean = false, content: @Composable () -> Unit){
-    // Bundled Tinos (SIL OFL 1.1); Android supplies missing-script glyph fallback.
+    // Bundled Tinos (SIL OFL 1.1) for editorial headings + card titles; SansSerif for metadata/controls.
     val t=Typography()
     val appTypography=t.copy(
         displayLarge=t.displayLarge.copy(fontFamily=PingMeeFontFamily),
@@ -50,7 +100,7 @@ internal val PingMeeFontFamily = FontFamily(
         headlineMedium=t.headlineMedium.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
         headlineSmall=t.headlineSmall.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
         titleLarge=t.titleLarge.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
-        titleMedium=t.titleMedium.copy(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.SemiBold),
+        titleMedium=t.titleMedium.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.SemiBold),
         titleSmall=t.titleSmall.copy(fontFamily=FontFamily.SansSerif,fontSize=15.sp,fontWeight=FontWeight.SemiBold),
         bodyLarge=t.bodyLarge.copy(fontFamily=FontFamily.SansSerif),
         bodyMedium=t.bodyMedium.copy(fontFamily=FontFamily.SansSerif),
@@ -62,6 +112,54 @@ internal val PingMeeFontFamily = FontFamily(
     MaterialTheme(colorScheme=if(dark)Dark else Light,typography=appTypography,shapes=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(18.dp),large=RoundedCornerShape(24.dp)),content=content)
 }
 
+@Composable
+internal fun PingMeeBrandBar(
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    centered: Boolean = false,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (centered && onBack == null) Arrangement.Center else Arrangement.spacedBy(8.dp),
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.auth_back),
+                    tint = colors.onBackground,
+                )
+            }
+        }
+        Row(
+            modifier = if (centered && onBack == null) Modifier else Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.pingmee_auth_mark),
+                contentDescription = null,
+                modifier = Modifier.size(30.dp),
+            )
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.onBackground,
+            )
+        }
+        if (!(centered && onBack == null)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                content = trailing,
+            )
+        }
+    }
+}
+
 // Approved vector artwork, independent of the preview-only state model.
 @Composable internal fun Glyph(name:String,modifier:Modifier=Modifier.size(24.dp),color:Color=MaterialTheme.colorScheme.primary){Canvas(modifier){val w=size.width;val h=size.height;val sw=w*.073f
 fun p(x:Float,y:Float)=Offset(w*x,h*y)
@@ -71,9 +169,9 @@ fun circle(x:Float,y:Float,r:Float)=drawCircle(color,w*r,p(x,y),style=Stroke(sw)
 when(name){
     "Home"->{val path=Path().apply{moveTo(w*.12f,h*.45f);lineTo(w*.5f,h*.12f);lineTo(w*.88f,h*.45f);lineTo(w*.88f,h*.88f);lineTo(w*.62f,h*.88f);lineTo(w*.62f,h*.63f);lineTo(w*.38f,h*.63f);lineTo(w*.38f,h*.88f);lineTo(w*.12f,h*.88f);close()};drawPath(path,color,style=Stroke(sw))}
     "Speak","Microphone"->{box(.37f,.08f,.26f,.53f,.15f);drawArc(color,0f,180f,false,p(.24f,.27f),Size(w*.52f,h*.5f),style=Stroke(sw,cap=StrokeCap.Round));line(.5f,.77f,.5f,.92f);line(.34f,.92f,.66f,.92f)}
-    "Planner","Event"->{box(.1f,.2f,.8f,.68f);line(.1f,.42f,.9f,.42f);line(.3f,.08f,.3f,.29f);line(.7f,.08f,.7f,.29f);circle(.33f,.62f,.03f);circle(.65f,.62f,.03f)}
+    "Planner","Event","Events"->{box(.1f,.2f,.8f,.68f);line(.1f,.42f,.9f,.42f);line(.3f,.08f,.3f,.29f);line(.7f,.08f,.7f,.29f);circle(.33f,.62f,.03f);circle(.65f,.62f,.03f)}
     "Tasks","To-do"->{box(.22f,.18f,.56f,.72f);box(.36f,.1f,.28f,.18f,.06f);line(.35f,.48f,.43f,.55f);line(.43f,.55f,.58f,.38f);line(.35f,.72f,.65f,.72f)}
-    "Events","Birthday"->{box(.16f,.42f,.68f,.46f,.05f);box(.1f,.28f,.8f,.16f,.03f);line(.5f,.28f,.5f,.88f);circle(.38f,.18f,.12f);circle(.62f,.18f,.12f)}
+    "Birthday","Birthdays"->{box(.16f,.42f,.68f,.46f,.05f);box(.1f,.28f,.8f,.16f,.03f);line(.5f,.28f,.5f,.88f);circle(.38f,.18f,.12f);circle(.62f,.18f,.12f)}
     "Anniversary"->{val path=Path().apply{moveTo(w*.5f,h*.86f);cubicTo(w*.38f,h*.74f,w*.1f,h*.55f,w*.1f,h*.32f);cubicTo(w*.1f,h*.09f,w*.38f,h*.08f,w*.5f,h*.29f);cubicTo(w*.62f,h*.08f,w*.9f,h*.09f,w*.9f,h*.32f);cubicTo(w*.9f,h*.55f,w*.62f,h*.74f,w*.5f,h*.86f);close()};drawPath(path,color,style=Stroke(sw,cap=StrokeCap.Round))}
     "Fitness"->{line(.09f,.42f,.09f,.58f);line(.21f,.25f,.21f,.75f);line(.33f,.32f,.33f,.68f);line(.67f,.32f,.67f,.68f);line(.79f,.25f,.79f,.75f);line(.91f,.42f,.91f,.58f);line(.33f,.5f,.67f,.5f)}
     "Calculator"->{box(.22f,.07f,.56f,.86f,.1f);line(.34f,.27f,.66f,.27f);for(y in listOf(.48f,.64f,.8f)){line(.35f,y,.43f,y);line(.57f,y,.65f,y)}}

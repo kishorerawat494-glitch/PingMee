@@ -1,20 +1,34 @@
 package com.pingmee.app.ui.utilities
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,9 +41,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pingmee.app.ui.theme.Glyph
 import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
@@ -142,58 +158,31 @@ fun FocusPomodoroScreen(
     val todayMinutes = logs.filter { it.dateIso == todayIso }.sumOf { it.minutes }
     val todaySessions = logs.count { it.dateIso == todayIso }
 
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
+        Text("Focus", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = sessionLabel,
+            onValueChange = { sessionLabel = it.take(60) },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-        ) {
-            Column(
-                Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(preset.label, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    formatted,
-                    style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            if (remainingSeconds == 0) remainingSeconds = preset.minutes * 60
-                            running = !running
-                        },
-                    ) { Text(if (running) "Pause" else "Start") }
-                    OutlinedButton(
-                        onClick = {
-                            running = false
-                            remainingSeconds = preset.minutes * 60
-                        },
-                    ) { Text("Reset") }
-                    if (running || remainingSeconds < totalSeconds) {
-                        TextButton(
-                            onClick = {
-                                val elapsedMin = ((totalSeconds - remainingSeconds) / 60).coerceAtLeast(1)
-                                running = false
-                                remainingSeconds = preset.minutes * 60
-                                recordSession(elapsedMin)
-                            },
-                        ) { Text("Log Now") }
-                    }
-                }
-            }
-        }
+            singleLine = true,
+            shape = RoundedCornerShape(999.dp),
+            leadingIcon = {
+                Icon(Icons.Rounded.Edit, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+            },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = colors.primaryContainer,
+                unfocusedContainerColor = colors.primaryContainer,
+                focusedBorderColor = colors.primary,
+                unfocusedBorderColor = colors.outlineVariant,
+            ),
+            placeholder = { Text("What are you focusing on? (optional)") },
+        )
 
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PomodoroPreset.entries.forEach { option ->
                 FilterChip(
                     selected = preset == option,
@@ -202,36 +191,143 @@ fun FocusPomodoroScreen(
                         preset = option
                         remainingSeconds = option.minutes * 60
                     },
+                    shape = RoundedCornerShape(999.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = colors.primary,
+                        selectedLabelColor = colors.onPrimary,
+                        containerColor = colors.surface,
+                        labelColor = colors.onSurfaceVariant,
+                    ),
                     label = { Text(option.label) },
                 )
             }
         }
 
-        OutlinedTextField(
-            value = sessionLabel,
-            onValueChange = { sessionLabel = it.take(60) },
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            label = { Text("What are you focusing on? (optional)") },
-        )
+            shape = RoundedCornerShape(22.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Column(
+                Modifier.padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Box(Modifier.size(204.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { 1f },
+                        modifier = Modifier.size(204.dp),
+                        color = colors.primaryContainer,
+                        strokeWidth = 10.dp,
+                        strokeCap = StrokeCap.Round,
+                    )
+                    CircularProgressIndicator(
+                        progress = { if (running || remainingSeconds < totalSeconds) progress else 1f },
+                        modifier = Modifier.size(204.dp),
+                        color = colors.primary,
+                        strokeWidth = 10.dp,
+                        strokeCap = StrokeCap.Round,
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            formatted,
+                            style = MaterialTheme.typography.displayMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Glyph("Clock", modifier = Modifier.size(14.dp), color = colors.onPrimaryContainer)
+                                Text(
+                                    if (running) "Focused" else "Ready",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+                Button(
+                    onClick = {
+                        if (remainingSeconds == 0) remainingSeconds = preset.minutes * 60
+                        running = !running
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                    ),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                ) {
+                    if (running) {
+                        Glyph("Clock", modifier = Modifier.size(18.dp), color = colors.onPrimary)
+                    } else {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Text(if (running) " Pause" else " Start", fontWeight = FontWeight.SemiBold)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            running = false
+                            remainingSeconds = preset.minutes * 60
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, colors.outlineVariant),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(" Reset")
+                    }
+                    if (running || remainingSeconds < totalSeconds) {
+                        TextButton(
+                            onClick = {
+                                val elapsedMin = ((totalSeconds - remainingSeconds) / 60).coerceAtLeast(1)
+                                running = false
+                                remainingSeconds = preset.minutes * 60
+                                recordSession(elapsedMin)
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) { Text("Log Now", fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+            }
+        }
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Today: $todayMinutes min · $todaySessions session(s)",
+                    "Recent sessions",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Today: $todayMinutes min · $todaySessions session(s)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.primary,
                 )
                 if (logs.isEmpty()) {
                     Text(
                         "Completed focus sessions will appear here.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.onSurfaceVariant,
                     )
                 } else {
                     logs.take(10).forEach { entry ->
@@ -245,16 +341,19 @@ fun FocusPomodoroScreen(
                                 Text(
                                     "${entry.dateIso} · ${entry.minutes} min",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = colors.onSurfaceVariant,
                                 )
                             }
-                            TextButton(
+                            IconButton(
                                 onClick = {
                                     val next = logs.filterNot { it.id == entry.id }
                                     logs = next
                                     FocusStore.save(context, owner, next)
                                 },
-                            ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Delete session", tint = colors.error, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }

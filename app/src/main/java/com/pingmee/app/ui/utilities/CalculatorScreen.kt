@@ -9,17 +9,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,20 +83,30 @@ fun CalculatorScreen() {
     var mode by rememberSaveable { mutableStateOf("Calculator") }
     val holder = rememberSaveableStateHolder()
     val colors = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.util_tools), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-        Surface(color = colors.surfaceVariant, shape = RoundedCornerShape(15.dp)) {
-            Row(Modifier.fillMaxWidth().padding(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(
+            stringResource(R.string.util_tools),
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Surface(
+            color = colors.surfaceContainerLow,
+            shape = RoundedCornerShape(999.dp),
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (item in listOf("Calculator", "Currency", "Units")) {
+                    val selected = mode == item
                     Surface(
-                        selected = mode == item,
+                        selected = selected,
                         onClick = { mode = item },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.Tab }.testTag("calc_mode_$item"),
-                        shape = RoundedCornerShape(11.dp),
-                        color = if (mode == item) colors.surface else Color.Transparent,
-                        contentColor = if (mode == item) colors.primary else colors.onSurfaceVariant,
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) colors.primary else Color.Transparent,
+                        contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
                             Text(
                                 stringResource(
                                     when (item) {
@@ -100,6 +116,8 @@ fun CalculatorScreen() {
                                     },
                                 ),
                                 style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
                             )
                         }
                     }
@@ -144,26 +162,36 @@ private fun ResultDisplay(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.inverseSurface,
-        contentColor = colors.inverseOnSurface,
+        shape = RoundedCornerShape(22.dp),
+        color = colors.primary,
+        contentColor = colors.onPrimary,
     ) {
-        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.End) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), horizontalAlignment = Alignment.End) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f), color = colors.inverseOnSurface.copy(alpha = 0.8f))
+                Text(
+                    label,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onPrimary.copy(alpha = 0.78f),
+                )
                 if (canCopy) {
-                    TextButton(
+                    Surface(
                         onClick = {
                             clipboard.setText(AnnotatedString(amount))
                             copied = true
                         },
-                        modifier = Modifier.testTag("calc_copy_result"),
+                        modifier = Modifier.heightIn(min = 36.dp).testTag("calc_copy_result"),
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.onPrimary.copy(alpha = 0.14f),
+                        contentColor = colors.onPrimary,
                     ) {
-                        Text(
-                            if (copied) "Copied" else "Copy",
-                            color = colors.inverseOnSurface,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
+                        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                if (copied) "Copied" else "Copy",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
                 if (onDelete != null) {
@@ -172,8 +200,8 @@ private fun ResultDisplay(
                         Text(
                             "⌫",
                             Modifier.semantics { contentDescription = back },
-                            color = colors.inverseOnSurface,
-                            fontSize = 22.sp,
+                            color = colors.onPrimary,
+                            fontSize = 20.sp,
                         )
                     }
                 }
@@ -183,8 +211,10 @@ private fun ResultDisplay(
                 modifier = (if (valueTag != null) Modifier.testTag(valueTag) else Modifier).horizontalScroll(scrollState),
                 maxLines = 1,
                 softWrap = false,
-                fontSize = if (amount.length > 10) 28.sp else 42.sp,
+                fontFamily = MaterialTheme.typography.headlineLarge.fontFamily,
+                fontSize = if (amount.length > 10) 28.sp else 44.sp,
                 fontWeight = FontWeight.Bold,
+                color = colors.onPrimary,
             )
         }
     }
@@ -201,22 +231,37 @@ private fun Keypad() {
     )
     val colors = MaterialTheme.colorScheme
     for (row in listOf("AC ± % ÷", "7 8 9 ×", "4 5 6 −", "1 2 3 +", "0 . =")) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (key in row.split(" ")) {
                 val active = state.left != null && key == state.operator
+                val isEquals = key == "="
+                val isOperator = key in setOf("+", "−", "÷", "×")
+                val isUtility = key in setOf("AC", "±", "%")
                 Surface(
                     onClick = { state = state.press(key) },
-                    modifier = Modifier.weight(if (key == "0") 2f else 1f).heightIn(min = 52.dp).testTag("calc_key_$key"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = when (key) {
-                        "=" -> colors.primary
-                        "+", "−", "÷", "×" -> colors.primaryContainer
-                        "AC", "±", "%" -> colors.surfaceVariant
+                    modifier = Modifier.weight(if (key == "0") 2f else 1f).heightIn(min = 56.dp).testTag("calc_key_$key"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = when {
+                        isEquals -> colors.primary
+                        isOperator -> colors.primaryContainer
+                        isUtility -> colors.surfaceContainerLow
                         else -> colors.surface
                     },
-                    border = if (active) BorderStroke(2.dp, colors.primary) else BorderStroke(1.dp, colors.outlineVariant),
+                    contentColor = when {
+                        isEquals -> colors.onPrimary
+                        isOperator -> colors.onPrimaryContainer
+                        isUtility -> colors.onSurfaceVariant
+                        else -> colors.onSurface
+                    },
+                    border = when {
+                        active -> BorderStroke(2.dp, colors.primary)
+                        isEquals || isOperator -> null
+                        else -> BorderStroke(1.dp, colors.outlineVariant)
+                    },
                 ) {
-                    Box(contentAlignment = Alignment.Center) { Text(key, fontSize = 24.sp, fontWeight = FontWeight.SemiBold) }
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(key, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -231,6 +276,7 @@ private fun DecimalField(
     allowNegative: Boolean = false,
     onChange: (String) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     OutlinedTextField(
         value,
         { input ->
@@ -244,6 +290,12 @@ private fun DecimalField(
         label = { Text(label) },
         singleLine = true,
         shape = RoundedCornerShape(14.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = colors.surface,
+            unfocusedContainerColor = colors.surface,
+            focusedBorderColor = colors.primary,
+            unfocusedBorderColor = colors.outlineVariant,
+        ),
         trailingIcon = if (!allowNegative) null else {
             {
                 TextButton(
@@ -268,12 +320,42 @@ private fun PairSelector(
     select: (String, String) -> Unit,
     swap: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (isSource in listOf(true, false)) {
             var open by rememberSaveable { mutableStateOf(false) }
-            Box(Modifier.weight(1f)) {
-                OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isSource) stringResource(R.string.util_from) + " · $from" else stringResource(R.string.util_to) + " · $to")
+            Box(Modifier.fillMaxWidth()) {
+                Surface(
+                    onClick = { open = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                if (isSource) stringResource(R.string.util_from) else stringResource(R.string.util_to),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                            Text(
+                                if (isSource) from else to,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onSurface,
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                        )
+                    }
                 }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                     options.forEach { option ->
@@ -287,10 +369,32 @@ private fun PairSelector(
                     }
                 }
             }
+            if (isSource) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Surface(
+                        onClick = swap,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag(swapTag),
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.primaryContainer,
+                        contentColor = colors.onPrimaryContainer,
+                        border = BorderStroke(1.dp, colors.outlineVariant),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("⇅", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${stringResource(R.string.util_swap)} · $from / $to",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
         }
-    }
-    TextButton(onClick = swap, modifier = Modifier.fillMaxWidth().testTag(swapTag)) {
-        Text(stringResource(R.string.util_swap) + " · $from ⇄ $to")
     }
 }
 
@@ -302,9 +406,17 @@ private fun UnitConverter() {
     var amount by rememberSaveable { mutableStateOf("100") }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         converterUnits.forEach { (name, units) ->
+            val colors = MaterialTheme.colorScheme
             FilterChip(
                 selected = category == name,
                 modifier = Modifier.testTag("unit_category_$name"),
+                shape = RoundedCornerShape(999.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = colors.primary,
+                    selectedLabelColor = colors.onPrimary,
+                    containerColor = colors.surface,
+                    labelColor = colors.onSurfaceVariant,
+                ),
                 label = {
                     Text(
                         stringResource(
@@ -514,7 +626,12 @@ private fun CurrencyConverter() {
         Button(
             onClick = { failed = false; refresh = true },
             enabled = !loadingRates,
-            modifier = Modifier.fillMaxWidth().testTag("currency_refresh_button"),
+            shape = RoundedCornerShape(999.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("currency_refresh_button"),
         ) {
             Text(if (loadingRates) stringResource(R.string.util_refresh_busy) else stringResource(R.string.util_refresh))
         }

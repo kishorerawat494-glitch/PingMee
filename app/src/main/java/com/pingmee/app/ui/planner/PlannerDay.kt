@@ -95,7 +95,94 @@ fun PlannerDay(
             color = colors.surface,
             border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 6.dp)) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (view != "Day") {
+                    val first = WeekFields.of(locale).firstDayOfWeek
+                    val days = calendarDays(day, first, view == "Month")
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surfaceContainerLow,
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (view == "Month") {
+                                Row(Modifier.padding(bottom = 2.dp)) {
+                                    days.take(7).forEach {
+                                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                it.format(DateTimeFormatter.ofPattern("EEEEE", locale)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            days.chunked(7).forEach { week ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    week.forEach { date ->
+                                        val count = counts[date] ?: 0
+                                        val isSelected = date == day
+                                        val isToday = date == today
+                                        val dayDesc = context.resources.getQuantityString(
+                                            R.plurals.pm_day_reminders,
+                                            count,
+                                            date.format(format),
+                                            count,
+                                        )
+                                        Surface(
+                                            onClick = { onChange(date) },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (isSelected) colors.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                            border = if (isToday && !isSelected) BorderStroke(1.5.dp, colors.primary) else null,
+                                            modifier = Modifier.weight(1f).semantics {
+                                                selected = isSelected
+                                                contentDescription = dayDesc
+                                            },
+                                        ) {
+                                            Column(
+                                                Modifier.heightIn(min = if (view == "Week") 54.dp else 44.dp).padding(vertical = 4.dp),
+                                                verticalArrangement = Arrangement.Center,
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            ) {
+                                                if (view == "Week") {
+                                                    Text(
+                                                        date.format(DateTimeFormatter.ofPattern("EEE", locale)),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (isSelected) colors.onPrimary.copy(alpha = 0.88f) else colors.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                                Text(
+                                                    date.dayOfMonth.toString(),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = when {
+                                                        isSelected -> colors.onPrimary
+                                                        isToday -> colors.primary
+                                                        view == "Month" && date.month != day.month -> colors.onSurfaceVariant
+                                                        else -> colors.onSurface
+                                                    },
+                                                )
+                                                if (count > 0) {
+                                                    Spacer(
+                                                        Modifier
+                                                            .padding(top = 2.dp)
+                                                            .size(4.dp)
+                                                            .background(
+                                                                if (isSelected) colors.onPrimary else colors.primary,
+                                                                CircleShape,
+                                                            ),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val prevDesc = stringResource(
                         when (view) {
@@ -126,79 +213,14 @@ fun PlannerDay(
                             ).show()
                         },
                     ) {
-                        Text(day.format(format), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurface,
+                        )
                     }
                     IconButton(onClick = { step(1) }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, nextDesc)
-                    }
-                }
-
-                if (view != "Day") {
-                    val first = WeekFields.of(locale).firstDayOfWeek
-                    val days = calendarDays(day, first, view == "Month")
-                    Row(Modifier.padding(bottom = 4.dp)) {
-                        days.take(7).forEach {
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                Text(
-                                    it.format(DateTimeFormatter.ofPattern("EEEEE", locale)),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                    days.chunked(7).forEach { week ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            week.forEach { date ->
-                                val count = counts[date] ?: 0
-                                val isSelected = date == day
-                                val isToday = date == today
-                                val dayDesc = context.resources.getQuantityString(
-                                    R.plurals.pm_day_reminders,
-                                    count,
-                                    date.format(format),
-                                    count,
-                                )
-                                Surface(
-                                    onClick = { onChange(date) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (isSelected) colors.primary else colors.surface,
-                                    border = if (isToday && !isSelected) BorderStroke(1.5.dp, colors.primary) else null,
-                                    modifier = Modifier.weight(1f).semantics {
-                                        selected = isSelected
-                                        contentDescription = dayDesc
-                                    },
-                                ) {
-                                    Column(
-                                        Modifier.heightIn(min = 48.dp),
-                                        verticalArrangement = Arrangement.Center,
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Text(
-                                            date.dayOfMonth.toString(),
-                                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
-                                            color = when {
-                                                isSelected -> colors.onPrimary
-                                                isToday -> colors.primary
-                                                view == "Month" && date.month != day.month -> colors.onSurfaceVariant
-                                                else -> colors.onSurface
-                                            },
-                                        )
-                                        if (count > 0) {
-                                            Spacer(
-                                                Modifier
-                                                    .padding(top = 2.dp)
-                                                    .size(5.dp)
-                                                    .background(
-                                                        if (isSelected) colors.onPrimary else colors.primary,
-                                                        CircleShape,
-                                                    ),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }

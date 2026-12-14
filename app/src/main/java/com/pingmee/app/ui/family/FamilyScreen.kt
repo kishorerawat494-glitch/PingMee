@@ -14,6 +14,7 @@ import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -78,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
+import com.pingmee.app.ui.theme.PingMeeBrandBar
 import com.pingmee.app.data.AuthManager.VerifiedSession
 import com.pingmee.app.data.FamilyAssignment
 import com.pingmee.app.data.FamilyCompletionMode
@@ -265,11 +268,17 @@ private fun groupAssignmentsForDisplay(items: List<FamilyAssignment>): List<Fami
 }
 
 @Composable
-private fun FamilyPanel(content: @Composable () -> Unit) {
+private fun FamilyPanel(
+    highlighted: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = if (highlighted) colors.primary else colors.surface,
+        contentColor = if (highlighted) colors.onPrimary else colors.onSurface,
+        border = if (highlighted) null else BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
@@ -290,8 +299,12 @@ private fun StatusPill(text: String, containerColor: Color, contentColor: Color)
 @Composable
 private fun MemberHeading(name: String, detail: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)),
+        ) {
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 Text(
                     text = name.take(1).uppercase(Locale.getDefault()),
                     fontWeight = FontWeight.Bold,
@@ -494,6 +507,9 @@ private fun SignedInFamily(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
+                PingMeeBrandBar()
+            }
+            item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         reminderLabel("Family"),
@@ -569,18 +585,19 @@ private fun SignedInFamily(
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(stringResource(R.string.fam_your_family), style = MaterialTheme.typography.labelMedium)
-                            Text(selected.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.fam_your_family), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f))
+                            Text(selected.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             val count = members.size + 1
                             val role = if (selected.owner) stringResource(R.string.fam_owner) else stringResource(R.string.fam_member)
                             Text(
                                 text = stringResource(R.string.fam_members) + " · $count · $role",
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (members.any { it.iCanAssign }) {
@@ -590,8 +607,13 @@ private fun SignedInFamily(
                                             composingNew = true
                                         },
                                         enabled = !busy,
+                                        shape = RoundedCornerShape(999.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.onPrimary,
+                                            contentColor = MaterialTheme.colorScheme.primary,
+                                        ),
                                         modifier = Modifier.weight(1f),
-                                    ) { Text(stringResource(R.string.fam_assign)) }
+                                    ) { Text(stringResource(R.string.fam_assign), fontWeight = FontWeight.Bold) }
                                 }
                                 if (selected.owner) {
                                     OutlinedButton(
@@ -604,6 +626,9 @@ private fun SignedInFamily(
                                             }
                                         },
                                         enabled = !busy,
+                                        shape = RoundedCornerShape(999.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onPrimary),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.45f)),
                                         modifier = Modifier.weight(1f),
                                     ) { Text(stringResource(R.string.fam_invite)) }
                                 }

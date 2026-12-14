@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +75,7 @@ import com.pingmee.app.data.AccountDeletionStatus
 import com.pingmee.app.data.AuthManager
 import com.pingmee.app.data.FamilyGroup
 import com.pingmee.app.data.FamilyMember
+import com.pingmee.app.ui.theme.PingMeeBrandBar
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -180,12 +182,11 @@ fun ProfileScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            TextButton(onClick = ::back, enabled = !saving) { Text(stringResource(R.string.auth_back)) }
+            PingMeeBrandBar(onBack = if (saving) null else ::back)
             Text(
                 if (editing) stringResource(R.string.account_ui_edit) else stringResource(R.string.account_ui_profile),
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
-                fontFamily = FontFamily.Serif,
             )
             if (editing) {
                 val countryValid = country.length == 2 && country in validCountries
@@ -198,8 +199,9 @@ fun ProfileScreen(
 
                 Surface(
                     Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -312,8 +314,9 @@ fun ProfileScreen(
                 }
                 Surface(
                     Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
@@ -347,8 +350,9 @@ fun ProfileScreen(
             if (!editing) {
                 Surface(
                     Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -412,17 +416,19 @@ private fun formatCountryDisplay(code: String?): String? {
 
 @Composable
 internal fun AccountSummary(name: String, detail: String, photo: Bitmap? = null) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
+        color = colors.primary,
+        contentColor = colors.onPrimary,
     ) {
         Row(
             Modifier.padding(18.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(Modifier.size(56.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
+            Surface(Modifier.size(56.dp), shape = CircleShape, color = colors.primaryContainer) {
                 Box(contentAlignment = Alignment.Center) {
                     if (photo != null) {
                         Image(
@@ -433,13 +439,13 @@ internal fun AccountSummary(name: String, detail: String, photo: Bitmap? = null)
                         )
                     } else {
                         val initial = name.trim().firstOrNull()?.takeIf { it.isLetterOrDigit() }?.uppercase() ?: "P"
-                        Text(initial, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(initial, style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer)
                     }
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(name, style = MaterialTheme.typography.titleLarge)
-                Text(detail, style = MaterialTheme.typography.bodyMedium)
+                Text(name, style = MaterialTheme.typography.titleLarge, color = colors.onPrimary)
+                Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimary.copy(alpha = 0.85f))
             }
         }
     }

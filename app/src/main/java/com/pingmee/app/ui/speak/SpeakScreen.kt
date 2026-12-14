@@ -82,6 +82,7 @@ import com.pingmee.app.R
 import com.pingmee.app.speak.GeminiLiveSession
 import com.pingmee.app.speak.LiveTokenClient
 import com.pingmee.app.ui.navigation.SpeakIcon
+import com.pingmee.app.ui.theme.PingMeeBrandBar
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineStart
@@ -250,10 +251,12 @@ fun SpeakScreen(
             .widthIn(max = 560.dp)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.Start,
     ) {
+        PingMeeBrandBar()
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -276,20 +279,20 @@ fun SpeakScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("speak_hero_card"),
-            shape = RoundedCornerShape(32.dp),
-            color = colors.surfaceVariant.copy(alpha = 0.48f),
+            shape = RoundedCornerShape(24.dp),
+            color = colors.surfaceContainer,
             border = BorderStroke(
                 width = 1.dp,
-                color = if (listening || connecting) colors.primary.copy(alpha = 0.45f)
-                else colors.outlineVariant.copy(alpha = 0.6f),
+                color = if (listening || connecting) colors.secondary.copy(alpha = 0.45f)
+                else colors.outlineVariant,
             ),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 28.dp),
+                    .padding(horizontal = 18.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (session != null && !signInBlocked) {
                     GeminiVoiceOrb(
@@ -323,8 +326,8 @@ fun SpeakScreen(
                     if (!requesting) {
                         Text(
                             text = action,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
                             color = colors.onSurface,
                             textAlign = TextAlign.Center,
                         )
@@ -337,21 +340,28 @@ fun SpeakScreen(
                         connecting = connecting,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(72.dp)
+                            .height(64.dp)
                             .testTag("speak_waveform"),
                     )
                 }
 
-                Text(
-                    text = summary,
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp)
-                        .testTag("speak_status_text")
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                    color = colors.onSurfaceVariant,
-                )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = summary,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("speak_status_text")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
 
@@ -360,16 +370,16 @@ fun SpeakScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("speak_receipt_card"),
-                color = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer,
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
+                color = colors.surface,
+                contentColor = colors.onSurface,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, colors.outlineVariant),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 18.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
-                    verticalAlignment = Alignment.Top,
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -378,7 +388,7 @@ fun SpeakScreen(
                             .weight(1f)
                             .padding(vertical = 4.dp)
                             .semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     if (session != null) {
                         IconButton(onClick = { session.clearNotice() }) {
@@ -399,6 +409,7 @@ fun SpeakScreen(
         if (signInBlocked) {
             Button(
                 onClick = onSignIn,
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -409,6 +420,7 @@ fun SpeakScreen(
         }
 
         OutlinedButton(
+            shape = RoundedCornerShape(999.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)

@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,10 +22,15 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -165,14 +171,14 @@ class AlarmAlertActivity : ComponentActivity() {
                             isAppearanceLightNavigationBars = false
                         }
                     }
-                    Surface(Modifier.fillMaxSize(), color = Plum, contentColor = Color.White) {
+                    Surface(Modifier.fillMaxSize(), color = Color(0xFF361654), contentColor = Color.White) {
                         Column(
                             Modifier
                                 .fillMaxSize()
                                 .safeDrawingPadding()
                                 .verticalScroll(rememberScrollState())
                                 .padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
+                            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Row(
@@ -189,37 +195,43 @@ class AlarmAlertActivity : ComponentActivity() {
                             }
 
                             Text(
-                                liveClock,
-                                style = MaterialTheme.typography.displayMedium,
-                                fontWeight = FontWeight.Bold,
+                                strings.getString(R.string.reminder_due),
+                                style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White,
+                                modifier = Modifier.semantics { heading() },
                             )
 
                             Surface(
-                                Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-                                shape = RoundedCornerShape(24.dp),
-                                color = Color.White.copy(alpha = 0.09f),
-                                contentColor = Color.White,
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                                modifier = Modifier.size(112.dp),
+                                shape = CircleShape,
+                                color = Lavender.copy(alpha = 0.14f),
+                                contentColor = Lavender,
                             ) {
-                                Column(
-                                    Modifier.padding(24.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Text(
-                                        strings.getString(R.string.reminder_due),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Lavender,
-                                    )
-                                    Text(
-                                        alertTitle,
-                                        style = MaterialTheme.typography.headlineLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.semantics { heading() },
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Notifications,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(56.dp),
                                     )
                                 }
+                            }
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    alertTitle,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    liveClock,
+                                    style = MaterialTheme.typography.displayMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
                             }
 
                             if (working) {
@@ -230,21 +242,22 @@ class AlarmAlertActivity : ComponentActivity() {
                                 )
                             }
 
-                            val actionWidth = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 54.dp)
+                            val actionWidth = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 56.dp)
                             Button(
                                 onClick = { act(false) },
                                 enabled = !working,
                                 modifier = actionWidth,
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Lavender, contentColor = Plum),
+                                shape = RoundedCornerShape(999.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Lavender, contentColor = Color(0xFF361654)),
                             ) {
-                                Text(strings.getString(R.string.done), fontWeight = FontWeight.Bold)
+                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Text("  " + strings.getString(R.string.done), fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = { act(true) },
                                 enabled = !working,
                                 modifier = actionWidth,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
                             ) {

@@ -1,5 +1,6 @@
 package com.pingmee.app.ui.auth
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -17,10 +19,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,16 +47,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.R
 import com.pingmee.app.data.PersonalSync
 import com.pingmee.app.data.QuickNote
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.data.ReminderRepository
+import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.data.UserPrefs
 import com.pingmee.app.ui.reminderLabel
+import com.pingmee.app.ui.theme.PingMeeBrandBar
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -97,11 +106,11 @@ fun SettingsScreen(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            PingMeeBrandBar()
             Text(
                 stringResource(R.string.open_settings),
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
-                fontFamily = FontFamily.Serif,
             )
             if (accountAvailable) {
                 if (settings.activeAuthId == null) {
@@ -164,14 +173,25 @@ private fun SettingsSectionCard(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            content()
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title.uppercase(Locale.getDefault()),
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = colors.secondary,
+        )
+        Surface(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                content()
+            }
         }
     }
 }
@@ -304,16 +324,31 @@ fun GuestImportScreen(
     var selected by rememberSaveable(allIds) { mutableStateOf(ArrayList(allIds)) }
     val allSelected = allIds.isNotEmpty() && selected.size == allIds.size
 
+    val colors = MaterialTheme.colorScheme
+    val noteIds = remember(notes) { notes.filter { !it.checklist }.map { "note:${it.id}" }.toSet() }
+    val todoIds = remember(notes) { notes.filter { it.checklist }.map { "note:${it.id}" }.toSet() }
     Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(stringResource(R.string.account_ui_import), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-            Text(stringResource(R.string.account_ui_import_hint))
+            Text(
+                stringResource(R.string.account_ui_import),
+                Modifier.fillMaxWidth().semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                stringResource(R.string.account_ui_import_hint),
+                Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
             if (items.isEmpty()) {
-                Text(stringResource(R.string.pm_no_reminders_here_yet), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.pm_no_reminders_here_yet), color = colors.onSurfaceVariant)
             } else if (items.size > 1) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -323,7 +358,7 @@ fun GuestImportScreen(
                     Text(
                         "${selected.size}/${items.size}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.onSurfaceVariant,
                     )
                     TextButton(
                         onClick = {
@@ -340,13 +375,48 @@ fun GuestImportScreen(
                 val toggle: (Boolean) -> Unit = { add ->
                     selected = if (add) ArrayList(selected + id) else ArrayList(selected - id)
                 }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, !busy, Role.Checkbox, toggle),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                val itemGlyph = when (id) {
+                    in todoIds -> "Tasks"
+                    in noteIds -> "Notes"
+                    else -> "Planner"
+                }
+                Surface(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, !busy, Role.Checkbox, toggle),
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (checked) colors.primaryContainer.copy(alpha = 0.5f) else colors.surface,
+                    border = BorderStroke(1.dp, if (checked) colors.primary else colors.outlineVariant),
                 ) {
-                    Checkbox(checked, onCheckedChange = null)
-                    Text(label)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = null,
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = colors.primary,
+                                checkmarkColor = colors.onPrimary,
+                            ),
+                        )
+                        Text(
+                            label,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                        )
+                        Surface(
+                            Modifier.size(38.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.primaryContainer,
+                            contentColor = colors.primary,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Glyph(itemGlyph, modifier = Modifier.size(18.dp), color = colors.primary)
+                            }
+                        }
+                    }
                 }
             }
             Button(
@@ -357,9 +427,20 @@ fun GuestImportScreen(
                     )
                 },
                 enabled = !busy && selected.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.account_ui_import_selected)) }
-            TextButton(onClick = onSkip, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.account_ui_skip)) }
+                shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
+                ),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) { Text(stringResource(R.string.account_ui_import_selected), fontWeight = FontWeight.SemiBold) }
+            OutlinedButton(
+                onClick = onSkip,
+                enabled = !busy,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+            ) { Text(stringResource(R.string.account_ui_skip)) }
         }
     }
 }

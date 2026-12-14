@@ -1,6 +1,7 @@
 package com.pingmee.app.ui.auth
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -276,10 +277,20 @@ fun AuthScreen(
             if (disabled) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (welcome && onContinueAsGuest != null) {
                 AuthHeader(stringResource(R.string.auth_intro), stringResource(R.string.auth_intro_subtitle), true)
-                Button({ goTo(AuthStep.SignIn) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !disabled) {
+                Button(
+                    { goTo(AuthStep.SignIn) },
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    enabled = !disabled,
+                ) {
                     Text(stringResource(R.string.auth_login))
                 }
-                OutlinedButton({ goTo(AuthStep.CreateAccount) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !disabled) {
+                OutlinedButton(
+                    { goTo(AuthStep.CreateAccount) },
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    enabled = !disabled,
+                ) {
                     Text(stringResource(R.string.auth_signup))
                 }
                 TextButton(
@@ -292,6 +303,7 @@ fun AuthScreen(
                     Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 return@Column
             }
@@ -310,8 +322,8 @@ fun AuthScreen(
                 OutlinedButton(
                     onClick = onGoogleSignIn,
                     enabled = !disabled,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                    shape = RoundedCornerShape(15.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(999.dp),
                 ) {
                     Text(stringResource(R.string.auth_google))
                 }
@@ -323,7 +335,7 @@ fun AuthScreen(
                         },
                         enabled = !disabled,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                        shape = RoundedCornerShape(15.dp),
+                        shape = RoundedCornerShape(999.dp),
                     ) {
                         Text(if (emailMode) stringResource(R.string.auth_hide_email) else stringResource(R.string.auth_email_login))
                     }
@@ -337,8 +349,9 @@ fun AuthScreen(
             }
             if (step != AuthStep.SignIn || emailMode) Card(
                 Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (step) {
@@ -472,7 +485,12 @@ fun AuthScreen(
                             shape = MaterialTheme.shapes.medium,
                         ) { Text(stringResource(it), Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium) }
                     }
-                    Button(onClick = { request() }, enabled = !disabled && complete, modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { request() },
+                        enabled = !disabled && complete,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                    ) {
                         Text(if (waiting) stringResource(R.string.auth_waiting) else when (step) {
                             AuthStep.SignIn -> stringResource(R.string.auth_login)
                             AuthStep.CreateAccount -> stringResource(R.string.auth_signup)
@@ -508,6 +526,7 @@ fun AuthScreen(
                 OutlinedButton(
                     onContinueAsGuest,
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("auth_continue_guest"),
+                    shape = RoundedCornerShape(999.dp),
                     enabled = !disabled,
                 ) {
                     Text(stringResource(R.string.auth_guest))

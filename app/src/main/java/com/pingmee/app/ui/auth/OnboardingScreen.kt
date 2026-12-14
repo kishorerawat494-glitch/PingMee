@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -136,7 +138,11 @@ fun OnboardingScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         SetupRow(
                             stringResource(R.string.tour_notifications),
@@ -185,7 +191,8 @@ fun OnboardingScreen(
                                 if (safeStep >= LAST_TOUR_STEP) finishOnboarding() else step = (safeStep + 1).coerceAtMost(LAST_TOUR_STEP)
                             },
                             enabled = !completed,
-                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 50.dp),
                         ) {
                             Text(if (safeStep >= LAST_TOUR_STEP) stringResource(R.string.tour_start) else stringResource(R.string.tour_continue))
                         }
@@ -226,39 +233,119 @@ private fun TourSlide(index: Int) {
         1 -> stringResource(R.string.tour_agenda)
         else -> stringResource(R.string.tour_father)
     }
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(stringResource(R.string.tour_example), style = MaterialTheme.typography.labelLarge)
-            Text(example, style = MaterialTheme.typography.headlineSmall)
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-                Text(detail, Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+    val colors = MaterialTheme.colorScheme
+    val exampleGlyph = when (safeIndex) {
+        0 -> "Microphone"
+        1 -> "Planner"
+        else -> "Family"
+    }
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            title,
+            Modifier.fillMaxWidth().semantics { heading() },
+            style = MaterialTheme.typography.headlineLarge,
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            color = colors.onSurface,
+        )
+        Text(
+            description,
+            Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            color = colors.onSurfaceVariant,
+        )
+        Surface(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = colors.primary,
+            contentColor = colors.onPrimary,
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.onPrimary.copy(alpha = 0.16f),
+                        contentColor = colors.onPrimary,
+                    ) {
+                        Text(
+                            stringResource(R.string.tour_example),
+                            Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Surface(
+                        Modifier.size(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.onPrimary.copy(alpha = 0.16f),
+                        contentColor = colors.onPrimary,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            com.pingmee.app.ui.theme.Glyph(
+                                exampleGlyph,
+                                modifier = Modifier.size(22.dp),
+                                color = colors.onPrimary,
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surface,
+                    contentColor = colors.onSurface,
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            example,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface,
+                        )
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
-    }
-    Row(
-        Modifier.semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        repeat(3) { dotIndex ->
-            Box(
-                Modifier
-                    .width(if (dotIndex == safeIndex) 24.dp else 8.dp)
-                    .height(8.dp)
-                    .background(
-                        if (dotIndex == safeIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        CircleShape,
-                    ),
+        Row(
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            repeat(3) { dotIndex ->
+                Box(
+                    Modifier
+                        .padding(horizontal = 3.dp)
+                        .width(if (dotIndex == safeIndex) 24.dp else 8.dp)
+                        .height(8.dp)
+                        .background(
+                            if (dotIndex == safeIndex) colors.primary else colors.outlineVariant,
+                            CircleShape,
+                        ),
+                )
+            }
+            Text(
+                stringResource(R.string.tour_step, safeIndex + 1),
+                Modifier.padding(start = 8.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
             )
         }
-        Text(
-            stringResource(R.string.tour_step, safeIndex + 1),
-            Modifier.padding(start = 8.dp),
-            style = MaterialTheme.typography.labelMedium,
-        )
     }
-    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
-    Text(description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

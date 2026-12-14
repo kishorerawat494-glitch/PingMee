@@ -9,12 +9,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,14 +26,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +45,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,6 +57,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -95,6 +105,7 @@ import com.pingmee.app.ui.reminderLabel
 import com.pingmee.app.ui.tasks.ReminderEditor
 import com.pingmee.app.ui.theme.Art
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.PingMeeBrandBar
 import com.pingmee.app.ui.utilities.CalculatorScreen
 import com.pingmee.app.ui.utilities.NoteEditor
 import com.pingmee.app.ui.utilities.NotesScreen
@@ -287,59 +298,68 @@ fun NavGraph(
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                     onClick = { editingNote = "" },
                 )
-                "Home", "Tasks", "Planner", "Occasions" -> ExtendedFloatingActionButton(
+                "Tasks", "Planner" -> ExtendedFloatingActionButton(
                     modifier = Modifier.testTag("main_add_fab"),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    text = {
-                        Text(
-                            if (screen == "Occasions") reminderLabel("Event")
-                            else reminderLabel("Add task"),
-                        )
-                    },
+                    shape = RoundedCornerShape(999.dp),
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary,
+                    text = { Text(reminderLabel("Add task")) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    onClick = { addTask(if (screen == "Occasions") "Birthday" else "Personal") },
+                    onClick = { addTask("Personal") },
                 )
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                tabs.forEach { (name, label) ->
-                    NavigationBarItem(
-                        modifier = Modifier.testTag("nav_tab_${name.lowercase()}"),
-                        selected = screen == name,
-                        onClick = {
-                            if (name == "Speak") onOpenSpeak() else {
-                                screen = name
-                                linkedReminderId = null
-                            }
-                        },
-                        icon = {
-                            if (name == "Speak") SpeakIcon()
-                            else Glyph(
-                                if (name == "Occasions") "Events" else name,
-                                color = if (screen == name) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent),
-                        label = {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Box(
-                                    Modifier
-                                        .width(20.dp)
-                                        .height(3.dp)
-                                        .background(
-                                            if (screen == name) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            RoundedCornerShape(2.dp),
-                                        ),
+            Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    tabs.forEach { (name, label) ->
+                        val active = screen == name
+                        val tint = if (active) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                        NavigationBarItem(
+                            modifier = Modifier.testTag("nav_tab_${name.lowercase()}"),
+                            selected = active,
+                            onClick = {
+                                if (name == "Speak") onOpenSpeak() else {
+                                    screen = name
+                                    linkedReminderId = null
+                                }
+                            },
+                            icon = {
+                                Glyph(
+                                    if (name == "Occasions") "Events" else name,
+                                    color = tint,
                                 )
-                            }
-                        },
-                    )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = Color.Transparent,
+                                selectedTextColor = MaterialTheme.colorScheme.secondary,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                            label = {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        stringResource(label),
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Box(
+                                        Modifier
+                                            .width(24.dp)
+                                            .height(3.dp)
+                                            .background(
+                                                if (active) MaterialTheme.colorScheme.secondary else Color.Transparent,
+                                                RoundedCornerShape(2.dp),
+                                            ),
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
         },
@@ -390,40 +410,72 @@ fun NavGraph(
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "${reminderLabel("Today’s schedule")} · ${visible.size}",
+                                reminderLabel("Today"),
                                 Modifier.weight(1f).semantics { heading() },
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                             )
-                            TextButton(onClick = { plannerDay = today.toString(); screen = "Planner" }) {
-                                Text(reminderLabel("See all"))
+                            TextButton(onClick = onFamily, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Glyph("Family", Modifier.size(18.dp), MaterialTheme.colorScheme.secondary)
+                                Spacer(Modifier.width(6.dp))
+                                Text(reminderLabel("Family"), color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 } else if (screen == "Calculator") {
                     item {
-                        IconButton(onClick = { screen = "Home"; linkedReminderId = null }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.auth_back))
-                        }
+                        PingMeeBrandBar(onBack = { screen = "Home"; linkedReminderId = null })
                     }
-                } else item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (screen in listOf("Notes", "Inbox", "FamilyTransfer", "Habits", "Focus", "Expenses")) IconButton(
-                            onClick = { screen = "Home"; linkedReminderId = null },
-                        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.auth_back)) }
-                        Text(
-                            when {
-                                screen == "Notes" && checklistOnly -> reminderLabel("To-do lists")
-                                screen == "FamilyTransfer" -> "Family Task Transfer"
-                                screen == "Habits" -> "Habit Tracker"
-                                screen == "Focus" -> "Focus / Pomodoro"
-                                screen == "Expenses" -> "Expenses Manager"
-                                else -> tabs.find { it.first == screen }?.let { stringResource(it.second) } ?: reminderLabel(screen)
-                            },
-                            Modifier.weight(1f).semantics { heading() },
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
+                } else if (screen == "Inbox") {
+                    items(visible, key = Reminder::id) { reminder ->
+                        InboxReminderRow(
+                            reminder = reminder,
+                            onEdit = { editingId = reminder.id },
+                            onDone = { completeOrSnooze(reminder, snooze = false) },
                         )
+                    }
+                } else {
+                    item {
+                        val isSubPage = screen in listOf("Notes", "Inbox", "FamilyTransfer", "Habits", "Focus", "Expenses")
+                        PingMeeBrandBar(
+                            onBack = if (isSubPage) ({ screen = "Home"; linkedReminderId = null }) else null,
+                        )
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                when {
+                                    screen == "Notes" && checklistOnly -> reminderLabel("To-do lists")
+                                    screen == "FamilyTransfer" -> "Family Task Transfer"
+                                    screen == "Habits" -> "Habit Tracker"
+                                    screen == "Focus" -> "Focus / Pomodoro"
+                                    screen == "Expenses" -> "Expenses Manager"
+                                    else -> tabs.find { it.first == screen }?.let { stringResource(it.second) } ?: reminderLabel(screen)
+                                },
+                                Modifier.weight(1f).semantics { heading() },
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (screen == "Occasions") {
+                                Button(
+                                    onClick = { addTask("Birthday") },
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondary,
+                                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(reminderLabel("Event"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -431,7 +483,10 @@ fun NavGraph(
                     item {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("Birthday", "Anniversary", "Event").forEach { category ->
-                                OutlinedButton(onClick = { addTask(category) }) {
+                                OutlinedButton(
+                                    onClick = { addTask(category) },
+                                    shape = RoundedCornerShape(999.dp),
+                                ) {
                                     Text("+ ${reminderLabel(category)}")
                                 }
                             }
@@ -468,7 +523,12 @@ fun NavGraph(
                                 } else null,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 placeholder = { Text(reminderLabel("Search reminders")) },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(999.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                ),
                             )
                         }
                         item {
@@ -482,9 +542,18 @@ fun NavGraph(
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("All", "Birthday", "Anniversary", "Event", "Completed").forEach { category ->
                                     val count = countsByCat[category] ?: 0
+                                    val selected = occasionCategory == category
                                     FilterChip(
-                                        selected = occasionCategory == category,
+                                        selected = selected,
                                         onClick = { occasionCategory = category },
+                                        shape = RoundedCornerShape(999.dp),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
+                                        border = null,
                                         label = { Text("${reminderLabel(category)} · $count") },
                                     )
                                 }
@@ -510,13 +579,32 @@ fun NavGraph(
                                 }
                             } else null,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            placeholder = { Text(reminderLabel("Search reminders")) }, shape = RoundedCornerShape(16.dp),
+                            placeholder = { Text(reminderLabel("Search reminders")) },
+                            shape = RoundedCornerShape(999.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            ),
                         )
                     }
                     item {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("Today", "Upcoming", "Important", "Completed", "All").forEach { name ->
-                                FilterChip(selected = tab == name, onClick = { tab = name }, label = { Text(reminderLabel(name)) })
+                                val selected = tab == name
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { tab = name },
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = Color.Transparent,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ),
+                                    border = null,
+                                    label = { Text(reminderLabel(name), fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+                                )
                             }
                         }
                     }
@@ -591,11 +679,49 @@ fun NavGraph(
                             ) { snooze -> completeOrSnooze(reminder, snooze) }
                         }
                     }
-                } else {
+                } else if (screen == "Home") {
+                    itemsIndexed(visible, key = { _, r -> r.id }) { index, reminder ->
+                        HomeTimelineRow(
+                            reminder = reminder,
+                            isFirst = index == 0,
+                            isLast = index == visible.lastIndex,
+                            onEdit = { editingId = reminder.id },
+                            onDone = { completeOrSnooze(reminder, snooze = false) },
+                        )
+                    }
+                } else if (screen == "Planner") {
+                    itemsIndexed(visible, key = { _, r -> r.id }) { index, reminder ->
+                        val (noteCount, checklistCount) = linkedNoteCounts[reminder.id] ?: (0 to 0)
+                        PlannerTimelineRow(
+                            reminder = reminder,
+                            highlighted = index == 0 && !reminder.done,
+                            isFirst = index == 0,
+                            isLast = index == visible.lastIndex,
+                            linkedNoteCount = noteCount,
+                            linkedChecklistCount = checklistCount,
+                            onEdit = { editingId = reminder.id },
+                            onDelete = { deletingId = reminder.id },
+                            onNotes = {
+                                showNotes(false)
+                                linkedReminderId = reminder.id
+                            },
+                            now = now,
+                        ) { snooze -> completeOrSnooze(reminder, snooze) }
+                    }
+                } else if (screen == "Inbox") {
                     items(visible, key = Reminder::id) { reminder ->
+                        InboxReminderRow(
+                            reminder = reminder,
+                            onEdit = { editingId = reminder.id },
+                            onDone = { completeOrSnooze(reminder, snooze = false) },
+                        )
+                    }
+                } else {
+                    itemsIndexed(visible, key = { _, r -> r.id }) { index, reminder ->
                         val (noteCount, checklistCount) = linkedNoteCounts[reminder.id] ?: (0 to 0)
                         ReminderRow(
                             reminder = reminder,
+                            highlighted = screen == "Tasks" && tab == "Today" && index == 0 && !reminder.done,
                             linkedNoteCount = noteCount,
                             linkedChecklistCount = checklistCount,
                             onEdit = { editingId = reminder.id },
@@ -759,8 +885,10 @@ private fun NextReminder(
     val cardBg = if (reminder != null) colors.primary else colors.primaryContainer
     val cardFg = if (reminder != null) colors.onPrimary else colors.onPrimaryContainer
     Surface(
+        onClick = { if (reminder != null) open(reminder.id) },
+        enabled = reminder != null,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         color = cardBg,
         contentColor = cardFg,
     ) {
@@ -771,14 +899,15 @@ private fun NextReminder(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    reminderLabel("Next reminder"),
+                    reminderLabel("Next reminder").uppercase(LocalConfiguration.current.locales[0]),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cardFg.copy(alpha = 0.8f),
+                    fontWeight = FontWeight.SemiBold,
+                    color = cardFg.copy(alpha = 0.82f),
                 )
                 if (reminder != null) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = cardFg.copy(alpha = 0.18f),
+                        color = cardFg.copy(alpha = 0.16f),
                         contentColor = cardFg,
                     ) {
                         Text(
@@ -791,21 +920,38 @@ private fun NextReminder(
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (reminder != null) Art(reminder.category)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (reminder != null) {
+                        Text(
+                            formattedTimeOnly(reminder),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = cardFg,
+                        )
+                    }
                     Text(
                         reminder?.title ?: reminderLabel("You’re all caught up"),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = if (reminder != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        color = cardFg.copy(alpha = if (reminder != null) 0.94f else 1f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (reminder != null) {
-                        Text(
-                            "${formattedDue(reminder)} · ${reminderLabel(reminder.category)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cardFg.copy(alpha = 0.85f),
+                }
+                if (reminder != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Art(reminder.category)
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = reminderLabel("View reminder"),
+                            tint = cardFg.copy(alpha = 0.85f),
                         )
                     }
                 }
@@ -815,21 +961,23 @@ private fun NextReminder(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onDone(reminder) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.onPrimary,
                             contentColor = colors.primary,
                         ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     ) {
                         Text(reminderLabel("Done"), fontWeight = FontWeight.Bold)
                     }
                     TextButton(
                         onClick = { open(reminder.id) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.textButtonColors(
                             containerColor = colors.onPrimary.copy(alpha = 0.14f),
                             contentColor = colors.onPrimary,
                         ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Text(reminderLabel("View reminder"))
                     }
@@ -847,6 +995,7 @@ private fun NextOccasionSpotlight(
     onEdit: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val locale = LocalConfiguration.current.locales[0]
     val days = reminder.daysUntilEvent(now)
     val badge = when (days) {
         null -> reminderLabel("Upcoming")
@@ -854,26 +1003,31 @@ private fun NextOccasionSpotlight(
         1L -> reminderLabel("Tomorrow")
         else -> "${reminderLabel("Days left")} · $days"
     }
+    val datePattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd")
+    val headerDate = Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern(datePattern, locale))
+        .uppercase(locale)
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = colors.primaryContainer,
-        contentColor = colors.onPrimaryContainer,
+        color = colors.primary,
+        contentColor = colors.onPrimary,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    reminderLabel(reminder.category),
+                    headerDate,
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.onPrimaryContainer.copy(alpha = 0.8f),
+                    color = colors.onPrimary.copy(alpha = 0.8f),
                 )
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = colors.primary,
+                    color = colors.onPrimary.copy(alpha = 0.16f),
                     contentColor = colors.onPrimary,
                 ) {
                     Text(
@@ -884,30 +1038,158 @@ private fun NextOccasionSpotlight(
                     )
                 }
             }
-            Text(
-                reminder.title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "${formattedDue(reminder)} · ${reminderLabel(reminder.repeatRule)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onPrimaryContainer.copy(alpha = 0.85f),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        reminder.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${formattedTimeOnly(reminder)} · ${reminderLabel(reminder.repeatRule)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onPrimary.copy(alpha = 0.85f),
+                    )
+                }
+                Surface(
+                    onClick = onEdit,
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                ) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Edit, contentDescription = reminderLabel("Edit"))
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                TextButton(
                     onClick = onNotes,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.textButtonColors(
+                        containerColor = colors.onPrimary.copy(alpha = 0.14f),
+                        contentColor = colors.onPrimary,
+                    ),
                 ) {
                     Text(reminderLabel("View notes"))
                 }
-                TextButton(onClick = onEdit) {
-                    Text(reminderLabel("Edit"))
-                }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeTimelineRow(
+    reminder: Reminder,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onEdit: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onEdit,
+        color = Color.Transparent,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TimelineRail(active = isFirst, isFirst = isFirst, isLast = isLast)
+            Text(
+                formattedTimeOnly(reminder),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.secondary,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                reminder.title,
+                modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val doneLabel = reminderLabel("Done")
+            Checkbox(
+                checked = reminder.done,
+                onCheckedChange = { if (!reminder.done) onDone() },
+                modifier = Modifier.semantics { contentDescription = "$doneLabel · ${reminder.title}" },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlannerTimelineRow(
+    reminder: Reminder,
+    highlighted: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
+    linkedNoteCount: Int,
+    linkedChecklistCount: Int,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onNotes: () -> Unit,
+    now: Long,
+    finish: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TimelineRail(active = highlighted || isFirst, isFirst = isFirst, isLast = isLast)
+        Box(Modifier.weight(1f)) {
+            ReminderRow(
+                reminder = reminder,
+                highlighted = highlighted,
+                linkedNoteCount = linkedNoteCount,
+                linkedChecklistCount = linkedChecklistCount,
+                onEdit = onEdit,
+                onDelete = onDelete,
+                onNotes = onNotes,
+                now = now,
+                finish = finish,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimelineRail(active: Boolean, isFirst: Boolean, isLast: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.width(16.dp).fillMaxHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier
+                .width(1.5.dp)
+                .weight(1f)
+                .background(if (isFirst) Color.Transparent else colors.outlineVariant),
+        )
+        Box(
+            Modifier
+                .size(9.dp)
+                .background(if (active) colors.primary else colors.secondary.copy(alpha = 0.55f), CircleShape),
+        )
+        Box(
+            Modifier
+                .width(1.5.dp)
+                .weight(1f)
+                .background(if (isLast) Color.Transparent else colors.outlineVariant),
+        )
     }
 }
 
@@ -915,6 +1197,7 @@ private fun NextOccasionSpotlight(
 @Composable
 private fun ReminderRow(
     reminder: Reminder,
+    highlighted: Boolean = false,
     linkedNoteCount: Int,
     linkedChecklistCount: Int,
     onEdit: () -> Unit,
@@ -928,12 +1211,16 @@ private fun ReminderRow(
     val locale = LocalConfiguration.current.locales[0]
     val deviceZoneId = ZoneId.systemDefault().id
     val isUrgent = !reminder.done && (reminder.missed || reminder.priority !in listOf("Normal", "Low"))
+    val cardBg = if (highlighted) colors.primary else colors.surface
+    val cardFg = if (highlighted) colors.onPrimary else colors.onSurface
+    val cardMuted = if (highlighted) colors.onPrimary.copy(alpha = 0.8f) else colors.onSurfaceVariant
 
     Surface(
         onClick = { expanded = !expanded },
         shape = RoundedCornerShape(18.dp),
-        color = colors.surface,
-        border = BorderStroke(
+        color = cardBg,
+        contentColor = cardFg,
+        border = if (highlighted) null else BorderStroke(
             width = 1.dp,
             color = if (reminder.missed && !reminder.done) colors.error.copy(alpha = 0.45f) else colors.outlineVariant,
         ),
@@ -941,13 +1228,18 @@ private fun ReminderRow(
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Art(reminder.category)
+                val doneLabel = reminderLabel("Done")
+                if (!reminder.done) Checkbox(
+                    checked = false,
+                    onCheckedChange = { finish(false) },
+                    modifier = Modifier.semantics { contentDescription = "$doneLabel · ${reminder.title}" },
+                ) else Art(reminder.category)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(reminder.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(reminder.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = cardFg)
                     Text(
                         "${formattedDue(reminder)} · ${reminderLabel(reminder.category)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
+                        color = cardMuted,
                     )
                     reminder.daysUntilEvent(now)?.let { days ->
                         Text(
@@ -956,7 +1248,7 @@ private fun ReminderRow(
                                 1L -> reminderLabel("Tomorrow")
                                 else -> "${reminderLabel("Days left")} · $days"
                             },
-                            color = colors.primary,
+                            color = if (highlighted) colors.onPrimary else colors.primary,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -968,8 +1260,8 @@ private fun ReminderRow(
                         if (isUrgent) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = colors.errorContainer,
-                                contentColor = colors.onErrorContainer,
+                                color = if (highlighted) colors.onPrimary.copy(alpha = 0.18f) else colors.errorContainer,
+                                contentColor = if (highlighted) colors.onPrimary else colors.onErrorContainer,
                             ) {
                                 Text(
                                     reminderLabel(if (reminder.missed) "Missed" else reminder.priority),
@@ -986,8 +1278,8 @@ private fun ReminderRow(
                             }
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = colors.secondaryContainer,
-                                contentColor = colors.onSecondaryContainer,
+                                color = if (highlighted) colors.onPrimary.copy(alpha = 0.18f) else colors.secondaryContainer,
+                                contentColor = if (highlighted) colors.onPrimary else colors.onSecondaryContainer,
                             ) {
                                 Text(
                                     parts.joinToString(" · "),
@@ -999,12 +1291,13 @@ private fun ReminderRow(
                         }
                     }
                 }
-                val doneLabel = reminderLabel("Done")
-                if (!reminder.done) Checkbox(
-                    checked = false,
-                    onCheckedChange = { finish(false) },
-                    modifier = Modifier.semantics { contentDescription = "$doneLabel · ${reminder.title}" },
-                ) else Text(doneLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                IconButton(onClick = { expanded = !expanded }) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = reminderLabel("View reminder"),
+                        tint = cardMuted,
+                    )
+                }
             }
             if (expanded) {
                 val foreignZoneLabel = reminder.zone.takeIf { it.isNotBlank() && it != deviceZoneId }?.let { raw ->
@@ -1018,21 +1311,85 @@ private fun ReminderRow(
                 Text(
                     metaParts.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
+                    color = cardMuted,
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 if (reminder.notes.isNotBlank()) {
-                    Text(reminder.notes, modifier = Modifier.padding(top = 4.dp))
+                    Text(reminder.notes, color = cardFg, modifier = Modifier.padding(top = 4.dp))
                 }
+                val btnColors = ButtonDefaults.textButtonColors(
+                    contentColor = if (highlighted) colors.onPrimary else colors.primary,
+                )
                 FlowRow(modifier = Modifier.padding(top = 4.dp)) {
-                    if (!reminder.done) TextButton(onClick = onEdit) { Text(reminderLabel("Edit")) }
-                    if (reminder.notified && !reminder.done) TextButton(onClick = { finish(true) }) { Text(reminderLabel("Snooze 10 min")) }
-                    TextButton(onClick = onNotes) { Text(reminderLabel("View notes")) }
-                    TextButton(onClick = onDelete) { Text(reminderLabel("Delete"), color = colors.error) }
+                    if (!reminder.done) TextButton(onClick = onEdit, colors = btnColors) { Text(reminderLabel("Edit")) }
+                    if (reminder.notified && !reminder.done) TextButton(onClick = { finish(true) }, colors = btnColors) { Text(reminderLabel("Snooze 10 min")) }
+                    TextButton(onClick = onNotes, colors = btnColors) { Text(reminderLabel("View notes")) }
+                    TextButton(onClick = onDelete) { Text(reminderLabel("Delete"), color = if (highlighted) colors.onPrimary.copy(alpha = 0.9f) else colors.error) }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun InboxReminderRow(
+    reminder: Reminder,
+    onEdit: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onEdit,
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer,
+            ) {
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Glyph("Other", Modifier.size(20.dp), colors.primary)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(reminder.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    formattedDue(reminder),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            Surface(
+                onClick = onDone,
+                shape = RoundedCornerShape(999.dp),
+                color = colors.primary,
+                contentColor = colors.onPrimary,
+            ) {
+                Text(
+                    reminderLabel(if (reminder.missed) "Missed" else "Done"),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun formattedTimeOnly(reminder: Reminder): String {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val time = DateTimeFormatter.ofPattern(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", locale)
+    return Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault()).format(time)
 }
 
 private fun countdownLabel(dueAt: Long, now: Long): String {

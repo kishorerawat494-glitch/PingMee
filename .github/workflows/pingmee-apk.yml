@@ -32,6 +32,17 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
           persist-credentials: false
+      - name: Read app build metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          code=$(grep -E '^VERSION_CODE=' version.properties | head -n1 | cut -d= -f2 | tr -d '\r[:space:]')
+          name=$(grep -E '^VERSION_NAME=' version.properties | head -n1 | cut -d= -f2 | tr -d '\r[:space:]')
+          : "${code:?Missing VERSION_CODE}" "${name:?Missing VERSION_NAME}"
+          {
+            echo "version_code=$code"
+            echo "version_name=$name"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '22'
@@ -79,6 +90,8 @@ jobs:
         env:
           FORMAT: ${{ inputs.format || 'apk' }}
           BUILD_TYPE: ${{ inputs.build_type || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release apk]') && 'release' || 'qa') }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
           set -euo pipefail
           case "$FORMAT:$BUILD_TYPE" in
@@ -94,9 +107,10 @@ jobs:
           gradle --no-daemon --no-parallel --stacktrace :app:testDebugUnitTest
           gradle --no-daemon --no-parallel --stacktrace ":app:$task"
           mkdir -p packages
-          cp app/build/outputs/"$folder"/"$variant"/*."$FORMAT" "packages/PingMee-$BUILD_TYPE-$GITHUB_RUN_NUMBER.$FORMAT"
+          tag="PingMee-${VERSION_NAME}-build${VERSION_CODE}"
+          cp app/build/outputs/"$folder"/"$variant"/*."$FORMAT" "packages/${tag}-${BUILD_TYPE}-run${GITHUB_RUN_NUMBER}.${FORMAT}"
           if [[ -f app/build/outputs/mapping/"$variant"/mapping.txt ]]; then
-            cp app/build/outputs/mapping/"$variant"/mapping.txt "packages/mapping-$FORMAT-$BUILD_TYPE-$GITHUB_RUN_NUMBER.txt"
+            cp app/build/outputs/mapping/"$variant"/mapping.txt "packages/mapping-${FORMAT}-${VERSION_NAME}-build${VERSION_CODE}-${BUILD_TYPE}-run${GITHUB_RUN_NUMBER}.txt"
           fi
       - name: Sign and verify release
         if: (inputs.build_type || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release apk]') && 'release' || 'qa')) == 'release'
@@ -106,6 +120,8 @@ jobs:
           KEY_ALIAS: ${{ secrets.PINGMEE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.PINGMEE_KEY_PASSWORD }}
           FORMAT: ${{ inputs.format || 'apk' }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
           set -euo pipefail
           umask 077
@@ -113,7 +129,7 @@ jobs:
           key="$RUNNER_TEMP/pingmee.jks"
           trap 'rm -f "$key"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$key"
-          file="packages/PingMee-release-$GITHUB_RUN_NUMBER.$FORMAT"
+          file="packages/PingMee-${VERSION_NAME}-build${VERSION_CODE}-release-run${GITHUB_RUN_NUMBER}.${FORMAT}"
           if [[ "$FORMAT" == apk ]]; then
             signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
             "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD "$file"
@@ -124,7 +140,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: PingMee-${{ inputs.format || 'apk' }}-${{ inputs.build_type || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release apk]') && 'release' || 'qa') }}-${{ github.run_number }}
+          name: PingMee-${{ inputs.format || 'apk' }}-${{ steps.meta.outputs.version_name }}-b${{ steps.meta.outputs.version_code }}-${{ inputs.build_type || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release apk]') && 'release' || 'qa') }}-${{ github.run_number }}
           path: packages/
           if-no-files-found: error
           retention-days: 7

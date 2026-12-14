@@ -86,7 +86,9 @@ jobs:
           if [[ "$variant" == release ]]; then
             test -s supabase.properties && test -s app/google-services.json || { echo "::error::Missing Android client configuration"; exit 1; }
           fi
-          gradle --no-daemon :app:testDebugUnitTest ":app:$task"
+          # Room KSP exports both variants to app/schemas; avoid concurrent writes.
+          gradle --no-daemon --no-parallel --stacktrace :app:testDebugUnitTest
+          gradle --no-daemon --no-parallel --stacktrace ":app:$task"
           mkdir -p packages
           cp app/build/outputs/"$folder"/"$variant"/*."$FORMAT" "packages/PingMee-$BUILD_TYPE-$GITHUB_RUN_NUMBER.$FORMAT"
           if [[ -f app/build/outputs/mapping/"$variant"/mapping.txt ]]; then

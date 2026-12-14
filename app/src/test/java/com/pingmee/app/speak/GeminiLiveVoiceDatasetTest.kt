@@ -2,6 +2,9 @@ package com.pingmee.app.speak
 
 import com.pingmee.app.alarm.AlarmScheduleReceipt
 import com.pingmee.app.data.AuthManager
+import com.pingmee.app.data.FamilyCompletionMode
+import com.pingmee.app.data.FamilyParticipantSpec
+import com.pingmee.app.data.FamilyRole
 import com.pingmee.app.data.FamilyGroup
 import com.pingmee.app.data.FamilyMember
 import com.pingmee.app.data.PersonalTaskAnnouncement
@@ -59,6 +62,16 @@ class GeminiLiveVoiceDatasetTest {
         private val session: AuthManager.VerifiedSession? = null,
     ) : SpeakFamilyGateway {
         val assigned = mutableListOf<Triple<String, Instant, ZoneId>>()
+        data class MultiAssignment(
+            val groupId: String,
+            val bundleId: String,
+            val participants: List<FamilyParticipantSpec>,
+            val title: String,
+            val due: Instant,
+            val zone: ZoneId,
+            val completionMode: FamilyCompletionMode,
+        )
+        val multiAssigned = mutableListOf<MultiAssignment>()
 
         override suspend fun verifiedSession(): AuthManager.VerifiedSession? = session
         override suspend fun familyGroups(session: AuthManager.VerifiedSession): List<FamilyGroup> = groups
@@ -78,6 +91,22 @@ class GeminiLiveVoiceDatasetTest {
             announcement: PersonalTaskAnnouncement?,
         ) {
             assigned += Triple(title, due, zone)
+        }
+
+        override suspend fun assignFamilyReminderMulti(
+            session: AuthManager.VerifiedSession,
+            groupId: String,
+            bundleId: String,
+            participants: List<FamilyParticipantSpec>,
+            title: String,
+            notes: String,
+            due: Instant,
+            zone: ZoneId,
+            repeatRule: String,
+            completionMode: FamilyCompletionMode,
+            announcement: PersonalTaskAnnouncement?,
+        ) {
+            multiAssigned += MultiAssignment(groupId, bundleId, participants.toList(), title, due, zone, completionMode)
         }
     }
 
@@ -99,6 +128,72 @@ class GeminiLiveVoiceDatasetTest {
             "Missing gemini_live_voice_dataset.json"
         }
         return JSONObject(stream.bufferedReader().use { it.readText() }).getJSONArray("scenarios")
+    }
+
+    @Test
+    fun multiRecipientAssignmentRecordsRolesAndReplaysOnlyOnce() = runBlocking {
+        val groupId = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
+        val zone = ZoneId.of("Asia/Kolkata")
+        val now = Instant.parse("2026-12-14T06:00:00Z")
+        val family = listOf("Maa", "Papa", "Brother").mapIndexed { index, name ->
+            FamilyMember(
+                id = "member-$index",
+                displayName = name,
+                canAssignToMe = true,
+                iCanAssign = true,
+                timeZone = zone,
+                relation = null,
+            )
+        }
+        val gateway = FakeFamilyGateway(
+            groups = listOf(FamilyGroup(groupId, "Home", true, null, null)),
+            members = mapOf(groupId to family),
+            session = AuthManager.VerifiedSession(owner, "jwt-token", 1L),
+        )
+        val handler = SpeakToolHandler(
+            formatter = formatter,
+            repository = FakeStore(owner),
+            zone = zone,
+            owner = owner,
+            isCurrentIdentity = { true },
+            familyGateway = gateway,
+            use24HourClock = true,
+            clock = { now },
+            confirmShift = { true },
+        )
+        val lookup = handler.execute("get_family_members", "multi-lookup", JSONObject().put("query", "everyone"))
+        assertEquals("matches", lookup.getString("status"))
+        val matches = lookup.getJSONArray("members")
+        val refs = (0 until matches.length()).associate { index ->
+            val member = matches.getJSONObject(index)
+            member.getString("name") to member.getString("recipient")
+        }
+        val args = JSONObject()
+            .put("recipient", refs.getValue("Maa"))
+            .put("additional_recipients", JSONArray().put(refs.getValue("Papa")))
+            .put("notify_recipients", JSONArray().put(refs.getValue("Brother")))
+            .put("completion_mode", "everyone")
+            .put("title", "Family reminder")
+            .put("date", "+1")
+            .put("time", "09:00")
+        val response = handler.execute("assign_family_reminder", "multi-assignment", args)
+        assertEquals("committed", response.getString("status"))
+        assertEquals(2, response.getInt("assigned_count"))
+        assertEquals(1, response.getInt("notified_count"))
+        assertTrue(gateway.assigned.isEmpty())
+        val assignment = gateway.multiAssigned.single()
+        assertEquals(groupId, assignment.groupId)
+        assertEquals("Family reminder", assignment.title)
+        assertEquals(Instant.parse("2026-12-15T03:30:00Z"), assignment.due)
+        assertEquals(zone, assignment.zone)
+        assertEquals(FamilyCompletionMode.EVERYONE, assignment.completionMode)
+        assertEquals(
+            mapOf("member-0" to FamilyRole.ASSIGNEE, "member-1" to FamilyRole.ASSIGNEE, "member-2" to FamilyRole.NOTIFY),
+            assignment.participants.associate { it.memberId to it.role },
+        )
+        assertEquals(3, assignment.participants.map { it.reminderId }.distinct().size)
+        assertEquals(response.toString(), handler.execute("assign_family_reminder", "multi-assignment", args).toString())
+        assertEquals(1, gateway.multiAssigned.size)
     }
 
     @Test

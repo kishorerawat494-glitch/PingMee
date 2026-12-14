@@ -99,6 +99,7 @@ export function parseSession(body, now) {
 
 const str = (description, values) => ({type:"STRING",description,...(values ? {enum:values} : {})});
 const record = (properties,required) => ({type:"OBJECT",properties,required});
+const arrayOf = (items,minItems,maxItems,description) => ({type:"ARRAY",items,minItems,maxItems,description});
 const baseTask = record({
   title:str("User's task title, with names unchanged; 1–120 characters."),
   due_date:str("Local calendar date YYYY-MM-DD."),

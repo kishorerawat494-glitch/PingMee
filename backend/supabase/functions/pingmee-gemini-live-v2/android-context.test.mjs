@@ -36,3 +36,28 @@ test("Baseline V2 clients still receive the timezone and an unambiguous calendar
   assert.match(text, /Asia\/Kolkata.*2027-01-01.*14:00:00/);
   assert.doesNotMatch(text, /next_occurrence/);
 });
+
+test("Authenticated Speak admission builds family tools without throwing", () => {
+  const session = parseSession(android, new Date("2026-12-14T14:15:00Z"));
+  const { setup } = makeSetup({ ...session, familyEnabled: true, guest: false });
+  const tools = setup.tools[0].functionDeclarations;
+  const family = tools.find(tool => tool.name === "assign_family_reminder");
+  assert.ok(family);
+  for (const field of ["additional_recipients", "notify_recipients"]) {
+    const schema = family.parameters.properties[field];
+    assert.equal(schema.type, "ARRAY");
+    assert.equal(schema.items.type, "STRING");
+    assert.equal(schema.minItems, 1);
+    assert.equal(schema.maxItems, 19);
+    assert.ok(!family.parameters.required.includes(field));
+  }
+  assert.ok(tools.some(tool => tool.name === "create_tasks"));
+});
+
+test("Guest Speak keeps family tools unavailable", () => {
+  const session = parseSession(android, new Date("2026-12-14T14:15:00Z"));
+  const { setup } = makeSetup({ ...session, familyEnabled: false, guest: true });
+  const tools = setup.tools[0].functionDeclarations;
+  assert.ok(tools.some(tool => tool.name === "create_tasks"));
+  assert.ok(!tools.some(tool => tool.name === "assign_family_reminder" || tool.name === "get_family_members"));
+});

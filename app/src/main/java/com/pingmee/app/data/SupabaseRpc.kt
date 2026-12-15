@@ -763,6 +763,34 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         }
     }
 
+    data class ConsentSyncItem(
+        val key: String,
+        val granted: Boolean,
+        val osState: String,
+        val noticeVersion: Int,
+        val appVersionCode: Int,
+        val clientRecordedAtIso: String?,
+    )
+
+    suspend fun recordUserConsents(session: VerifiedSession, items: List<ConsentSyncItem>) {
+        if (items.isEmpty()) return
+        check(auth.isCurrentVerifiedSession(session))
+        val array = JSONArray()
+        for (item in items) {
+            val obj = JSONObject()
+                .put("consent_key", item.key)
+                .put("granted", item.granted)
+                .put("os_state", item.osState)
+                .put("notice_version", item.noticeVersion.coerceAtLeast(1))
+                .put("app_version_code", item.appVersionCode.coerceAtLeast(1))
+            if (!item.clientRecordedAtIso.isNullOrBlank()) {
+                obj.put("client_recorded_at", item.clientRecordedAtIso)
+            }
+            array.put(obj)
+        }
+        call(session, "pingmee_record_user_consent", JSONObject().put("p_items", array))
+    }
+
     suspend fun deleteProfilePhoto(session: VerifiedSession) {
         check(auth.isCurrentVerifiedSession(session))
         client.deleteProfilePhoto(session.accessToken)

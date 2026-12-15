@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +72,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.pingmee.app.ui.theme.Glyph
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -106,9 +109,11 @@ fun OnboardingScreen(
     notificationAccess: SetupAccess,
     micAccess: SetupAccess = SetupAccess.REQUEST,
     initialTermsAccepted: Boolean = false,
+    initialAgeConfirmed: Boolean = false,
     initialVoiceConsent: Boolean = false,
     onLanguageChange: (String) -> Unit,
     onTermsAccepted: () -> Unit = {},
+    onAgeConfirmed: (Boolean) -> Unit = {},
     onEnableNotifications: () -> Unit,
     onNotificationsReviewed: () -> Unit = {},
     onExactAlarms: () -> Unit,
@@ -127,6 +132,7 @@ fun OnboardingScreen(
     var wantExactAlarms by rememberSaveable { mutableStateOf(true) }
     var wantFullScreen by rememberSaveable { mutableStateOf(false) }
     var wantVoice by rememberSaveable { mutableStateOf(initialVoiceConsent) }
+    var age18Confirmed by rememberSaveable { mutableStateOf(initialAgeConfirmed) }
     var showSkipSheet by rememberSaveable { mutableStateOf(false) }
     var completed by remember { mutableStateOf(false) }
 
@@ -533,6 +539,29 @@ fun OnboardingScreen(
                                     }
                                 }
                             }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = age18Confirmed,
+                                        role = Role.Checkbox,
+                                        onValueChange = {
+                                            age18Confirmed = it
+                                            onAgeConfirmed(it)
+                                        },
+                                    )
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Checkbox(checked = age18Confirmed, onCheckedChange = null, modifier = Modifier.size(20.dp))
+                                Text(
+                                    "I confirm I am 18+ and accept the Privacy Policy",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.onSurface,
+                                )
+                            }
                             Text(
                                 "Android asks for access after Continue.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -854,7 +883,10 @@ fun OnboardingScreen(
                         onClick = {
                             when (currentStep) {
                                 SetupStep.COMMON_SETUP -> {
-                                    if (!wantVoice) onVoiceConsent(false)
+                                    onVoiceConsent(wantVoice)
+                                    if (wantVoice && micAccess != SetupAccess.AVAILABLE) {
+                                        onRequestMic()
+                                    }
                                     goTo(nextStepAfter(SetupStep.COMMON_SETUP))
                                 }
                                 SetupStep.NOTIFICATIONS -> {
@@ -888,7 +920,7 @@ fun OnboardingScreen(
                                 }
                             }
                         },
-                        enabled = !completed,
+                        enabled = !completed && (currentStep != SetupStep.COMMON_SETUP || age18Confirmed),
                         shape = RoundedCornerShape(if (currentStep == SetupStep.TOUR) 999.dp else 12.dp),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {

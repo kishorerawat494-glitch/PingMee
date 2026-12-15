@@ -29,10 +29,14 @@ class UserPrefs(context: Context) {
         val guestTrialEndsAt: Long? = null,
         val darkMode: Boolean = false,
         val termsAccepted: Boolean = false,
+        val termsAcceptedAt: Long? = null,
+        val ageConfirmed18Plus: Boolean = false,
         val voiceConsentGranted: Boolean = false,
+        val voiceConsentAt: Long? = null,
         val notificationsReviewed: Boolean = false,
         val exactAlarmsReviewed: Boolean = false,
         val onboardingVersion: Int = 0,
+        val consentSyncPending: Boolean = false,
     )
 
     private val store = context.applicationContext.pingMeePreferences
@@ -49,12 +53,14 @@ class UserPrefs(context: Context) {
     private val termsAccepted = booleanPreferencesKey("terms_accepted")
     private val termsAcceptedAt = longPreferencesKey("terms_accepted_at")
     private val termsVersion = intPreferencesKey("terms_version")
+    private val ageConfirmed18Plus = booleanPreferencesKey("age_confirmed_18_plus")
     private val voiceConsentGranted = booleanPreferencesKey("voice_consent_granted")
     private val voiceConsentAt = longPreferencesKey("voice_consent_at")
     private val voiceConsentVersion = intPreferencesKey("voice_consent_version")
     private val notificationsReviewed = booleanPreferencesKey("notifications_reviewed")
     private val exactAlarmsReviewed = booleanPreferencesKey("exact_alarms_reviewed")
     private val onboardingVersion = intPreferencesKey("onboarding_version")
+    private val consentSyncPending = booleanPreferencesKey("consent_sync_pending")
 
     val settings: Flow<Settings> = store.data
         .catch { exception ->
@@ -73,10 +79,14 @@ class UserPrefs(context: Context) {
                 guestTrialEndsAt = values[guestTrialEndsAt],
                 darkMode = values[darkMode] ?: false,
                 termsAccepted = values[termsAccepted] ?: false,
+                termsAcceptedAt = values[termsAcceptedAt],
+                ageConfirmed18Plus = values[ageConfirmed18Plus] ?: false,
                 voiceConsentGranted = values[voiceConsentGranted] ?: false,
+                voiceConsentAt = values[voiceConsentAt],
                 notificationsReviewed = values[notificationsReviewed] ?: false,
                 exactAlarmsReviewed = values[exactAlarmsReviewed] ?: false,
                 onboardingVersion = values[onboardingVersion] ?: 0,
+                consentSyncPending = values[consentSyncPending] ?: false,
             )
         }
 
@@ -96,6 +106,7 @@ class UserPrefs(context: Context) {
             it[languageTag] = tag
             it[setupComplete] = true
             it[onboardingVersion] = CURRENT_ONBOARDING_VERSION
+            it[consentSyncPending] = true
         }
     }
 
@@ -104,15 +115,29 @@ class UserPrefs(context: Context) {
             it[termsAccepted] = true
             it[termsAcceptedAt] = System.currentTimeMillis()
             it[termsVersion] = version
+            it[consentSyncPending] = true
+        }
+    }
+
+    suspend fun setAgeConfirmed18Plus(confirmed: Boolean) {
+        store.edit {
+            it[ageConfirmed18Plus] = confirmed
+            it[consentSyncPending] = true
         }
     }
 
     suspend fun markNotificationsReviewed() {
-        store.edit { it[notificationsReviewed] = true }
+        store.edit {
+            it[notificationsReviewed] = true
+            it[consentSyncPending] = true
+        }
     }
 
     suspend fun markExactAlarmsReviewed() {
-        store.edit { it[exactAlarmsReviewed] = true }
+        store.edit {
+            it[exactAlarmsReviewed] = true
+            it[consentSyncPending] = true
+        }
     }
 
     suspend fun setVoiceConsent(granted: Boolean, version: Int = CURRENT_NOTICE_VERSION) {
@@ -121,7 +146,12 @@ class UserPrefs(context: Context) {
             it[voiceConsentAt] = System.currentTimeMillis()
             it[voiceConsentVersion] = version
             it[speakEnabled] = granted
+            it[consentSyncPending] = true
         }
+    }
+
+    suspend fun markConsentSynced() {
+        store.edit { it[consentSyncPending] = false }
     }
 
     suspend fun startGuestTrialIfNeeded() {

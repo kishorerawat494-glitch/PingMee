@@ -54,6 +54,7 @@ import com.pingmee.app.data.FamilySyncWorker
 import com.pingmee.app.data.GUEST_OWNER
 import com.pingmee.app.data.PersonalSyncWorker
 import com.pingmee.app.data.ReminderRepository
+import com.pingmee.app.data.UserPrefs
 import com.pingmee.app.speak.LiveTokenClient
 import com.pingmee.app.ui.auth.AuthScreen
 import com.pingmee.app.ui.auth.GuestImportScreen
@@ -200,6 +201,95 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         LaunchedEffect(
+                            owner, preferences.setupComplete, preferences.termsAccepted, preferences.ageConfirmed18Plus,
+                            preferences.voiceConsentGranted, preferences.notificationsReviewed,
+                            preferences.exactAlarmsReviewed, preferences.consentSyncPending, permissionVersion, backend,
+                        ) {
+                            if (owner == GUEST_OWNER || backend == null) return@LaunchedEffect
+                            val verified = backend.auth.verifiedSession()?.takeIf { it.authUserId == owner } ?: return@LaunchedEffect
+                            val notifState = when (notificationSetupAccess()) {
+                                SetupAccess.AVAILABLE -> "granted"
+                                SetupAccess.SETTINGS -> "settings_required"
+                                SetupAccess.REQUEST -> if (preferences.notificationsReviewed) "denied" else "not_requested"
+                            }
+                            val exactAllowed = Build.VERSION.SDK_INT < 31 || runCatching {
+                                getSystemService(android.app.AlarmManager::class.java)?.canScheduleExactAlarms() == true
+                            }.getOrDefault(false)
+                            val fullScreenAllowed = Build.VERSION.SDK_INT < 34 || runCatching {
+                                getSystemService(android.app.NotificationManager::class.java)?.canUseFullScreenIntent() == true
+                            }.getOrDefault(false)
+                            val micOs = when (setupAccess(Manifest.permission.RECORD_AUDIO)) {
+                                SetupAccess.AVAILABLE -> "granted"
+                                SetupAccess.SETTINGS -> "settings_required"
+                                SetupAccess.REQUEST -> "not_requested"
+                            }
+                            val termsIso = preferences.termsAcceptedAt?.let { java.time.Instant.ofEpochMilli(it).toString() }
+                            val voiceIso = preferences.voiceConsentAt?.let { java.time.Instant.ofEpochMilli(it).toString() }
+                            val nowIso = java.time.Instant.now().toString()
+                            val items = listOf(
+                                com.pingmee.app.data.SupabaseRpc.ConsentSyncItem(
+                                    key = "terms_privacy",
+                                    granted = preferences.termsAccepted,
+                                    osState = if (preferences.termsAccepted) "reviewed" else "not_requested",
+                                    noticeVersion = UserPrefs.CURRENT_NOTICE_VERSION,
+                                    appVersionCode = BuildConfig.VERSION_CODE,
+                                    clientRecordedAtIso = termsIso ?: nowIso,
+                                ),
+                                com.pingmee.app.data.SupabaseRpc.ConsentSyncItem(
+                                    key = "age_18_plus",
+                                    granted = preferences.ageConfirmed18Plus,
+                                    osState = if (preferences.ageConfirmed18Plus) "reviewed" else "not_requested",
+                                    noticeVersion = UserPrefs.CURRENT_NOTICE_VERSION,
+                                    appVersionCode = BuildConfig.VERSION_CODE,
+                                    clientRecordedAtIso = nowIso,
+                                ),
+                                com.pingmee.app.data.SupabaseRpc.ConsentSyncItem(
+                                    key = "voice_ai",
+                                    granted = preferences.voiceConsentGranted,
+                                    osState = if (preferences.voiceConsentGranted) "granted" else "denied",
+                                    noticeVersion = UserPrefs.CURRENT_NOTICE_VERSION,
+                                    appVersionCode = BuildConfig.VERSION_CODE,
+                                    clientRecordedAtIso = voiceIso ?: nowIso,
+                                ),
+                                com.pingmee.app.data.SupabaseRpc.ConsentSyncItem(
+                                    key = "notifications",
+                                    granted = notifState == "granted",
+                                    osState = notifState,
+                                    noticeVersion = UserPrefs.CURRENT_NOTICE_VERSION,
+                                    appVersionCode = BuildConfig.VERSION_CODE,
+                                    clientRecordedAtIso = nowIso,
+                                ),
+                                com.pingmee.app.data.SupabaseRpc.ConsentSyncItem(
+                                    key = "exact_alarms",
+                                    granted = exactAllowed,
+                                    osState = if (exactAllowed) "granted" else if (preferences.exactAlarmsReviewed) "denied" else "not_requested",
+                                    noticeVersion = UserPrefs.CURRENT_NOTICE_VERSION,
+                                    appVersionCode = BuildConfig.VERSION_CODE,
+                                    clientRecordedAtIso = nowIso,
+                                ),
+                                com.pingmee.app.data.SupabaseRpc.ConsentSyncItem(
+                                    key = "full_screen_alarms",
+                                    granted = fullScreenAllowed,
+                                    osState = if (fullScreenAllowed) "granted" else "not_requested",
+                                    noticeVersion = UserPrefs.CURRENT_NOTICE_VERSION,
+                                    appVersionCode = BuildConfig.VERSION_CODE,
+                                    clientRecordedAtIso = nowIso,
+                                ),
+                                com.pingmee.app.data.SupabaseRpc.ConsentSyncItem(
+                                    key = "microphone",
+                                    granted = micOs == "granted",
+                                    osState = micOs,
+                                    noticeVersion = UserPrefs.CURRENT_NOTICE_VERSION,
+                                    appVersionCode = BuildConfig.VERSION_CODE,
+                                    clientRecordedAtIso = nowIso,
+                                ),
+                            )
+                            runCatching {
+                                backend.rpc.recordUserConsents(verified, items)
+                                app.prefs.markConsentSynced()
+                            }
+                        }
+                        LaunchedEffect(
                             owner, preferences.languageTag, preferences.speakEnabled, preferences.voiceConsentGranted,
                             preferences.setupComplete, backend, trialEndsAt, guestExpired, destination,
                         ) {
@@ -225,10 +315,14 @@ class MainActivity : ComponentActivity() {
                                     notifications,
                                     micAccess = micAccess,
                                     initialTermsAccepted = preferences.termsAccepted,
+                                    initialAgeConfirmed = preferences.ageConfirmed18Plus,
                                     initialVoiceConsent = preferences.voiceConsentGranted,
                                     onLanguageChange = { language = it },
                                     onTermsAccepted = {
                                         lifecycleScope.launch { app.prefs.acceptTermsAndPrivacy() }
+                                    },
+                                    onAgeConfirmed = { confirmed ->
+                                        lifecycleScope.launch { app.prefs.setAgeConfirmed18Plus(confirmed) }
                                     },
                                     onEnableNotifications = ::enableAlerts,
                                     onNotificationsReviewed = {

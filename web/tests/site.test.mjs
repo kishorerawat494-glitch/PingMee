@@ -64,7 +64,7 @@ test('feature pages include questions and paid plans are not published',async()=
  await assert.rejects(read('plans/index.html'),{code:'ENOENT'});
  assert.match(await read('features/index.html'), /PingMee is free to use/);
  for(const route of routes){const html=await read(route.slice(1)+'index.html');assert.doesNotMatch(html,/href="\/plans(?:\/|\.html|")|PingMee Plus/);}
- for(const path of ['/plans','/plans/','/plans.html','/plans/index.html']) assert.ok((await read('_redirects')).split('\n').includes(path+' /features/ 302'));
+ for(const path of ['/plans','/plans/','/plans.html','/plans/index.html']) assert.ok((await read('_redirects')).split('\n').includes(path+' /features/ 301'));
 });
 
 test('homepage phone preview uses the original PingMee mark and tagline',async()=>{
@@ -102,8 +102,8 @@ test('public developer identity, support inbox and scoped crawler hint',async()=
  const d=await read('developer/index.html'), c=await read('contact/index.html'), b=await read('robots.txt');
  assert.ok(d.includes('Kishore Rawat')&&d.includes('com.pingmee.app')&&d.includes('support@pingmeeapp.in'));
  assert.ok(c.includes('support@pingmeeapp.in')&&c.includes('mailto:support@pingmeeapp.in'));
- for(const agent of ['Claude-User','Google-Agent']) if(b.includes('User-agent: '+agent)) assert.ok(b.includes('User-agent: '+agent+'\nAllow: /'));
- assert.ok(!b.includes('User-agent: ClaudeBot')&&!b.includes('User-agent: Google-Extended'));
+ for(const agent of ['Googlebot','Google-Extended','OAI-SearchBot','Claude-SearchBot','Claude-User','Google-Agent','PerplexityBot']) assert.ok(b.includes('User-agent: '+agent+'\nAllow: /'),agent);
+ assert.ok(!b.includes('User-agent: ClaudeBot'));
 });
 test('search and share markup is unique, matches visible breadcrumbs, and excludes error pages',async()=>{
  const titles=new Set(), descriptions=new Set();
@@ -116,11 +116,17 @@ test('search and share markup is unique, matches visible breadcrumbs, and exclud
    const data=JSON.parse(raw);
    if(route==='/') assert.deepEqual(data['@graph'].map(x=>x['@type']),['Person','WebSite','SoftwareApplication']);
    else{
-     assert.equal(data['@type'],'BreadcrumbList');
-     const crumbs=data.itemListElement;
+     const breadcrumb=data['@type']==='BreadcrumbList'?data:data['@graph']?.find(x=>x['@type']==='BreadcrumbList');
+     assert.ok(breadcrumb,route);
+     const crumbs=breadcrumb.itemListElement;
      assert.equal(crumbs.at(-1).item,'https://www.pingmeeapp.in'+route);
      assert.ok(h.includes('aria-current="page">'+crumbs.at(-1).name+'</span>'),route);
-     if(['/speak/','/reminders/','/planner/','/events/','/family/','/offline/'].includes(route)) assert.equal(crumbs[1].item,'https://www.pingmeeapp.in/features/');
+     if(['/speak/','/reminders/','/planner/','/events/','/family/','/offline/'].includes(route)){
+       assert.equal(crumbs[1].item,'https://www.pingmeeapp.in/features/');
+       assert.ok(data['@graph']?.some(x=>x['@type']==='FAQPage'),route);
+     }
+     if(route==='/faq/'||route==='/help/') assert.ok(data['@graph']?.some(x=>x['@type']==='FAQPage'),route);
+     if(route==='/guide/') assert.ok(data['@graph']?.some(x=>x['@type']==='HowTo'),route);
    }
    assert.ok(h.includes('https://www.pingmeeapp.in/media/pingmee-search-preview.jpg'),route);
    assert.ok(!h.includes('noindex'),route);
@@ -138,7 +144,9 @@ test('six feature guides link to and from their parent, with correct breadcrumb 
   assert.ok(main.includes('id="related-feature-guides"')&&main.includes('href="'+route+'"'),route);
   assert.ok(child.includes('href="'+parent+'"'),route);
   const data=JSON.parse(child.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
-  assert.deepEqual(data.itemListElement.map(x=>new URL(x.item).pathname),['/','/features/',parent,route],route);
+  const breadcrumb=data['@type']==='BreadcrumbList'?data:data['@graph']?.find(x=>x['@type']==='BreadcrumbList');
+  assert.deepEqual(breadcrumb.itemListElement.map(x=>new URL(x.item).pathname),['/','/features/',parent,route],route);
+  assert.ok(data['@graph']?.some(x=>x['@type']==='HowTo'),route);
  }
 });
 
@@ -284,12 +292,11 @@ test('homepage has a platform-neutral brand and only the real Android platform',
  assert.match(faq,/There is no iOS version available today\./);
 });
 
-test('sitemap lists the 15 priority canonicals, not every live route',async()=>{
+test('sitemap lists all 24 live canonical URLs',async()=>{
  const origin='https://www.pingmeeapp.in';
  const urls=[...(await read('sitemap.xml')).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
- const expected=['/','/features/','/how-it-works/','/guide/','/speak/','/reminders/','/planner/','/events/','/family/','/offline/','/help/','/contact/','/privacy/','/terms/','/delete-account/'];
- assert.deepEqual(urls,expected.map(path=>origin+path));
- assert.ok(!urls.includes(origin+'/developer/'));
+ assert.equal(urls.length,routes.length);
+ assert.deepEqual([...urls].sort(),routes.map(path=>origin+path).sort());
  assert.match(await read('developer/index.html'),/<h1>/);
  assert.match(await read('index.html'),/href="\/developer\/"/);
 });

@@ -66,7 +66,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2
         with:
           gradle-version: '8.11.1'
-          cache-disabled: true
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
@@ -104,8 +103,7 @@ jobs:
             test -s supabase.properties && test -s app/google-services.json || { echo "::error::Missing Android client configuration"; exit 1; }
           fi
           # Room KSP exports both variants to app/schemas; avoid concurrent writes.
-          gradle --no-daemon --no-parallel --stacktrace :app:testDebugUnitTest
-          gradle --no-daemon --no-parallel --stacktrace ":app:$task"
+          gradle --no-daemon --no-parallel --stacktrace :app:testDebugUnitTest ":app:$task"
           mkdir -p packages
           tag="PingMee-${VERSION_NAME}-build${VERSION_CODE}"
           cp app/build/outputs/"$folder"/"$variant"/*."$FORMAT" "packages/${tag}-${BUILD_TYPE}-run${GITHUB_RUN_NUMBER}.${FORMAT}"

@@ -1,10 +1,12 @@
 import {site,brandTitle,productSummary} from './site';
 import {featureGuides} from './feature-paths';
+import {pages} from './pages';
+import type {Section} from './schema';
 
 const links: Record<string, readonly [searchTitle: string, breadcrumb: string]> = {
  '/faq/':["PingMee FAQ: Setup, Availability and Accounts",'FAQ'],
  '/features/':['Voice Reminders, Planner and Family Features','Features'],
- '/speak/':['Voice Reminders on Android','Voice reminders'],
+ '/speak/':['Speak: Voice Reminders on Android','Voice reminders'],
  '/reminders/':["Android Reminder Alerts: Saved vs Scheduled",'Reminders and alerts'],
  '/planner/':['Daily Task and Reminder Planner','Planner'],
  '/events/':['Birthday, Anniversary and Event Reminders','Events'],
@@ -14,9 +16,9 @@ const links: Record<string, readonly [searchTitle: string, breadcrumb: string]> 
  '/guide/':["Set Up Your First Android Reminder",'Getting started'],
  '/help/':['Help With Alerts, Sync and Google Sign-In','Help'],
  '/about/':['About PingMee, Your Personal Reminder','About'],
- '/contact/':['Contact PingMee Support','Contact'],
- '/privacy/':['Privacy Policy','Privacy policy'],
- '/terms/':['Terms of Service','Terms of service'],
+ '/contact/':['Contact PingMee Support & Enquiries','Contact'],
+ '/privacy/':['Privacy Policy: Account, Voice & Sync Data','Privacy policy'],
+ '/terms/':['Terms of Service: Reminders, Alerts & Family','Terms of service'],
  '/delete-account/':['How to Delete Your PingMee Account','Delete account'],
  '/developer/':['Developer Information and App ID','Developer'],
 };
@@ -77,6 +79,12 @@ export function crumbs(path:string) {
  const parent=guideParents.get(path);
  return [{name:'Home',href:'/'}, ...(featurePaths.has(path)||parent?[{name:'Features',href:'/features/'}]:[]), ...(parent?[{name:links[parent][1],href:parent}]:[]),{name:links[path][1],href:path}];
 }
+function sectionText(s:Section){
+ return [...(s.paragraphs??[]),...(s.bullets??[]),...(s.steps??[])].join(' ').trim();
+}
+function faqSchema(sections:Section[]){
+ return {'@type':'FAQPage',mainEntity:sections.map(s=>({'@type':'Question',name:s.title,acceptedAnswer:{'@type':'Answer',text:sectionText(s)}})).filter(q=>q.acceptedAnswer.text)};
+}
 export function structuredData(path:string) {
  if(path==='/'){
   const url=site.origin+'/';
@@ -91,5 +99,23 @@ export function structuredData(path:string) {
  }
  const trail=crumbs(path);
  if(!trail.length) return null;
- return {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:trail.map((item,i)=>({'@type':'ListItem',position:i+1,name:item.name,item:site.origin+item.href}))};
+ const breadcrumb={'@type':'BreadcrumbList',itemListElement:trail.map((item,i)=>({'@type':'ListItem',position:i+1,name:item.name,item:site.origin+item.href}))};
+ const page=pages.find(p=>'/'+p.slug+'/'===path);
+ const extras:Record<string,unknown>[]=[];
+ if(page?.type==='faq'&&page.sections?.length){
+  extras.push(faqSchema(page.sections));
+ }else if(page?.questions?.length){
+  extras.push(faqSchema(page.questions));
+ }
+ if(page&&(path==='/guide/'||guideParents.has(path))){
+  const steps=(page.sections??[]).flatMap(s=>s.steps?.length?s.steps.map(step=>({'@type':'HowToStep',name:s.title,text:step})):[{'@type':'HowToStep',name:s.title,text:sectionText(s)}]).filter(st=>st.text);
+  if(steps.length) extras.push({'@type':'HowTo',name:page.title,description:page.description,step:steps});
+ }
+ if(path==='/contact/'){
+  extras.push({'@type':'ContactPage',url:site.origin+path,name:page?.title??'Contact PingMee'});
+ }else if(path==='/developer/'){
+  extras.push({'@type':'ProfilePage',url:site.origin+path,mainEntity:{'@id':site.origin+'/developer/#publisher'}});
+ }
+ if(!extras.length) return {'@context':'https://schema.org',...breadcrumb};
+ return {'@context':'https://schema.org','@graph':[breadcrumb,...extras]};
 }

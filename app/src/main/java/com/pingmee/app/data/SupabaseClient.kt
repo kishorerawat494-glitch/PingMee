@@ -76,6 +76,25 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
         return null
     }
 
+    suspend fun deleteProfilePhoto(accessToken: String) {
+        val response = post(
+            "/functions/v1/pingmee-media-url",
+            JSONObject().put("action", "profile_photo_delete"),
+            accessToken,
+        ) as? JSONObject ?: throw IOException("Invalid profile photo delete response")
+        if (!response.optBoolean("ok")) throw IOException("Profile photo deletion was not confirmed")
+    }
+
+    suspend fun deleteFamilyCover(groupId: String, accessToken: String) {
+        val id = java.util.UUID.fromString(groupId).toString()
+        val response = post(
+            "/functions/v1/pingmee-media-url",
+            JSONObject().put("action", "family_cover_delete").put("group_id", id),
+            accessToken,
+        ) as? JSONObject ?: throw IOException("Invalid family cover delete response")
+        if (!response.optBoolean("ok")) throw IOException("Family cover deletion was not confirmed")
+    }
+
     suspend fun fetchR2MediaBytes(presignedUrl: String, maxBytes: Int = 131_072): ByteArray =
         withContext(Dispatchers.IO) {
             val uri = URI(presignedUrl)

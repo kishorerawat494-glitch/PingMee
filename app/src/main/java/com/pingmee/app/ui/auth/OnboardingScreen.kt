@@ -11,12 +11,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,21 +29,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -55,7 +57,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -63,7 +64,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.pingmee.app.ui.theme.Glyph
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -86,14 +86,14 @@ val OnboardingLanguageTags: List<String> = listOf(
 )
 
 private enum class SetupStep {
-    PRIVACY_TERMS,
+    COMMON_SETUP,
     NOTIFICATIONS,
     EXACT_ALARMS,
-    SPEAK_CONSENT,
-    VERIFY_READY,
+    FULL_SCREEN,
     TOUR,
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingScreen(
     languageTag: String,
@@ -115,38 +115,140 @@ fun OnboardingScreen(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var stepOrdinal by rememberSaveable { mutableIntStateOf(SetupStep.PRIVACY_TERMS.ordinal) }
-    var termsChecked by rememberSaveable { mutableStateOf(initialTermsAccepted) }
-    var voiceConsentChecked by rememberSaveable { mutableStateOf(initialVoiceConsent) }
-    var testScheduled by rememberSaveable { mutableStateOf(false) }
+    val health = rememberAlarmHealth()
+    var stepOrdinal by rememberSaveable { mutableIntStateOf(SetupStep.COMMON_SETUP.ordinal) }
+    var wantNotifications by rememberSaveable { mutableStateOf(true) }
+    var wantExactAlarms by rememberSaveable { mutableStateOf(true) }
+    var wantFullScreen by rememberSaveable { mutableStateOf(false) }
+    var wantVoice by rememberSaveable { mutableStateOf(initialVoiceConsent) }
+    var showSkipSheet by rememberSaveable { mutableStateOf(false) }
     var completed by remember { mutableStateOf(false) }
+
     val currentStep = SetupStep.entries[stepOrdinal.coerceIn(0, SetupStep.entries.lastIndex)]
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
     val scope = rememberCoroutineScope()
-    val health = rememberAlarmHealth()
     val uriHandler = LocalUriHandler.current
     val colors = MaterialTheme.colorScheme
-    val pendingColor = if (isSystemInDarkTheme()) Color(0xFFFBBF24) else Color(0xFFB45309)
+
+    fun nextStepAfter(from: SetupStep): SetupStep {
+        val candidates = when (from) {
+            SetupStep.COMMON_SETUP -> listOf(SetupStep.NOTIFICATIONS, SetupStep.EXACT_ALARMS, SetupStep.FULL_SCREEN, SetupStep.TOUR)
+            SetupStep.NOTIFICATIONS -> listOf(SetupStep.EXACT_ALARMS, SetupStep.FULL_SCREEN, SetupStep.TOUR)
+            SetupStep.EXACT_ALARMS -> listOf(SetupStep.FULL_SCREEN, SetupStep.TOUR)
+            SetupStep.FULL_SCREEN, SetupStep.TOUR -> listOf(SetupStep.TOUR)
+        }
+        return candidates.first { candidate ->
+            when (candidate) {
+                SetupStep.NOTIFICATIONS -> wantNotifications && notificationAccess != SetupAccess.AVAILABLE
+                SetupStep.EXACT_ALARMS -> wantExactAlarms && !health.exact
+                SetupStep.FULL_SCREEN -> wantFullScreen && !health.fullScreen
+                SetupStep.TOUR -> true
+                SetupStep.COMMON_SETUP -> false
+            }
+        }
+    }
 
     fun goTo(next: SetupStep) {
         stepOrdinal = next.ordinal
+        if (next == SetupStep.TOUR) {
+            scope.launch { pagerState.scrollToPage(0) }
+        }
     }
 
     fun finishOnboarding() {
         if (completed) return
         completed = true
+        onTermsAccepted()
         onContinue()
     }
 
-    BackHandler(enabled = currentStep != SetupStep.PRIVACY_TERMS && !completed) {
+    BackHandler(enabled = currentStep != SetupStep.COMMON_SETUP && !completed) {
         if (currentStep == SetupStep.TOUR) {
             if (pagerState.currentPage > 0) {
                 scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
             } else {
-                goTo(SetupStep.VERIFY_READY)
+                goTo(SetupStep.COMMON_SETUP)
             }
         } else {
-            goTo(SetupStep.entries[(currentStep.ordinal - 1).coerceAtLeast(0)])
+            goTo(SetupStep.COMMON_SETUP)
+        }
+    }
+
+    if (showSkipSheet) {
+        val missingNotifications = notificationAccess != SetupAccess.AVAILABLE
+        val missingExact = !health.exact
+        ModalBottomSheet(
+            onDismissRequest = { showSkipSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surface,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    "Continue without alerts?",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface,
+                )
+                Text(
+                    "You can still create and view your tasks.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (missingNotifications) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Glyph("Bell", modifier = Modifier.size(22.dp), color = colors.primary)
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(stringResource(R.string.tour_notifications), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("Reminder notifications won't appear.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if (missingNotifications && missingExact) {
+                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                        }
+                        if (missingExact) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Glyph("Clock", modifier = Modifier.size(22.dp), color = colors.primary)
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("On-time alarms", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("No alarm will be scheduled for the time you set.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+                Button(
+                    onClick = { showSkipSheet = false },
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                ) {
+                    Text("Review access")
+                }
+                TextButton(
+                    onClick = {
+                        showSkipSheet = false
+                        onNotificationsReviewed()
+                        onExactAlarmsReviewed()
+                        goTo(SetupStep.TOUR)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Continue without alerts")
+                }
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 
@@ -174,13 +276,27 @@ fun OnboardingScreen(
                     }
                 }
             } else {
-                Text(
-                    stringResource(R.string.app_name),
-                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.primary,
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        Modifier.size(36.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.primaryContainer,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Glyph("Bell", modifier = Modifier.size(18.dp), color = colors.primary)
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primary,
+                    )
+                }
             }
 
             if (currentStep == SetupStep.TOUR) {
@@ -206,237 +322,412 @@ fun OnboardingScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (currentStep) {
-                        SetupStep.PRIVACY_TERMS -> {
-                            SetupStepHeader(
-                                stepLabel = stringResource(R.string.setup_step_privacy_label),
-                                title = stringResource(R.string.setup_privacy_title),
-                                subtitle = stringResource(R.string.setup_privacy_subtitle),
+                        SetupStep.COMMON_SETUP -> {
+                            Text(
+                                "Make reminders work",
+                                Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onSurface,
                             )
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_terms_title),
-                                description = stringResource(R.string.setup_terms_hint),
+                            Text(
+                                "Choose what you'd like PingMee to set up on this phone.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.onSurfaceVariant,
+                            )
+                            val allSelected = wantNotifications && wantExactAlarms && wantFullScreen && wantVoice
+                            val anySelected = wantNotifications || wantExactAlarms || wantFullScreen || wantVoice
+                            Surface(
+                                onClick = {
+                                    val target = !allSelected
+                                    wantNotifications = target
+                                    wantExactAlarms = target
+                                    wantFullScreen = target
+                                    wantVoice = target
+                                    if (!target) onVoiceConsent(false)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.primaryContainer.copy(alpha = 0.7f),
                             ) {
                                 Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .toggleable(
-                                            value = termsChecked,
-                                            role = Role.Checkbox,
-                                            onValueChange = { termsChecked = it },
-                                        )
-                                        .padding(top = 4.dp),
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Checkbox(
-                                        checked = termsChecked,
-                                        onCheckedChange = null,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Text(
-                                        stringResource(R.string.setup_terms_accept),
-                                        Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.primary,
-                                    )
-                                    Text(
-                                        stringResource(R.string.setup_terms_open),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.primary,
-                                        modifier = Modifier.clickable {
-                                            uriHandler.openUri("https://www.pingmeeapp.in/terms/")
-                                        },
-                                    )
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            "Select all access options",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.onSurface,
+                                        )
+                                        Text(
+                                            "This prepares requests only.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                    }
+                                    Surface(
+                                        Modifier.size(26.dp),
+                                        shape = CircleShape,
+                                        color = if (anySelected) colors.primary else colors.surface,
+                                        border = if (anySelected) null else BorderStroke(1.5.dp, colors.outline),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                when {
+                                                    allSelected -> "✓"
+                                                    anySelected -> "−"
+                                                    else -> ""
+                                                },
+                                                color = colors.onPrimary,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_notice_title),
-                                description = stringResource(R.string.setup_notice_hint),
-                                statusText = stringResource(R.string.setup_notice_open),
-                                statusColor = colors.primary,
-                                onStatusClick = { uriHandler.openUri("https://www.pingmeeapp.in/privacy/") },
+                            PermissionToggleRow(
+                                iconName = "Bell",
+                                title = stringResource(R.string.tour_notifications),
+                                subtitle = "See reminders when they're due.",
+                                checked = wantNotifications,
+                                onCheckedChange = { wantNotifications = it },
                             )
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_voice_ai_title),
-                                description = stringResource(R.string.setup_voice_ai_hint),
-                                statusText = if (voiceConsentChecked) {
-                                    stringResource(R.string.setup_status_enabled)
-                                } else {
-                                    stringResource(R.string.setup_status_not_enabled)
+                            PermissionToggleRow(
+                                iconName = "Clock",
+                                title = "On-time alarms",
+                                subtitle = "Set alarms for the time you pick.",
+                                checked = wantExactAlarms,
+                                onCheckedChange = { wantExactAlarms = it },
+                            )
+                            PermissionToggleRow(
+                                iconName = "Important",
+                                title = stringResource(R.string.tour_fullscreen),
+                                subtitle = "Show alarm mode when locked.",
+                                checked = wantFullScreen,
+                                onCheckedChange = { wantFullScreen = it },
+                            )
+                            Surface(
+                                Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (wantVoice) colors.primaryContainer.copy(alpha = 0.55f) else colors.surface,
+                                border = BorderStroke(1.dp, if (wantVoice) colors.primary.copy(alpha = 0.25f) else colors.outlineVariant),
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Surface(
+                                            Modifier.size(40.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = colors.primaryContainer,
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Glyph("Microphone", modifier = Modifier.size(20.dp), color = colors.primary)
+                                            }
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                "Create reminders by voice",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.onSurface,
+                                            )
+                                            if (!wantVoice) {
+                                                Text(
+                                                    "Optional. You can type instead.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colors.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        Switch(
+                                            checked = wantVoice,
+                                            onCheckedChange = { enabled ->
+                                                wantVoice = enabled
+                                                if (!enabled) onVoiceConsent(false)
+                                            },
+                                        )
+                                    }
+                                    if (wantVoice) {
+                                        Text(
+                                            "When you use Speak online, we send your voice to an external service to create your reminder.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Button(
+                                                onClick = {
+                                                    onVoiceConsent(true)
+                                                    if (micAccess != SetupAccess.AVAILABLE) onRequestMic()
+                                                },
+                                                shape = RoundedCornerShape(999.dp),
+                                            ) {
+                                                Text(
+                                                    if (micAccess == SetupAccess.AVAILABLE) "Speak enabled"
+                                                    else "Enable Speak",
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    wantVoice = false
+                                                    onVoiceConsent(false)
+                                                },
+                                            ) {
+                                                Text("Type instead")
+                                            }
+                                        }
+                                        Text(
+                                            "Mic access is only needed for Speak.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                "Android asks for access after Continue.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                            Text(
+                                "Privacy Policy",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary,
+                                modifier = Modifier.clickable {
+                                    uriHandler.openUri("https://www.pingmeeapp.in/privacy/")
                                 },
-                                statusColor = if (voiceConsentChecked) colors.primary else pendingColor,
                             )
                         }
                         SetupStep.NOTIFICATIONS -> {
-                            SetupStepHeader(
-                                stepLabel = stringResource(R.string.setup_step_notifications_label),
-                                title = stringResource(R.string.setup_notifications_title),
-                                subtitle = stringResource(R.string.setup_notifications_subtitle),
+                            Text(
+                                "See it when it's due",
+                                Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onSurface,
                             )
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_notifications_card_title),
-                                description = stringResource(R.string.setup_notifications_card_hint),
-                                statusText = when (notificationAccess) {
-                                    SetupAccess.AVAILABLE -> stringResource(R.string.setup_status_enabled)
-                                    SetupAccess.REQUEST -> stringResource(R.string.setup_status_pending)
-                                    SetupAccess.SETTINGS -> stringResource(R.string.setup_status_denied)
-                                },
-                                statusColor = if (notificationAccess == SetupAccess.AVAILABLE) colors.primary else pendingColor,
+                            Text(
+                                "Show a reminder on this phone, even when PingMee isn't open.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.onSurfaceVariant,
                             )
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_notifications_decline_title),
-                                description = stringResource(R.string.setup_notifications_decline_hint),
-                            )
-                        }
-                        SetupStep.EXACT_ALARMS -> {
-                            SetupStepHeader(
-                                stepLabel = stringResource(R.string.setup_step_exact_label),
-                                title = stringResource(R.string.setup_exact_title),
-                                subtitle = stringResource(R.string.setup_exact_subtitle),
-                            )
-                            SetupInfoCard(
-                                title = stringResource(R.string.tour_exact),
-                                description = stringResource(R.string.setup_exact_card_hint),
-                                statusText = if (health.exact) {
-                                    stringResource(R.string.setup_status_enabled)
-                                } else {
-                                    stringResource(R.string.setup_status_not_enabled)
-                                },
-                                statusColor = if (health.exact) colors.primary else pendingColor,
-                            )
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_approx_title),
-                                description = stringResource(R.string.setup_approx_hint),
-                                statusText = stringResource(R.string.setup_status_available),
-                                statusColor = colors.primary,
-                            )
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_lockscreen_title),
-                                description = stringResource(R.string.setup_lockscreen_hint),
-                                statusText = if (health.fullScreen) {
-                                    stringResource(R.string.setup_status_enabled)
-                                } else {
-                                    stringResource(R.string.setup_configure_later)
-                                },
-                                statusColor = colors.primary,
-                                onStatusClick = if (health.fullScreen) null else onFullScreen,
-                            )
-                        }
-                        SetupStep.SPEAK_CONSENT -> {
-                            SetupStepHeader(
-                                stepLabel = stringResource(R.string.setup_step_speak_label),
-                                title = stringResource(R.string.setup_speak_title),
-                                subtitle = stringResource(R.string.setup_speak_subtitle),
-                            )
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_cloud_ai_title),
-                                description = stringResource(R.string.setup_cloud_ai_hint),
+                            Surface(
+                                Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                color = colors.primaryContainer.copy(alpha = 0.55f),
                             ) {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .toggleable(
-                                            value = voiceConsentChecked,
-                                            role = Role.Checkbox,
-                                            onValueChange = { voiceConsentChecked = it },
-                                        )
-                                        .padding(top = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Checkbox(
-                                        checked = voiceConsentChecked,
-                                        onCheckedChange = null,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text(
-                                        stringResource(R.string.setup_cloud_ai_agree),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        "WHAT A REMINDER LOOKS LIKE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.7.sp,
                                         color = colors.primary,
+                                    )
+                                    Surface(
+                                        Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = colors.surface,
+                                    ) {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Surface(
+                                                    Modifier.size(28.dp),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = colors.primaryContainer,
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Glyph("Bell", modifier = Modifier.size(15.dp), color = colors.primary)
+                                                    }
+                                                }
+                                                Text(
+                                                    "PingMee · now",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = colors.primary,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            }
+                                            Text("Call the dentist", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                            Text("Today at 9:00 AM", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                                Text("Done", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = colors.primary)
+                                                Text("Snooze", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = colors.primary)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Surface(
+                                Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.primaryContainer.copy(alpha = 0.45f),
+                            ) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("If you skip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.primary)
+                                    Text(
+                                        "We'll save your tasks, but reminder notifications won't appear.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.onSurfaceVariant,
                                     )
                                 }
                             }
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_mic_title),
-                                description = stringResource(R.string.setup_mic_hint),
-                                statusText = when (micAccess) {
-                                    SetupAccess.AVAILABLE -> stringResource(R.string.setup_status_enabled)
-                                    SetupAccess.REQUEST -> stringResource(R.string.setup_status_pending)
-                                    SetupAccess.SETTINGS -> stringResource(R.string.setup_status_denied)
-                                },
-                                statusColor = if (micAccess == SetupAccess.AVAILABLE) colors.primary else pendingColor,
-                            )
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_choice_title),
-                                description = stringResource(R.string.setup_choice_hint),
-                            )
                         }
-                        SetupStep.VERIFY_READY -> {
-                            SetupStepHeader(
-                                stepLabel = stringResource(R.string.setup_step_check_label),
-                                title = stringResource(R.string.setup_check_title),
-                                subtitle = stringResource(R.string.setup_check_subtitle),
+                        SetupStep.EXACT_ALARMS -> {
+                            Text(
+                                "Set the exact time",
+                                Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onSurface,
                             )
-                            SetupInfoCard(
-                                title = stringResource(R.string.tour_notifications),
-                                description = if (notificationAccess == SetupAccess.AVAILABLE) {
-                                    stringResource(R.string.setup_check_notif_ok)
-                                } else {
-                                    stringResource(R.string.setup_check_notif_off)
-                                },
-                                statusText = if (notificationAccess == SetupAccess.AVAILABLE) {
-                                    stringResource(R.string.setup_status_enabled)
-                                } else {
-                                    stringResource(R.string.tour_settings)
-                                },
-                                statusColor = if (notificationAccess == SetupAccess.AVAILABLE) colors.primary else pendingColor,
-                                onStatusClick = if (notificationAccess == SetupAccess.AVAILABLE) null else onEnableNotifications,
+                            Text(
+                                "Give PingMee access to schedule alarms for the exact time you choose.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.onSurfaceVariant,
                             )
-                            SetupInfoCard(
-                                title = stringResource(R.string.tour_exact),
-                                description = if (health.exact) {
-                                    stringResource(R.string.tour_exact_on)
-                                } else {
-                                    stringResource(R.string.setup_check_exact_off)
-                                },
-                                statusText = if (health.exact) {
-                                    stringResource(R.string.setup_status_enabled)
-                                } else {
-                                    stringResource(R.string.setup_status_approx)
-                                },
-                                statusColor = colors.primary,
-                                onStatusClick = if (health.exact) null else onExactAlarms,
-                            )
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_check_voice_alarm_title),
-                                description = if (voiceConsentChecked) {
-                                    stringResource(R.string.setup_check_voice_on)
-                                } else {
-                                    stringResource(R.string.setup_check_voice_off)
-                                },
-                                statusText = stringResource(R.string.setup_status_reviewed),
-                                statusColor = colors.primary,
-                            )
-                            SetupInfoCard(
-                                title = stringResource(R.string.setup_test_title),
-                                description = stringResource(R.string.setup_test_hint),
-                                statusText = if (testScheduled) {
-                                    "${stringResource(R.string.setup_test_scheduled)} · ${stringResource(R.string.setup_test_cancel)}"
-                                } else {
-                                    stringResource(R.string.setup_test_not_tested)
-                                },
-                                statusColor = if (testScheduled) colors.primary else pendingColor,
-                                onStatusClick = {
-                                    if (testScheduled) {
-                                        onCancelTestReminder()
-                                        testScheduled = false
-                                    } else {
-                                        testScheduled = onTestReminder()
+                            Surface(
+                                Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                color = colors.primaryContainer.copy(alpha = 0.55f),
+                            ) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(
+                                        "EXAMPLE REMINDER",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.7.sp,
+                                        color = colors.primary,
+                                    )
+                                    Surface(
+                                        Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = colors.surface,
+                                    ) {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                            ) {
+                                                Surface(
+                                                    Modifier.size(48.dp),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = colors.primaryContainer,
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Glyph("Clock", modifier = Modifier.size(22.dp), color = colors.primary)
+                                                    }
+                                                }
+                                                Column {
+                                                    Text("9:00 AM", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                                    Text("Leave for the airport", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                                }
+                                            }
+                                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                                            Text(
+                                                if (health.exact) "Exact alarm access is enabled." else "Access is enabled in Android Settings.",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.primary,
+                                            )
+                                        }
                                     }
-                                },
+                                }
+                            }
+                            Surface(
+                                Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.primaryContainer.copy(alpha = 0.45f),
+                            ) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("If you skip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.primary)
+                                    Text(
+                                        "The task stays saved. No on-time alarm or late fallback is set.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        SetupStep.FULL_SCREEN -> {
+                            Text(
+                                "See an alarm at a glance",
+                                Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onSurface,
                             )
+                            Text(
+                                "Optional: show an alarm screen when your phone is locked.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.onSurfaceVariant,
+                            )
+                            Surface(
+                                Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(24.dp),
+                                color = colors.primary,
+                                contentColor = colors.onPrimary,
+                            ) {
+                                Column(
+                                    Modifier.padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    Text(
+                                        "LOCK-SCREEN EXAMPLE",
+                                        Modifier.fillMaxWidth(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.7.sp,
+                                        color = colors.onPrimary.copy(alpha = 0.85f),
+                                    )
+                                    Text("7:30", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                                    Text("Pick up the keys", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Surface(
+                                        Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = colors.primaryContainer,
+                                        contentColor = colors.primary,
+                                    ) {
+                                        Row(
+                                            Modifier.padding(vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                        ) {
+                                            Text("Snooze", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                            Text("Done", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                            Surface(
+                                Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.primaryContainer.copy(alpha = 0.45f),
+                            ) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("If you skip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.primary)
+                                    Text(
+                                        "No full-screen alarm. Standard notifications can still appear if enabled.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                         SetupStep.TOUR -> Unit
                     }
@@ -447,7 +738,7 @@ fun OnboardingScreen(
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (currentStep == SetupStep.TOUR) {
                         val activePage = pagerState.currentPage.coerceIn(0, 2)
@@ -472,14 +763,9 @@ fun OnboardingScreen(
                         }
                     }
 
-                    val primaryEnabled = when (currentStep) {
-                        SetupStep.PRIVACY_TERMS -> !completed && termsChecked
-                        SetupStep.SPEAK_CONSENT -> !completed && voiceConsentChecked
-                        else -> !completed
-                    }
                     val isLastTourSlide = currentStep == SetupStep.TOUR && pagerState.currentPage >= 2
                     val primaryText = when (currentStep) {
-                        SetupStep.PRIVACY_TERMS -> stringResource(R.string.tour_continue)
+                        SetupStep.COMMON_SETUP -> stringResource(R.string.tour_continue)
                         SetupStep.NOTIFICATIONS -> if (notificationAccess == SetupAccess.AVAILABLE) {
                             stringResource(R.string.tour_continue)
                         } else {
@@ -490,22 +776,25 @@ fun OnboardingScreen(
                         } else {
                             stringResource(R.string.setup_open_android_settings)
                         }
-                        SetupStep.SPEAK_CONSENT -> stringResource(R.string.setup_speak_agree_cta)
-                        SetupStep.VERIFY_READY -> stringResource(R.string.setup_start_using)
+                        SetupStep.FULL_SCREEN -> if (health.fullScreen) {
+                            stringResource(R.string.tour_continue)
+                        } else {
+                            stringResource(R.string.setup_open_android_settings)
+                        }
                         SetupStep.TOUR -> if (isLastTourSlide) stringResource(R.string.tour_start) else stringResource(R.string.tour_continue)
                     }
 
                     Button(
                         onClick = {
                             when (currentStep) {
-                                SetupStep.PRIVACY_TERMS -> {
-                                    onTermsAccepted()
-                                    goTo(SetupStep.NOTIFICATIONS)
+                                SetupStep.COMMON_SETUP -> {
+                                    if (!wantVoice) onVoiceConsent(false)
+                                    goTo(nextStepAfter(SetupStep.COMMON_SETUP))
                                 }
                                 SetupStep.NOTIFICATIONS -> {
                                     onNotificationsReviewed()
                                     if (notificationAccess == SetupAccess.AVAILABLE) {
-                                        goTo(SetupStep.EXACT_ALARMS)
+                                        goTo(nextStepAfter(SetupStep.NOTIFICATIONS))
                                     } else {
                                         onEnableNotifications()
                                     }
@@ -513,19 +802,17 @@ fun OnboardingScreen(
                                 SetupStep.EXACT_ALARMS -> {
                                     onExactAlarmsReviewed()
                                     if (health.exact) {
-                                        goTo(SetupStep.SPEAK_CONSENT)
+                                        goTo(nextStepAfter(SetupStep.EXACT_ALARMS))
                                     } else {
                                         onExactAlarms()
                                     }
                                 }
-                                SetupStep.SPEAK_CONSENT -> {
-                                    onVoiceConsent(true)
-                                    if (micAccess != SetupAccess.AVAILABLE) onRequestMic()
-                                    goTo(SetupStep.VERIFY_READY)
-                                }
-                                SetupStep.VERIFY_READY -> {
-                                    goTo(SetupStep.TOUR)
-                                    scope.launch { pagerState.scrollToPage(0) }
+                                SetupStep.FULL_SCREEN -> {
+                                    if (health.fullScreen) {
+                                        goTo(SetupStep.TOUR)
+                                    } else {
+                                        onFullScreen()
+                                    }
                                 }
                                 SetupStep.TOUR -> {
                                     if (isLastTourSlide) finishOnboarding()
@@ -535,7 +822,7 @@ fun OnboardingScreen(
                                 }
                             }
                         },
-                        enabled = primaryEnabled,
+                        enabled = !completed,
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
@@ -543,15 +830,21 @@ fun OnboardingScreen(
                     }
 
                     when (currentStep) {
-                        SetupStep.PRIVACY_TERMS -> Text(
-                            stringResource(R.string.setup_terms_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
+                        SetupStep.COMMON_SETUP -> TextButton(
+                            onClick = {
+                                if (notificationAccess != SetupAccess.AVAILABLE || !health.exact) {
+                                    showSkipSheet = true
+                                } else {
+                                    goTo(SetupStep.TOUR)
+                                }
+                            },
+                            enabled = !completed,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.tour_later)) }
                         SetupStep.NOTIFICATIONS -> TextButton(
                             onClick = {
                                 onNotificationsReviewed()
-                                goTo(SetupStep.EXACT_ALARMS)
+                                goTo(nextStepAfter(SetupStep.NOTIFICATIONS))
                             },
                             enabled = !completed,
                             modifier = Modifier.fillMaxWidth(),
@@ -559,47 +852,16 @@ fun OnboardingScreen(
                         SetupStep.EXACT_ALARMS -> TextButton(
                             onClick = {
                                 onExactAlarmsReviewed()
-                                goTo(SetupStep.SPEAK_CONSENT)
+                                goTo(nextStepAfter(SetupStep.EXACT_ALARMS))
                             },
                             enabled = !completed,
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.setup_use_approx)) }
-                        SetupStep.SPEAK_CONSENT -> TextButton(
-                            onClick = {
-                                voiceConsentChecked = false
-                                onVoiceConsent(false)
-                                goTo(SetupStep.VERIFY_READY)
-                            },
+                        ) { Text(stringResource(R.string.setup_not_now)) }
+                        SetupStep.FULL_SCREEN -> TextButton(
+                            onClick = { goTo(SetupStep.TOUR) },
                             enabled = !completed,
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.setup_speak_skip)) }
-                        SetupStep.VERIFY_READY -> Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    if (testScheduled) {
-                                        onCancelTestReminder()
-                                        testScheduled = false
-                                    } else {
-                                        testScheduled = onTestReminder()
-                                    }
-                                },
-                                enabled = !completed,
-                            ) {
-                                Text(
-                                    if (testScheduled) stringResource(R.string.setup_test_cancel)
-                                    else stringResource(R.string.setup_test_title),
-                                )
-                            }
-                            Text(" / ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                            TextButton(
-                                onClick = { goTo(SetupStep.PRIVACY_TERMS) },
-                                enabled = !completed,
-                            ) { Text(stringResource(R.string.setup_review_again)) }
-                        }
+                        ) { Text("Keep standard alerts") }
                         SetupStep.TOUR -> Unit
                     }
                 }
@@ -609,81 +871,40 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun SetupStepHeader(
-    stepLabel: String,
+private fun PermissionToggleRow(
+    iconName: String,
     title: String,
     subtitle: String,
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            stepLabel,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-            color = colors.primary,
-        )
-        Text(
-            title,
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineLarge,
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Bold,
-            color = colors.onSurface,
-        )
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun SetupInfoCard(
-    title: String,
-    description: String,
-    statusText: String? = null,
-    statusColor: Color = MaterialTheme.colorScheme.primary,
-    onStatusClick: (() -> Unit)? = null,
-    extra: (@Composable () -> Unit)? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        Modifier.fillMaxWidth(),
+        onClick = { onCheckedChange(!checked) },
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface,
-            )
-            Text(
-                description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
-            if (statusText != null) {
-                Text(
-                    statusText,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = statusColor,
-                    modifier = if (onStatusClick != null) {
-                        Modifier.clickable(onClick = onStatusClick).padding(top = 4.dp)
-                    } else {
-                        Modifier.padding(top = 2.dp)
-                    },
-                )
+            Surface(
+                Modifier.size(40.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = colors.primaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Glyph(iconName, modifier = Modifier.size(20.dp), color = colors.primary)
+                }
             }
-            extra?.invoke()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
         }
     }
 }

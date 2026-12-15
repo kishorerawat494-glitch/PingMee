@@ -117,3 +117,31 @@ test("unauthenticated request cannot get profile photo URL", async () => {
   const res = await handler(makeReq({ action: "profile_photo_upload" }));
   assert.equal(res.status, 401);
 });
+
+test("profile photo deletion uses only the verified account's R2 key", async () => {
+  const calls = [];
+  const handler = createMediaHandler({ env, access: fakeAccess, request: async (url, init) => {
+    calls.push([new URL(url).pathname, init.method, init.redirect]);
+    return new Response(null, { status: 204 });
+  } });
+  const response = await handler(makeReq({ action: "profile_photo_delete" }));
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [[`/pingmee-media/profile-photos/${USER_ID}/avatar.webp`, "DELETE", "error"]]);
+});
+
+test("profile photo deletion rejects a supplied target and does not touch storage", async () => {
+  const handler = createMediaHandler({ env, access: fakeAccess, request: async () => assert.fail("unexpected R2 request") });
+  assert.equal((await handler(makeReq({ action: "profile_photo_delete", user_id: GROUP_ID }))).status, 400);
+  const signedOut = createMediaHandler({ env, access: { verifyAccount: async () => null }, request: async () => assert.fail("unexpected R2 request") });
+  assert.equal((await signedOut(makeReq({ action: "profile_photo_delete" }))).status, 401);
+});
+
+test("profile photo deletion is idempotent but does not confirm R2 failures", async () => {
+  for (const [r2Status, expected] of [[404, 200], [403, 503], [500, 503]]) {
+    const handler = createMediaHandler({ env, access: fakeAccess, request: async () => new Response(null, { status: r2Status }) });
+    const response = await handler(makeReq({ action: "profile_photo_delete" }));
+    assert.equal(response.status, expected);
+    if (expected === 200) assert.deepEqual(await response.json(), { ok: true });
+  }
+});

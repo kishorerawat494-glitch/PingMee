@@ -76,6 +76,7 @@ import com.pingmee.app.data.AccountDeletionStatus
 import com.pingmee.app.data.AuthManager
 import com.pingmee.app.data.FamilyGroup
 import com.pingmee.app.data.FamilyMember
+import com.pingmee.app.ui.reminderLabel
 import com.pingmee.app.ui.theme.PingMeeBrandBar
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -104,6 +105,7 @@ fun ProfileScreen(
     deletionRefreshKey: Int = 0,
     onLoadProfilePhoto: (suspend () -> ByteArray?)? = null,
     onUploadProfilePhoto: (suspend (ByteArray) -> Unit)? = null,
+    onDeleteProfilePhoto: (suspend () -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val validCountries = remember { Locale.getISOCountries().toSet() }
@@ -126,6 +128,7 @@ fun ProfileScreen(
     var photoBusy by remember(profile.userId) { mutableStateOf(false) }
     var photoError by remember(profile.userId) { mutableStateOf<String?>(null) }
     var photoRetry by remember(profile.userId) { mutableIntStateOf(0) }
+    var confirmPhotoRemoval by remember(profile.userId) { mutableStateOf(false) }
 
     LaunchedEffect(profile.userId, photoRetry) {
         val loader = onLoadProfilePhoto ?: return@LaunchedEffect
@@ -316,12 +319,57 @@ fun ProfileScreen(
                             TextButton(onClick = { photoRetry++ }, enabled = !photoBusy) { Text("Retry") }
                         }
                     }
-                    TextButton(
-                        enabled = !photoBusy,
-                        onClick = {
-                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                    ) { Text(stringResource(R.string.fam_photo)) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            enabled = !photoBusy,
+                            onClick = {
+                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                        ) {
+                            val action = reminderLabel(if (profilePhoto == null) "Add" else "Edit")
+                            Text(action + " · " + stringResource(R.string.fam_photo))
+                        }
+                        if (profilePhoto != null && onDeleteProfilePhoto != null) {
+                            TextButton(enabled = !photoBusy, onClick = { confirmPhotoRemoval = true }) {
+                                Text(reminderLabel("Delete"), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                    if (confirmPhotoRemoval && onDeleteProfilePhoto != null) {
+                        AlertDialog(
+                            onDismissRequest = { confirmPhotoRemoval = false },
+                            title = {
+                                Text(stringResource(R.string.fam_photo) + " · " + reminderLabel("Delete") + "?")
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    enabled = !photoBusy,
+                                    onClick = {
+                                        confirmPhotoRemoval = false
+                                        photoBusy = true
+                                        photoError = null
+                                        scope.launch {
+                                            try {
+                                                onDeleteProfilePhoto()
+                                                profilePhoto = null
+                                            } catch (failure: CancellationException) {
+                                                throw failure
+                                            } catch (_: Exception) {
+                                                photoError = "Couldn't delete your profile photo. Please try again."
+                                            } finally {
+                                                photoBusy = false
+                                            }
+                                        }
+                                    },
+                                ) { Text(reminderLabel("Delete"), color = MaterialTheme.colorScheme.error) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirmPhotoRemoval = false }) {
+                                    Text(stringResource(R.string.pm_cancel))
+                                }
+                            },
+                        )
+                    }
                 }
                 Surface(
                     Modifier.fillMaxWidth(),

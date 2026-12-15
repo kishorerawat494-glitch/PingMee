@@ -666,7 +666,7 @@ private fun SignedInFamily(
                     }
                 }
 
-                if (selected.coverPath != null || (managing && selected.owner)) {
+                if (selected.coverPath != null || selected.owner) {
                     item(key = "photo:${selected.id}") {
                         FamilyCover(
                             group = selected,
@@ -676,6 +676,11 @@ private fun SignedInFamily(
                             reloadNonce = coverReloadNonce,
                             onSaved = {
                                 val updated = selected.copy(coverPath = "${selected.id}/cover.webp")
+                                groups = groups.map { if (it.id == updated.id) updated else it }
+                                if (group?.id == updated.id) group = updated
+                            },
+                            onDeleted = {
+                                val updated = selected.copy(coverPath = null)
                                 groups = groups.map { if (it.id == updated.id) updated else it }
                                 if (group?.id == updated.id) group = updated
                             },
@@ -995,6 +1000,7 @@ private fun SignedInFamily(
     codeDialog?.let { activeCode ->
         var copied by remember(activeCode.code) { mutableStateOf(false) }
         val isInvite = activeCode.kind == FamilyCodeKind.INVITE
+        val inviteUrl = "https://www.pingmeeapp.in/family/?code=${activeCode.code}"
         AlertDialog(
             onDismissRequest = { if (!busy) codeDialog = null },
             title = { Text(if (isInvite) stringResource(R.string.fam_token) else stringResource(R.string.fam_show_code)) },
@@ -1007,18 +1013,24 @@ private fun SignedInFamily(
                             fontWeight = FontWeight.Bold,
                         )
                     }
+                    SelectionContainer {
+                        Text(
+                            text = inviteUrl,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
-                                clipboard.setText(AnnotatedString(activeCode.code))
+                                clipboard.setText(AnnotatedString(inviteUrl))
                                 copied = true
                             },
                             enabled = !busy,
                             shape = RoundedCornerShape(999.dp),
-                        ) { Text(if (copied) "Copied" else "Copy") }
+                        ) { Text(if (copied) "Link copied" else "Copy link") }
                         Button(
                             onClick = {
-                                val inviteUrl = "https://www.pingmeeapp.in/family/?code=${activeCode.code}"
                                 val shareText = if (isInvite) {
                                     "Join my family on PingMee with this invite link: $inviteUrl\nInvite code: ${activeCode.code}"
                                 } else {
@@ -1032,7 +1044,7 @@ private fun SignedInFamily(
                             },
                             enabled = !busy,
                             shape = RoundedCornerShape(999.dp),
-                        ) { Text("Share invite link") }
+                        ) { Text("Share link") }
                     }
                     problem?.let {
                         Text(
@@ -1808,6 +1820,7 @@ private fun FamilyCover(
     managing: Boolean,
     reloadNonce: Int,
     onSaved: () -> Unit,
+    onDeleted: () -> Unit = {},
 ) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
@@ -1859,7 +1872,7 @@ private fun FamilyCover(
                     TextButton(onClick = { manualRetry++ }, enabled = !busy) { Text("Retry") }
                 }
             }
-            if (group.owner && managing) {
+            if (group.owner) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                     if (uri != null) scope.launch {
                         busy = true
@@ -1880,12 +1893,36 @@ private fun FamilyCover(
                         }
                     }
                 }
-                TextButton(
-                    enabled = !busy,
-                    onClick = {
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
-                ) { Text(stringResource(R.string.fam_photo)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                    ) { Text(stringResource(R.string.fam_photo)) }
+                    if (image != null || group.coverPath != null) {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    errorMessage = null
+                                    try {
+                                        rpc.deleteFamilyCover(session, group)
+                                        image = null
+                                        onDeleted()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        errorMessage = "Couldn't delete the family photo. Please try again."
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                        ) { Text("Delete photo", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
             }
         }
     }

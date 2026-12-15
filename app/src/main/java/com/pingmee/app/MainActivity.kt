@@ -267,6 +267,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     pendingFamilyInvite = familyInvite,
                                     onConsumeFamilyInvite = { pendingFamilyInvite.value = null },
+                                    onOpenProfile = if (backend != null && !guest) ::openProfile else null,
                                 )
                             }
                         } else {
@@ -412,6 +413,10 @@ class MainActivity : ComponentActivity() {
                                                 onUploadProfilePhoto = { bytes ->
                                                     val verified = verifyActiveAccount(backend.auth)
                                                     backend.rpc.profilePhoto(verified, bytes)
+                                                },
+                                                onDeleteProfilePhoto = {
+                                                    val verified = verifyActiveAccount(backend.auth)
+                                                    backend.rpc.deleteProfilePhoto(verified)
                                                 },
                                             )
                                         }

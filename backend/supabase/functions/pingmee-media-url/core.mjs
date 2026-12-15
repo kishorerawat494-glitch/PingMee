@@ -1,6 +1,6 @@
 import { accountAccess } from "../_shared/account-access.mjs";
 import { readJson } from "../pingmee-gemini-live-v2/core.mjs";
-import { fetchR2Json, presignR2, readR2Config } from "../_shared/r2.mjs";
+import { deleteR2Objects, fetchR2Json, presignR2, readR2Config } from "../_shared/r2.mjs";
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const ICON_KEY = /^[a-z0-9][a-z0-9_-]{0,47}$/;
@@ -85,8 +85,8 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
       }
     }
 
-    // Action 2 & 3: Family Cover Photo Upload / Download
-    if (body.action === "family_cover_upload" || body.action === "family_cover_download") {
+    // Action 2 & 3: Family Cover Photo Upload / Download / Delete
+    if (body.action === "family_cover_upload" || body.action === "family_cover_download" || body.action === "family_cover_delete") {
       const groupId = typeof body.group_id === "string" ? body.group_id.trim() : "";
       if (!UUID.test(groupId)) return reply(400, { error: "invalid_group" });
 
@@ -112,11 +112,15 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
         if (!Array.isArray(groups)) return reply(503, { error: "family_check_failed" });
         const match = groups.find((g) => isPlainObject(g) && typeof g.id === "string" && g.id.toLowerCase() === groupId.toLowerCase());
         if (!match) return reply(403, { error: "forbidden" });
-        if (body.action === "family_cover_upload" && match.owner !== true) {
+        if ((body.action === "family_cover_upload" || body.action === "family_cover_delete") && match.owner !== true) {
           return reply(403, { error: "owner_required" });
         }
 
         const key = `family-covers/${groupId.toLowerCase()}/cover.webp`;
+        if (body.action === "family_cover_delete") {
+          await deleteR2Objects({ config: r2, keys: [key], request, now });
+          return reply(200, { ok: true, key });
+        }
         const isUpload = body.action === "family_cover_upload";
         const url = await presignR2({
           config: r2,
@@ -138,7 +142,24 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
       }
     }
 
-    // Action 4 & 5: Individual Profile Photo Upload / Download (scoped strictly to authenticated userId)
+    // Delete only the authenticated account's own R2 avatar. Never accept a target key or UUID from the caller.
+    if (body.action === "profile_photo_delete") {
+      if (Object.keys(body).length !== 1) return reply(400, { error: "invalid_request" });
+      if (typeof userId !== "string" || !UUID.test(userId)) return reply(401, { error: "sign_in_required" });
+      try {
+        await deleteR2Objects({
+          config: r2,
+          keys: [`profile-photos/${userId.toLowerCase()}/avatar.webp`],
+          request,
+          now,
+        });
+        return reply(200, { ok: true });
+      } catch {
+        return reply(503, { error: "storage_unavailable" });
+      }
+    }
+
+    // Individual Profile Photo Upload / Download (scoped strictly to authenticated userId)
     if (body.action === "profile_photo_upload" || body.action === "profile_photo_download") {
       if (typeof userId !== "string" || !UUID.test(userId)) {
         return reply(401, { error: "sign_in_required" });

@@ -754,6 +754,21 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         }
     }
 
+    suspend fun deleteFamilyCover(session: VerifiedSession, group: FamilyGroup) {
+        check(auth.isCurrentVerifiedSession(session))
+        require(group.owner)
+        client.deleteFamilyCover(group.id, session.accessToken)
+        runCatching {
+            family(session, "clear_cover", JSONObject().put("group_id", validUuid(group.id))).jsonObject()
+        }
+    }
+
+    suspend fun deleteProfilePhoto(session: VerifiedSession) {
+        check(auth.isCurrentVerifiedSession(session))
+        client.deleteProfilePhoto(session.accessToken)
+        check(auth.isCurrentVerifiedSession(session))
+    }
+
     suspend fun shareFamilyZone(session: VerifiedSession, groupId: String, zone: ZoneId?) {
         family(session, "set_zone", JSONObject().put("group_id", validUuid(groupId))
             .put("time_zone", zone?.id ?: JSONObject.NULL)).jsonObject()

@@ -44,7 +44,14 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun HomeHeader(name: String?, today: LocalDate, count: Int, settings: () -> Unit, inbox: () -> Unit) {
+fun HomeHeader(
+    name: String?,
+    today: LocalDate,
+    count: Int,
+    settings: () -> Unit,
+    onProfile: (() -> Unit)? = null,
+    inbox: () -> Unit,
+) {
     val locale = LocalConfiguration.current.locales[0]
     val datePattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd")
     val formattedDate = today.format(DateTimeFormatter.ofPattern(datePattern, locale))
@@ -60,6 +67,15 @@ fun HomeHeader(name: String?, today: LocalDate, count: Int, settings: () -> Unit
                         Icons.Default.Notifications,
                         if (count > 0) "$inboxLabel · $count" else inboxLabel,
                         tint = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+            }
+            if (onProfile != null) {
+                IconButton(onClick = onProfile, modifier = Modifier.testTag("home_profile_button")) {
+                    Glyph(
+                        "Profile",
+                        modifier = Modifier.size(22.dp),
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }

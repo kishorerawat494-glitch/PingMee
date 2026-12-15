@@ -150,6 +150,7 @@ fun NavGraph(
     onFamily: () -> Unit,
     pendingFamilyInvite: String? = null,
     @Suppress("UNUSED_PARAMETER") onConsumeFamilyInvite: () -> Unit = {},
+    onOpenProfile: (() -> Unit)? = null,
 ) {
     val reminderFlow = remember(repository, owner) { repository.reminders(owner) }
     val loadedReminders by reminderFlow.collectAsStateWithLifecycle(null)
@@ -413,7 +414,7 @@ fun NavGraph(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (screen == "Home") {
-                    item { HomeHeader(displayName, today, inbox.size, onOpenSettings) { screen = "Inbox" } }
+                    item { HomeHeader(displayName, today, inbox.size, onOpenSettings, onOpenProfile) { screen = "Inbox" } }
                     item {
                         val nextUpcoming = open.firstOrNull { !it.isOccasion() && it.dueAt > now && !it.notified && !it.missed }
                             ?: open.firstOrNull { it.dueAt > now && !it.notified && !it.missed }
@@ -465,6 +466,11 @@ fun NavGraph(
                         PingMeeBrandBar(
                             onBack = { screen = "Home"; linkedReminderId = null },
                             trailing = {
+                                if (onOpenProfile != null) {
+                                    IconButton(onClick = onOpenProfile, modifier = Modifier.testTag("nav_profile_button")) {
+                                        Glyph("Profile", modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
                                 IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("nav_settings_button")) {
                                     Icon(
                                         Icons.Filled.Settings,
@@ -481,6 +487,11 @@ fun NavGraph(
                         PingMeeBrandBar(
                             onBack = if (isSubPage) ({ screen = "Home"; linkedReminderId = null }) else null,
                             trailing = {
+                                if (onOpenProfile != null) {
+                                    IconButton(onClick = onOpenProfile, modifier = Modifier.testTag("nav_profile_button")) {
+                                        Glyph("Profile", modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
                                 IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("nav_settings_button")) {
                                     Icon(
                                         Icons.Filled.Settings,

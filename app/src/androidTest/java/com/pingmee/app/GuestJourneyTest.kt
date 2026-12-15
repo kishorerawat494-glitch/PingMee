@@ -48,7 +48,12 @@ class GuestJourneyTest {
         runBlocking { (rule.activity.application as PingMeeApp).prefs.settings.first() }
 
     @Test fun guestPlanningAndSpeakFallback() {
+        find(R.string.setup_terms_accept).performClick()
         find(R.string.tour_continue).performClick()
+        find(R.string.setup_not_now).performClick()
+        find(R.string.setup_use_approx).performClick()
+        find(R.string.setup_speak_skip).performClick()
+        find(R.string.setup_start_using).performClick()
         find(R.string.tour_skip).performClick()
         if (BuildConfig.PINGMEE_SUPABASE_URL.isNotEmpty()) {
             findTag("auth_continue_guest").performScrollTo().assertIsDisplayed()

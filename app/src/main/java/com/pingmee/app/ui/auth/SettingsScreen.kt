@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -88,9 +89,12 @@ fun SettingsScreen(
     onLanguageChanged: (String) -> Unit,
     onAlertsChanged: (Boolean, Boolean) -> Unit,
     onSpeakChanged: (Boolean) -> Unit,
+    onVoiceConsentChanged: (Boolean) -> Unit = onSpeakChanged,
+    onTestReminder: () -> Unit = onNotifications,
     onAppearanceChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uriHandler = LocalUriHandler.current
     var confirmingSignOut by rememberSaveable(settings.activeAuthId) { mutableStateOf(false) }
     if (confirmingSignOut) {
         AlertDialog(
@@ -175,13 +179,57 @@ fun SettingsScreen(
             }
             SettingsSectionCard(stringResource(R.string.account_ui_voice)) {
                 SettingToggle(
-                    label = stringResource(R.string.account_ui_enable),
-                    checked = settings.speakEnabled,
+                    label = stringResource(R.string.setup_cloud_ai_title),
+                    checked = settings.voiceConsentGranted,
                     iconName = "Microphone",
+                    onChecked = onVoiceConsentChanged,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingToggle(
+                    label = stringResource(R.string.account_ui_enable),
+                    checked = settings.speakEnabled && settings.voiceConsentGranted,
+                    iconName = "Speak",
                     onChecked = onSpeakChanged,
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 ReminderLanguagePicker(settings.languageTag, onLanguageChanged)
+            }
+            SettingsSectionCard(stringResource(R.string.settings_privacy_section)) {
+                SettingActionRow(
+                    label = stringResource(R.string.settings_privacy_reminder_access),
+                    iconName = "Bell",
+                    onClick = onNotifications,
+                )
+                Text(
+                    stringResource(R.string.settings_privacy_reminder_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingActionRow(
+                    label = stringResource(R.string.setup_notice_open),
+                    iconName = "Important",
+                    onClick = { uriHandler.openUri("https://www.pingmeeapp.in/privacy/") },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingActionRow(
+                    label = stringResource(R.string.setup_terms_open),
+                    iconName = "Task",
+                    onClick = { uriHandler.openUri("https://www.pingmeeapp.in/terms/") },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingActionRow(
+                    label = stringResource(R.string.settings_privacy_delete_account),
+                    iconName = "Profile",
+                    onClick = { uriHandler.openUri("https://www.pingmeeapp.in/delete-account/") },
+                )
+                Button(
+                    onClick = onTestReminder,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.settings_privacy_check_readiness))
+                }
             }
             if (accountAvailable && settings.activeAuthId != null) {
                 TextButton(onClick = { confirmingSignOut = true }, modifier = Modifier.fillMaxWidth()) {

@@ -95,11 +95,17 @@ class MainActivity : ComponentActivity() {
     private var alertsAvailable = false
     private var exactAvailable: Boolean? = null
     private var deletionCheck: Job? = null
+    private var testNotificationJob: Job? = null
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         permissionsChanged.value++
         if (granted) lifecycleScope.launch { app.restoreAlarms() }
+    }
+    private val micPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        permissionsChanged.value++
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -194,11 +200,11 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         LaunchedEffect(
-                            owner, preferences.languageTag, preferences.speakEnabled, preferences.setupComplete,
-                            backend, trialEndsAt, guestExpired, destination,
+                            owner, preferences.languageTag, preferences.speakEnabled, preferences.voiceConsentGranted,
+                            preferences.setupComplete, backend, trialEndsAt, guestExpired, destination,
                         ) {
                             if (guestExpired) backend?.speak?.stop()
-                            else if (destination == Page.SPEAK && backend != null && preferences.speakEnabled && preferences.setupComplete) {
+                            else if (destination == Page.SPEAK && backend != null && preferences.speakEnabled && preferences.voiceConsentGranted && preferences.setupComplete) {
                                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                                     backend.speak.standby(owner, preferences.languageTag, currentIdentity)
                                 }
@@ -212,14 +218,33 @@ class MainActivity : ComponentActivity() {
                                 mutableStateOf(app.prefs.suggestedLanguage(OnboardingLanguageTags))
                             }
                             val notifications = remember(permissionVersion) { notificationSetupAccess() }
+                            val micAccess = remember(permissionVersion) { setupAccess(Manifest.permission.RECORD_AUDIO) }
                             Scaffold { padding ->
                                 OnboardingScreen(
                                     language,
                                     notifications,
+                                    micAccess = micAccess,
+                                    initialTermsAccepted = preferences.termsAccepted,
+                                    initialVoiceConsent = preferences.voiceConsentGranted,
                                     onLanguageChange = { language = it },
+                                    onTermsAccepted = {
+                                        lifecycleScope.launch { app.prefs.acceptTermsAndPrivacy() }
+                                    },
                                     onEnableNotifications = ::enableAlerts,
+                                    onNotificationsReviewed = {
+                                        lifecycleScope.launch { app.prefs.markNotificationsReviewed() }
+                                    },
                                     onExactAlarms = ::enableExactAlarms,
+                                    onExactAlarmsReviewed = {
+                                        lifecycleScope.launch { app.prefs.markExactAlarmsReviewed() }
+                                    },
                                     onFullScreen = ::enableFullScreen,
+                                    onVoiceConsent = { granted ->
+                                        lifecycleScope.launch { app.prefs.setVoiceConsent(granted) }
+                                    },
+                                    onRequestMic = ::requestMicPermission,
+                                    onTestReminder = ::scheduleTestReminder,
+                                    onCancelTestReminder = ::cancelTestReminder,
                                     onContinue = {
                                         accountAction(localized.getString(R.string.error_save_setup)) {
                                             app.prefs.completeSetup(language, OnboardingLanguageTags)
@@ -292,10 +317,24 @@ class MainActivity : ComponentActivity() {
                                                     app.prefs.setSpeakEnabled(enabled)
                                                 }
                                             },
+                                            onVoiceConsentChanged = { granted ->
+                                                accountAction(localized.getString(R.string.error_save_speak)) {
+                                                    app.prefs.setVoiceConsent(granted)
+                                                }
+                                            },
+                                            onTestReminder = {
+                                                if (!NotificationHelper.allowed(this@MainActivity)) {
+                                                    enableAlerts()
+                                                } else if (!scheduleTestReminder()) {
+                                                    enableAlerts()
+                                                } else {
+                                                    status.value = localized.getString(R.string.setup_test_scheduled)
+                                                }
+                                            },
                                         )
                                         Page.SPEAK -> SpeakScreen(
                                             onSignIn = ::openAccount,
-                                            session = backend?.speak?.takeIf { preferences.speakEnabled },
+                                            session = backend?.speak?.takeIf { preferences.speakEnabled && preferences.voiceConsentGranted },
                                             owner = owner,
                                             consumeTap = { (speakTapOwner == owner).also { speakTapOwner = null } },
                                             currentIdentity = currentIdentity,
@@ -304,6 +343,10 @@ class MainActivity : ComponentActivity() {
                                                 page.value = Page.REMINDERS
                                             },
                                             languageTag = preferences.languageTag,
+                                            voiceConsentGranted = preferences.voiceConsentGranted,
+                                            onGrantVoiceConsent = {
+                                                lifecycleScope.launch { app.prefs.setVoiceConsent(true) }
+                                            },
                                         )
                                         Page.ACCOUNT, Page.RECOVERY -> if (backend != null) {
                                             if (guestExpired) Text(stringResource(R.string.guest_access_ended))
@@ -727,6 +770,26 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 34) {
             openSettingsSafely(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
         }
+    }
+
+    private fun requestMicPermission() {
+        requestPermission(Manifest.permission.RECORD_AUDIO, micPermission)
+    }
+
+    private fun scheduleTestReminder(): Boolean {
+        if (!NotificationHelper.allowed(this)) return false
+        testNotificationJob?.cancel()
+        testNotificationJob = lifecycleScope.launch {
+            delay(5_000L)
+            NotificationHelper.showTestNotification(this@MainActivity)
+        }
+        return true
+    }
+
+    private fun cancelTestReminder() {
+        testNotificationJob?.cancel()
+        testNotificationJob = null
+        NotificationHelper.cancelTestNotification(this)
     }
 
     private fun openBatterySettings() {

@@ -209,5 +209,21 @@ object NotificationHelper {
         }
     }
 
+    fun showTestNotification(context: Context): Boolean {
+        createChannel(context)
+        val notification = Notification.Builder(context, QUIET)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(context.getString(R.string.setup_check_notif_ok))
+            .setAutoCancel(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .build()
+        return post(context, "setup-test", notification)
+    }
+
+    fun cancelTestNotification(context: Context) {
+        manager(context).cancel("setup-test", 1)
+    }
+
     private fun manager(context: Context) = requireNotNull(context.getSystemService(NotificationManager::class.java))
 }

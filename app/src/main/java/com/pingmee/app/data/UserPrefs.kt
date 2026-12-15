@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -27,6 +28,11 @@ class UserPrefs(context: Context) {
         val displayName: String?,
         val guestTrialEndsAt: Long? = null,
         val darkMode: Boolean = false,
+        val termsAccepted: Boolean = false,
+        val voiceConsentGranted: Boolean = false,
+        val notificationsReviewed: Boolean = false,
+        val exactAlarmsReviewed: Boolean = false,
+        val onboardingVersion: Int = 0,
     )
 
     private val store = context.applicationContext.pingMeePreferences
@@ -40,6 +46,15 @@ class UserPrefs(context: Context) {
     private val displayName = stringPreferencesKey("active_display_name")
     private val guestTrialEndsAt = longPreferencesKey("guest_trial_ends_at")
     private val darkMode = booleanPreferencesKey("appearance_dark")
+    private val termsAccepted = booleanPreferencesKey("terms_accepted")
+    private val termsAcceptedAt = longPreferencesKey("terms_accepted_at")
+    private val termsVersion = intPreferencesKey("terms_version")
+    private val voiceConsentGranted = booleanPreferencesKey("voice_consent_granted")
+    private val voiceConsentAt = longPreferencesKey("voice_consent_at")
+    private val voiceConsentVersion = intPreferencesKey("voice_consent_version")
+    private val notificationsReviewed = booleanPreferencesKey("notifications_reviewed")
+    private val exactAlarmsReviewed = booleanPreferencesKey("exact_alarms_reviewed")
+    private val onboardingVersion = intPreferencesKey("onboarding_version")
 
     val settings: Flow<Settings> = store.data
         .catch { exception ->
@@ -57,6 +72,11 @@ class UserPrefs(context: Context) {
                 displayName = values[displayName],
                 guestTrialEndsAt = values[guestTrialEndsAt],
                 darkMode = values[darkMode] ?: false,
+                termsAccepted = values[termsAccepted] ?: false,
+                voiceConsentGranted = values[voiceConsentGranted] ?: false,
+                notificationsReviewed = values[notificationsReviewed] ?: false,
+                exactAlarmsReviewed = values[exactAlarmsReviewed] ?: false,
+                onboardingVersion = values[onboardingVersion] ?: 0,
             )
         }
 
@@ -75,6 +95,32 @@ class UserPrefs(context: Context) {
         store.edit {
             it[languageTag] = tag
             it[setupComplete] = true
+            it[onboardingVersion] = CURRENT_ONBOARDING_VERSION
+        }
+    }
+
+    suspend fun acceptTermsAndPrivacy(version: Int = CURRENT_NOTICE_VERSION) {
+        store.edit {
+            it[termsAccepted] = true
+            it[termsAcceptedAt] = System.currentTimeMillis()
+            it[termsVersion] = version
+        }
+    }
+
+    suspend fun markNotificationsReviewed() {
+        store.edit { it[notificationsReviewed] = true }
+    }
+
+    suspend fun markExactAlarmsReviewed() {
+        store.edit { it[exactAlarmsReviewed] = true }
+    }
+
+    suspend fun setVoiceConsent(granted: Boolean, version: Int = CURRENT_NOTICE_VERSION) {
+        store.edit {
+            it[voiceConsentGranted] = granted
+            it[voiceConsentAt] = System.currentTimeMillis()
+            it[voiceConsentVersion] = version
+            it[speakEnabled] = granted
         }
     }
 
@@ -92,6 +138,8 @@ class UserPrefs(context: Context) {
 
     companion object {
         const val GUEST_TRIAL_MS = 3 * 24 * 60 * 60 * 1000L
+        const val CURRENT_ONBOARDING_VERSION = 2
+        const val CURRENT_NOTICE_VERSION = 1
     }
 
     suspend fun setDarkMode(enabled: Boolean) {

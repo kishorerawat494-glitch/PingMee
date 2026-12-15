@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -37,12 +38,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -98,6 +101,8 @@ fun SpeakScreen(
     onManualAdd: () -> Unit,
     onSignIn: () -> Unit,
     languageTag: String,
+    voiceConsentGranted: Boolean = true,
+    onGrantVoiceConsent: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -149,7 +154,7 @@ fun SpeakScreen(
     }
 
     fun requestCapture() {
-        if (session == null || requesting) return
+        if (session == null || requesting || !voiceConsentGranted) return
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             start()
         } else {
@@ -166,7 +171,7 @@ fun SpeakScreen(
                     settingsUnavailable = false
                 }
                 // Consume the navigation tap only once the screen can actually open the mic.
-                if (consumeTap()) requestCapture()
+                if (voiceConsentGranted && consumeTap()) requestCapture()
             } else if (event == Lifecycle.Event.ON_STOP) {
                 requesting = false
                 job?.cancel()
@@ -198,6 +203,74 @@ fun SpeakScreen(
     }
 
     val colors = MaterialTheme.colorScheme
+    if (!voiceConsentGranted) {
+        var consentChecked by rememberSaveable(owner) { mutableStateOf(false) }
+        Box(modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            Surface(
+                Modifier.widthIn(max = 460.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+            ) {
+                Column(
+                    Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.speak_consent_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        stringResource(R.string.speak_consent_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = consentChecked,
+                                role = Role.Checkbox,
+                                onValueChange = { consentChecked = it },
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Checkbox(checked = consentChecked, onCheckedChange = null)
+                        Text(
+                            stringResource(R.string.setup_cloud_ai_agree),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.primary,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            onGrantVoiceConsent()
+                            requesting = true
+                            permission.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        enabled = consentChecked,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.setup_speak_agree_cta))
+                    }
+                    OutlinedButton(
+                        onClick = onManualAdd,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.speak_consent_manual))
+                    }
+                }
+            }
+        }
+        return
+    }
     val smoothLevel by animateFloatAsState(
         targetValue = if (capturing) rawLevel.coerceIn(0f, 1f) else 0f,
         animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),

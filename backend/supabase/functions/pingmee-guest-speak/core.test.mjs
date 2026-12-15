@@ -86,7 +86,7 @@ test("guest quota admission gates upstream and keeps pinned native blocking setu
   assert.deepEqual(body.setup.generationConfig.responseModalities,["AUDIO"]);
   assert.equal(body.setup.generationConfig.thinkingConfig.thinkingLevel,"MINIMAL");
   const d=body.setup.tools[0].functionDeclarations;
-  assert.deepEqual(d.map(x=>x.name),["create_tasks","ask_clarification"]);
+  assert.deepEqual(d.map(x=>x.name),["create_tasks","ask_clarification","end_session"]);
   assert.ok(d.every(x=>x.behavior==="BLOCKING"));
   assert.ok(d[0].parameters.properties.tasks.items.required.includes("announcement_text"));
   assert.equal(d[0].parameters.properties.tasks.maxItems,5);

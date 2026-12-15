@@ -190,6 +190,7 @@ class SpeakToolHandler internal constructor(
             "shift_tasks" -> schedule(args, shift = true)
             "get_family_members", "assign_family_reminder" -> family(name, callId, args)
             "update_or_cancel_task" -> update(args)
+            "end_session" -> status("closing")
             "ask_clarification" -> {
                 if (args.text("question", 300) == null) status("rejected") else status("awaiting_user")
             }
@@ -228,14 +229,21 @@ class SpeakToolHandler internal constructor(
             val session = familyGateway.verifiedSession()?.takeIf { it.authUserId == owner } ?: return status("rejected")
             if (name == "get_family_members") {
                 val query = args.text("query", 60) ?: return status("needs_review")
+                val groupQuery = args.text("group_query", 60)
                 val normalizedQuery = canonicalRelation(query)
                 val matchAll = normalizedQuery in setOf("everyone", "all", "family")
-                val assignable = buildList {
+                val allAssignable = buildList {
                     for (group in familyGateway.familyGroups(session)) {
                         for (member in familyGateway.familyMembers(session, group.id)) {
                             if (member.iCanAssign) add(Recipient(group, member))
                         }
                     }
+                }
+                val assignable = if (!groupQuery.isNullOrBlank()) {
+                    allAssignable.filter { it.group.label.contains(groupQuery, ignoreCase = true) }
+                        .ifEmpty { allAssignable }
+                } else {
+                    allAssignable
                 }
                 val matched = if (matchAll) {
                     assignable

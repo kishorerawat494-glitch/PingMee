@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
                             preferences.setupComplete, backend, trialEndsAt, guestExpired, destination,
                         ) {
                             if (guestExpired) backend?.speak?.stop()
-                            else if (destination == Page.SPEAK && backend != null && preferences.speakEnabled && preferences.voiceConsentGranted && preferences.setupComplete) {
+                            else if (destination in setOf(Page.REMINDERS, Page.SPEAK) && backend != null && preferences.speakEnabled && preferences.voiceConsentGranted && preferences.setupComplete) {
                                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                                     backend.speak.standby(owner, preferences.languageTag, currentIdentity)
                                 }

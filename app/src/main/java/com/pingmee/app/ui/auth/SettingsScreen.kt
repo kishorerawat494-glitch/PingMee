@@ -96,6 +96,34 @@ fun SettingsScreen(
 ) {
     val uriHandler = LocalUriHandler.current
     var confirmingSignOut by rememberSaveable(settings.activeAuthId) { mutableStateOf(false) }
+    var showDataRights by rememberSaveable { mutableStateOf(false) }
+    if (showDataRights) {
+        AlertDialog(
+            onDismissRequest = { showDataRights = false },
+            title = { Text(stringResource(R.string.settings_privacy_data_support)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.settings_privacy_data_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/privacy/") }) {
+                        Text(stringResource(R.string.setup_notice_open))
+                    }
+                    TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/terms/") }) {
+                        Text(stringResource(R.string.setup_terms_open))
+                    }
+                    TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/delete-account/") }) {
+                        Text(stringResource(R.string.settings_privacy_delete_account))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDataRights = false }) { Text(stringResource(R.string.pm_cancel)) }
+            },
+        )
+    }
     if (confirmingSignOut) {
         AlertDialog(
             onDismissRequest = { confirmingSignOut = false },
@@ -195,38 +223,28 @@ fun SettingsScreen(
                 ReminderLanguagePicker(settings.languageTag, onLanguageChanged)
             }
             SettingsSectionCard(stringResource(R.string.settings_privacy_section)) {
-                SettingActionRow(
-                    label = stringResource(R.string.settings_privacy_reminder_access),
-                    iconName = "Bell",
+                PrivacySummaryCard(
+                    title = stringResource(R.string.settings_privacy_reminder_access),
+                    description = stringResource(R.string.settings_privacy_reminder_hint),
+                    actionLabel = stringResource(R.string.voice_review),
                     onClick = onNotifications,
                 )
-                Text(
-                    stringResource(R.string.settings_privacy_reminder_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                PrivacySummaryCard(
+                    title = stringResource(R.string.settings_privacy_voice_lock),
+                    description = stringResource(R.string.settings_privacy_voice_hint),
+                    actionLabel = stringResource(R.string.tour_configure),
+                    onClick = { onVoiceConsentChanged(!settings.voiceConsentGranted) },
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                SettingActionRow(
-                    label = stringResource(R.string.setup_notice_open),
-                    iconName = "Important",
-                    onClick = { uriHandler.openUri("https://www.pingmeeapp.in/privacy/") },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                SettingActionRow(
-                    label = stringResource(R.string.setup_terms_open),
-                    iconName = "Task",
-                    onClick = { uriHandler.openUri("https://www.pingmeeapp.in/terms/") },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                SettingActionRow(
-                    label = stringResource(R.string.settings_privacy_delete_account),
-                    iconName = "Profile",
-                    onClick = { uriHandler.openUri("https://www.pingmeeapp.in/delete-account/") },
+                PrivacySummaryCard(
+                    title = stringResource(R.string.settings_privacy_data_support),
+                    description = stringResource(R.string.settings_privacy_data_hint),
+                    actionLabel = stringResource(R.string.setup_notice_open),
+                    onClick = { showDataRights = true },
                 )
                 Button(
                     onClick = onTestReminder,
                     shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.settings_privacy_check_readiness))
                 }
@@ -236,6 +254,38 @@ fun SettingsScreen(
                     Text(stringResource(R.string.account_ui_logout), color = MaterialTheme.colorScheme.error)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PrivacySummaryCard(
+    title: String,
+    description: String,
+    actionLabel: String,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text(
+                actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primary,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }

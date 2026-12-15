@@ -23,7 +23,9 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -74,6 +76,13 @@ class GeminiLiveSession(
         QuotaReached,
         ServiceDisabled,
     }
+    data class SpeakReceipt(
+        val badge: String,
+        val headline: String,
+        val items: List<String>,
+        val note: String? = null,
+        val isFamily: Boolean = false,
+    )
     private class BufferFull : IOException()
     private class MicUnavailable : IOException()
     private class GuestSignInUnavailable : IOException()
@@ -86,6 +95,8 @@ class GeminiLiveSession(
     val level = mutableLevel.asStateFlow()
     private val mutableNotice = MutableStateFlow<String?>(null)
     val notice = mutableNotice.asStateFlow()
+    private val mutableReceipt = MutableStateFlow<SpeakReceipt?>(null)
+    val receipt = mutableReceipt.asStateFlow()
     class ShiftConfirmation(val preview: String) {
         internal val answer = CompletableDeferred<Boolean>()
         fun respond(accept: Boolean) { answer.complete(accept) }
@@ -191,10 +202,12 @@ class GeminiLiveSession(
         pending = null
         active?.cancel()
         mutableNotice.value = null
+        mutableReceipt.value = null
     }
 
     fun clearNotice() {
         mutableNotice.value = null
+        mutableReceipt.value = null
     }
 
     suspend fun listen(
@@ -206,6 +219,7 @@ class GeminiLiveSession(
         active = coroutineContext.job
         mutableState.value = State.Starting
         mutableNotice.value = null
+        mutableReceipt.value = null
         try {
             if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 throw MicUnavailable()
@@ -281,11 +295,18 @@ class GeminiLiveSession(
                 }
             }
             val player = launch(Dispatchers.IO) { play(playback, playbackEpoch) }
+            val lastVoiceActivityAt = AtomicLong(SystemClock.elapsedRealtime())
+            val lastTurnCompleteAt = AtomicLong(0L)
+            val closingAfterTurn = AtomicBoolean(false)
+            val endedCleanly = AtomicBoolean(false)
             val sending = launch(Dispatchers.IO) {
                 var checkedAt = 0L
                 for (frame in mic) {
                     try {
                         ensureActive()
+                        if (mutableLevel.value > 0.04f) {
+                            lastVoiceActivityAt.set(SystemClock.elapsedRealtime())
+                        }
                         val now = SystemClock.elapsedRealtime()
                         if (now - checkedAt >= 1_000L) {
                             if (!connection.validContext()) throw IOException("Speak context changed")
@@ -297,6 +318,20 @@ class GeminiLiveSession(
                         mutableState.compareAndSet(State.Buffering, State.Listening)
                     } finally {
                         frame.fill(0)
+                    }
+                }
+            }
+            val inactivityWatcher = launch(Dispatchers.Default) {
+                while (true) {
+                    delay(1_000L)
+                    val turnDoneAt = lastTurnCompleteAt.get()
+                    if (mutableState.value == State.Listening && mutableShift.value == null && turnDoneAt > 0L) {
+                        val idleBase = maxOf(lastVoiceActivityAt.get(), turnDoneAt)
+                        if (SystemClock.elapsedRealtime() - idleBase >= INACTIVITY_TIMEOUT_MS) {
+                            endedCleanly.set(true)
+                            connection.close()
+                            break
+                        }
                     }
                 }
             }
@@ -325,7 +360,11 @@ class GeminiLiveSession(
                             val name = call.optString("name").takeIf { it.length in 1..64 } ?: continue
                             val response = tools.execute(name, id, call.optJSONObject("args") ?: JSONObject())
                             val status = response.optString("status")
+                            if (name == "end_session" && status == "closing") {
+                                closingAfterTurn.set(true)
+                            }
                             safeResponse = safeResponse && (status == "committed" ||
+                                name == "end_session" && status == "closing" ||
                                 name == "ask_clarification" && status == "awaiting_user" ||
                                 name == "get_upcoming_tasks" && status == "schedule" ||
                                 name == "get_family_members" && status == "matches")
@@ -335,29 +374,41 @@ class GeminiLiveSession(
                             if (status == "committed") {
                                 val alarms = response.optJSONArray("tasks")
                                 val signals = (0 until saved).map { alarms?.optJSONObject(it)?.optString("alarm_delivery") }
-                                mutableNotice.value = buildList {
-                                    add(when (response.optString("action")) {
-                                        "cancel" -> strings.getString(R.string.voice_receipt_cancelled)
-                                        "complete" -> strings.getString(R.string.voice_receipt_completed)
-                                        "assign_family" -> strings.getString(R.string.voice_receipt_family)
-                                        "update" -> strings.getString(R.string.voice_receipt_updated)
-                                        "shift" -> strings.getString(R.string.voice_receipt_moved, saved)
-                                        else -> strings.getString(R.string.voice_receipt_saved, saved)
-                                    })
+                                val actionKind = response.optString("action")
+                                val headline = when (actionKind) {
+                                    "cancel" -> strings.getString(R.string.voice_receipt_cancelled)
+                                    "complete" -> strings.getString(R.string.voice_receipt_completed)
+                                    "assign_family" -> strings.getString(R.string.voice_receipt_family)
+                                    "update" -> strings.getString(R.string.voice_receipt_updated)
+                                    "shift" -> strings.getString(R.string.voice_receipt_moved, saved)
+                                    else -> strings.getString(R.string.voice_receipt_saved, saved)
+                                }
+                                val items = buildList {
                                     for (position in 0 until saved) {
                                         val task = alarms?.optJSONObject(position) ?: continue
                                         val title = task.optString("title")
-                                        when (signals[position]) {
+                                        val detail = when (signals[position]) {
                                             "inexact_fallback", "inexact_fallback_permission_missing" ->
-                                                add("$title · " + strings.getString(R.string.alarm_inexact))
+                                                "$title · " + strings.getString(R.string.alarm_inexact)
                                             "schedule_pending" ->
-                                                add("$title · " + strings.getString(R.string.alarm_failure))
+                                                "$title · " + strings.getString(R.string.alarm_failure)
+                                            else -> title
                                         }
-                                        if (task.has("linked_note")) add("$title · " + strings.getString(R.string.voice_receipt_linked))
+                                        add(if (task.has("linked_note")) "$detail · " + strings.getString(R.string.voice_receipt_linked) else detail)
                                     }
+                                }
+                                val extraNote = buildList {
                                     if (unresolved > 0) add(strings.getString(R.string.voice_receipt_more))
                                     if (failed > 0) add(strings.getString(R.string.voice_receipt_failed))
-                                }.joinToString("\n")
+                                }.joinToString(" · ").ifBlank { null }
+                                mutableReceipt.value = SpeakReceipt(
+                                    badge = if (actionKind == "assign_family") "Family" else "Saved",
+                                    headline = headline,
+                                    items = items,
+                                    note = extraNote,
+                                    isFamily = actionKind == "assign_family",
+                                )
+                                mutableNotice.value = (listOf(headline) + items + listOfNotNull(extraNote)).joinToString("\n")
                             } else if (status == "schedule") {
                                 val entries = response.getJSONArray("entries")
                                 val rawDate = response.getString("date")
@@ -367,19 +418,30 @@ class GeminiLiveSession(
                                             .withLocale(connection.locale),
                                     )
                                 }.getOrElse { rawDate }
-                                mutableNotice.value = buildList {
-                                    add(formattedDate + " · " +
-                                        strings.getString(R.string.voice_receipt_upcoming, response.getInt("count")))
+                                val headline = formattedDate + " · " +
+                                    strings.getString(R.string.voice_receipt_upcoming, response.getInt("count"))
+                                val items = buildList {
                                     for (i in 0 until entries.length()) {
                                         val item = entries.getJSONObject(i)
                                         add("${item.getString("time")}  ${item.getString("title")}")
                                     }
-                                    if (entries.length() < response.getInt("count")) add(strings.getString(R.string.voice_receipt_limit))
-                                }.joinToString("\n")
+                                }
+                                val extraNote = if (entries.length() < response.getInt("count")) strings.getString(R.string.voice_receipt_limit) else null
+                                mutableReceipt.value = SpeakReceipt(
+                                    badge = "Schedule",
+                                    headline = headline,
+                                    items = items,
+                                    note = extraNote,
+                                )
+                                mutableNotice.value = (listOf(headline) + items + listOfNotNull(extraNote)).joinToString("\n")
                             } else if (status == "declined") {
-                                mutableNotice.value = strings.getString(R.string.voice_receipt_declined)
+                                val text = strings.getString(R.string.voice_receipt_declined)
+                                mutableReceipt.value = SpeakReceipt(badge = "Cancelled", headline = text, items = emptyList())
+                                mutableNotice.value = text
                             } else if (status in setOf("needs_review", "rejected", "busy")) {
-                                mutableNotice.value = strings.getString(R.string.voice_receipt_review)
+                                val text = strings.getString(R.string.voice_receipt_review)
+                                mutableReceipt.value = SpeakReceipt(badge = "Review", headline = text, items = emptyList())
+                                mutableNotice.value = text
                             }
                             responses.put(JSONObject().put("id", id).put("name", name).put("response", response))
                         }
@@ -402,10 +464,19 @@ class GeminiLiveSession(
                             if (!playback.trySend(PlaybackPacket(bytes, playbackEpoch.get())).isSuccess) bytes.fill(0)
                         }
                     }
-                    if (content?.optBoolean("turnComplete") == true) audioAllowed = true
+                    if (content?.optBoolean("turnComplete") == true) {
+                        audioAllowed = true
+                        lastTurnCompleteAt.set(SystemClock.elapsedRealtime())
+                        if (closingAfterTurn.get()) {
+                            endedCleanly.set(true)
+                            delay(400L)
+                            break
+                        }
+                    }
                 }
-                throw IOException("Speak connection ended")
+                if (!endedCleanly.get()) throw IOException("Speak connection ended")
             } finally {
+                inactivityWatcher.cancelAndJoin()
                 sending.cancelAndJoin()
                 player.cancelAndJoin()
             }
@@ -584,6 +655,7 @@ class GeminiLiveSession(
         const val INPUT_RATE = 16_000
         const val OUTPUT_RATE = 24_000
         const val PLAYBACK_SILENCE_PARK_MS = 1_200
+        const val INACTIVITY_TIMEOUT_MS = 12_000L
         const val ENDPOINT =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained"
     }

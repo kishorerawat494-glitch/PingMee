@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -125,6 +126,7 @@ fun OnboardingScreen(
     val health = rememberAlarmHealth()
     val uriHandler = LocalUriHandler.current
     val colors = MaterialTheme.colorScheme
+    val pendingColor = if (isSystemInDarkTheme()) Color(0xFFFBBF24) else Color(0xFFB45309)
 
     fun goTo(next: SetupStep) {
         stepOrdinal = next.ordinal
@@ -150,27 +152,35 @@ fun OnboardingScreen(
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    painterResource(R.drawable.pingmee_auth_mark),
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                )
-                Text(
-                    stringResource(R.string.app_name),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontFamily = FontFamily.Serif,
-                )
-                if (currentStep == SetupStep.TOUR) {
+            if (currentStep == SetupStep.TOUR) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painterResource(R.drawable.pingmee_auth_mark),
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Text(
+                        stringResource(R.string.app_name),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontFamily = FontFamily.Serif,
+                    )
                     TextButton(onClick = ::finishOnboarding, enabled = !completed) {
                         Text(stringResource(R.string.tour_skip))
                     }
                 }
+            } else {
+                Text(
+                    stringResource(R.string.app_name),
+                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
+                )
             }
 
             if (currentStep == SetupStep.TOUR) {
@@ -193,7 +203,7 @@ fun OnboardingScreen(
                 Column(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (currentStep) {
                         SetupStep.PRIVACY_TERMS -> {
@@ -205,9 +215,6 @@ fun OnboardingScreen(
                             SetupInfoCard(
                                 title = stringResource(R.string.setup_terms_title),
                                 description = stringResource(R.string.setup_terms_hint),
-                                statusText = stringResource(R.string.setup_terms_open),
-                                statusColor = colors.primary,
-                                onStatusClick = { uriHandler.openUri("https://www.pingmeeapp.in/terms/") },
                             ) {
                                 Row(
                                     Modifier
@@ -219,14 +226,27 @@ fun OnboardingScreen(
                                         )
                                         .padding(top = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Checkbox(checked = termsChecked, onCheckedChange = null)
+                                    Checkbox(
+                                        checked = termsChecked,
+                                        onCheckedChange = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                     Text(
                                         stringResource(R.string.setup_terms_accept),
+                                        Modifier.weight(1f),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = colors.primary,
+                                    )
+                                    Text(
+                                        stringResource(R.string.setup_terms_open),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.primary,
+                                        modifier = Modifier.clickable {
+                                            uriHandler.openUri("https://www.pingmeeapp.in/terms/")
+                                        },
                                     )
                                 }
                             }
@@ -245,9 +265,8 @@ fun OnboardingScreen(
                                 } else {
                                     stringResource(R.string.setup_status_not_enabled)
                                 },
-                                statusColor = if (voiceConsentChecked) colors.primary else colors.error,
+                                statusColor = if (voiceConsentChecked) colors.primary else pendingColor,
                             )
-                            ReminderLanguagePicker(languageTag, onLanguageChange)
                         }
                         SetupStep.NOTIFICATIONS -> {
                             SetupStepHeader(
@@ -263,7 +282,7 @@ fun OnboardingScreen(
                                     SetupAccess.REQUEST -> stringResource(R.string.setup_status_pending)
                                     SetupAccess.SETTINGS -> stringResource(R.string.setup_status_denied)
                                 },
-                                statusColor = if (notificationAccess == SetupAccess.AVAILABLE) colors.primary else colors.error,
+                                statusColor = if (notificationAccess == SetupAccess.AVAILABLE) colors.primary else pendingColor,
                             )
                             SetupInfoCard(
                                 title = stringResource(R.string.setup_notifications_decline_title),
@@ -284,7 +303,7 @@ fun OnboardingScreen(
                                 } else {
                                     stringResource(R.string.setup_status_not_enabled)
                                 },
-                                statusColor = if (health.exact) colors.primary else colors.error,
+                                statusColor = if (health.exact) colors.primary else pendingColor,
                             )
                             SetupInfoCard(
                                 title = stringResource(R.string.setup_approx_title),
@@ -324,13 +343,17 @@ fun OnboardingScreen(
                                         )
                                         .padding(top = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Checkbox(checked = voiceConsentChecked, onCheckedChange = null)
+                                    Checkbox(
+                                        checked = voiceConsentChecked,
+                                        onCheckedChange = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                     Text(
                                         stringResource(R.string.setup_cloud_ai_agree),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = colors.primary,
                                     )
                                 }
@@ -343,7 +366,7 @@ fun OnboardingScreen(
                                     SetupAccess.REQUEST -> stringResource(R.string.setup_status_pending)
                                     SetupAccess.SETTINGS -> stringResource(R.string.setup_status_denied)
                                 },
-                                statusColor = if (micAccess == SetupAccess.AVAILABLE) colors.primary else colors.error,
+                                statusColor = if (micAccess == SetupAccess.AVAILABLE) colors.primary else pendingColor,
                             )
                             SetupInfoCard(
                                 title = stringResource(R.string.setup_choice_title),
@@ -368,7 +391,7 @@ fun OnboardingScreen(
                                 } else {
                                     stringResource(R.string.tour_settings)
                                 },
-                                statusColor = if (notificationAccess == SetupAccess.AVAILABLE) colors.primary else colors.error,
+                                statusColor = if (notificationAccess == SetupAccess.AVAILABLE) colors.primary else pendingColor,
                                 onStatusClick = if (notificationAccess == SetupAccess.AVAILABLE) null else onEnableNotifications,
                             )
                             SetupInfoCard(
@@ -402,9 +425,9 @@ fun OnboardingScreen(
                                 statusText = if (testScheduled) {
                                     "${stringResource(R.string.setup_test_scheduled)} · ${stringResource(R.string.setup_test_cancel)}"
                                 } else {
-                                    "${stringResource(R.string.setup_test_not_tested)} · ${stringResource(R.string.setup_test_action)}"
+                                    stringResource(R.string.setup_test_not_tested)
                                 },
-                                statusColor = if (testScheduled) colors.primary else colors.error,
+                                statusColor = if (testScheduled) colors.primary else pendingColor,
                                 onStatusClick = {
                                     if (testScheduled) {
                                         onCancelTestReminder()
@@ -550,11 +573,33 @@ fun OnboardingScreen(
                             enabled = !completed,
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.setup_speak_skip)) }
-                        SetupStep.VERIFY_READY -> TextButton(
-                            onClick = { goTo(SetupStep.PRIVACY_TERMS) },
-                            enabled = !completed,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.setup_review_again)) }
+                        SetupStep.VERIFY_READY -> Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    if (testScheduled) {
+                                        onCancelTestReminder()
+                                        testScheduled = false
+                                    } else {
+                                        testScheduled = onTestReminder()
+                                    }
+                                },
+                                enabled = !completed,
+                            ) {
+                                Text(
+                                    if (testScheduled) stringResource(R.string.setup_test_cancel)
+                                    else stringResource(R.string.setup_test_title),
+                                )
+                            }
+                            Text(" / ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            TextButton(
+                                onClick = { goTo(SetupStep.PRIVACY_TERMS) },
+                                enabled = !completed,
+                            ) { Text(stringResource(R.string.setup_review_again)) }
+                        }
                         SetupStep.TOUR -> Unit
                     }
                 }

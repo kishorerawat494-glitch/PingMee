@@ -18,6 +18,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +88,7 @@ import com.pingmee.app.speak.LiveTokenClient
 import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeBrandBar
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -115,6 +117,7 @@ fun SpeakScreen(
     var requesting by rememberSaveable(owner) { mutableStateOf(false) }
     val state = session?.state?.collectAsStateWithLifecycle()?.value ?: GeminiLiveSession.State.Idle
     val notice = session?.notice?.collectAsStateWithLifecycle()?.value
+    val receipt = session?.receipt?.collectAsStateWithLifecycle()?.value
     val shift = session?.shift?.collectAsStateWithLifecycle()?.value
     val rawLevel = session?.level?.collectAsStateWithLifecycle()?.value ?: 0f
 
@@ -373,9 +376,9 @@ fun SpeakScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 24.dp),
+                    .padding(horizontal = 20.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 if (session != null && !signInBlocked) {
                     GeminiVoiceOrb(
@@ -423,7 +426,7 @@ fun SpeakScreen(
                         connecting = connecting,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(64.dp)
+                            .height(88.dp)
                             .testTag("speak_waveform"),
                     )
                 }
@@ -448,40 +451,27 @@ fun SpeakScreen(
             }
         }
 
-        notice?.let { receiptText ->
-            Surface(
+        if (receipt != null) {
+            SpeakReceiptCard(
+                receipt = receipt,
+                onDismiss = if (session != null) ({ session.clearNotice() }) else null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("speak_receipt_card"),
-                color = colors.surface,
-                contentColor = colors.onSurface,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, colors.outlineVariant),
-            ) {
-                Row(
+            )
+        } else {
+            notice?.let { receiptText ->
+                SpeakReceiptCard(
+                    receipt = GeminiLiveSession.SpeakReceipt(
+                        badge = "Saved",
+                        headline = receiptText.lineSequence().firstOrNull().orEmpty(),
+                        items = receiptText.lineSequence().drop(1).filter { it.isNotBlank() }.toList(),
+                    ),
+                    onDismiss = if (session != null) ({ session.clearNotice() }) else null,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = receiptText,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 4.dp)
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    if (session != null) {
-                        IconButton(onClick = { session.clearNotice() }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.voice_cancel),
-                            )
-                        }
-                    }
-                }
+                        .testTag("speak_receipt_card"),
+                )
             }
         }
 
@@ -592,10 +582,10 @@ private fun GeminiVoiceOrb(
     )
 
     Box(
-        modifier = Modifier.size(168.dp),
+        modifier = Modifier.size(192.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(168.dp)) {
+        Canvas(Modifier.size(192.dp)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseRadius = size.minDimension / 2f
             val reactiveScale = when {
@@ -652,7 +642,7 @@ private fun GeminiVoiceOrb(
                 color = if (active) colors.primaryContainer else colors.primary.copy(alpha = 0.22f),
             ),
             modifier = Modifier
-                .size(96.dp)
+                .size(108.dp)
                 .testTag("speak_mic_button")
                 .semantics { contentDescription = actionLabel },
         ) {
@@ -693,9 +683,28 @@ private fun GeminiVoiceWaveform(
     Canvas(modifier) {
         val width = size.width
         val midY = size.height / 2f
-        val effectiveAmp = if (connecting) 0.24f else (0.16f + amplitude * 0.84f)
-        val maxHeight = size.height * 0.42f * effectiveAmp
+        val effectiveAmp = if (connecting) 0.28f else (0.20f + amplitude * 0.80f)
+        val maxHeight = size.height * 0.44f * effectiveAmp
         val steps = 64
+
+        val barCount = 24
+        val slotWidth = width / barCount
+        val barWidth = (slotWidth * 0.42f).coerceIn(3.dp.toPx(), 7.dp.toPx())
+        for (idx in 0 until barCount) {
+            val fraction = (idx + 0.5f) / barCount
+            val envelope = sin(fraction * PI).toFloat()
+            val harmonic = 0.45f + 0.55f * abs(sin(phase * 1.4f + idx * 0.52f)).toFloat()
+            val barHalf = (maxHeight * harmonic * envelope).coerceAtLeast(4.dp.toPx())
+            val x = idx * slotWidth + slotWidth / 2f
+            drawLine(
+                color = if (connecting) colors.secondary.copy(alpha = 0.45f)
+                else colors.primary.copy(alpha = 0.28f + 0.48f * effectiveAmp),
+                start = Offset(x, midY - barHalf),
+                end = Offset(x, midY + barHalf),
+                strokeWidth = barWidth,
+                cap = StrokeCap.Round,
+            )
+        }
 
         fun drawWave(
             frequency: Float,
@@ -762,6 +771,115 @@ private fun GeminiVoiceWaveform(
                 ),
             ),
         )
+    }
+}
+
+@Composable
+private fun SpeakReceiptCard(
+    receipt: GeminiLiveSession.SpeakReceipt,
+    onDismiss: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        color = colors.surface,
+        contentColor = colors.onSurface,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.28f)),
+        shadowElevation = 2.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.size(36.dp),
+                    shape = CircleShape,
+                    color = colors.primaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Glyph(
+                            if (receipt.isFamily) "Family" else "Check",
+                            modifier = Modifier.size(18.dp),
+                            color = colors.primary,
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.primaryContainer,
+                ) {
+                    Text(
+                        receipt.badge,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onPrimaryContainer,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (onDismiss != null) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.voice_cancel),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = receipt.headline,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface,
+            )
+            if (receipt.items.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    receipt.items.forEach { item ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.surfaceContainerLow,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .background(colors.primary, CircleShape),
+                                )
+                                Text(
+                                    text = item,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            receipt.note?.let { extra ->
+                Text(
+                    text = extra,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

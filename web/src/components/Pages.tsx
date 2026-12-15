@@ -8,15 +8,26 @@ import {ContactChannels} from './ContactChannels';
 import {pageFlow} from '../content/flow-navigation';
 import {readerCopy} from '../content/reader-copy';
 export function FeatureGrid({full=false}:{full?:boolean}){return <div className={'feature-grid'+(full?' feature-grid-full':'')}>{(full?features:features.filter(f=>['/speak/','/planner/','/offline/','/family/'].includes(f.link[1]))).map(f=><article className="feature" key={f.title}><div className="feature-icon"><Icon name={f.icon}/></div><h3>{f.title}</h3><p>{f.description}</p><a href={f.link[1]}>{f.link[0]} <Icon name="arrow" size={16}/></a></article>)}</div>}
+function SplitReminderExample(){return <section className="split-example" data-split-example aria-labelledby="split-example-title">
+ <div className="split-heading"><h2 id="split-example-title">Say it once</h2> <button type="button" className="split-language" data-split-language aria-pressed="false" hidden>Try Hinglish</button></div>
+ <p className="split-quote"><q data-split-english>Tomorrow, send the invoice at 10:30 am and pay the Wi-Fi bill at 8 pm.</q><q lang="hi-Latn" data-split-hinglish hidden>Kal subah 10:30 baje invoice bhejna hai aur raat 8 baje Wi-Fi bill bharna hai.</q></p>
+ <ol className="split-list">
+  <li><Icon name="bell" size={18}/> <div><strong>Send the invoice</strong> <small data-split-time>Tomorrow · 10:30 AM</small></div><label data-split-edit hidden><span className="sr-only">Invoice time</span><input type="time" defaultValue="10:30"/></label></li>
+  <li><Icon name="bell" size={18}/> <div><strong>Pay the Wi-Fi bill</strong> <small data-split-time>Tomorrow · 8:00 PM</small></div><label data-split-edit hidden><span className="sr-only">Wi-Fi bill time</span><input type="time" defaultValue="20:00"/></label></li>
+ </ol>
+ <button type="button" className="split-check" data-split-review hidden>Confirm example times</button>
+ <p className="split-note" data-split-status role="status">An example only. It doesn’t set alarms or use your microphone.</p>
+ </section>}
 export function Home(){return <div className="story-home">
  <section className="hero wrap home-hero story-hero" aria-labelledby="story-title">
   <div className="hero-copy">
-   <p className="story-signature"><span>PingMee</span><span>Your Personal Reminder</span></p>
-   <h1 id="story-title">Remembered it at the <em>wrong time?</em></h1>
-   <p className="lead">You’re halfway out the door when you remember to call Alex. Say it or type it now. PingMee gives you a reminder you can check before you save.</p>
-   <div className="actions"><Button link={['See one reminder through','#home-reminder-flow']}/><a className="home-guide-link" href="#home-use-cases">Find your situation <Icon name="arrow" size={15}/></a></div>
+   <p className="story-signature"><span>PingMee</span>{' '}<span>Your Personal Reminder</span></p>
+   <h1 id="story-title">One sentence. <em>Two reminders.</em></h1>
+   <p className="lead">Send the invoice in the morning. Pay the Wi-Fi bill after dinner. Say both together, then check the time for each reminder before you save.</p>
+   <SplitReminderExample/>
+   <div className="actions"><Button link={['See how it works','/how-it-works/']}/><a className="home-guide-link" href="#home-use-cases">Find your situation <Icon name="arrow" size={15}/></a></div>
   </div>
-  <figure className="story-hero-figure"><div className="hero-visual home-hero-visual"><Showcase/></div><figcaption><span>On the phone</span> Call Alex · Tomorrow at 6 pm</figcaption></figure>
+  <figure className="story-hero-figure"><div className="hero-visual home-hero-visual"><Showcase/></div><figcaption><span>On the phone</span> Two reminders from one request</figcaption></figure>
  </section>
  <section className="wrap section home-journey story-journey" aria-labelledby="home-reminder-flow">
   <div className="story-section-head"><p className="story-kicker">ONE REMINDER, START TO FINISH</p><h2 id="home-reminder-flow" tabIndex={-1}>Get it out of your head.<br/>Put it on your day.</h2></div>
@@ -28,11 +39,11 @@ export function Home(){return <div className="story-home">
   <a className="home-guide-link story-journey-link" href="/how-it-works/#speak">Follow the steps in the app <Icon name="arrow" size={16}/></a>
  </section>
  <section className="wrap section home-scenarios story-scenarios" aria-labelledby="home-use-cases">
-  <div className="story-section-head"><p className="story-kicker">WHEN A REMINDER HELPS</p><h2 id="home-use-cases" tabIndex={-1}>Different days need different reminders.</h2><p>Sometimes you need time to prepare. Sometimes someone else needs the nudge.</p></div>
+  <div className="story-section-head"><p className="story-kicker">WHEN A REMINDER HELPS</p><h2 id="home-use-cases" tabIndex={-1}>A reminder for what matters next.</h2></div>
   <ReminderUseCases/>
   <div className="actions"><Button link={['Explore all features','/features/']} secondary/></div>
  </section>
- <section className="wrap section story-final" aria-labelledby="home-first-reminder"><div><h2 id="home-first-reminder">Start with something small.</h2><p>Try “Put the bins out in two minutes.” Lock your phone and see what happens before you rely on an important alert.</p></div><Button link={['Set your first reminder','/guide/']}/></section>
+ <section className="wrap section story-final" aria-labelledby="home-first-reminder"><div><h2 id="home-first-reminder">Start with something small.</h2><p>Pick one thing you’d rather not keep in your head. The setup guide walks you from the first task to your first alert.</p></div><Button link={['Set your first reminder','/guide/']}/></section>
  </div>}
 function FeatureRail({page}:{page:Page}){return <aside className="feature-rail" aria-label="Feature checklist"><h2>Quick check</h2><dl>{page.checks?.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><details className="feature-page-index"><summary>On this page</summary><nav aria-label="On this page"><ol>{page.sections?.map((section,i)=><li key={section.title}><a href={'#section-'+(i+1)}>{section.title}</a></li>)}<li><a href="#feature-questions">Common questions</a></li></ol></nav></details></aside>}
 function RelatedGuides({slug}:{slug:string}){

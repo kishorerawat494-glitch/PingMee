@@ -43,3 +43,43 @@
     bindThemeSwitch();
   }
 })();
+
+// This example never records, saves or sends data.
+function bindReminderExample() {
+  const sample = document.querySelector('[data-split-example]');
+  if (!sample) return;
+  const language = sample.querySelector('[data-split-language]');
+  const english = sample.querySelector('[data-split-english]');
+  const hinglish = sample.querySelector('[data-split-hinglish]');
+  const review = sample.querySelector('[data-split-review]');
+  const status = sample.querySelector('[data-split-status]');
+  const edits = [...sample.querySelectorAll('[data-split-edit]')];
+  const times = [...sample.querySelectorAll('[data-split-time]')];
+  language.hidden = review.hidden = false;
+  edits.forEach(el => { el.hidden = false; });
+  language.addEventListener('click', () => {
+    const isHinglish = language.getAttribute('aria-pressed') !== 'true';
+    english.hidden = isHinglish;
+    hinglish.hidden = !isHinglish;
+    language.setAttribute('aria-pressed', String(isHinglish));
+  });
+  const format = value => {
+    const [hour, minute] = value.split(':').map(Number);
+    return (hour % 12 || 12) + ':' + String(minute).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');
+  };
+  edits.forEach(el => el.querySelector('input').addEventListener('change', () => {
+    status.textContent = 'Times changed. Review the example again.';
+  }));
+  review.addEventListener('click', () => {
+    const inputs = edits.map(el => el.querySelector('input'));
+    const missing = inputs.find(input => !input.value || !input.validity.valid);
+    if (missing) {
+      status.textContent = 'Enter a time for both reminders.';
+      missing.focus();
+      return;
+    }
+    inputs.forEach((input, index) => { times[index].textContent = 'Tomorrow · ' + format(input.value); });
+    status.textContent = 'Example times confirmed. No alarms were set.';
+  });
+}
+document.addEventListener('DOMContentLoaded', bindReminderExample, {once:true});

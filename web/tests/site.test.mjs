@@ -167,7 +167,7 @@ test('product pages avoid Demo or Preview labels and preserve old walkthrough li
 
 test('homepage leads with the exact brand tagline and every detail page has a distinct opening',async()=>{
  const home=await read('index.html');
- assert.ok(home.includes('Remembered it at the <em>wrong time?</em>')&&home.includes('Your Personal Reminder'));
+ assert.ok(home.includes('One sentence. <em>Two reminders.</em>')&&home.includes('Your Personal Reminder'));
  assert.ok(home.includes('<title>PingMee - Your Personal Reminder</title>'));
  const leads=new Set();
  for(const route of routes.filter(r=>r!=='/')){
@@ -197,7 +197,7 @@ test('trust pages show the support email without a decoder and use the same dele
 
 test('homepage leads to one walkthrough and then real reminder situations',async()=>{
  const html=await read('index.html');
- assert.match(html,/class="button" href="#home-reminder-flow">See one reminder through/);
+ assert.match(html,/class="button" href="\/how-it-works\/">See how it works/);
  assert.ok(html.indexOf('id="home-reminder-flow"')<html.indexOf('id="home-first-reminder"'));
  assert.ok(html.indexOf('id="home-use-cases"')<html.indexOf('id="home-first-reminder"'));
  for(const href of ['/speak/','/planner/','/family/','/offline/']){
@@ -282,7 +282,7 @@ test('product overview links to owned procedures instead of duplicating them',as
 test('homepage has a platform-neutral brand and only the real Android platform',async()=>{
  const home=await read('index.html');
  assert.match(home,/<title>PingMee - Your Personal Reminder<\/title>/);
- assert.match(home,/class="lead">You’re halfway out the door/);
+ assert.match(home,/class="lead">Send the invoice in the morning/);
  assert.match(home,/sizes="512x512"/);
  const nodes=JSON.parse(home.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1])['@graph'];
  const app=nodes.find(n=>n['@type']==='SoftwareApplication');
@@ -295,8 +295,8 @@ test('homepage has a platform-neutral brand and only the real Android platform',
 test('sitemap lists all 24 live canonical URLs',async()=>{
  const origin='https://www.pingmeeapp.in';
  const urls=[...(await read('sitemap.xml')).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
- assert.equal(urls.length,routes.length);
- assert.deepEqual([...urls].sort(),routes.map(path=>origin+path).sort());
+ const expected=routes.filter(path=>path!=='/developer/').map(path=>origin+path).sort();
+ assert.deepEqual([...urls].sort(),expected);
  assert.match(await read('developer/index.html'),/<h1>/);
  assert.match(await read('index.html'),/href="\/developer\/"/);
 });
@@ -304,3 +304,20 @@ test('sitemap lists all 24 live canonical URLs',async()=>{
 test('Home shows a parent medicine example, with no sync badge',async()=>{const h=await read('index.html');const card=h.match(/data-use-case="family"[\s\S]*?<\/article>/)?.[0];assert.match(card,/Evening medicine · 8:00 PM/);assert.match(card,/Recipient: Dad/);assert.doesNotMatch(card,/Pending sync|Feed the cat/);});
 
 test('public routes offer a focused next step and do not show pricing',async()=>{for(const route of routes.slice(1)){const h=await read(route.slice(1)+'index.html');assert.match(h,/class="next-path"/,route);assert.doesNotMatch(h,/PingMee Plus|href="\/plans\//,route);}});
+
+test('all pages share navigation and each noncanonical slashless route redirects',async()=>{
+ const redirects=(await read('_redirects')).split('\n');
+ for(const route of routes){
+   const html=await read(route.slice(1)+'index.html');
+   assert.match(html,/<nav aria-label="Main navigation">[\s\S]*Features<\/a> <a[^>]*>How it works<\/a> <a[^>]*>Guide<\/a> <a[^>]*>Help<\/a><\/nav>/);
+   if(route!=='/')assert.ok(redirects.includes(route.slice(0,-1)+' '+route+' 301'),route);
+ }
+});
+test('homepage example is readable without JavaScript and makes no live alarm claim',async()=>{
+ const home=await read('index.html');
+ assert.match(home,/data-split-example/);
+ assert.match(home,/Send the invoice/);
+ assert.match(home,/Pay the Wi-Fi bill/);
+ assert.match(home,/doesn’t set alarms or use your microphone/);
+ assert.doesNotMatch(home,/Phone Alarm Ready|Confirm &amp; Arm Both|Zero forgotten promises/);
+});

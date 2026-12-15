@@ -9,7 +9,7 @@ const themePath = '/assets/theme.'+digest(theme)+'.js';
 const css = await readFile('src/styles/site.css');
 const cssPath = '/assets/site.'+digest(css)+'.css';
 const paths=routes.map(r=>r.path);if(new Set(paths).size!==paths.length)throw new Error('duplicate route');
-const sitemapPaths=paths;
+const sitemapPaths=paths.filter(path=>path!=='/developer/');
 if(new Set(sitemapPaths).size!==sitemapPaths.length||sitemapPaths.some(path=>!paths.includes(path)))
  throw new Error('Invalid sitemap route');
 
@@ -56,4 +56,4 @@ const crawlerDirectives=[
 ].join('\n')+'\n';
 await file('robots.txt',crawlerDirectives);
 await file('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+sitemapPaths.map(p=>'<url><loc>'+site.origin+p+'</loc></url>').join('\n')+'\n</urlset>\n');
-await file('_redirects',['/index.html / 301', '/plans /features/ 301', '/plans/ /features/ 301', '/plans.html /features/ 301', '/plans/index.html /features/ 301', '/demo /how-it-works/ 301', '/demo/ /how-it-works/ 301', '/demo.html /how-it-works/ 301', '/demo/index.html /how-it-works/ 301', ...paths.filter(p=>p!=='/').map(p=>p.slice(0,-1)+'.html '+p+' 301')].join('\n')+'\n');
+await file('_redirects',['/index.html / 301', '/plans /features/ 301', '/plans/ /features/ 301', '/plans.html /features/ 301', '/plans/index.html /features/ 301', '/demo /how-it-works/ 301', '/demo/ /how-it-works/ 301', '/demo.html /how-it-works/ 301', '/demo/index.html /how-it-works/ 301', ...paths.filter(p=>p!=='/').flatMap(p=>[p.slice(0,-1)+' '+p+' 301',p.slice(0,-1)+'.html '+p+' 301'])].join('\n')+'\n');

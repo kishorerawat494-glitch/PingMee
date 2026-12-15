@@ -1,6 +1,6 @@
 const supportEmail = 'support@pingmeeapp.in';
 export const brandTitle = 'PingMee - Your Personal Reminder';
-export const productSummary = 'PingMee is a personal reminder app. Speak or type a reminder, see what’s coming up in Planner, and share selected reminders with family.';
+export const productSummary = 'Speak or type what you need to remember. Check each reminder’s time, plan ahead and share selected reminders with family using PingMee.';
 export const reminderExample = { request:'Remind me to call Alex tomorrow at 6 pm.', task:'Call Alex', when:'Tomorrow · 6:00 PM' } as const;
 export const site = {
  name: 'PingMee', origin: 'https://www.pingmeeapp.in', email: supportEmail,

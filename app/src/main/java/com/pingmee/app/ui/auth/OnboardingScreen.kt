@@ -32,12 +32,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -57,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -231,7 +237,7 @@ fun OnboardingScreen(
                 }
                 Button(
                     onClick = { showSkipSheet = false },
-                    shape = RoundedCornerShape(999.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
                     Text("Review access")
@@ -278,24 +284,55 @@ fun OnboardingScreen(
             } else {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        Modifier.size(36.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = colors.primaryContainer,
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Glyph("Bell", modifier = Modifier.size(18.dp), color = colors.primary)
+                        Image(
+                            painterResource(R.drawable.pingmee_auth_mark),
+                            contentDescription = null,
+                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)),
+                        )
+                        Text(
+                            stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                        )
+                    }
+                    val stepBadge = when (currentStep) {
+                        SetupStep.COMMON_SETUP -> "Setup"
+                        SetupStep.NOTIFICATIONS -> "1 / 3"
+                        SetupStep.EXACT_ALARMS -> "2 / 3"
+                        SetupStep.FULL_SCREEN -> "Optional"
+                        SetupStep.TOUR -> ""
+                    }
+                    if (stepBadge.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (currentStep == SetupStep.NOTIFICATIONS || currentStep == SetupStep.EXACT_ALARMS) {
+                                colors.secondaryContainer
+                            } else {
+                                colors.surfaceContainer
+                            },
+                        ) {
+                            Text(
+                                stepBadge,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (currentStep == SetupStep.NOTIFICATIONS || currentStep == SetupStep.EXACT_ALARMS) {
+                                    colors.onSecondaryContainer
+                                } else {
+                                    colors.secondary
+                                },
+                            )
                         }
                     }
-                    Text(
-                        stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.primary,
-                    )
                 }
             }
 
@@ -544,49 +581,67 @@ fun OnboardingScreen(
                                     ) {
                                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
-                                                Surface(
-                                                    Modifier.size(28.dp),
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    color = colors.primaryContainer,
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Glyph("Bell", modifier = Modifier.size(15.dp), color = colors.primary)
-                                                    }
+                                                    Image(
+                                                        painterResource(R.drawable.pingmee_auth_mark),
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)),
+                                                    )
+                                                    Text(
+                                                        stringResource(R.string.app_name),
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = colors.primary,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    )
                                                 }
                                                 Text(
-                                                    "PingMee · now",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = colors.primary,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    "now",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = colors.onSurfaceVariant,
                                                 )
                                             }
                                             Text("Call the dentist", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                                             Text("Today at 9:00 AM", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                                                Text("Done", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = colors.primary)
-                                                Text("Snooze", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = colors.primary)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = colors.primaryContainer,
+                                                ) {
+                                                    Text(
+                                                        "Done",
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = colors.onPrimaryContainer,
+                                                    )
+                                                }
+                                                Surface(
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = colors.surfaceContainer,
+                                                ) {
+                                                    Text(
+                                                        "Snooze",
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = colors.onSurfaceVariant,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                            Surface(
-                                Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                color = colors.primaryContainer.copy(alpha = 0.45f),
-                            ) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("If you skip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.primary)
-                                    Text(
-                                        "We'll save your tasks, but reminder notifications won't appear.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                            IfYouSkipCallout(
+                                text = "We'll save your tasks, but reminder notifications won't appear.",
+                            )
                         }
                         SetupStep.EXACT_ALARMS -> {
                             Text(
@@ -639,30 +694,30 @@ fun OnboardingScreen(
                                                 }
                                             }
                                             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-                                            Text(
-                                                if (health.exact) "Exact alarm access is enabled." else "Access is enabled in Android Settings.",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = colors.primary,
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Settings,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = colors.primary,
+                                                )
+                                                Text(
+                                                    if (health.exact) "Exact alarm access is enabled." else "Access is enabled in Android Settings.",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = colors.primary,
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                            Surface(
-                                Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                color = colors.primaryContainer.copy(alpha = 0.45f),
-                            ) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("If you skip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.primary)
-                                    Text(
-                                        "The task stays saved. No on-time alarm or late fallback is set.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                            IfYouSkipCallout(
+                                text = "The task stays saved. No on-time alarm or late fallback is set.",
+                            )
                         }
                         SetupStep.FULL_SCREEN -> {
                             Text(
@@ -688,46 +743,57 @@ fun OnboardingScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    Text(
-                                        "LOCK-SCREEN EXAMPLE",
+                                    Row(
                                         Modifier.fillMaxWidth(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.7.sp,
-                                        color = colors.onPrimary.copy(alpha = 0.85f),
-                                    )
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            "LOCK-SCREEN EXAMPLE",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.7.sp,
+                                            color = colors.onPrimary.copy(alpha = 0.85f),
+                                        )
+                                        Icon(
+                                            Icons.Filled.Notifications,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = colors.onPrimary.copy(alpha = 0.85f),
+                                        )
+                                    }
                                     Text("7:30", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
                                     Text("Pick up the keys", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Surface(
+                                    Row(
                                         Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = colors.primaryContainer,
-                                        contentColor = colors.primary,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Row(
-                                            Modifier.padding(vertical = 12.dp),
-                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                        Surface(
+                                            Modifier.weight(1f),
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = colors.secondaryContainer,
+                                            contentColor = colors.onSecondaryContainer,
                                         ) {
-                                            Text("Snooze", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                            Text("Done", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                            Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                                Text("Snooze", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        Surface(
+                                            Modifier.weight(1f),
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = colors.surface,
+                                            contentColor = colors.primary,
+                                        ) {
+                                            Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                                Text("Done", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                            }
                                         }
                                     }
                                 }
                             }
-                            Surface(
-                                Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                color = colors.primaryContainer.copy(alpha = 0.45f),
-                            ) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("If you skip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.primary)
-                                    Text(
-                                        "No full-screen alarm. Standard notifications can still appear if enabled.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                            IfYouSkipCallout(
+                                text = "No full-screen alarm. Standard notifications can still appear if enabled.",
+                            )
                         }
                         SetupStep.TOUR -> Unit
                     }
@@ -823,7 +889,7 @@ fun OnboardingScreen(
                             }
                         },
                         enabled = !completed,
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(if (currentStep == SetupStep.TOUR) 999.dp else 12.dp),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
                         Text(primaryText)
@@ -905,6 +971,34 @@ private fun PermissionToggleRow(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+    }
+}
+
+@Composable
+private fun IfYouSkipCallout(text: String) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                Icons.Outlined.Info,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp).padding(top = 2.dp),
+                tint = colors.secondary,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("If you skip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.onSurface)
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
         }
     }
 }

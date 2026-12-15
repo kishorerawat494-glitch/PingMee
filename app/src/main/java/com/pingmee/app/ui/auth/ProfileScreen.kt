@@ -11,15 +11,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -31,9 +36,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,7 +70,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -69,6 +91,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.R
 import com.pingmee.app.data.AccountDeletionState
@@ -78,6 +102,9 @@ import com.pingmee.app.data.FamilyGroup
 import com.pingmee.app.data.FamilyMember
 import com.pingmee.app.ui.reminderLabel
 import com.pingmee.app.ui.theme.PingMeeBrandBar
+import com.pingmee.app.ui.theme.PingMeeChevron
+import com.pingmee.app.ui.theme.PingMeeGradientPillButton
+import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -106,6 +133,9 @@ fun ProfileScreen(
     onLoadProfilePhoto: (suspend () -> ByteArray?)? = null,
     onUploadProfilePhoto: (suspend (ByteArray) -> Unit)? = null,
     onDeleteProfilePhoto: (suspend () -> Unit)? = null,
+    languageTag: String = "en",
+    onLanguageChanged: (String) -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val validCountries = remember { Locale.getISOCountries().toSet() }
@@ -122,6 +152,9 @@ fun ProfileScreen(
     var statusFailed by remember(profile.userId) { mutableStateOf(false) }
     var refresh by rememberSaveable(profile.userId) { mutableIntStateOf(0) }
     var confirmDeletion by rememberSaveable(profile.userId) { mutableStateOf(false) }
+    var menuOpen by rememberSaveable(profile.userId) { mutableStateOf(false) }
+    var showLanguagePicker by rememberSaveable(profile.userId) { mutableStateOf(false) }
+    var showAccountInfo by rememberSaveable(profile.userId) { mutableStateOf(false) }
 
     val resolver = LocalContext.current.contentResolver
     var profilePhoto by remember(profile.userId) { mutableStateOf<Bitmap?>(null) }
@@ -179,21 +212,108 @@ fun ProfileScreen(
         }
     }
 
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val uploader = onUploadProfilePhoto ?: return@rememberLauncherForActivityResult
+        if (uri != null) scope.launch {
+            photoBusy = true
+            photoError = null
+            try {
+                val (bitmap, bytes) = withContext(Dispatchers.IO) { prepareProfilePhoto(resolver, uri) }
+                uploader(bytes)
+                profilePhoto = bitmap
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: IllegalStateException) {
+                photoError = failure.message ?: "This photo is too large. Please pick a smaller image."
+            } catch (_: Exception) {
+                photoError = "Couldn't upload your profile photo. Please try again."
+            } finally {
+                photoBusy = false
+            }
+        }
+    }
+
+    fun startEdit() {
+        name = current.displayName
+        country = current.countryCode.orEmpty().uppercase(Locale.ROOT)
+        phone = current.phoneNumber.orEmpty()
+        profileMessage = null
+        editing = true
+    }
+
     BackHandler { back() }
     Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            PingMeeBrandBar(onBack = if (saving) null else ::back)
-            Text(
-                if (editing) stringResource(R.string.account_ui_edit) else stringResource(R.string.account_ui_profile),
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineLarge,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
+            PingMeeBrandBar(
+                trailing = {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.open_settings),
+                                tint = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (profilePhoto != null && onDeleteProfilePhoto != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.profile_remove_photo)) },
+                                    enabled = !photoBusy,
+                                    onClick = {
+                                        menuOpen = false
+                                        confirmPhotoRemoval = true
+                                    },
+                                )
+                            }
+                            if (onOpenSettings != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.open_settings)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onOpenSettings()
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(R.string.settings_privacy_delete_account),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    confirmDeletion = true
+                                },
+                            )
+                        }
+                    }
+                },
             )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(onClick = { if (!saving) back() }, enabled = !saving) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.auth_back),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+                Text(
+                    if (editing) stringResource(R.string.account_ui_edit) else stringResource(R.string.account_ui_profile),
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             if (editing) {
                 val countryValid = country.length == 2 && country in validCountries
                 val countryError = country.length == 2 && !countryValid
@@ -205,7 +325,7 @@ fun ProfileScreen(
 
                 Surface(
                     Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
@@ -248,7 +368,9 @@ fun ProfileScreen(
                             supportingText = { Text(stringResource(R.string.auth_phone_hint)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
                         )
-                        Button(
+                        PingMeeGradientPillButton(
+                            text = if (saving) stringResource(R.string.pm_saving) else stringResource(R.string.pm_save),
+                            enabled = !saving && name.isNotBlank() && countryValid && phoneValid,
                             onClick = {
                                 saving = true
                                 profileMessage = null
@@ -268,133 +390,234 @@ fun ProfileScreen(
                                     }
                                 }
                             },
-                            enabled = !saving && name.isNotBlank() && countryValid && phoneValid,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(if (saving) stringResource(R.string.pm_saving) else stringResource(R.string.pm_save)) }
+                        )
+                        PingMeeSoftPillButton(
+                            text = stringResource(R.string.pm_cancel),
+                            enabled = !saving,
+                            onClick = {
+                                editing = false
+                                profileMessage = null
+                            },
+                        )
                     }
                 }
             } else {
-                AccountSummary(
-                    current.displayName,
-                    email ?: stringResource(R.string.account_ui_pingmee_id, current.userId),
-                    photo = profilePhoto,
-                    actionLabel = stringResource(R.string.account_ui_edit),
-                    onAction = {
-                        name = current.displayName
-                        country = current.countryCode.orEmpty().uppercase(Locale.ROOT)
-                        phone = current.phoneNumber.orEmpty()
-                        profileMessage = null
-                        editing = true
-                    },
-                )
-                if (onUploadProfilePhoto != null) {
-                    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-                        if (uri != null) scope.launch {
-                            photoBusy = true
-                            photoError = null
-                            try {
-                                val (bitmap, bytes) = withContext(Dispatchers.IO) { prepareProfilePhoto(resolver, uri) }
-                                onUploadProfilePhoto(bytes)
-                                profilePhoto = bitmap
-                            } catch (failure: CancellationException) {
-                                throw failure
-                            } catch (failure: IllegalStateException) {
-                                photoError = failure.message ?: "This photo is too large. Please pick a smaller image."
-                            } catch (_: Exception) {
-                                photoError = "Couldn't upload your profile photo. Please try again."
-                            } finally {
-                                photoBusy = false
-                            }
-                        }
-                    }
-                    if (photoBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    photoError?.let { msg ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = msg,
-                                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            TextButton(onClick = { photoRetry++ }, enabled = !photoBusy) { Text("Retry") }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            enabled = !photoBusy,
-                            onClick = {
-                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
+                val colors = MaterialTheme.colorScheme
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier.padding(bottom = 16.dp),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(126.dp),
+                            shape = CircleShape,
+                            color = colors.primaryContainer,
+                            border = BorderStroke(2.dp, colors.surface),
+                            shadowElevation = 2.dp,
                         ) {
-                            val action = reminderLabel(if (profilePhoto == null) "Add" else "Edit")
-                            Text(action + " · " + stringResource(R.string.fam_photo))
+                            Box(contentAlignment = Alignment.Center) {
+                                if (profilePhoto != null) {
+                                    Image(
+                                        bitmap = checkNotNull(profilePhoto).asImageBitmap(),
+                                        contentDescription = current.displayName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = current.displayName,
+                                        modifier = Modifier.size(60.dp),
+                                        tint = colors.primary,
+                                    )
+                                }
+                            }
                         }
-                        if (profilePhoto != null && onDeleteProfilePhoto != null) {
-                            TextButton(enabled = !photoBusy, onClick = { confirmPhotoRemoval = true }) {
-                                Text(reminderLabel("Delete"), color = MaterialTheme.colorScheme.error)
+                        if (onUploadProfilePhoto != null) {
+                            Surface(
+                                onClick = {
+                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                                enabled = !photoBusy,
+                                modifier = Modifier.offset(y = 14.dp),
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.surface,
+                                border = BorderStroke(1.dp, colors.outlineVariant),
+                                shadowElevation = 3.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    CameraGlyph(colors.primary)
+                                    Text(
+                                        text = stringResource(
+                                            if (profilePhoto != null) R.string.profile_change_photo
+                                            else R.string.profile_add_photo,
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.onSurface,
+                                    )
+                                }
                             }
                         }
                     }
-                    if (confirmPhotoRemoval && onDeleteProfilePhoto != null) {
-                        AlertDialog(
-                            onDismissRequest = { confirmPhotoRemoval = false },
-                            title = {
-                                Text(stringResource(R.string.fam_photo) + " · " + reminderLabel("Delete") + "?")
-                            },
-                            confirmButton = {
-                                TextButton(
-                                    enabled = !photoBusy,
-                                    onClick = {
-                                        confirmPhotoRemoval = false
-                                        photoBusy = true
-                                        photoError = null
-                                        scope.launch {
-                                            try {
-                                                onDeleteProfilePhoto()
-                                                profilePhoto = null
-                                            } catch (failure: CancellationException) {
-                                                throw failure
-                                            } catch (_: Exception) {
-                                                photoError = "Couldn't delete your profile photo. Please try again."
-                                            } finally {
-                                                photoBusy = false
-                                            }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = current.displayName,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onBackground,
+                    )
+                }
+
+                if (photoBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                photoError?.let { msg ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = msg,
+                            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                            color = colors.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = { photoRetry++ }, enabled = !photoBusy) { Text(stringResource(R.string.voice_retry)) }
+                    }
+                }
+
+                if (confirmPhotoRemoval && onDeleteProfilePhoto != null) {
+                    AlertDialog(
+                        onDismissRequest = { confirmPhotoRemoval = false },
+                        title = {
+                            Text(stringResource(R.string.fam_photo) + " · " + reminderLabel("Delete") + "?")
+                        },
+                        confirmButton = {
+                            TextButton(
+                                enabled = !photoBusy,
+                                onClick = {
+                                    confirmPhotoRemoval = false
+                                    photoBusy = true
+                                    photoError = null
+                                    scope.launch {
+                                        try {
+                                            onDeleteProfilePhoto()
+                                            profilePhoto = null
+                                        } catch (failure: CancellationException) {
+                                            throw failure
+                                        } catch (_: Exception) {
+                                            photoError = "Couldn't delete your profile photo. Please try again."
+                                        } finally {
+                                            photoBusy = false
                                         }
-                                    },
-                                ) { Text(reminderLabel("Delete"), color = MaterialTheme.colorScheme.error) }
+                                    }
+                                },
+                            ) { Text(reminderLabel("Delete"), color = colors.error) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmPhotoRemoval = false }) {
+                                Text(stringResource(R.string.pm_cancel))
+                            }
+                        },
+                    )
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.65f)),
+                    shadowElevation = 2.dp,
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        ProfileInfoRow(
+                            label = stringResource(R.string.profile_email),
+                            value = email?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_ui_pingmee_id, current.userId),
+                            muted = false,
+                            onClick = { showAccountInfo = true },
+                            icon = {
+                                Icon(Icons.Default.Email, null, tint = colors.primary, modifier = Modifier.size(18.dp))
                             },
-                            dismissButton = {
-                                TextButton(onClick = { confirmPhotoRemoval = false }) {
-                                    Text(stringResource(R.string.pm_cancel))
-                                }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
+                        ProfileInfoRow(
+                            label = stringResource(R.string.profile_phone),
+                            value = current.phoneNumber?.takeIf { it.isNotBlank() } ?: stringResource(R.string.profile_phone_optional),
+                            muted = current.phoneNumber.isNullOrBlank(),
+                            onClick = ::startEdit,
+                            icon = {
+                                Icon(Icons.Default.Phone, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                            },
+                        )
+                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
+                        ProfileInfoRow(
+                            label = stringResource(R.string.profile_country),
+                            value = formatCountryDisplay(current.countryCode) ?: stringResource(R.string.account_ui_unset),
+                            muted = current.countryCode.isNullOrBlank(),
+                            onClick = ::startEdit,
+                            icon = {
+                                Icon(Icons.Default.LocationOn, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                            },
+                        )
+                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
+                        ProfileInfoRow(
+                            label = stringResource(R.string.settings_language),
+                            value = languageName(languageTag),
+                            muted = false,
+                            onClick = { showLanguagePicker = true },
+                            icon = {
+                                Text(
+                                    "A",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.primary,
+                                )
                             },
                         )
                     }
                 }
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            stringResource(R.string.account_ui_details),
-                            Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        ProfileDetail(
-                            stringResource(R.string.account_ui_country),
-                            formatCountryDisplay(current.countryCode),
-                        )
-                        ProfileDetail(stringResource(R.string.account_ui_phone), current.phoneNumber)
-                        TextButton(onClick = {
-                            name = current.displayName
-                            country = current.countryCode.orEmpty().uppercase(Locale.ROOT)
-                            phone = current.phoneNumber.orEmpty()
-                            profileMessage = null
-                            editing = true
-                        }) { Text(stringResource(R.string.account_ui_edit)) }
+
+                PingMeeGradientPillButton(
+                    text = stringResource(R.string.profile_edit_cta),
+                    onClick = ::startEdit,
+                    leadingContent = {
+                        Icon(Icons.Default.Edit, null, modifier = Modifier.size(18.dp), tint = Color.White)
+                    },
+                )
+
+                if (loading || statusFailed || receipt != null) {
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.outlineVariant),
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                stringResource(R.string.account_ui_deletion),
+                                Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            when {
+                                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                                statusFailed -> Text(
+                                    stringResource(R.string.account_ui_status_error),
+                                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    color = colors.error,
+                                )
+                                else -> receipt?.let { DeletionReceipt(it) }
+                            }
+                            if (!loading && (statusFailed || receipt != null)) {
+                                TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.account_ui_refresh)) }
+                            }
+                        }
                     }
                 }
             }
@@ -405,51 +628,54 @@ fun ProfileScreen(
                     color = if (editing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-
-            if (!editing) {
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            stringResource(R.string.account_ui_deletion),
-                            Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        when {
-                            loading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                LinearProgressIndicator(Modifier.fillMaxWidth())
-                                Text(stringResource(R.string.account_ui_checking))
-                            }
-                            statusFailed -> Text(
-                                stringResource(R.string.account_ui_status_error),
-                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            receipt == null -> Text(
-                                stringResource(R.string.account_ui_deletion_hint),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            else -> DeletionReceipt(checkNotNull(receipt))
-                        }
-                        if (!loading && !statusFailed && receipt?.state != AccountDeletionState.IN_REVIEW) {
-                            TextButton(onClick = { confirmDeletion = true }) {
-                                Text(
-                                    if (receipt == null) stringResource(R.string.account_ui_request) else stringResource(R.string.account_ui_review),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                        if (!loading && (statusFailed || receipt != null)) {
-                            TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.account_ui_refresh)) }
+        }
+    }
+    if (showAccountInfo) {
+        AlertDialog(
+            onDismissRequest = { showAccountInfo = false },
+            title = { Text(current.displayName) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    email?.takeIf { it.isNotBlank() }?.let {
+                        Text("${stringResource(R.string.profile_email)}: $it")
+                    }
+                    Text(stringResource(R.string.account_ui_pingmee_id, current.userId))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAccountInfo = false }) { Text(stringResource(R.string.ok)) }
+            },
+        )
+    }
+    if (showLanguagePicker) {
+        AlertDialog(
+            onDismissRequest = { showLanguagePicker = false },
+            title = { Text(stringResource(R.string.settings_language)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    OnboardingLanguageTags.forEach { tag ->
+                        val selected = tag.equals(languageTag, ignoreCase = true)
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    showLanguagePicker = false
+                                    onLanguageChanged(tag)
+                                },
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selected, onClick = null)
+                            Text(languageName(tag), Modifier.padding(start = 8.dp))
                         }
                     }
                 }
-            }
-        }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguagePicker = false }) { Text(stringResource(R.string.pm_cancel)) }
+            },
+        )
     }
     if (confirmDeletion) {
         ConfirmDeletionDialog(
@@ -467,10 +693,83 @@ fun ProfileScreen(
     }
 }
 
+@Composable
+private fun ProfileInfoRow(
+    label: String,
+    value: String,
+    muted: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            modifier = Modifier.size(34.dp),
+            shape = RoundedCornerShape(10.dp),
+            color = colors.primaryContainer,
+        ) {
+            Box(contentAlignment = Alignment.Center) { icon() }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = colors.onSurface,
+        )
+        Text(
+            text = value,
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (muted) colors.onSurfaceVariant else colors.onSurface,
+        )
+        PingMeeChevron()
+    }
+}
+
+@Composable
+private fun CameraGlyph(color: Color) {
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.6.dp.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.08f, h * 0.25f),
+            size = Size(w * 0.84f, h * 0.62f),
+            cornerRadius = CornerRadius(w * 0.14f),
+            style = Stroke(sw),
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.34f, h * 0.12f),
+            size = Size(w * 0.32f, h * 0.15f),
+            cornerRadius = CornerRadius(w * 0.06f),
+            style = Stroke(sw),
+        )
+        drawCircle(
+            color = color,
+            radius = w * 0.16f,
+            center = Offset(w * 0.5f, h * 0.56f),
+            style = Stroke(sw),
+        )
+    }
+}
+
 private fun formatCountryDisplay(code: String?): String? {
     val normalized = code?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
     val displayName = Locale("", normalized).displayCountry.takeIf { it.isNotBlank() && !it.equals(normalized, ignoreCase = true) }
-    return if (displayName != null) "$displayName ($normalized)" else normalized
+    return displayName ?: normalized
 }
 
 @Composable

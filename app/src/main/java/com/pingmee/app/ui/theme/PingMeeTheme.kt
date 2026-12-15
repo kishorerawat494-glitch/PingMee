@@ -17,10 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -30,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
 import com.pingmee.app.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -156,6 +160,179 @@ internal fun PingMeeBrandBar(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 content = trailing,
             )
+        }
+    }
+}
+
+@Composable
+internal fun PingMeeGradientPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingContent: (@Composable () -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.background == Color(0xFF16121F)
+    val gradient = if (!enabled) {
+        Brush.horizontalGradient(
+            listOf(
+                colors.onSurface.copy(alpha = 0.14f),
+                colors.onSurface.copy(alpha = 0.14f),
+            ),
+        )
+    } else if (isDark) {
+        Brush.horizontalGradient(listOf(colors.secondary, colors.primaryContainer))
+    } else {
+        Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
+    }
+    val contentColor = if (!enabled) {
+        colors.onSurface.copy(alpha = 0.38f)
+    } else if (isDark) {
+        colors.onBackground
+    } else {
+        Color.White
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
+        shape = RoundedCornerShape(999.dp),
+        color = Color.Transparent,
+        shadowElevation = if (enabled) 3.dp else 0.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .background(gradient, RoundedCornerShape(999.dp))
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                leadingContent?.invoke()
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PingMeeSoftPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    outlined: Boolean = false,
+    leadingContent: (@Composable () -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
+        shape = RoundedCornerShape(999.dp),
+        color = if (outlined) colors.surface else colors.secondaryContainer.copy(alpha = if (enabled) 0.9f else 0.45f),
+        contentColor = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f),
+        border = if (outlined) androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant) else null,
+        shadowElevation = if (enabled && !outlined) 1.dp else 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            if (leadingContent != null) {
+                leadingContent()
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PingMeeChevron(modifier: Modifier = Modifier) {
+    Glyph(
+        name = "Back",
+        modifier = modifier.size(16.dp).graphicsLayer { scaleX = -1f },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+internal val PingMeeTabs = listOf(
+    "Home" to R.string.nav_home,
+    "Tasks" to R.string.nav_tasks,
+    "Planner" to R.string.nav_planner,
+    "Occasions" to R.string.nav_events,
+)
+
+@Composable
+internal fun PingMeeBottomBar(
+    activeTab: String?,
+    onSelectTab: (String) -> Unit,
+) {
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            PingMeeTabs.forEach { (name, label) ->
+                val active = activeTab == name
+                val tint = if (active) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                NavigationBarItem(
+                    modifier = Modifier.testTag("nav_tab_${name.lowercase()}"),
+                    selected = active,
+                    onClick = { onSelectTab(name) },
+                    icon = {
+                        Glyph(
+                            if (name == "Occasions") "Events" else name,
+                            color = tint,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        indicatorColor = Color.Transparent,
+                        selectedTextColor = MaterialTheme.colorScheme.secondary,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                    label = {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                stringResource(label),
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Box(
+                                Modifier
+                                    .width(24.dp)
+                                    .height(3.dp)
+                                    .background(
+                                        if (active) MaterialTheme.colorScheme.secondary else Color.Transparent,
+                                        RoundedCornerShape(2.dp),
+                                    ),
+                            )
+                        }
+                    },
+                )
+            }
         }
     }
 }

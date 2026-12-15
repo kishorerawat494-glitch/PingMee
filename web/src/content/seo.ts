@@ -19,6 +19,7 @@ const links: Record<string, readonly [searchTitle: string, breadcrumb: string]> 
  '/contact/':['Contact PingMee Support & Enquiries','Contact'],
  '/privacy/':['Privacy Policy: Account, Voice & Sync Data','Privacy policy'],
  '/terms/':['Terms of Service: Reminders, Alerts & Family','Terms of service'],
+ '/refund/':['Refund & Cancellation Policy: Billing & Subscriptions','Refund policy'],
  '/delete-account/':['How to Delete Your PingMee Account','Delete account'],
  '/developer/':['Developer Information and App ID','Developer'],
 };
@@ -54,6 +55,7 @@ const pageMetadata: Record<string, readonly [intent:string,description:string,so
  "/help/": ["Find the right troubleshooting route", "Find targeted fixes for missing notifications, silent alarms, Google sign-in errors, missing tasks and Family delivery problems.", "Find a fix for a PingMee issue", "Track down why a reminder didn’t ring or why an account won’t sync."],
  "/privacy/": ["Understand the collection and use of data", "See what PingMee uses for sign-in, voice processing, reminders and Family sharing, and find the privacy and account deletion contacts.", "How PingMee handles your data", "Read how PingMee handles personal data and where to ask a privacy question."],
  "/terms/": ["Read the conditions of using PingMee", "Read the terms for PingMee accounts, reminder delivery, Family sharing, and the limitations of phone-based alerts.", "Using PingMee: Terms of Service", "Read the terms that apply when you use PingMee."],
+ "/refund/": ["Understand cancellations, renewals, and refunds", "PingMee is currently free to use. Review cancellation procedures, transparent renewal rules, and refund timelines for future optional subscriptions.", "PingMee Refund and Cancellation Policy", "Check current free access and future subscription cancellation and refund terms."],
  "/delete-account/": ["Request account and cloud-data deletion", "Request account deletion without opening the app. See what to put in the email and how cloud deletion differs from clearing this device.", "Request deletion of your PingMee account", "Find the steps to request deletion of a PingMee account."],
  "/contact/": ["Reach the right inbox with a useful report", "Get help with Android alerts, sign-in, Family sharing, privacy or account deletion. See what to include in a support request.", "Reach the PingMee team", "Find the right PingMee email address for support or a business enquiry."],
  "/faq/": ["Get quick answers to pre-install questions", "Answers about installing PingMee, reminder setup, Family access and account questions. Find the right guide if you need a fix.", "Quick answers about PingMee", "Get quick answers about reminders, sharing and your account."],

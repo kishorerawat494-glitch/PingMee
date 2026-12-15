@@ -65,11 +65,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.PingMeeBrandBar
+import com.pingmee.app.ui.theme.PingMeeGradientPillButton
+import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -267,26 +277,10 @@ fun OnboardingScreen(
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
             if (currentStep == SetupStep.TOUR) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        painterResource(R.drawable.pingmee_auth_mark),
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Text(
-                        stringResource(R.string.app_name),
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontFamily = FontFamily.Serif,
-                    )
-                    TextButton(onClick = ::finishOnboarding, enabled = !completed) {
-                        Text(stringResource(R.string.tour_skip))
-                    }
-                }
+                PingMeeBrandBar(
+                    centered = true,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                )
             } else {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 6.dp),
@@ -366,16 +360,23 @@ fun OnboardingScreen(
                 ) {
                     when (currentStep) {
                         SetupStep.COMMON_SETUP -> {
+                            SetupHeroIllustration(
+                                modifier = Modifier.fillMaxWidth().height(124.dp),
+                            )
                             Text(
                                 "Make reminders work",
-                                Modifier.semantics { heading() },
+                                Modifier.fillMaxWidth().semantics { heading() },
                                 style = MaterialTheme.typography.headlineLarge,
+                                fontFamily = FontFamily.Serif,
                                 fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
                                 color = colors.onSurface,
                             )
                             Text(
                                 "Choose what you'd like PingMee to set up on this phone.",
+                                Modifier.fillMaxWidth(),
                                 style = MaterialTheme.typography.bodyLarge,
+                                textAlign = TextAlign.Center,
                                 color = colors.onSurfaceVariant,
                             )
                             val allSelected = wantNotifications && wantExactAlarms && wantFullScreen && wantVoice
@@ -839,7 +840,7 @@ fun OnboardingScreen(
                         val activePage = pagerState.currentPage.coerceIn(0, 2)
                         val stepDesc = stringResource(R.string.tour_step, activePage + 1)
                         Row(
-                            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = stepDesc },
+                            Modifier.fillMaxWidth().padding(bottom = 6.dp).semantics(mergeDescendants = true) { contentDescription = stepDesc },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
@@ -850,7 +851,7 @@ fun OnboardingScreen(
                                         .size(9.dp)
                                         .background(
                                             if (dotIndex == activePage) colors.primary
-                                            else colors.outlineVariant,
+                                            else colors.primary.copy(alpha = 0.25f),
                                             CircleShape,
                                         ),
                                 )
@@ -879,52 +880,69 @@ fun OnboardingScreen(
                         SetupStep.TOUR -> if (isLastTourSlide) stringResource(R.string.tour_start) else stringResource(R.string.tour_continue)
                     }
 
-                    Button(
-                        onClick = {
-                            when (currentStep) {
-                                SetupStep.COMMON_SETUP -> {
-                                    onVoiceConsent(wantVoice)
-                                    if (wantVoice && micAccess != SetupAccess.AVAILABLE) {
-                                        onRequestMic()
-                                    }
-                                    goTo(nextStepAfter(SetupStep.COMMON_SETUP))
-                                }
-                                SetupStep.NOTIFICATIONS -> {
-                                    onNotificationsReviewed()
-                                    if (notificationAccess == SetupAccess.AVAILABLE) {
-                                        goTo(nextStepAfter(SetupStep.NOTIFICATIONS))
-                                    } else {
-                                        onEnableNotifications()
-                                    }
-                                }
-                                SetupStep.EXACT_ALARMS -> {
-                                    onExactAlarmsReviewed()
-                                    if (health.exact) {
-                                        goTo(nextStepAfter(SetupStep.EXACT_ALARMS))
-                                    } else {
-                                        onExactAlarms()
-                                    }
-                                }
-                                SetupStep.FULL_SCREEN -> {
-                                    if (health.fullScreen) {
-                                        goTo(SetupStep.TOUR)
-                                    } else {
-                                        onFullScreen()
-                                    }
-                                }
-                                SetupStep.TOUR -> {
-                                    if (isLastTourSlide) finishOnboarding()
-                                    else scope.launch {
+                    if (currentStep == SetupStep.TOUR && !isLastTourSlide) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            PingMeeSoftPillButton(
+                                text = stringResource(R.string.tour_skip),
+                                onClick = ::finishOnboarding,
+                                enabled = !completed,
+                                modifier = Modifier.weight(1f),
+                            )
+                            PingMeeGradientPillButton(
+                                text = primaryText,
+                                onClick = {
+                                    scope.launch {
                                         pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(2))
                                     }
+                                },
+                                enabled = !completed,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        PingMeeGradientPillButton(
+                            text = primaryText,
+                            onClick = {
+                                when (currentStep) {
+                                    SetupStep.COMMON_SETUP -> {
+                                        onVoiceConsent(wantVoice)
+                                        if (wantVoice && micAccess != SetupAccess.AVAILABLE) {
+                                            onRequestMic()
+                                        }
+                                        goTo(nextStepAfter(SetupStep.COMMON_SETUP))
+                                    }
+                                    SetupStep.NOTIFICATIONS -> {
+                                        onNotificationsReviewed()
+                                        if (notificationAccess == SetupAccess.AVAILABLE) {
+                                            goTo(nextStepAfter(SetupStep.NOTIFICATIONS))
+                                        } else {
+                                            onEnableNotifications()
+                                        }
+                                    }
+                                    SetupStep.EXACT_ALARMS -> {
+                                        onExactAlarmsReviewed()
+                                        if (health.exact) {
+                                            goTo(nextStepAfter(SetupStep.EXACT_ALARMS))
+                                        } else {
+                                            onExactAlarms()
+                                        }
+                                    }
+                                    SetupStep.FULL_SCREEN -> {
+                                        if (health.fullScreen) {
+                                            goTo(SetupStep.TOUR)
+                                        } else {
+                                            onFullScreen()
+                                        }
+                                    }
+                                    SetupStep.TOUR -> finishOnboarding()
                                 }
-                            }
-                        },
-                        enabled = !completed && (currentStep != SetupStep.COMMON_SETUP || age18Confirmed),
-                        shape = RoundedCornerShape(if (currentStep == SetupStep.TOUR) 999.dp else 12.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    ) {
-                        Text(primaryText)
+                            },
+                            enabled = !completed && (currentStep != SetupStep.COMMON_SETUP || age18Confirmed),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     when (currentStep) {
@@ -1048,22 +1066,17 @@ private fun TourSlide(index: Int) {
         1 -> stringResource(R.string.tour_plan_hint)
         else -> stringResource(R.string.tour_share_hint)
     }
-    val example = when (safeIndex) {
-        0 -> stringResource(R.string.tour_medicine)
-        1 -> stringResource(R.string.tour_friday)
-        else -> stringResource(R.string.tour_vitamins)
-    }
-    val detail = when (safeIndex) {
-        0 -> stringResource(R.string.tour_evening)
-        1 -> stringResource(R.string.tour_agenda)
-        else -> stringResource(R.string.tour_father)
-    }
     val colors = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
+        TourSlideHeroIllustration(
+            slideIndex = safeIndex,
+            modifier = Modifier.fillMaxWidth().height(210.dp),
+        )
+        Spacer(Modifier.height(4.dp))
         Text(
             title,
             Modifier.fillMaxWidth().semantics { heading() },
@@ -1075,238 +1088,439 @@ private fun TourSlide(index: Int) {
         )
         Text(
             description,
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             color = colors.onSurfaceVariant,
         )
-        when (safeIndex) {
+    }
+}
+
+@Composable
+private fun SetupHeroIllustration(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.background == Color(0xFF16121F)
+    val shadowColor = colors.primary.copy(alpha = if (isDark) 0.25f else 0.10f)
+    val cardBg = if (isDark) colors.surfaceContainerHigh else Color.White
+    val softTile = colors.primaryContainer
+    val accentTop = if (isDark) colors.secondary else Color(0xFF9C66F5)
+    val accentDeep = if (isDark) colors.primary else Color(0xFF6B2DC7)
+    val bellBody = if (isDark) Color(0xFF8A5AE0) else Color(0xFFCBB1FA)
+    val ringTint = if (isDark) colors.primaryContainer else Color(0xFFD6C2FC)
+
+    Canvas(modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val unit = minOf(size.width * 0.42f, size.height * 0.85f)
+
+        // Soft ground shadow
+        drawOval(
+            color = shadowColor,
+            topLeft = Offset(cx - unit * 0.95f, cy + unit * 0.34f),
+            size = Size(unit * 1.9f, unit * 0.26f),
+        )
+
+        // Calendar body
+        val calLeft = cx - unit * 0.72f
+        val calTop = cy - unit * 0.44f
+        val calW = unit * 1.15f
+        val calH = unit * 0.92f
+        drawRoundRect(
+            color = cardBg,
+            topLeft = Offset(calLeft, calTop),
+            size = Size(calW, calH),
+            cornerRadius = CornerRadius(unit * 0.16f),
+        )
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(accentTop, accentDeep)),
+            topLeft = Offset(calLeft, calTop),
+            size = Size(calW, calH * 0.26f),
+            cornerRadius = CornerRadius(unit * 0.16f),
+        )
+        // Ring binders
+        listOf(0.28f, 0.72f).forEach { rx ->
+            drawRoundRect(
+                color = ringTint,
+                topLeft = Offset(calLeft + calW * rx - unit * 0.05f, calTop - unit * 0.09f),
+                size = Size(unit * 0.1f, unit * 0.2f),
+                cornerRadius = CornerRadius(unit * 0.05f),
+            )
+        }
+        // Day tiles (neutral, no text)
+        for (row in 0..1) {
+            for (col in 0..2) {
+                drawRoundRect(
+                    color = softTile,
+                    topLeft = Offset(
+                        calLeft + unit * 0.14f + col * unit * 0.30f,
+                        calTop + calH * 0.38f + row * unit * 0.24f,
+                    ),
+                    size = Size(unit * 0.20f, unit * 0.16f),
+                    cornerRadius = CornerRadius(unit * 0.05f),
+                )
+            }
+        }
+
+        // Overlapping 3D-feel Bell on right
+        val bellCx = cx + unit * 0.38f
+        val bellCy = cy + unit * 0.14f
+        val bellR = unit * 0.30f
+        drawCircle(
+            color = accentDeep,
+            radius = bellR * 0.22f,
+            center = Offset(bellCx, bellCy + bellR * 0.92f),
+        )
+        val bellPath = Path().apply {
+            moveTo(bellCx - bellR * 0.76f, bellCy + bellR * 0.62f)
+            cubicTo(
+                bellCx - bellR * 0.72f, bellCy - bellR * 0.72f,
+                bellCx + bellR * 0.72f, bellCy - bellR * 0.72f,
+                bellCx + bellR * 0.76f, bellCy + bellR * 0.62f,
+            )
+            close()
+        }
+        drawPath(
+            path = bellPath,
+            brush = Brush.verticalGradient(listOf(ringTint, bellBody)),
+        )
+        drawRoundRect(
+            color = bellBody,
+            topLeft = Offset(bellCx - bellR * 0.92f, bellCy + bellR * 0.48f),
+            size = Size(bellR * 1.84f, bellR * 0.26f),
+            cornerRadius = CornerRadius(bellR * 0.13f),
+        )
+        // Checkmark on bell
+        val checkPath = Path().apply {
+            moveTo(bellCx - bellR * 0.24f, bellCy + bellR * 0.02f)
+            lineTo(bellCx - bellR * 0.04f, bellCy + bellR * 0.22f)
+            lineTo(bellCx + bellR * 0.30f, bellCy - bellR * 0.16f)
+        }
+        drawPath(
+            path = checkPath,
+            color = accentDeep,
+            style = Stroke(width = unit * 0.055f, cap = StrokeCap.Round),
+        )
+        // Ringing dashes
+        listOf(-0.4f to -0.95f, -0.05f to -0.65f, 0.25f to -0.35f).forEach { (dy, dx) ->
+            drawLine(
+                color = accentTop,
+                start = Offset(bellCx + bellR * (0.95f - dx * 0.1f), bellCy + bellR * dy),
+                end = Offset(bellCx + bellR * (1.28f - dx * 0.1f), bellCy + bellR * (dy - 0.18f)),
+                strokeWidth = unit * 0.05f,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TourSlideHeroIllustration(slideIndex: Int, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.background == Color(0xFF16121F)
+    val shadowColor = colors.primary.copy(alpha = if (isDark) 0.28f else 0.11f)
+    val cardBg = if (isDark) colors.surfaceContainerHigh else Color.White
+    val softLav = colors.primaryContainer
+    val accentTop = if (isDark) colors.secondary else Color(0xFFA06AF7)
+    val accentDeep = if (isDark) colors.primary else Color(0xFF6828C4)
+    val skinTone = if (isDark) Color(0xFFE6BFA5) else Color(0xFFF3CBB0)
+
+    Canvas(modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val unit = minOf(size.width * 0.42f, size.height * 0.85f)
+
+        when (slideIndex) {
             0 -> {
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = colors.primary,
-                    contentColor = colors.onPrimary,
-                ) {
-                    Column(
-                        Modifier.padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                listOf(10.dp, 20.dp, 28.dp, 16.dp).forEach { h ->
-                                    Box(
-                                        Modifier.width(4.dp).height(h)
-                                            .background(colors.onPrimary.copy(alpha = 0.55f), CircleShape),
-                                    )
-                                }
-                            }
-                            Glyph(
-                                "Microphone",
-                                modifier = Modifier.size(34.dp),
-                                color = colors.onPrimary,
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                listOf(16.dp, 28.dp, 20.dp, 10.dp).forEach { h ->
-                                    Box(
-                                        Modifier.width(4.dp).height(h)
-                                            .background(colors.onPrimary.copy(alpha = 0.55f), CircleShape),
-                                    )
-                                }
-                            }
-                        }
-                        Column(
-                            Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            val bubbleColor = colors.primaryContainer
-                            Canvas(Modifier.size(width = 18.dp, height = 9.dp)) {
-                                drawPath(
-                                    path = Path().apply {
-                                        moveTo(size.width / 2f, 0f)
-                                        lineTo(size.width, size.height)
-                                        lineTo(0f, size.height)
-                                        close()
-                                    },
-                                    color = bubbleColor,
-                                )
-                            }
-                            Surface(
-                                Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
-                                color = bubbleColor,
-                                contentColor = colors.onPrimaryContainer,
-                            ) {
-                                Text(
-                                    example,
-                                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
-                        HorizontalDivider(color = colors.onPrimary.copy(alpha = 0.22f))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Glyph(
-                                "Planner",
-                                modifier = Modifier.size(20.dp),
-                                color = colors.onPrimary.copy(alpha = 0.9f),
-                            )
-                            Text(
-                                detail,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.onPrimary.copy(alpha = 0.92f),
-                            )
-                        }
-                    }
+                // Onboarding-01-Speak: Mic + soundwaves + Calendar card
+                drawOval(
+                    color = shadowColor,
+                    topLeft = Offset(cx - unit * 1.15f, cy + unit * 0.46f),
+                    size = Size(unit * 2.3f, unit * 0.28f),
+                )
+                // Calendar card on right
+                val calLeft = cx - unit * 0.06f
+                val calTop = cy - unit * 0.34f
+                val calW = unit * 1.06f
+                val calH = unit * 0.88f
+                drawRoundRect(
+                    color = cardBg,
+                    topLeft = Offset(calLeft, calTop),
+                    size = Size(calW, calH),
+                    cornerRadius = CornerRadius(unit * 0.15f),
+                )
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(accentTop, accentDeep)),
+                    topLeft = Offset(calLeft, calTop),
+                    size = Size(calW, calH * 0.25f),
+                    cornerRadius = CornerRadius(unit * 0.15f),
+                )
+                listOf(0.28f, 0.72f).forEach { rx ->
+                    drawRoundRect(
+                        color = softLav,
+                        topLeft = Offset(calLeft + calW * rx - unit * 0.045f, calTop - unit * 0.08f),
+                        size = Size(unit * 0.09f, unit * 0.18f),
+                        cornerRadius = CornerRadius(unit * 0.045f),
+                    )
+                }
+                // Check tile + lines
+                drawRoundRect(
+                    color = accentTop,
+                    topLeft = Offset(calLeft + unit * 0.14f, calTop + calH * 0.42f),
+                    size = Size(unit * 0.24f, unit * 0.24f),
+                    cornerRadius = CornerRadius(unit * 0.06f),
+                )
+                drawPath(
+                    path = Path().apply {
+                        moveTo(calLeft + unit * 0.20f, calTop + calH * 0.54f)
+                        lineTo(calLeft + unit * 0.25f, calTop + calH * 0.60f)
+                        lineTo(calLeft + unit * 0.33f, calTop + calH * 0.49f)
+                    },
+                    color = Color.White,
+                    style = Stroke(width = unit * 0.04f, cap = StrokeCap.Round),
+                )
+                drawLine(
+                    color = softLav,
+                    start = Offset(calLeft + unit * 0.46f, calTop + calH * 0.48f),
+                    end = Offset(calLeft + calW - unit * 0.14f, calTop + calH * 0.48f),
+                    strokeWidth = unit * 0.06f,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = softLav,
+                    start = Offset(calLeft + unit * 0.46f, calTop + calH * 0.62f),
+                    end = Offset(calLeft + calW - unit * 0.22f, calTop + calH * 0.62f),
+                    strokeWidth = unit * 0.06f,
+                    cap = StrokeCap.Round,
+                )
+
+                // Microphone on left
+                val micCx = cx - unit * 0.44f
+                val micTop = cy - unit * 0.48f
+                val micW = unit * 0.50f
+                val micH = unit * 0.72f
+                // Base & stem
+                drawOval(
+                    brush = Brush.verticalGradient(listOf(accentTop, accentDeep)),
+                    topLeft = Offset(micCx - unit * 0.30f, cy + unit * 0.40f),
+                    size = Size(unit * 0.60f, unit * 0.16f),
+                )
+                drawLine(
+                    color = accentDeep,
+                    start = Offset(micCx, cy + unit * 0.32f),
+                    end = Offset(micCx, cy + unit * 0.46f),
+                    strokeWidth = unit * 0.11f,
+                    cap = StrokeCap.Round,
+                )
+                // U-cradle
+                drawArc(
+                    color = accentTop,
+                    startAngle = 0f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(micCx - unit * 0.36f, cy - unit * 0.18f),
+                    size = Size(unit * 0.72f, unit * 0.50f),
+                    style = Stroke(width = unit * 0.09f, cap = StrokeCap.Round),
+                )
+                // Mic capsule
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(cardBg, softLav)),
+                    topLeft = Offset(micCx - micW / 2f, micTop),
+                    size = Size(micW, micH),
+                    cornerRadius = CornerRadius(micW / 2f),
+                )
+                // Grille slots
+                listOf(0.32f, 0.48f, 0.64f).forEach { ry ->
+                    drawLine(
+                        color = accentDeep.copy(alpha = 0.65f),
+                        start = Offset(micCx - micW * 0.24f, micTop + micH * ry),
+                        end = Offset(micCx + micW * 0.24f, micTop + micH * ry),
+                        strokeWidth = unit * 0.045f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                // Soundwave dashes
+                listOf(-0.58f to -0.10f, -0.44f to 0.04f, -0.28f to 0.14f).forEach { (dy, dx) ->
+                    drawLine(
+                        color = accentTop,
+                        start = Offset(micCx + unit * (0.34f + dx), cy + unit * dy),
+                        end = Offset(micCx + unit * (0.48f + dx), cy + unit * (dy - 0.12f)),
+                        strokeWidth = unit * 0.055f,
+                        cap = StrokeCap.Round,
+                    )
                 }
             }
             1 -> {
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = colors.primary,
-                    contentColor = colors.onPrimary,
-                ) {
-                    Column(
-                        Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                example,
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onPrimary,
+                // Onboarding-02-Planner: Calendar grid (no English weekday text) + overlapping Clock
+                drawOval(
+                    color = shadowColor,
+                    topLeft = Offset(cx - unit * 1.10f, cy + unit * 0.46f),
+                    size = Size(unit * 2.2f, unit * 0.26f),
+                )
+                val calLeft = cx - unit * 0.92f
+                val calTop = cy - unit * 0.48f
+                val calW = unit * 1.56f
+                val calH = unit * 1.04f
+                drawRoundRect(
+                    color = cardBg,
+                    topLeft = Offset(calLeft, calTop),
+                    size = Size(calW, calH),
+                    cornerRadius = CornerRadius(unit * 0.18f),
+                )
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(accentTop, accentDeep)),
+                    topLeft = Offset(calLeft, calTop),
+                    size = Size(calW, calH * 0.22f),
+                    cornerRadius = CornerRadius(unit * 0.18f),
+                )
+                listOf(0.22f, 0.50f, 0.78f).forEach { rx ->
+                    drawRoundRect(
+                        color = softLav,
+                        topLeft = Offset(calLeft + calW * rx - unit * 0.05f, calTop - unit * 0.10f),
+                        size = Size(unit * 0.10f, unit * 0.22f),
+                        cornerRadius = CornerRadius(unit * 0.05f),
+                    )
+                }
+                // 5x3 neutral day grid with 2 checked purple tiles
+                val checkedCells = setOf(0 to 1, 0 to 3, 1 to 4)
+                for (r in 0..2) {
+                    for (c in 0..4) {
+                        val isChecked = (r to c) in checkedCells
+                        val tx = calLeft + unit * 0.14f + c * unit * 0.265f
+                        val ty = calTop + calH * 0.30f + r * unit * 0.22f
+                        drawRoundRect(
+                            color = if (isChecked) accentTop else softLav,
+                            topLeft = Offset(tx, ty),
+                            size = Size(unit * 0.20f, unit * 0.17f),
+                            cornerRadius = CornerRadius(unit * 0.05f),
+                        )
+                        if (isChecked) {
+                            drawPath(
+                                path = Path().apply {
+                                    moveTo(tx + unit * 0.05f, ty + unit * 0.09f)
+                                    lineTo(tx + unit * 0.09f, ty + unit * 0.13f)
+                                    lineTo(tx + unit * 0.15f, ty + unit * 0.05f)
+                                },
+                                color = Color.White,
+                                style = Stroke(width = unit * 0.03f, cap = StrokeCap.Round),
                             )
-                            Surface(
-                                Modifier.size(44.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.primaryContainer,
-                                contentColor = colors.primary,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Glyph("Planner", modifier = Modifier.size(22.dp), color = colors.primary)
-                                }
-                            }
-                        }
-                        val agendaLines = remember(detail) {
-                            detail.split("\n", " / ").map { it.trim() }.filter { it.isNotEmpty() }
-                        }
-                        Column(Modifier.fillMaxWidth()) {
-                            agendaLines.forEachIndexed { lineIdx, line ->
-                                Row(
-                                    Modifier.height(IntrinsicSize.Min),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        Modifier.width(12.dp).fillMaxHeight(),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (agendaLines.size > 1) {
-                                            Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Box(
-                                                    Modifier
-                                                        .width(2.dp)
-                                                        .weight(1f)
-                                                        .background(
-                                                            if (lineIdx == 0) colors.primary
-                                                            else colors.primaryContainer.copy(alpha = 0.7f),
-                                                        ),
-                                                )
-                                                Box(
-                                                    Modifier
-                                                        .width(2.dp)
-                                                        .weight(1f)
-                                                        .background(
-                                                            if (lineIdx == agendaLines.lastIndex) colors.primary
-                                                            else colors.primaryContainer.copy(alpha = 0.7f),
-                                                        ),
-                                                )
-                                            }
-                                        }
-                                        Box(
-                                            Modifier.size(9.dp)
-                                                .background(colors.primaryContainer, CircleShape),
-                                        )
-                                    }
-                                    Text(
-                                        line,
-                                        Modifier.padding(vertical = 6.dp),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium,
-                                        color = colors.onPrimary.copy(alpha = 0.94f),
-                                    )
-                                }
-                            }
                         }
                     }
                 }
+                // Overlapping Clock bottom-right
+                val clkCx = cx + unit * 0.56f
+                val clkCy = cy + unit * 0.24f
+                val clkR = unit * 0.36f
+                drawCircle(
+                    brush = Brush.verticalGradient(listOf(accentTop, accentDeep)),
+                    radius = clkR,
+                    center = Offset(clkCx, clkCy),
+                )
+                drawCircle(
+                    color = cardBg,
+                    radius = clkR * 0.76f,
+                    center = Offset(clkCx, clkCy),
+                )
+                drawLine(
+                    color = accentDeep,
+                    start = Offset(clkCx, clkCy),
+                    end = Offset(clkCx - clkR * 0.26f, clkCy - clkR * 0.28f),
+                    strokeWidth = unit * 0.05f,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = accentTop,
+                    start = Offset(clkCx, clkCy),
+                    end = Offset(clkCx + clkR * 0.34f, clkCy - clkR * 0.26f),
+                    strokeWidth = unit * 0.045f,
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(color = accentDeep, radius = unit * 0.05f, center = Offset(clkCx, clkCy))
             }
             else -> {
-                Glyph(
-                    "Family",
-                    modifier = Modifier.size(80.dp).padding(vertical = 4.dp),
-                    color = colors.primary,
+                // Onboarding-03-Family: Soft lavender aura + two people + shared reminder card + arrow
+                drawCircle(
+                    color = softLav.copy(alpha = if (isDark) 0.35f else 0.75f),
+                    radius = unit * 0.88f,
+                    center = Offset(cx, cy),
                 )
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = colors.primary,
-                    contentColor = colors.onPrimary,
-                ) {
-                    Row(
-                        Modifier.padding(20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            Modifier.size(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.primaryContainer,
-                            contentColor = colors.primary,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Glyph("Health", modifier = Modifier.size(24.dp), color = colors.primary)
-                            }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                example,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onPrimary,
-                            )
-                            Text(
-                                detail,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onPrimary.copy(alpha = 0.88f),
-                            )
-                        }
-                    }
-                }
+                // Left person (lavender)
+                val p1x = cx - unit * 0.54f
+                drawRoundRect(
+                    color = accentTop.copy(alpha = 0.75f),
+                    topLeft = Offset(p1x - unit * 0.36f, cy + unit * 0.04f),
+                    size = Size(unit * 0.72f, unit * 0.52f),
+                    cornerRadius = CornerRadius(unit * 0.28f),
+                )
+                drawCircle(color = skinTone, radius = unit * 0.20f, center = Offset(p1x, cy - unit * 0.18f))
+                drawArc(
+                    color = accentDeep,
+                    startAngle = 160f,
+                    sweepAngle = 220f,
+                    useCenter = true,
+                    topLeft = Offset(p1x - unit * 0.22f, cy - unit * 0.42f),
+                    size = Size(unit * 0.44f, unit * 0.32f),
+                )
+                // Right person (deeper purple)
+                val p2x = cx + unit * 0.56f
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(accentTop, accentDeep)),
+                    topLeft = Offset(p2x - unit * 0.32f, cy + unit * 0.10f),
+                    size = Size(unit * 0.64f, unit * 0.46f),
+                    cornerRadius = CornerRadius(unit * 0.26f),
+                )
+                drawCircle(color = skinTone, radius = unit * 0.18f, center = Offset(p2x, cy - unit * 0.12f))
+                drawCircle(color = accentDeep, radius = unit * 0.10f, center = Offset(p2x + unit * 0.06f, cy - unit * 0.34f))
+
+                // Shared reminder card in center
+                val cardW = unit * 0.62f
+                val cardH = unit * 0.74f
+                val cardLeft = cx - cardW * 0.52f
+                val cardTop = cy - unit * 0.22f
+                drawRoundRect(
+                    color = cardBg,
+                    topLeft = Offset(cardLeft, cardTop),
+                    size = Size(cardW, cardH),
+                    cornerRadius = CornerRadius(unit * 0.12f),
+                )
+                drawRoundRect(
+                    color = softLav,
+                    topLeft = Offset(cardLeft + cardW * 0.25f, cardTop + unit * 0.12f),
+                    size = Size(cardW * 0.50f, unit * 0.24f),
+                    cornerRadius = CornerRadius(unit * 0.06f),
+                )
+                drawPath(
+                    path = Path().apply {
+                        moveTo(cardLeft + cardW * 0.38f, cardTop + unit * 0.24f)
+                        lineTo(cardLeft + cardW * 0.47f, cardTop + unit * 0.30f)
+                        lineTo(cardLeft + cardW * 0.63f, cardTop + unit * 0.18f)
+                    },
+                    color = accentDeep,
+                    style = Stroke(width = unit * 0.04f, cap = StrokeCap.Round),
+                )
+                drawLine(
+                    color = softLav,
+                    start = Offset(cardLeft + cardW * 0.22f, cardTop + unit * 0.48f),
+                    end = Offset(cardLeft + cardW * 0.78f, cardTop + unit * 0.48f),
+                    strokeWidth = unit * 0.055f,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = softLav,
+                    start = Offset(cardLeft + cardW * 0.28f, cardTop + unit * 0.60f),
+                    end = Offset(cardLeft + cardW * 0.72f, cardTop + unit * 0.60f),
+                    strokeWidth = unit * 0.055f,
+                    cap = StrokeCap.Round,
+                )
+                // Curved handoff arrow above card
+                drawArc(
+                    color = accentTop,
+                    startAngle = 210f,
+                    sweepAngle = 120f,
+                    useCenter = false,
+                    topLeft = Offset(cx - unit * 0.26f, cy - unit * 0.54f),
+                    size = Size(unit * 0.52f, unit * 0.34f),
+                    style = Stroke(width = unit * 0.055f, cap = StrokeCap.Round),
+                )
             }
         }
     }
@@ -1461,7 +1675,7 @@ private fun SetupRow(
 
 private fun Boolean.asSetupAccess() = if (this) SetupAccess.AVAILABLE else SetupAccess.SETTINGS
 
-private fun languageName(tag: String): String {
+internal fun languageName(tag: String): String {
     val locale = Locale.forLanguageTag(tag)
     return locale.getDisplayLanguage(locale).replaceFirstChar {
         if (it.isLowerCase()) it.titlecase(locale) else it.toString()

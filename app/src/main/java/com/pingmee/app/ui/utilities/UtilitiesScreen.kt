@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,10 +45,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -58,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.R
@@ -66,6 +75,9 @@ import com.pingmee.app.data.QuickNote
 import com.pingmee.app.data.QuickNoteDao
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.PingMeeChevron
+import com.pingmee.app.ui.theme.PingMeeGradientPillButton
+import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -117,6 +129,62 @@ private fun CloseGlyph(color: Color, modifier: Modifier = Modifier.size(18.dp)) 
         val sw = size.width * 0.1f
         drawLine(color, Offset(size.width * 0.25f, size.height * 0.25f), Offset(size.width * 0.75f, size.height * 0.75f), sw, StrokeCap.Round)
         drawLine(color, Offset(size.width * 0.75f, size.height * 0.25f), Offset(size.width * 0.25f, size.height * 0.75f), sw, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun ChecklistHeroArt(modifier: Modifier = Modifier.size(64.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        // Clipboard body
+        drawRoundRect(
+            color = colors.secondary,
+            topLeft = Offset(w * 0.14f, h * 0.14f),
+            size = Size(w * 0.58f, h * 0.76f),
+            cornerRadius = CornerRadius(w * 0.12f),
+        )
+        drawRoundRect(
+            color = colors.surface,
+            topLeft = Offset(w * 0.20f, h * 0.22f),
+            size = Size(w * 0.46f, h * 0.62f),
+            cornerRadius = CornerRadius(w * 0.08f),
+        )
+        // Top clip
+        drawRoundRect(
+            color = colors.tertiaryContainer,
+            topLeft = Offset(w * 0.31f, h * 0.08f),
+            size = Size(w * 0.24f, h * 0.12f),
+            cornerRadius = CornerRadius(w * 0.05f),
+        )
+        // Checklist rows inside
+        val rows = listOf(0.35f, 0.52f, 0.69f)
+        rows.forEachIndexed { idx, y ->
+            drawRoundRect(
+                color = if (idx == 0) colors.secondary else colors.outlineVariant,
+                topLeft = Offset(w * 0.26f, h * y),
+                size = Size(w * 0.10f, h * 0.10f),
+                cornerRadius = CornerRadius(w * 0.03f),
+                style = if (idx == 0) androidx.compose.ui.graphics.drawscope.Fill else Stroke(w * 0.03f),
+            )
+            drawLine(
+                color = colors.primary.copy(alpha = 0.45f),
+                start = Offset(w * 0.41f, h * (y + 0.05f)),
+                end = Offset(w * 0.59f, h * (y + 0.05f)),
+                strokeWidth = w * 0.045f,
+                cap = StrokeCap.Round,
+            )
+        }
+        // Angled pencil on right
+        val pencil = Path().apply {
+            moveTo(w * 0.84f, h * 0.48f)
+            lineTo(w * 0.92f, h * 0.56f)
+            lineTo(w * 0.68f, h * 0.86f)
+            lineTo(w * 0.60f, h * 0.78f)
+            close()
+        }
+        drawPath(pencil, colors.primary)
     }
 }
 
@@ -288,17 +356,36 @@ fun NotesScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    stringResource(if (checklistOnly) R.string.pm_to_do_lists else R.string.pm_notes),
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    if (checklistOnly) "${notes.size} · $totalChecked ${stringResource(R.string.pm_completed).lowercase()}" else "${notes.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(if (checklistOnly) R.string.pm_to_do_lists else R.string.pm_notes),
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (checklistOnly) {
+                        Text(
+                            "Keep track with checklists · $totalChecked ${stringResource(R.string.pm_completed).lowercase()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                }
+                if (checklistOnly) {
+                    ChecklistHeroArt()
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            "${notes.size}",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
         }
         OutlinedTextField(
@@ -308,11 +395,12 @@ fun NotesScreen(
             modifier = Modifier.fillMaxWidth().testTag("util_notes_search"),
             shape = RoundedCornerShape(999.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                focusedBorderColor = MaterialTheme.colorScheme.secondary,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
             ),
-            leadingIcon = { SearchGlyph(color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            leadingIcon = { SearchGlyph(color = MaterialTheme.colorScheme.secondary) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
                     IconButton(onClick = { query = "" }) {
@@ -321,7 +409,7 @@ fun NotesScreen(
                 }
             } else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            placeholder = { Text(stringResource(R.string.util_search)) },
+            placeholder = { Text(if (checklistOnly) "Search lists..." else stringResource(R.string.util_search)) },
         )
         error?.let {
             Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
@@ -392,35 +480,68 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
     val editLabel = stringResource(R.string.pm_edit)
     val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
     val colors = MaterialTheme.colorScheme
+    var expanded by rememberSaveable(note.id) { mutableStateOf(true) }
     Surface(
         Modifier.fillMaxWidth().testTag("util_note_card_${note.id}"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outlineVariant),
+        shadowElevation = 2.dp,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = colors.primaryContainer,
-                    contentColor = colors.primary,
+                    contentColor = colors.secondary,
                 ) {
-                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         Glyph(
                             if (note.checklist) "Tasks" else "Notes",
-                            modifier = Modifier.size(20.dp),
-                            color = colors.primary,
+                            modifier = Modifier.size(24.dp),
+                            color = colors.secondary,
                         )
                     }
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(displayTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Box(
+                    Modifier
+                        .width(1.dp)
+                        .height(36.dp)
+                        .background(colors.outlineVariant),
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        displayTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     if (note.checklist) {
                         val lines = checklistLines(note)
                         val checked = checkedItems(note).count { it in lines.indices }
                         Text(
-                            "$checked of ${lines.size} complete",
+                            "$checked of ${lines.size} done",
                             style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondary,
+                        )
+                    } else if (note.content.isNotBlank()) {
+                        Text(
+                            note.content,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (note.checklist) {
+                    IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(36.dp)) {
+                        Glyph(
+                            "Back",
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer { rotationZ = if (expanded) 90f else -90f },
                             color = colors.onSurfaceVariant,
                         )
                     }
@@ -430,7 +551,13 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
                     modifier = Modifier
                         .testTag("util_note_edit_${note.id}")
                         .semantics { contentDescription = "$editLabel · $displayTitle" },
-                ) { Text(editLabel) }
+                ) {
+                    if (note.checklist) {
+                        Text(editLabel, style = MaterialTheme.typography.labelLarge)
+                    } else {
+                        PingMeeChevron()
+                    }
+                }
             }
             if (note.checklist) {
                 val lines = checklistLines(note)
@@ -438,44 +565,47 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
                 LinearProgressIndicator(
                     progress = { if (lines.isEmpty()) 0f else (checked.size.toFloat() / lines.size).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
-                    color = colors.primary,
+                    color = colors.secondary,
                     trackColor = colors.primaryContainer,
                 )
-                lines.forEachIndexed { index, line ->
-                    val done = index in checked
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 44.dp)
-                            .testTag("util_checklist_item_${note.id}_$index")
-                            .toggleable(done, role = Role.Checkbox) { onToggle(index) },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (done) colors.primary else Color.Transparent)
-                                .border(1.5.dp, colors.primary, RoundedCornerShape(6.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (done) Glyph("Check", modifier = Modifier.size(14.dp), color = colors.onPrimary)
+                if (expanded) {
+                    lines.forEachIndexed { index, line ->
+                        val done = index in checked
+                        if (index > 0) {
+                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
                         }
-                        Text(
-                            line,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (done) colors.onSurfaceVariant else colors.onSurface,
-                            textDecoration = if (done) TextDecoration.LineThrough else null,
-                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 42.dp)
+                                .testTag("util_checklist_item_${note.id}_$index")
+                                .toggleable(done, role = Role.Checkbox) { onToggle(index) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (done) colors.secondary else Color.Transparent)
+                                    .border(1.5.dp, if (done) colors.secondary else colors.outlineVariant, RoundedCornerShape(6.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (done) Glyph("Check", modifier = Modifier.size(14.dp), color = colors.onSecondary)
+                            }
+                            Text(
+                                line,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (done) colors.onSurfaceVariant else colors.onSurface,
+                                textDecoration = if (done) TextDecoration.LineThrough else null,
+                            )
+                        }
                     }
                 }
-            } else {
-                Text(note.content, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
-            if (link != null) Text(stringResource(R.string.util_linked) + " · $link", style = MaterialTheme.typography.labelMedium)
+            if (link != null) Text(stringResource(R.string.util_linked) + " · $link", style = MaterialTheme.typography.labelMedium, color = colors.secondary)
             val date = Instant.ofEpochMilli(note.updatedAt).atZone(ZoneId.systemDefault()).format(dateFormatter)
-            Text(if (pending) "$date · " + stringResource(R.string.util_pending) else date, style = MaterialTheme.typography.bodySmall)
+            Text(if (pending) "$date · " + stringResource(R.string.util_pending) else date, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -620,7 +750,26 @@ fun NoteEditor(
                     singleLine = true,
                     enabled = editable,
                     shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceContainerLow,
+                        unfocusedContainerColor = colors.surfaceContainerLow,
+                        unfocusedBorderColor = colors.outlineVariant,
+                    ),
+                    trailingIcon = {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.primaryContainer,
+                            modifier = Modifier.padding(end = 6.dp).size(32.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Glyph(
+                                    if (checklist) "Tasks" else "Notes",
+                                    modifier = Modifier.size(18.dp),
+                                    color = colors.secondary,
+                                )
+                            }
+                        }
+                    },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth().testTag("util_note_editor_title"),
                 )
@@ -631,10 +780,14 @@ fun NoteEditor(
                     supportingText = { Text(stringResource(R.string.util_char_count, contentCharCount)) },
                     enabled = editable,
                     shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceContainerLow,
+                        unfocusedContainerColor = colors.surfaceContainerLow,
+                        unfocusedBorderColor = colors.outlineVariant,
+                    ),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth().testTag("util_note_editor_content"),
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth().imePadding().testTag("util_note_editor_content"),
                 )
                 if (availableReminders.isNotEmpty()) {
                     var chooseLink by rememberSaveable(id) { mutableStateOf(false) }
@@ -674,9 +827,9 @@ fun NoteEditor(
             }
         },
         confirmButton = {
-            Button(
+            PingMeeGradientPillButton(
+                text = stringResource(R.string.pm_save),
                 modifier = Modifier.testTag("util_note_editor_save"),
-                shape = RoundedCornerShape(999.dp),
                 enabled = !saving && !stale && content.isNotBlank() &&
                     (!checklist || (title.isNotBlank() && nonBlankLineCount in 1..100)),
                 onClick = {
@@ -701,10 +854,15 @@ fun NoteEditor(
                     )
                     change { dao.saveDisplayed(note, original) }
                 },
-            ) { Text(stringResource(R.string.pm_save)) }
+            )
         },
         dismissButton = {
-            OutlinedButton(enabled = !saving, shape = RoundedCornerShape(999.dp), onClick = onDismiss) { Text(stringResource(R.string.pm_cancel)) }
+            PingMeeSoftPillButton(
+                text = stringResource(R.string.pm_cancel),
+                enabled = !saving,
+                outlined = true,
+                onClick = onDismiss,
+            )
         },
     )
 }

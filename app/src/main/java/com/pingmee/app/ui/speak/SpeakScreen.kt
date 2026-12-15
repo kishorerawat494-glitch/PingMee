@@ -29,8 +29,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +47,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.Role
@@ -51,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,12 +67,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -87,6 +95,8 @@ import com.pingmee.app.speak.GeminiLiveSession
 import com.pingmee.app.speak.LiveTokenClient
 import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeBrandBar
+import com.pingmee.app.ui.theme.PingMeeGradientPillButton
+import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -108,6 +118,7 @@ fun SpeakScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     var job by remember(session, owner) { mutableStateOf<Job?>(null) }
@@ -115,6 +126,8 @@ fun SpeakScreen(
     var permissionsDenied by rememberSaveable(owner) { mutableStateOf(false) }
     var settingsUnavailable by rememberSaveable(owner) { mutableStateOf(false) }
     var requesting by rememberSaveable(owner) { mutableStateOf(false) }
+    var reportingResponse by rememberSaveable { mutableStateOf(false) }
+    var reportSaved by rememberSaveable { mutableStateOf(false) }
     val state = session?.state?.collectAsStateWithLifecycle()?.value ?: GeminiLiveSession.State.Idle
     val notice = session?.notice?.collectAsStateWithLifecycle()?.value
     val receipt = session?.receipt?.collectAsStateWithLifecycle()?.value
@@ -205,6 +218,27 @@ fun SpeakScreen(
         )
     }
 
+    if (reportingResponse) {
+        ReportAiResponseDialog(
+            onDismiss = { reportingResponse = false },
+            onSubmit = {
+                reportingResponse = false
+                reportSaved = true
+            },
+            onEmailSupport = { reason, note ->
+                reportingResponse = false
+                reportSaved = true
+                val body = buildString {
+                    append("AI Response Report\nReason: ").append(reason)
+                    if (note.isNotBlank()) append("\nNote: ").append(note.trim())
+                }
+                val mailUri = "mailto:support@pingmeeapp.in?subject=" +
+                    Uri.encode("PingMee AI Report") + "&body=" + Uri.encode(body)
+                runCatching { uriHandler.openUri(mailUri) }
+            },
+        )
+    }
+
     val colors = MaterialTheme.colorScheme
     if (!voiceConsentGranted) {
         var consentChecked by rememberSaveable(owner) { mutableStateOf(false) }
@@ -250,25 +284,20 @@ fun SpeakScreen(
                             color = colors.primary,
                         )
                     }
-                    Button(
+                    PingMeeGradientPillButton(
+                        text = stringResource(R.string.setup_speak_agree_cta),
                         onClick = {
                             onGrantVoiceConsent()
                             requesting = true
                             permission.launch(Manifest.permission.RECORD_AUDIO)
                         },
                         enabled = consentChecked,
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.setup_speak_agree_cta))
-                    }
-                    OutlinedButton(
+                    )
+                    PingMeeSoftPillButton(
+                        text = stringResource(R.string.speak_consent_manual),
                         onClick = onManualAdd,
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.speak_consent_manual))
-                    }
+                        outlined = true,
+                    )
                 }
             }
         }
@@ -381,37 +410,59 @@ fun SpeakScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 if (session != null && !signInBlocked) {
-                    GeminiVoiceOrb(
-                        active = job != null,
-                        connecting = connecting,
-                        listening = listening,
-                        amplitude = smoothLevel,
-                        enabled = !requesting,
-                        actionLabel = action,
-                        onClick = {
-                            when {
-                                job != null -> job?.cancel()
-                                permissionsDenied && !settingsUnavailable -> {
-                                    try {
-                                        context.startActivity(
-                                            Intent(
-                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                Uri.parse("package:${context.packageName}"),
-                                            ),
-                                        )
-                                    } catch (_: ActivityNotFoundException) {
-                                        settingsUnavailable = true
-                                    } catch (_: SecurityException) {
-                                        settingsUnavailable = true
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        FlankingSoundBars(
+                            active = capturing || connecting,
+                            amplitude = smoothLevel,
+                            mirrored = false,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp),
+                        )
+                        GeminiVoiceOrb(
+                            active = job != null,
+                            connecting = connecting,
+                            listening = listening,
+                            amplitude = smoothLevel,
+                            enabled = !requesting,
+                            actionLabel = action,
+                            onClick = {
+                                when {
+                                    job != null -> job?.cancel()
+                                    permissionsDenied && !settingsUnavailable -> {
+                                        try {
+                                            context.startActivity(
+                                                Intent(
+                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.parse("package:${context.packageName}"),
+                                                ),
+                                            )
+                                        } catch (_: ActivityNotFoundException) {
+                                            settingsUnavailable = true
+                                        } catch (_: SecurityException) {
+                                            settingsUnavailable = true
+                                        }
                                     }
+                                    else -> requestCapture()
                                 }
-                                else -> requestCapture()
-                            }
-                        },
-                    )
+                            },
+                        )
+                        FlankingSoundBars(
+                            active = capturing || connecting,
+                            amplitude = smoothLevel,
+                            mirrored = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp),
+                        )
+                    }
                     if (!requesting) {
                         Text(
-                            text = action,
+                            text = if (shift != null || receipt != null || notice != null) "Review reminder" else action,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = colors.onSurface,
@@ -455,6 +506,11 @@ fun SpeakScreen(
             SpeakReceiptCard(
                 receipt = receipt,
                 onDismiss = if (session != null) ({ session.clearNotice() }) else null,
+                onReport = {
+                    reportSaved = false
+                    reportingResponse = true
+                },
+                reportSaved = reportSaved,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("speak_receipt_card"),
@@ -468,6 +524,11 @@ fun SpeakScreen(
                         items = receiptText.lineSequence().drop(1).filter { it.isNotBlank() }.toList(),
                     ),
                     onDismiss = if (session != null) ({ session.clearNotice() }) else null,
+                    onReport = {
+                        reportSaved = false
+                        reportingResponse = true
+                    },
+                    reportSaved = reportSaved,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("speak_receipt_card"),
@@ -480,31 +541,22 @@ fun SpeakScreen(
         }
 
         if (signInBlocked) {
-            Button(
+            PingMeeGradientPillButton(
+                text = stringResource(R.string.auth_login),
                 onClick = onSignIn,
-                shape = RoundedCornerShape(999.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("speak_sign_in_button"),
-            ) {
-                Text(stringResource(R.string.auth_login))
-            }
+                modifier = Modifier.testTag("speak_sign_in_button"),
+            )
         }
 
-        OutlinedButton(
-            shape = RoundedCornerShape(999.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .testTag("speak_manual_button"),
+        PingMeeSoftPillButton(
+            text = stringResource(R.string.voice_type),
             onClick = {
                 job?.cancel()
                 onManualAdd()
             },
-        ) {
-            Text(stringResource(R.string.voice_type))
-        }
+            outlined = true,
+            modifier = Modifier.testTag("speak_manual_button"),
+        )
     }
 }
 
@@ -634,7 +686,7 @@ private fun GeminiVoiceOrb(
             enabled = enabled,
             onClick = onClick,
             shape = CircleShape,
-            color = colors.primary,
+            color = Color.Transparent,
             contentColor = colors.onPrimary,
             shadowElevation = if (active) 8.dp else 5.dp,
             border = BorderStroke(
@@ -643,6 +695,10 @@ private fun GeminiVoiceOrb(
             ),
             modifier = Modifier
                 .size(108.dp)
+                .background(
+                    brush = Brush.linearGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A))),
+                    shape = CircleShape,
+                )
                 .testTag("speak_mic_button")
                 .semantics { contentDescription = actionLabel },
         ) {
@@ -652,12 +708,57 @@ private fun GeminiVoiceOrb(
                         imageVector = Icons.Default.Close,
                         contentDescription = null,
                         modifier = Modifier.size(40.dp),
-                        tint = colors.onPrimary,
+                        tint = Color.White,
                     )
                 } else {
-                    Glyph("Speak", modifier = Modifier.size(42.dp), color = colors.onPrimary)
+                    Glyph("Speak", modifier = Modifier.size(44.dp), color = Color.White)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FlankingSoundBars(
+    active: Boolean,
+    amplitude: Float,
+    mirrored: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "flanking_bars")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "flank_phase",
+    )
+    Canvas(modifier) {
+        val weights = listOf(0.22f, 0.34f, 0.56f, 0.88f, 0.62f, 0.40f, 0.24f)
+        val ordered = if (mirrored) weights.reversed() else weights
+        val count = ordered.size
+        val step = size.width / (count + 1)
+        val barWidth = (step * 0.42f).coerceIn(3.dp.toPx(), 6.dp.toPx())
+        val midY = size.height / 2f
+        ordered.forEachIndexed { idx, baseWeight ->
+            val wave = if (active) {
+                val offset = sin(phase + idx * 0.85f) * 0.28f
+                (baseWeight * (0.65f + amplitude * 0.6f) + offset).coerceIn(0.18f, 1f)
+            } else {
+                baseWeight * 0.85f
+            }
+            val barH = size.height * wave
+            val x = step * (idx + 1)
+            drawLine(
+                color = colors.secondary.copy(alpha = if (active) 0.72f else 0.35f),
+                start = Offset(x, midY - barH / 2f),
+                end = Offset(x, midY + barH / 2f),
+                strokeWidth = barWidth,
+                cap = StrokeCap.Round,
+            )
         }
     }
 }
@@ -779,6 +880,8 @@ private fun SpeakReceiptCard(
     receipt: GeminiLiveSession.SpeakReceipt,
     onDismiss: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onReport: (() -> Unit)? = null,
+    reportSaved: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -799,7 +902,7 @@ private fun SpeakReceiptCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
                     modifier = Modifier.size(36.dp),
@@ -826,6 +929,18 @@ private fun SpeakReceiptCard(
                         color = colors.onPrimaryContainer,
                     )
                 }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.secondaryContainer,
+                ) {
+                    Text(
+                        stringResource(R.string.speak_ai_generated_badge),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSecondaryContainer,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 if (onDismiss != null) {
                     IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
@@ -845,7 +960,7 @@ private fun SpeakReceiptCard(
             )
             if (receipt.items.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    receipt.items.forEach { item ->
+                    receipt.items.forEachIndexed { idx, item ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
@@ -854,12 +969,12 @@ private fun SpeakReceiptCard(
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Box(
-                                    Modifier
-                                        .size(7.dp)
-                                        .background(colors.primary, CircleShape),
+                                Glyph(
+                                    name = if (idx == 0) "Events" else "Clock",
+                                    modifier = Modifier.size(18.dp),
+                                    color = colors.primary,
                                 )
                                 Text(
                                     text = item,
@@ -879,8 +994,106 @@ private fun SpeakReceiptCard(
                     color = colors.onSurfaceVariant,
                 )
             }
+            if (reportSaved) {
+                Text(
+                    text = stringResource(R.string.speak_report_saved),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.primary,
+                )
+            }
+            if (onReport != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = onReport,
+                        modifier = Modifier.heightIn(min = 40.dp).testTag("speak_report_button"),
+                    ) {
+                        Text(stringResource(R.string.speak_report_action))
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun ReportAiResponseDialog(
+    onDismiss: () -> Unit,
+    onSubmit: () -> Unit,
+    onEmailSupport: (String, String) -> Unit,
+) {
+    val reasons = listOf(
+        stringResource(R.string.speak_report_reason_time),
+        stringResource(R.string.speak_report_reason_family),
+        stringResource(R.string.speak_report_reason_inaccurate),
+        stringResource(R.string.speak_report_reason_inappropriate),
+    )
+    var selectedIdx by rememberSaveable { mutableIntStateOf(0) }
+    var note by rememberSaveable { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.speak_report_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.speak_report_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(Modifier.selectableGroup()) {
+                    reasons.forEachIndexed { idx, label ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .selectable(
+                                    selected = selectedIdx == idx,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedIdx = idx },
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selectedIdx == idx, onClick = null)
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(start = 8.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(240) },
+                    label = { Text(stringResource(R.string.speak_report_note_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSubmit) {
+                Text(stringResource(R.string.speak_report_submit))
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { onEmailSupport(reasons[selectedIdx], note) }) {
+                    Text(stringResource(R.string.speak_report_email))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.voice_cancel))
+                }
+            }
+        },
+    )
 }
 
 @Composable

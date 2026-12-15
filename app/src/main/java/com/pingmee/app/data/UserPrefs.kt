@@ -37,6 +37,7 @@ class UserPrefs(context: Context) {
         val exactAlarmsReviewed: Boolean = false,
         val onboardingVersion: Int = 0,
         val consentSyncPending: Boolean = false,
+        val timeFormatMode: String = "system",
     )
 
     private val store = context.applicationContext.pingMeePreferences
@@ -61,6 +62,7 @@ class UserPrefs(context: Context) {
     private val exactAlarmsReviewed = booleanPreferencesKey("exact_alarms_reviewed")
     private val onboardingVersion = intPreferencesKey("onboarding_version")
     private val consentSyncPending = booleanPreferencesKey("consent_sync_pending")
+    private val timeFormatMode = stringPreferencesKey("time_format_mode")
 
     val settings: Flow<Settings> = store.data
         .catch { exception ->
@@ -87,6 +89,7 @@ class UserPrefs(context: Context) {
                 exactAlarmsReviewed = values[exactAlarmsReviewed] ?: false,
                 onboardingVersion = values[onboardingVersion] ?: 0,
                 consentSyncPending = values[consentSyncPending] ?: false,
+                timeFormatMode = values[timeFormatMode] ?: "system",
             )
         }
 
@@ -174,6 +177,11 @@ class UserPrefs(context: Context) {
 
     suspend fun setDarkMode(enabled: Boolean) {
         store.edit { it[darkMode] = enabled }
+    }
+
+    suspend fun setTimeFormatMode(mode: String) {
+        require(mode in setOf("system", "12h", "24h"))
+        store.edit { it[timeFormatMode] = mode }
     }
 
     suspend fun setSpeakEnabled(enabled: Boolean) {

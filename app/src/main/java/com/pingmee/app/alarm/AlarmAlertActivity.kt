@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,14 +30,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -47,13 +47,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -63,12 +68,15 @@ import com.pingmee.app.MainActivity
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
 import com.pingmee.app.ui.theme.Glyph
-import com.pingmee.app.ui.theme.Lavender
+import com.pingmee.app.ui.theme.PingMeeGradientPillButton
+import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import com.pingmee.app.ui.theme.PingMeeTheme
-import com.pingmee.app.ui.theme.Plum
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -166,20 +174,21 @@ class AlarmAlertActivity : ComponentActivity() {
                 val liveClock = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).format(clockFormatter)
 
                 PingMeeTheme(dark = preferences.darkMode) {
+                    val colors = MaterialTheme.colorScheme
                     SideEffect {
                         WindowCompat.getInsetsController(window, window.decorView).apply {
-                            isAppearanceLightStatusBars = false
-                            isAppearanceLightNavigationBars = false
+                            isAppearanceLightStatusBars = !preferences.darkMode
+                            isAppearanceLightNavigationBars = !preferences.darkMode
                         }
                     }
-                    Surface(Modifier.fillMaxSize(), color = Color(0xFF361654), contentColor = Color.White) {
+                    Surface(Modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
                         Column(
                             Modifier
                                 .fillMaxSize()
                                 .safeDrawingPadding()
                                 .verticalScroll(rememberScrollState())
                                 .padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+                            verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Row(
@@ -189,84 +198,72 @@ class AlarmAlertActivity : ComponentActivity() {
                                 Image(painterResource(R.drawable.pingmee_auth_mark), contentDescription = null, modifier = Modifier.size(32.dp))
                                 Text(
                                     strings.getString(R.string.app_name),
-                                    fontFamily = FontFamily.Serif,
                                     style = MaterialTheme.typography.titleLarge,
-                                    color = Color.White,
+                                    color = colors.onBackground,
+                                )
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.primaryContainer,
+                                contentColor = colors.onPrimaryContainer,
+                            ) {
+                                Text(
+                                    text = strings.getString(R.string.reminder_due),
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
 
                             Text(
-                                strings.getString(R.string.reminder_due),
+                                text = liveClock,
+                                style = MaterialTheme.typography.displayLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.primary,
+                            )
+
+                            Text(
+                                text = alertTitle,
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onBackground,
+                                textAlign = TextAlign.Center,
                                 modifier = Modifier.semantics { heading() },
                             )
 
-                            Surface(
-                                modifier = Modifier.size(120.dp),
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.12f),
-                                contentColor = Lavender,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Glyph(
-                                        name = "Alarm",
-                                        modifier = Modifier.size(60.dp),
-                                        color = Lavender,
-                                    )
-                                }
-                            }
-
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    alertTitle,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = Color.White.copy(alpha = 0.92f),
-                                    textAlign = TextAlign.Center,
-                                )
-                                Text(
-                                    liveClock,
-                                    style = MaterialTheme.typography.displayMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                )
-                            }
+                            AlarmClockHeroIllustration(
+                                nowMillis = nowMillis,
+                                modifier = Modifier.size(width = 230.dp, height = 180.dp),
+                            )
 
                             if (working) {
                                 LinearProgressIndicator(
                                     Modifier.widthIn(max = 360.dp).fillMaxWidth(),
-                                    color = Lavender,
-                                    trackColor = Color.White.copy(alpha = 0.2f),
+                                    color = colors.primary,
+                                    trackColor = colors.primaryContainer,
                                 )
                             }
 
-                            val actionWidth = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 56.dp)
-                            Button(
+                            val actionWidth = Modifier.widthIn(max = 360.dp)
+                            PingMeeGradientPillButton(
+                                text = strings.getString(R.string.done),
                                 onClick = { act(false) },
                                 enabled = !working,
                                 modifier = actionWidth,
-                                shape = RoundedCornerShape(999.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Lavender, contentColor = Color(0xFF361654)),
-                            ) {
-                                Glyph("Check", modifier = Modifier.size(20.dp), color = Color(0xFF361654))
-                                Spacer(Modifier.width(10.dp))
-                                Text(strings.getString(R.string.done), fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(
+                                leadingContent = {
+                                    Glyph("Check", modifier = Modifier.size(20.dp), color = Color.White)
+                                },
+                            )
+                            PingMeeSoftPillButton(
+                                text = strings.getString(R.string.snooze_ten),
                                 onClick = { act(true) },
                                 enabled = !working,
                                 modifier = actionWidth,
-                                shape = RoundedCornerShape(999.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.5f)),
-                            ) {
-                                Glyph("Clock", modifier = Modifier.size(20.dp), color = Color.White)
-                                Spacer(Modifier.width(10.dp))
-                                Text(strings.getString(R.string.snooze_ten))
-                            }
+                                leadingContent = {
+                                    Glyph("Clock", modifier = Modifier.size(20.dp), color = colors.primary)
+                                },
+                            )
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -276,7 +273,7 @@ class AlarmAlertActivity : ComponentActivity() {
                                     TextButton(
                                         onClick = { silenceVoice() },
                                         enabled = !working,
-                                        colors = ButtonDefaults.textButtonColors(contentColor = Lavender),
+                                        colors = ButtonDefaults.textButtonColors(contentColor = colors.primary),
                                     ) {
                                         Text("Mute voice")
                                     }
@@ -286,16 +283,16 @@ class AlarmAlertActivity : ComponentActivity() {
                                         Modifier
                                             .width(1.dp)
                                             .height(18.dp)
-                                            .background(Color.White.copy(alpha = 0.25f)),
+                                            .background(colors.outlineVariant),
                                     )
                                 }
                                 if (hasNotes) {
                                     TextButton(
                                         onClick = { openNotes(id) },
                                         enabled = !working,
-                                        colors = ButtonDefaults.textButtonColors(contentColor = Lavender),
+                                        colors = ButtonDefaults.textButtonColors(contentColor = colors.primary),
                                     ) {
-                                        Glyph("Notes", modifier = Modifier.size(16.dp), color = Lavender)
+                                        Glyph("Notes", modifier = Modifier.size(16.dp), color = colors.primary)
                                         Spacer(Modifier.width(6.dp))
                                         Text(strings.getString(R.string.view_notes))
                                     }
@@ -332,5 +329,91 @@ class AlarmAlertActivity : ComponentActivity() {
                 override fun onDismissSucceeded() = open()
             })
         }
+    }
+}
+
+@Composable
+private fun AlarmClockHeroIllustration(
+    nowMillis: Long,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val localTime = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).toLocalTime()
+    val hourAngleRad = ((localTime.hour % 12 + localTime.minute / 60f) * 30f - 90f) * (PI / 180.0)
+    val minuteAngleRad = (localTime.minute * 6f - 90f) * (PI / 180.0)
+
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val clockCenter = Offset(w * 0.44f, h * 0.56f)
+        val clockRadius = minOf(w, h) * 0.34f
+
+        // Soft shadow oval
+        drawOval(
+            color = colors.primaryContainer.copy(alpha = 0.7f),
+            topLeft = Offset(w * 0.14f, h * 0.84f),
+            size = Size(w * 0.72f, h * 0.11f),
+        )
+        // Top alarm bells
+        drawCircle(colors.secondary, radius = clockRadius * 0.30f, center = Offset(clockCenter.x - clockRadius * 0.78f, clockCenter.y - clockRadius * 0.82f))
+        drawCircle(colors.secondary, radius = clockRadius * 0.30f, center = Offset(clockCenter.x + clockRadius * 0.78f, clockCenter.y - clockRadius * 0.82f))
+        // Ringing rays
+        listOf(
+            Offset(clockCenter.x - clockRadius * 1.25f, clockCenter.y - clockRadius * 0.40f) to Offset(clockCenter.x - clockRadius * 1.48f, clockCenter.y - clockRadius * 0.48f),
+            Offset(clockCenter.x - clockRadius * 1.28f, clockCenter.y - clockRadius * 0.15f) to Offset(clockCenter.x - clockRadius * 1.52f, clockCenter.y - clockRadius * 0.15f),
+            Offset(clockCenter.x + clockRadius * 1.25f, clockCenter.y - clockRadius * 0.40f) to Offset(clockCenter.x + clockRadius * 1.48f, clockCenter.y - clockRadius * 0.48f),
+            Offset(clockCenter.x + clockRadius * 1.28f, clockCenter.y - clockRadius * 0.15f) to Offset(clockCenter.x + clockRadius * 1.52f, clockCenter.y - clockRadius * 0.15f),
+        ).forEach { (start, end) ->
+            drawLine(colors.secondary.copy(alpha = 0.7f), start, end, 3.dp.toPx(), StrokeCap.Round)
+        }
+        // Clock outer rim & face
+        drawCircle(
+            brush = Brush.verticalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A))),
+            radius = clockRadius,
+            center = clockCenter,
+        )
+        drawCircle(color = colors.surface, radius = clockRadius * 0.78f, center = clockCenter)
+        // Real current clock hands
+        drawLine(
+            color = colors.primary,
+            start = clockCenter,
+            end = Offset(
+                clockCenter.x + (cos(hourAngleRad) * clockRadius * 0.42f).toFloat(),
+                clockCenter.y + (sin(hourAngleRad) * clockRadius * 0.42f).toFloat(),
+            ),
+            strokeWidth = 5.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = colors.secondary,
+            start = clockCenter,
+            end = Offset(
+                clockCenter.x + (cos(minuteAngleRad) * clockRadius * 0.62f).toFloat(),
+                clockCenter.y + (sin(minuteAngleRad) * clockRadius * 0.62f).toFloat(),
+            ),
+            strokeWidth = 3.5.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawCircle(colors.primary, radius = 4.dp.toPx(), center = clockCenter)
+
+        // Medicine bottle accent on right
+        drawRoundRect(
+            color = colors.primaryContainer,
+            topLeft = Offset(w * 0.69f, h * 0.56f),
+            size = Size(w * 0.18f, h * 0.30f),
+            cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+        )
+        drawRoundRect(
+            color = colors.secondary,
+            topLeft = Offset(w * 0.71f, h * 0.49f),
+            size = Size(w * 0.14f, h * 0.08f),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+        )
+        drawRoundRect(
+            color = colors.surface,
+            topLeft = Offset(w * 0.72f, h * 0.64f),
+            size = Size(w * 0.12f, h * 0.14f),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+        )
     }
 }

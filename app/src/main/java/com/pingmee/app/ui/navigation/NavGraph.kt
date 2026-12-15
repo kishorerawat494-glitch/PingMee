@@ -39,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -56,7 +55,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -84,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -99,6 +98,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.R
 import com.pingmee.app.alarm.AlarmScheduleReceipt
@@ -112,7 +112,9 @@ import com.pingmee.app.ui.reminderLabel
 import com.pingmee.app.ui.tasks.ReminderEditor
 import com.pingmee.app.ui.theme.Art
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.PingMeeBottomBar
 import com.pingmee.app.ui.theme.PingMeeBrandBar
+import com.pingmee.app.ui.theme.PingMeeTabs
 import com.pingmee.app.ui.utilities.CalculatorScreen
 import com.pingmee.app.ui.utilities.NoteEditor
 import com.pingmee.app.ui.utilities.NotesScreen
@@ -151,6 +153,8 @@ fun NavGraph(
     pendingFamilyInvite: String? = null,
     @Suppress("UNUSED_PARAMETER") onConsumeFamilyInvite: () -> Unit = {},
     onOpenProfile: (() -> Unit)? = null,
+    requestedScreen: String? = null,
+    onConsumeRequestedScreen: () -> Unit = {},
 ) {
     val reminderFlow = remember(repository, owner) { repository.reminders(owner) }
     val loadedReminders by reminderFlow.collectAsStateWithLifecycle(null)
@@ -168,6 +172,12 @@ fun NavGraph(
     }
 
     var screen by rememberSaveable { mutableStateOf("Home") }
+    LaunchedEffect(requestedScreen) {
+        if (requestedScreen != null) {
+            screen = requestedScreen
+            onConsumeRequestedScreen()
+        }
+    }
     var tab by rememberSaveable { mutableStateOf("Today") }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingNote by rememberSaveable { mutableStateOf<String?>(null) }
@@ -179,12 +189,6 @@ fun NavGraph(
     var checklistOnly by rememberSaveable { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
     val context = LocalContext.current
-    val tabs = listOf(
-        "Home" to R.string.nav_home,
-        "Tasks" to R.string.nav_tasks,
-        "Planner" to R.string.nav_planner,
-        "Occasions" to R.string.nav_events,
-    )
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(loadedReminders, editingId, linkedReminderId) {
@@ -351,56 +355,13 @@ fun NavGraph(
             }
         },
         bottomBar = {
-            Column {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    tabs.forEach { (name, label) ->
-                        val active = screen == name
-                        val tint = if (active) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
-                        NavigationBarItem(
-                            modifier = Modifier.testTag("nav_tab_${name.lowercase()}"),
-                            selected = active,
-                            onClick = {
-                                screen = name
-                                linkedReminderId = null
-                            },
-                            icon = {
-                                Glyph(
-                                    if (name == "Occasions") "Events" else name,
-                                    color = tint,
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = Color.Transparent,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                            label = {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    Text(
-                                        stringResource(label),
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Box(
-                                        Modifier
-                                            .width(24.dp)
-                                            .height(3.dp)
-                                            .background(
-                                                if (active) MaterialTheme.colorScheme.secondary else Color.Transparent,
-                                                RoundedCornerShape(2.dp),
-                                            ),
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
-            }
+            PingMeeBottomBar(
+                activeTab = screen,
+                onSelectTab = { name ->
+                    screen = name
+                    linkedReminderId = null
+                },
+            )
         },
     ) { padding ->
         Box(
@@ -515,7 +476,7 @@ fun NavGraph(
                                     screen == "Habits" -> "Habit Tracker"
                                     screen == "Focus" -> "Focus / Pomodoro"
                                     screen == "Expenses" -> "Expenses Manager"
-                                    else -> tabs.find { it.first == screen }?.let { stringResource(it.second) } ?: reminderLabel(screen)
+                                    else -> PingMeeTabs.find { it.first == screen }?.let { stringResource(it.second) } ?: reminderLabel(screen)
                                 },
                                 Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.headlineLarge,
@@ -826,30 +787,58 @@ fun NavGraph(
     }
 
     if (utilitiesVisible) {
-        ModalBottomSheet(onDismissRequest = { utilitiesVisible = false }) {
-            UtilitiesMenu(
-                onNotes = ::showNotes,
-                onCalculator = {
-                    utilitiesVisible = false
-                    screen = "Calculator"
-                },
-                onFamilyTransfer = {
-                    utilitiesVisible = false
-                    screen = "FamilyTransfer"
-                },
-                onHabits = {
-                    utilitiesVisible = false
-                    screen = "Habits"
-                },
-                onFocus = {
-                    utilitiesVisible = false
-                    screen = "Focus"
-                },
-                onExpenses = {
-                    utilitiesVisible = false
-                    screen = "Expenses"
-                },
-            )
+        Dialog(onDismissRequest = { utilitiesVisible = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 8.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            "PingMee",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        IconButton(onClick = { utilitiesVisible = false }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.pm_cancel),
+                                tint = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                    }
+                    UtilitiesMenu(
+                        onNotes = ::showNotes,
+                        onCalculator = {
+                            utilitiesVisible = false
+                            screen = "Calculator"
+                        },
+                        onFamilyTransfer = {
+                            utilitiesVisible = false
+                            screen = "FamilyTransfer"
+                        },
+                        onHabits = {
+                            utilitiesVisible = false
+                            screen = "Habits"
+                        },
+                        onFocus = {
+                            utilitiesVisible = false
+                            screen = "Focus"
+                        },
+                        onExpenses = {
+                            utilitiesVisible = false
+                            screen = "Expenses"
+                        },
+                    )
+                }
+            }
         }
     }
 
@@ -969,17 +958,25 @@ private fun NextReminder(
     open: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val cardBg = if (reminder != null) colors.primary else colors.primaryContainer
-    val cardFg = if (reminder != null) colors.onPrimary else colors.onPrimaryContainer
+    val isDark = colors.background == Color(0xFF16121F)
+    val cardFg = if (reminder != null) Color.White else colors.onPrimaryContainer
+    val heroBrush = when {
+        reminder == null -> Brush.horizontalGradient(listOf(colors.primaryContainer, colors.primaryContainer))
+        isDark -> Brush.horizontalGradient(listOf(colors.primary, colors.secondary))
+        else -> Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
+    }
     Surface(
         onClick = { if (reminder != null) open(reminder.id) },
         enabled = reminder != null,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = cardBg,
+        color = Color.Transparent,
         contentColor = cardFg,
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.background(heroBrush, RoundedCornerShape(22.dp)).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1032,9 +1029,16 @@ private fun NextReminder(
                 if (reminder != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Art(reminder.category)
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .background(Color.White.copy(alpha = 0.22f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Glyph(reminder.category, Modifier.size(26.dp), Color.White)
+                        }
                         Icon(
                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = reminderLabel("View reminder"),
@@ -1094,14 +1098,23 @@ private fun NextOccasionSpotlight(
         .format(DateTimeFormatter.ofPattern(datePattern, locale))
         .uppercase(locale)
 
+    val isDark = colors.background == Color(0xFF16121F)
+    val heroBrush = if (isDark) {
+        Brush.horizontalGradient(listOf(colors.primary, colors.secondary))
+    } else {
+        Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
+    }
     Surface(
         onClick = onEdit,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = colors.primary,
-        contentColor = colors.onPrimary,
+        color = Color.Transparent,
+        contentColor = Color.White,
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.background(heroBrush, RoundedCornerShape(22.dp)).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1150,15 +1163,13 @@ private fun NextOccasionSpotlight(
                         )
                     }
                 }
-                Surface(
-                    onClick = onEdit,
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.primaryContainer,
-                    contentColor = colors.onPrimaryContainer,
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .background(Color.White.copy(alpha = 0.22f), CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Edit, contentDescription = reminderLabel("Edit"))
-                    }
+                    Glyph(reminder.category, Modifier.size(26.dp), Color.White)
                 }
             }
         }
@@ -1371,14 +1382,19 @@ private fun ReminderRow(
     val locale = LocalConfiguration.current.locales[0]
     val deviceZoneId = ZoneId.systemDefault().id
     val isUrgent = !reminder.done && (reminder.missed || reminder.priority !in listOf("Normal", "Low"))
-    val cardBg = if (highlighted) colors.primary else colors.surface
-    val cardFg = if (highlighted) colors.onPrimary else colors.onSurface
-    val cardMuted = if (highlighted) colors.onPrimary.copy(alpha = 0.8f) else colors.onSurfaceVariant
+    val isDark = colors.background == Color(0xFF16121F)
+    val cardFg = if (highlighted) Color.White else colors.onSurface
+    val cardMuted = if (highlighted) Color.White.copy(alpha = 0.82f) else colors.onSurfaceVariant
+    val cardBrush = when {
+        !highlighted -> Brush.horizontalGradient(listOf(colors.surface, colors.surface))
+        isDark -> Brush.horizontalGradient(listOf(colors.primary, colors.secondary))
+        else -> Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
+    }
 
     Surface(
         onClick = { expanded = !expanded },
         shape = RoundedCornerShape(18.dp),
-        color = cardBg,
+        color = Color.Transparent,
         contentColor = cardFg,
         border = if (highlighted) null else BorderStroke(
             width = 1.dp,
@@ -1386,7 +1402,7 @@ private fun ReminderRow(
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.background(cardBrush, RoundedCornerShape(18.dp)).padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val doneLabel = reminderLabel("Done")
                 if (!reminder.done) CircularTaskCheck(
@@ -1459,6 +1475,16 @@ private fun ReminderRow(
                                 )
                             }
                         }
+                    }
+                }
+                if (highlighted) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .background(Color.White.copy(alpha = 0.22f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Glyph(reminder.category, Modifier.size(18.dp), Color.White)
                     }
                 }
                 IconButton(onClick = { expanded = !expanded }) {
@@ -1552,10 +1578,16 @@ private fun InboxReminderRow(
                 color = colors.primaryContainer,
                 contentColor = colors.onPrimaryContainer,
             ) {
-                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    Glyph("Other", Modifier.size(20.dp), colors.primary)
+                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                    Glyph(reminder.category, Modifier.size(20.dp), colors.primary)
                 }
             }
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .height(32.dp)
+                    .background(colors.outlineVariant),
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(reminder.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(

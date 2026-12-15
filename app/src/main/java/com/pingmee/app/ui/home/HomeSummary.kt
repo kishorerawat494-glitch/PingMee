@@ -1,13 +1,21 @@
 package com.pingmee.app.ui.home
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -26,6 +34,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -121,43 +131,73 @@ fun HomeSummary(reminders: List<Reminder>, onSelect: (String) -> Unit) {
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surfaceContainerLow,
+            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.6f)),
         ) {
-            stats.forEach { (key, count, highlight) ->
-                StatColumn(
-                    key = key,
-                    count = count,
-                    highlight = highlight,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onSelect(key) },
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 8.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                stats.forEachIndexed { index, (key, count, highlight) ->
+                    if (index > 0) {
+                        Box(
+                            Modifier
+                                .width(1.dp)
+                                .fillMaxHeight(0.65f)
+                                .background(colors.outlineVariant.copy(alpha = 0.55f)),
+                        )
+                    }
+                    StatColumn(
+                        key = key,
+                        count = count,
+                        highlight = highlight,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onSelect(key) },
+                    )
+                }
             }
         }
 
+        val isDark = colors.background == Color(0xFF16121F)
+        val addBrush = if (isDark) {
+            Brush.horizontalGradient(listOf(colors.secondary, colors.primaryContainer))
+        } else {
+            Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
+        }
+        val addFg = if (isDark) colors.onBackground else Color.White
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(
+            Surface(
                 onClick = { onSelect("Add task") },
                 modifier = Modifier.heightIn(min = 44.dp).testTag("home_add_task"),
                 shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.secondary,
-                    contentColor = colors.onSecondary,
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                color = Color.Transparent,
+                shadowElevation = 2.dp,
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(
-                    reminderLabel("Add task"),
-                    modifier = Modifier.padding(start = 6.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    modifier = Modifier
+                        .background(addBrush, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = addFg)
+                    Text(
+                        reminderLabel("Add task"),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = addFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             HomeInlineAction(
                 key = "Notes",
@@ -191,12 +231,12 @@ private fun StatColumn(
 
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 72.dp).testTag(tag),
+        modifier = modifier.heightIn(min = 76.dp).testTag(tag),
         shape = RoundedCornerShape(14.dp),
-        color = androidx.compose.ui.graphics.Color.Transparent,
+        color = Color.Transparent,
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
+            modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
@@ -206,7 +246,17 @@ private fun StatColumn(
                 fontWeight = FontWeight.Bold,
                 color = ink,
             )
-            Glyph(key, Modifier.size(20.dp), if (highlight) colors.onTertiaryContainer else colors.primary)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(
+                        if (highlight) colors.tertiaryContainer else colors.primaryContainer,
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(key, Modifier.size(18.dp), if (highlight) colors.onTertiaryContainer else colors.primary)
+            }
             Text(
                 reminderLabel(key),
                 style = MaterialTheme.typography.labelSmall,
@@ -228,19 +278,23 @@ private fun HomeInlineAction(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    TextButton(
+    Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = 44.dp).testTag(tag),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(999.dp),
+        color = colors.secondaryContainer.copy(alpha = 0.85f),
+        contentColor = colors.onSurface,
     ) {
         Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         ) {
-            Glyph(glyphName, Modifier.size(16.dp), colors.onSurface)
+            Glyph(glyphName, Modifier.size(16.dp), colors.primary)
             Text(
                 reminderLabel(key),
                 style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = colors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

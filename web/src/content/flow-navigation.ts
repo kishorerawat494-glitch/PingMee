@@ -24,6 +24,7 @@ export const pageFlow: Record<string,PageFlow>={
  'delete-account':{mode:'policy',next:[['Read the Privacy Policy','/privacy/','See which information is used and what may be retained.'],['Contact support','/contact/','Ask for help if you can’t access the email tied to your account.']]},
  privacy:{mode:'policy',next:[['Request account deletion','/delete-account/','Start a request without opening or reinstalling PingMee.'],['Ask a privacy question','/contact/','Use the public support address and keep credentials private.']]},
  terms:{mode:'policy',next:[['Understand how data is used','/privacy/','Read about account data, voice features and Family sharing.'],['Contact support','/contact/','Ask a question about using PingMee.']]},
+ refund:{mode:'policy',next:[['Read Terms of Service','/terms/','Review account rules, alert reliability and consumer rights.'],['Contact support','/contact/','Reach support or the Grievance Officer for billing or cancellation help.']]},
  about:{mode:'explore',next:[['Start with an example','/how-it-works/','See what happens when you save or share a reminder.'],['Get to know the developer','/developer/','Find the app identifier and support details.']]},
  developer:{mode:'support',next:[['Contact PingMee','/contact/','Send an app issue, enquiry or privacy question to the right inbox.'],['Read the Privacy Policy','/privacy/','See how PingMee uses information for its features.']]},
 };

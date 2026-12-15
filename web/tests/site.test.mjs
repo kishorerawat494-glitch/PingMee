@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {test} from 'node:test';
-const routes=['/','/features/','/faq/','/how-it-works/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/developer/','/speak/multiple-voice-reminders/','/reminders/lock-screen-alerts/','/planner/plan-around-an-appointment/','/events/yearly-birthday-reminders/','/family/delivery-status/','/offline/test-offline-reminders/'];
+const routes=['/','/features/','/faq/','/how-it-works/','/guide/','/family/','/offline/','/help/','/privacy/','/terms/','/refund/','/delete-account/','/about/','/contact/','/speak/','/reminders/','/planner/','/events/','/developer/','/speak/multiple-voice-reminders/','/reminders/lock-screen-alerts/','/planner/plan-around-an-appointment/','/events/yearly-birthday-reminders/','/family/delivery-status/','/offline/test-offline-reminders/'];
 const read=p=>readFile('dist/'+p,'utf8');
 test('all 25 routes have an independent, meaningful HTML page and canonical',async()=>{
  for(const route of routes){
@@ -32,7 +32,7 @@ test('Cloudflare static deploy controls and no Astro',async()=>{
  assert.ok(!Object.keys({...packageJson.dependencies,...packageJson.devDependencies}).some(p=>p.includes('astro')));
 });
 test('legal contents and public contact links are usable without JavaScript',async()=>{
- for(const route of ['privacy','terms']){
+ for(const route of ['privacy','terms','refund']){
   const html=await read(route+'/index.html');
   const ids=[...html.matchAll(/href="#(section-\d+)"/g)].map(x=>x[1]);
   assert.ok(ids.length>=3);
@@ -189,8 +189,10 @@ test('trust pages show the support email without a decoder and use the same dele
  }
  const p=await read('privacy/index.html'),d=await read('delete-account/index.html'),t=await read('terms/index.html'),h=await read('index.html');
  for(const s of [p,d])assert.ok(s.includes('7 calendar days of confirming account ownership'));
- for(const label of ['Kishore Rawat','Children’s privacy','How long we keep data','Security'])assert.ok(p.includes(label),label);
+ for(const label of ['Kishore Rawat','Children’s privacy','Grievance Officer','How long we keep data','Security'])assert.ok(p.includes(label),label);
  for(const label of ['Kishore Rawat','Ending use and closing your account','Responsibility for alerts','Applicable law and consumer rights'])assert.ok(t.includes(label),label);
+ const r=await read('refund/index.html');
+ for(const label of ['Current free availability','Cancellation procedure','Refund eligibility'])assert.ok(r.includes(label),label);
  assert.ok(!h.includes('Coming soon to Google Play.')&&!h.includes('home-trust')&&h.includes('story-timeline')&&h.includes('/faq/'));
  assert.ok(!(await read('contact/index.html')).includes('being set up'));
 });
@@ -219,7 +221,7 @@ test('all public routes share one footer and expose only the support address',as
   assert.equal((html.match(/<footer class="footer site-footer">/g)??[]).length,1,route);
   assert.ok(!html.includes('@gmail.com')&&!html.includes('%40gmail.com'),route);
   const footer=html.slice(html.indexOf('<footer'),html.indexOf('</footer>'));
-  for(const part of ['mailto:support@pingmeeapp.in','/help/','/privacy/','/terms/','/delete-account/']){
+  for(const part of ['mailto:support@pingmeeapp.in','/help/','/privacy/','/terms/','/refund/','/delete-account/']){
    assert.ok(footer.includes(part),route+' '+part);
   }
  }

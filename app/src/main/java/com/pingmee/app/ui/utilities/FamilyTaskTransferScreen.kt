@@ -3,25 +3,31 @@ package com.pingmee.app.ui.utilities
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,13 +38,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.data.Reminder
+import com.pingmee.app.ui.theme.Art
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -130,44 +146,50 @@ fun FamilyTaskTransferScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            "Family Task Transfer",
+            "Transfer task",
             Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
         )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = colors.primary,
-            contentColor = colors.onPrimary,
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(18.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            FamilyTransferHeroIllustration(Modifier.size(width = 220.dp, height = 128.dp))
+        }
+
+        if (openReminders.isNotEmpty()) {
+            val preview = openReminders.firstOrNull { it.title == selectedTaskTitle } ?: openReminders.first()
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+                onClick = { selectedTaskTitle = preview.title },
             ) {
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.onPrimary.copy(alpha = 0.16f),
-                    contentColor = colors.onPrimary,
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Glyph("Family", modifier = Modifier.size(22.dp), color = colors.onPrimary)
+                    Art(preview.category)
+                    Box(Modifier.width(1.dp).height(38.dp).background(colors.outlineVariant))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = preview.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Glyph("Events", Modifier.size(14.dp), color = colors.primary)
+                            Text(
+                                text = formatter.format(Instant.ofEpochMilli(preview.dueAt).atZone(ZoneId.systemDefault())),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
                     }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "Family Task Transfer",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onPrimary,
-                    )
-                    Text(
-                        "Hand off an open reminder with a quick note",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onPrimary.copy(alpha = 0.82f),
-                    )
                 }
             }
         }
@@ -178,8 +200,8 @@ fun FamilyTaskTransferScreen(
             color = colors.surface,
             border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (openReminders.isNotEmpty()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (openReminders.size > 1) {
                     Text(
                         "Quick pick from open reminders:",
                         style = MaterialTheme.typography.labelMedium,
@@ -216,20 +238,50 @@ fun FamilyTaskTransferScreen(
                     ),
                     label = { Text("Task to transfer") },
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Transfer to",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Spouse", "Mom", "Dad", "Sibling").forEach { quick ->
-                        FilterChip(
-                            selected = assignee == quick,
-                            onClick = { assignee = quick },
-                            shape = RoundedCornerShape(999.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.primary,
-                                selectedLabelColor = colors.onPrimary,
-                                containerColor = colors.surfaceContainerLow,
-                                labelColor = colors.onSurfaceVariant,
-                            ),
-                            label = { Text(quick) },
-                        )
+                        val selected = assignee == quick
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { assignee = quick },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) colors.primaryContainer.copy(alpha = 0.7f) else colors.surfaceContainerLow,
+                            border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(38.dp),
+                                    shape = CircleShape,
+                                    color = colors.primaryContainer,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = quick.take(1),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.primary,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = quick,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                RadioButton(selected = selected, onClick = { assignee = quick })
+                            }
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -244,7 +296,7 @@ fun FamilyTaskTransferScreen(
                         focusedBorderColor = colors.primary,
                         unfocusedBorderColor = colors.outlineVariant,
                     ),
-                    label = { Text("Assign to family member") },
+                    label = { Text("Or enter family member name") },
                 )
                 OutlinedTextField(
                     value = note,
@@ -261,7 +313,9 @@ fun FamilyTaskTransferScreen(
                     ),
                     label = { Text("Handoff note (optional)") },
                 )
-                Button(
+                PingMeeGradientPillButton(
+                    text = "Send request",
+                    enabled = selectedTaskTitle.isNotBlank() && assignee.isNotBlank(),
                     onClick = {
                         val cleanTask = selectedTaskTitle.trim()
                         val cleanAssignee = assignee.trim()
@@ -280,17 +334,7 @@ fun FamilyTaskTransferScreen(
                             note = ""
                         }
                     },
-                    enabled = selectedTaskTitle.isNotBlank() && assignee.isNotBlank(),
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                    ),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                ) {
-                    Glyph("Family", modifier = Modifier.size(18.dp), color = colors.onPrimary)
-                    Text(" Transfer responsibility", fontWeight = FontWeight.SemiBold)
-                }
+                )
             }
         }
 
@@ -404,5 +448,62 @@ fun FamilyTaskTransferScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FamilyTransferHeroIllustration(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        // Soft backdrop blob
+        drawOval(
+            color = colors.primaryContainer.copy(alpha = 0.75f),
+            topLeft = Offset(w * 0.10f, h * 0.16f),
+            size = Size(w * 0.80f, h * 0.72f),
+        )
+        // Briefcase body
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A))),
+            topLeft = Offset(w * 0.30f, h * 0.32f),
+            size = Size(w * 0.34f, h * 0.38f),
+            cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+        )
+        // Briefcase handle
+        drawRoundRect(
+            color = colors.primary,
+            topLeft = Offset(w * 0.40f, h * 0.21f),
+            size = Size(w * 0.14f, h * 0.14f),
+            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+            style = Stroke(width = 4.dp.toPx()),
+        )
+        // Briefcase clasp
+        drawRoundRect(
+            color = colors.primaryContainer,
+            topLeft = Offset(w * 0.44f, h * 0.47f),
+            size = Size(w * 0.06f, h * 0.09f),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+        )
+        // Curved transfer arrow
+        val arrow = Path().apply {
+            moveTo(w * 0.56f, h * 0.24f)
+            cubicTo(w * 0.68f, h * 0.18f, w * 0.76f, h * 0.28f, w * 0.73f, h * 0.44f)
+        }
+        drawPath(arrow, colors.secondary, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
+        drawLine(colors.secondary, Offset(w * 0.68f, h * 0.38f), Offset(w * 0.73f, h * 0.45f), 4.dp.toPx(), StrokeCap.Round)
+        drawLine(colors.secondary, Offset(w * 0.78f, h * 0.39f), Offset(w * 0.73f, h * 0.45f), 4.dp.toPx(), StrokeCap.Round)
+        // Receiving hand / sleeve
+        drawRoundRect(
+            color = colors.secondary.copy(alpha = 0.7f),
+            topLeft = Offset(w * 0.66f, h * 0.68f),
+            size = Size(w * 0.22f, h * 0.14f),
+            cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+        )
+        drawOval(
+            color = colors.primaryContainer,
+            topLeft = Offset(w * 0.50f, h * 0.67f),
+            size = Size(w * 0.20f, h * 0.12f),
+        )
     }
 }

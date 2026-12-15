@@ -15,7 +15,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,8 +70,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +96,9 @@ import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
 import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeBrandBar
+import com.pingmee.app.ui.theme.PingMeeChevron
+import com.pingmee.app.ui.theme.PingMeeGradientPillButton
+import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import com.pingmee.app.data.AuthManager.VerifiedSession
 import com.pingmee.app.data.FamilyAssignment
 import com.pingmee.app.data.FamilyCompletionMode
@@ -538,10 +549,11 @@ private fun SignedInFamily(
             item {
                 PingMeeBrandBar()
             }
+            val selected = group
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        reminderLabel("Family"),
+                        selected?.label ?: reminderLabel("Family"),
                         Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.headlineLarge,
                     )
@@ -559,28 +571,86 @@ private fun SignedInFamily(
                 }
             }
 
-            val selected = group
             if (selected == null && !busy && problem == null) {
                 item {
-                    FamilyPanel {
-                        Text(stringResource(R.string.fam_your_family), style = MaterialTheme.typography.titleLarge)
-                        Text(stringResource(R.string.fam_share), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(
+                    val colors = MaterialTheme.colorScheme
+                    var inlineCode by rememberSaveable(session.authUserId) { mutableStateOf("") }
+                    val normalizedInline = normalizeFamilyCode(inlineCode)
+                    val inlineValid = normalizedInline.matches(FAMILY_CODE_PATTERN)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        FamilyHeroIllustration(Modifier.size(width = 220.dp, height = 148.dp))
+                        PingMeeGradientPillButton(
+                            text = stringResource(R.string.fam_create),
                             onClick = { formName = FamilyForm.CREATE.name },
                             enabled = !busy,
+                            leadingContent = { Glyph("Add", Modifier.size(18.dp), color = Color.White) },
+                        )
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.fam_create)) }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { formName = FamilyForm.JOIN_CODE.name },
-                                enabled = !busy,
-                                modifier = Modifier.weight(1f),
-                            ) { Text(stringResource(R.string.fam_join_code)) }
-                            OutlinedButton(
-                                onClick = { formName = FamilyForm.JOIN_INVITE.name },
-                                enabled = !busy,
-                                modifier = Modifier.weight(1f),
-                            ) { Text(stringResource(R.string.fam_join_invite)) }
+                            shape = RoundedCornerShape(22.dp),
+                            color = colors.surfaceContainerLow,
+                            border = BorderStroke(1.dp, colors.outlineVariant),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Glyph("Family", Modifier.size(22.dp), color = colors.primary)
+                                    Text(
+                                        text = "Join a family",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                Text(
+                                    text = "Enter the code someone shared with you.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurfaceVariant,
+                                )
+                                OutlinedTextField(
+                                    value = inlineCode,
+                                    onValueChange = { inlineCode = normalizeFamilyCode(it).take(8) },
+                                    placeholder = { Text(stringResource(R.string.fam_code)) },
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = colors.surface,
+                                        unfocusedContainerColor = colors.surface,
+                                        unfocusedBorderColor = colors.outlineVariant,
+                                    ),
+                                    keyboardOptions = KeyboardOptions(
+                                        capitalization = KeyboardCapitalization.Characters,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                PingMeeGradientPillButton(
+                                    text = stringResource(R.string.fam_join_code),
+                                    enabled = !busy && inlineValid,
+                                    onClick = {
+                                        launch {
+                                            val joinedId = rpc.joinByFamilyCode(session, normalizedInline)
+                                            inlineCode = ""
+                                            refresh(preferredGroupId = joinedId)
+                                        }
+                                    },
+                                )
+                                PingMeeSoftPillButton(
+                                    text = stringResource(R.string.fam_join_invite),
+                                    enabled = !busy,
+                                    outlined = true,
+                                    onClick = { formName = FamilyForm.JOIN_INVITE.name },
+                                )
+                            }
                         }
                         TextButton(onClick = onEnableDelivery, enabled = !busy) {
                             Text(stringResource(R.string.fam_enable))
@@ -688,6 +758,55 @@ private fun SignedInFamily(
                     }
                 }
 
+                if (members.isNotEmpty()) {
+                    item(key = "avatars:${selected.id}") {
+                        val colors = MaterialTheme.colorScheme
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            members.forEach { member ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.clickable(enabled = !busy && member.iCanAssign) {
+                                        preselectedMemberId = member.id
+                                        composingNew = true
+                                    },
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.size(56.dp),
+                                        shape = CircleShape,
+                                        color = colors.primaryContainer,
+                                        border = BorderStroke(
+                                            width = 2.dp,
+                                            color = if (member.iCanAssign) colors.secondary else colors.outlineVariant,
+                                        ),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = member.displayName.take(1).uppercase(Locale.getDefault()),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.onPrimaryContainer,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = member.displayName.split(' ').firstOrNull() ?: member.displayName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (member.iCanAssign) colors.secondary else colors.onSurfaceVariant,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -778,75 +897,118 @@ private fun SignedInFamily(
                 }
 
                 items(members, key = { "member:${it.id}" }) { member ->
-                    FamilyPanel {
-                        val detail = listOfNotNull(
-                            displayFamilyRelation(context, member.relation),
-                            differentZoneLabel(member.timeZone, localZone),
-                        ).joinToString(" · ")
-                        MemberHeading(member.displayName, detail)
-                        if (member.iCanAssign) {
-                            OutlinedButton(
-                                onClick = {
-                                    preselectedMemberId = member.id
-                                    composingNew = true
-                                },
-                                enabled = !busy,
-                            ) { Text(stringResource(R.string.fam_assign)) }
-                        } else {
-                            StatusPill(
-                                text = stringResource(R.string.fam_blocked),
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (managing) {
-                            var choosing by remember { mutableStateOf(false) }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { choosing = true }, enabled = !busy) {
-                                    Text(
-                                        member.relation?.let { localizedMyFamilyRelation(context, it) }
-                                            ?: stringResource(R.string.fam_relationship),
-                                    )
-                                }
-                                TextButton(
-                                    onClick = {
-                                        launch {
-                                            rpc.familyAssignmentConsent(session, selected.id, member.id, allow = !member.canAssignToMe)
-                                            onAssignmentsChanged()
-                                            runCatching { refresh() }
-                                        }
-                                    },
-                                    enabled = !busy,
-                                ) {
-                                    Text(if (member.canAssignToMe) stringResource(R.string.fam_stop) else stringResource(R.string.fam_allow))
-                                }
+                    val colors = MaterialTheme.colorScheme
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.surfaceContainerLow,
+                        border = BorderStroke(1.dp, colors.outlineVariant),
+                        onClick = {
+                            if (member.iCanAssign && !busy) {
+                                preselectedMemberId = member.id
+                                composingNew = true
                             }
-                            if (choosing) AlertDialog(
-                                onDismissRequest = { choosing = false },
-                                title = { Text(stringResource(R.string.fam_relation_question, member.displayName)) },
-                                text = {
-                                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                                        FAMILY_RELATIONS.forEach { role ->
-                                            TextButton(onClick = {
-                                                choosing = false
-                                                launch {
-                                                    rpc.setFamilyRelation(session, selected.id, member.id, role)
-                                                    onAssignmentsChanged()
-                                                    runCatching { refresh() }
-                                                }
-                                            }) {
-                                                Text(
-                                                    if (role.isEmpty()) stringResource(R.string.fam_rel_none)
-                                                    else displayFamilyRelation(context, role).orEmpty(),
-                                                )
-                                            }
+                        },
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.primaryContainer,
+                                    border = BorderStroke(1.5.dp, colors.secondary.copy(alpha = 0.55f)),
+                                ) {
+                                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = member.displayName.take(1).uppercase(Locale.getDefault()),
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.onPrimaryContainer,
+                                        )
+                                    }
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = member.displayName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    val detail = listOfNotNull(
+                                        displayFamilyRelation(context, member.relation),
+                                        differentZoneLabel(member.timeZone, localZone),
+                                    ).joinToString(" · ")
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        StatusPill(
+                                            text = detail.ifBlank { stringResource(R.string.fam_member) },
+                                            containerColor = colors.primaryContainer,
+                                            contentColor = colors.onPrimaryContainer,
+                                        )
+                                        if (!member.iCanAssign) {
+                                            StatusPill(
+                                                text = stringResource(R.string.fam_blocked),
+                                                containerColor = colors.surfaceVariant,
+                                                contentColor = colors.onSurfaceVariant,
+                                            )
                                         }
                                     }
-                                },
-                                confirmButton = {
-                                    TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.fam_close)) }
-                                },
-                            )
+                                }
+                                if (member.iCanAssign) {
+                                    PingMeeChevron()
+                                }
+                            }
+                            if (managing) {
+                                var choosing by remember { mutableStateOf(false) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { choosing = true }, enabled = !busy) {
+                                        Text(
+                                            member.relation?.let { localizedMyFamilyRelation(context, it) }
+                                                ?: stringResource(R.string.fam_relationship),
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            launch {
+                                                rpc.familyAssignmentConsent(session, selected.id, member.id, allow = !member.canAssignToMe)
+                                                onAssignmentsChanged()
+                                                runCatching { refresh() }
+                                            }
+                                        },
+                                        enabled = !busy,
+                                    ) {
+                                        Text(if (member.canAssignToMe) stringResource(R.string.fam_stop) else stringResource(R.string.fam_allow))
+                                    }
+                                }
+                                if (choosing) AlertDialog(
+                                    onDismissRequest = { choosing = false },
+                                    title = { Text(stringResource(R.string.fam_relation_question, member.displayName)) },
+                                    text = {
+                                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                                            FAMILY_RELATIONS.forEach { role ->
+                                                TextButton(onClick = {
+                                                    choosing = false
+                                                    launch {
+                                                        rpc.setFamilyRelation(session, selected.id, member.id, role)
+                                                        onAssignmentsChanged()
+                                                        runCatching { refresh() }
+                                                    }
+                                                }) {
+                                                    Text(
+                                                        if (role.isEmpty()) stringResource(R.string.fam_rel_none)
+                                                        else displayFamilyRelation(context, role).orEmpty(),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.fam_close)) }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -1960,4 +2122,68 @@ private fun prepareFamilyCover(resolver: ContentResolver, uri: Uri): Pair<Bitmap
         }
     }
     error("This photo is too large. Please pick a smaller image.")
+}
+
+@Composable
+private fun FamilyHeroIllustration(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        // Soft shadow base
+        drawOval(
+            color = colors.primaryContainer.copy(alpha = 0.7f),
+            topLeft = Offset(w * 0.14f, h * 0.82f),
+            size = Size(w * 0.72f, h * 0.12f),
+        )
+        // Left person
+        drawCircle(colors.secondary.copy(alpha = 0.45f), radius = w * 0.08f, center = Offset(w * 0.25f, h * 0.61f))
+        drawArc(
+            color = colors.secondary.copy(alpha = 0.45f),
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(w * 0.12f, h * 0.69f),
+            size = Size(w * 0.26f, h * 0.32f),
+        )
+        // Right person
+        drawCircle(colors.secondary.copy(alpha = 0.35f), radius = w * 0.08f, center = Offset(w * 0.75f, h * 0.61f))
+        drawArc(
+            color = colors.secondary.copy(alpha = 0.35f),
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(w * 0.62f, h * 0.69f),
+            size = Size(w * 0.26f, h * 0.32f),
+        )
+        // Center person
+        drawCircle(colors.primary.copy(alpha = 0.85f), radius = w * 0.105f, center = Offset(w * 0.50f, h * 0.56f))
+        drawArc(
+            brush = Brush.verticalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A))),
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(w * 0.34f, h * 0.65f),
+            size = Size(w * 0.32f, h * 0.38f),
+        )
+        // Top bell
+        drawArc(
+            color = colors.primaryContainer,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(w * 0.39f, h * 0.09f),
+            size = Size(w * 0.22f, h * 0.30f),
+        )
+        drawCircle(colors.primary, radius = w * 0.025f, center = Offset(w * 0.50f, h * 0.28f))
+        // Bell sound rays
+        listOf(
+            Offset(w * 0.34f, h * 0.17f) to Offset(w * 0.28f, h * 0.14f),
+            Offset(w * 0.33f, h * 0.24f) to Offset(w * 0.27f, h * 0.24f),
+            Offset(w * 0.66f, h * 0.17f) to Offset(w * 0.72f, h * 0.14f),
+            Offset(w * 0.67f, h * 0.24f) to Offset(w * 0.73f, h * 0.24f),
+        ).forEach { (start, end) ->
+            drawLine(colors.secondary.copy(alpha = 0.7f), start, end, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        }
+    }
 }

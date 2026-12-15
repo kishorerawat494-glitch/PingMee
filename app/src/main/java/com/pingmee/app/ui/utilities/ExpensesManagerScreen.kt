@@ -3,6 +3,7 @@ package com.pingmee.app.ui.utilities
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -36,7 +39,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -46,8 +53,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.PingMeeGradientPillButton
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Currency
 import java.util.Locale
 import java.util.UUID
 import org.json.JSONArray
@@ -138,6 +148,45 @@ private object ExpenseStore {
     }
 }
 
+@Composable
+private fun StackedCoinsArt(modifier: Modifier = Modifier.size(72.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawCircle(
+            color = Color.White.copy(alpha = 0.18f),
+            radius = w * 0.48f,
+            center = Offset(w * 0.5f, h * 0.5f),
+        )
+        for (i in 0..3) {
+            val y = h * (0.64f - i * 0.11f)
+            drawOval(
+                color = colors.primaryContainer,
+                topLeft = Offset(w * 0.44f, y),
+                size = Size(w * 0.36f, h * 0.14f),
+            )
+            drawOval(
+                color = colors.secondary,
+                topLeft = Offset(w * 0.44f, y),
+                size = Size(w * 0.36f, h * 0.14f),
+                style = Stroke(w * 0.025f),
+            )
+        }
+        drawCircle(
+            color = colors.primaryContainer,
+            radius = w * 0.22f,
+            center = Offset(w * 0.38f, h * 0.62f),
+        )
+        drawCircle(
+            color = Color.White,
+            radius = w * 0.14f,
+            center = Offset(w * 0.38f, h * 0.62f),
+            style = Stroke(w * 0.035f),
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExpensesManagerScreen(
@@ -146,10 +195,19 @@ fun ExpensesManagerScreen(
 ) {
     val context = LocalContext.current
     val currentMonthPrefix = remember { YearMonth.now().toString() } // yyyy-MM
+    val currencySymbol = remember {
+        runCatching { Currency.getInstance(Locale.getDefault()).symbol }.getOrDefault("₹")
+    }
+    val currencyFormatter = remember {
+        NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+            maximumFractionDigits = 0
+        }
+    }
     var items by remember(owner) { mutableStateOf(ExpenseStore.loadItems(context, owner)) }
     var monthlyBudget by remember(owner) { mutableStateOf(ExpenseStore.loadBudget(context, owner)) }
     var budgetDraft by remember(owner) { mutableStateOf(monthlyBudget.toInt().toString()) }
     var editingBudget by remember { mutableStateOf(false) }
+    var showAddForm by remember { mutableStateOf(false) }
 
     var amountText by remember { mutableStateOf("") }
     var noteText by remember { mutableStateOf("") }
@@ -167,73 +225,92 @@ fun ExpensesManagerScreen(
     }
 
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.background == Color(0xFF16121F)
+    val summaryGradient = if (isDark) {
+        Brush.horizontalGradient(listOf(colors.secondary, colors.primaryContainer))
+    } else {
+        Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(
-            "Expenses",
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                "Expenses",
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                "Manage your spending",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.secondary,
+            )
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = colors.primary,
-            contentColor = colors.onPrimary,
+            shape = RoundedCornerShape(24.dp),
+            color = Color.Transparent,
+            shadowElevation = 3.dp,
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(summaryGradient, RoundedCornerShape(24.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "SUMMARY · $currentMonthPrefix",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
-                        color = colors.onPrimary.copy(alpha = 0.78f),
-                    )
-                    Surface(
-                        onClick = { editingBudget = !editingBudget },
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.onPrimary.copy(alpha = 0.16f),
-                        contentColor = colors.onPrimary,
-                        modifier = Modifier.heightIn(min = 36.dp),
-                    ) {
-                        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                if (editingBudget) "Done" else "Budget",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                "THIS MONTH",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                                color = Color.White.copy(alpha = 0.85f),
                             )
+                            Surface(
+                                onClick = { editingBudget = !editingBudget },
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.18f),
+                                modifier = Modifier.heightIn(min = 28.dp),
+                            ) {
+                                Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        if (editingBudget) "Done" else "Budget",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
                         }
+                        Text(
+                            currencyFormatter.format(monthTotal),
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                        Text(
+                            "Total expenses · of ${currencyFormatter.format(monthlyBudget)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
                     }
-                }
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        String.format(Locale.ROOT, "₹%.0f spent", monthTotal),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onPrimary,
-                    )
-                    Text(
-                        String.format(Locale.ROOT, "of ₹%.0f", monthlyBudget),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onPrimary.copy(alpha = 0.82f),
-                        modifier = Modifier.padding(bottom = 3.dp),
-                    )
+                    StackedCoinsArt()
                 }
                 LinearProgressIndicator(
                     progress = { budgetRatio },
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
-                    color = if (monthTotal > monthlyBudget) colors.errorContainer else colors.onPrimary,
-                    trackColor = colors.onPrimary.copy(alpha = 0.24f),
+                    color = if (monthTotal > monthlyBudget) colors.errorContainer else Color.White,
+                    trackColor = Color.White.copy(alpha = 0.24f),
                 )
                 if (editingBudget) {
                     Row(
@@ -252,11 +329,11 @@ fun ExpensesManagerScreen(
                                 unfocusedContainerColor = colors.surface,
                                 focusedTextColor = colors.onSurface,
                                 unfocusedTextColor = colors.onSurface,
-                                focusedBorderColor = colors.onPrimary,
+                                focusedBorderColor = Color.White,
                                 unfocusedBorderColor = colors.outlineVariant,
                             ),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            label = { Text("Monthly budget (₹)") },
+                            label = { Text("Monthly budget ($currencySymbol)") },
                         )
                         Button(
                             onClick = {
@@ -279,92 +356,98 @@ fun ExpensesManagerScreen(
             }
         }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = colors.surface,
-            border = BorderStroke(1.dp, colors.outlineVariant),
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Add expense", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { raw ->
-                        val cleaned = raw.filter { it.isDigit() || it == '.' }
-                        if (cleaned.count { it == '.' } <= 1) amountText = cleaned.take(12)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.surfaceContainerLow,
-                        unfocusedContainerColor = colors.surfaceContainerLow,
-                        focusedBorderColor = colors.primary,
-                        unfocusedBorderColor = colors.outlineVariant,
-                    ),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    label = { Text("Amount (₹)") },
-                )
-                OutlinedTextField(
-                    value = noteText,
-                    onValueChange = {
-                        noteText = it.take(100)
-                        if (manualCategory == null) manualCategory = null
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.surfaceContainerLow,
-                        unfocusedContainerColor = colors.surfaceContainerLow,
-                        focusedBorderColor = colors.primary,
-                        unfocusedBorderColor = colors.outlineVariant,
-                    ),
-                    label = { Text("Note / Merchant") },
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    EXPENSE_CATEGORIES.forEach { cat ->
-                        FilterChip(
-                            selected = detectedCategory == cat,
-                            onClick = { manualCategory = cat },
-                            shape = RoundedCornerShape(999.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.primary,
-                                selectedLabelColor = colors.onPrimary,
-                                containerColor = colors.surfaceContainerLow,
-                                labelColor = colors.onSurfaceVariant,
-                            ),
-                            label = { Text(cat) },
-                        )
-                    }
-                }
-                val parsedAmount = amountText.toDoubleOrNull()
-                Button(
-                    onClick = {
-                        if (parsedAmount != null && parsedAmount > 0.0) {
-                            val record = ExpenseRecord(
-                                id = UUID.randomUUID().toString(),
-                                amount = parsedAmount,
-                                note = noteText.trim().ifEmpty { detectedCategory },
-                                category = detectedCategory,
-                                dateIso = LocalDate.now().toString(),
+        PingMeeGradientPillButton(
+            text = if (showAddForm) "Hide expense form" else "Add expense",
+            onClick = { showAddForm = !showAddForm },
+            leadingContent = {
+                Glyph("Add", modifier = Modifier.size(18.dp), color = Color.White)
+            },
+        )
+
+        if (showAddForm) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Add expense", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { raw ->
+                            val cleaned = raw.filter { it.isDigit() || it == '.' }
+                            if (cleaned.count { it == '.' } <= 1) amountText = cleaned.take(12)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = colors.surfaceContainerLow,
+                            unfocusedContainerColor = colors.surfaceContainerLow,
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.outlineVariant,
+                        ),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        label = { Text("Amount ($currencySymbol)") },
+                    )
+                    OutlinedTextField(
+                        value = noteText,
+                        onValueChange = {
+                            noteText = it.take(100)
+                            if (manualCategory == null) manualCategory = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = colors.surfaceContainerLow,
+                            unfocusedContainerColor = colors.surfaceContainerLow,
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.outlineVariant,
+                        ),
+                        label = { Text("Note / Merchant") },
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        EXPENSE_CATEGORIES.forEach { cat ->
+                            FilterChip(
+                                selected = detectedCategory == cat,
+                                onClick = { manualCategory = cat },
+                                shape = RoundedCornerShape(999.dp),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = colors.primary,
+                                    selectedLabelColor = colors.onPrimary,
+                                    containerColor = colors.surfaceContainerLow,
+                                    labelColor = colors.onSurfaceVariant,
+                                ),
+                                label = { Text(cat) },
                             )
-                            persist(listOf(record) + items)
-                            amountText = ""
-                            noteText = ""
-                            manualCategory = null
                         }
-                    },
-                    enabled = parsedAmount != null && parsedAmount > 0.0,
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                    ),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                ) {
-                    Glyph("Add", modifier = Modifier.size(18.dp), color = colors.onPrimary)
-                    Text(" Add expense ($detectedCategory)", fontWeight = FontWeight.SemiBold)
+                    }
+                    val parsedAmount = amountText.toDoubleOrNull()
+                    PingMeeGradientPillButton(
+                        text = "Save expense ($detectedCategory)",
+                        enabled = parsedAmount != null && parsedAmount > 0.0,
+                        onClick = {
+                            if (parsedAmount != null && parsedAmount > 0.0) {
+                                val record = ExpenseRecord(
+                                    id = UUID.randomUUID().toString(),
+                                    amount = parsedAmount,
+                                    note = noteText.trim().ifEmpty { detectedCategory },
+                                    category = detectedCategory,
+                                    dateIso = LocalDate.now().toString(),
+                                )
+                                persist(listOf(record) + items)
+                                amountText = ""
+                                noteText = ""
+                                manualCategory = null
+                                showAddForm = false
+                            }
+                        },
+                        leadingContent = {
+                            Glyph("Add", modifier = Modifier.size(18.dp), color = Color.White)
+                        },
+                    )
                 }
             }
         }
@@ -401,9 +484,10 @@ fun ExpensesManagerScreen(
             visible.forEach { exp ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = colors.surface,
                     border = BorderStroke(1.dp, colors.outlineVariant),
+                    shadowElevation = 2.dp,
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(14.dp),
@@ -411,35 +495,41 @@ fun ExpensesManagerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(
-                            modifier = Modifier.size(40.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.size(48.dp),
+                            shape = CircleShape,
                             color = colors.primaryContainer,
-                            contentColor = colors.primary,
+                            contentColor = colors.secondary,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Glyph("Wallet", modifier = Modifier.size(20.dp), color = colors.primary)
+                                Glyph("Wallet", modifier = Modifier.size(22.dp), color = colors.secondary)
                             }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(exp.note, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(exp.note, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(
                                 "${exp.category} · ${exp.dateIso}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
                             )
                         }
+                        Box(
+                            Modifier
+                                .width(1.dp)
+                                .height(28.dp)
+                                .background(colors.outlineVariant),
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                String.format(Locale.ROOT, "₹%.2f", exp.amount),
+                                currencyFormatter.format(exp.amount),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.onSurface,
                             )
                             IconButton(
                                 onClick = { persist(items.filterNot { it.id == exp.id }) },
-                                modifier = Modifier.size(40.dp).semantics { contentDescription = "Remove expense" },
+                                modifier = Modifier.size(36.dp).semantics { contentDescription = "Remove expense" },
                             ) {
-                                Canvas(Modifier.size(16.dp)) {
+                                Canvas(Modifier.size(14.dp)) {
                                     val sw = size.width * 0.12f
                                     drawLine(colors.error, Offset(size.width * 0.22f, size.height * 0.22f), Offset(size.width * 0.78f, size.height * 0.78f), sw, StrokeCap.Round)
                                     drawLine(colors.error, Offset(size.width * 0.78f, size.height * 0.22f), Offset(size.width * 0.22f, size.height * 0.78f), sw, StrokeCap.Round)

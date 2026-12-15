@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +43,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -57,6 +67,9 @@ import com.pingmee.app.data.Reminder
 import com.pingmee.app.ui.auth.ReminderLanguagePicker
 import com.pingmee.app.ui.reminderLabel
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.PingMeeChevron
+import com.pingmee.app.ui.theme.PingMeeGradientPillButton
+import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -136,6 +149,13 @@ fun ReminderEditor(
 
                 if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
 
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    ReminderEditorHeroIllustration(
+                        isEdit = existing != null,
+                        modifier = Modifier.size(width = 164.dp, height = 88.dp),
+                    )
+                }
+
                 OutlinedTextField(
                     value = title,
                     onValueChange = { input ->
@@ -147,7 +167,11 @@ fun ReminderEditor(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceContainerLow,
+                        unfocusedContainerColor = colors.surfaceContainerLow,
+                        unfocusedBorderColor = colors.outlineVariant,
+                    ),
                     leadingIcon = { Glyph(category, Modifier.size(20.dp), color = colors.onSurfaceVariant) },
                     label = { Text(reminderLabel("Title")) },
                     modifier = Modifier.fillMaxWidth(),
@@ -348,58 +372,61 @@ fun ReminderEditor(
             }
         },
         confirmButton = {
-            Button(
-                enabled = !saving && !stale && title.isNotBlank(),
-                shape = RoundedCornerShape(999.dp),
-                onClick = {
-                    val unchangedTime = existing != null && due == initial
-                    val offsets = zone.rules.getValidOffsets(due)
-                    val at = if (existing != null && unchangedTime) existing.dueAt else offsets.firstOrNull()?.let {
-                        due.toInstant(it).toEpochMilli()
-                    }
-                    if (at == null || at <= System.currentTimeMillis()) {
-                        formError = if (at == null) context.getString(R.string.error_time_skipped_dst)
-                        else context.getString(R.string.error_choose_future_time)
-                        return@Button
-                    }
-                    val reminder = Reminder(
-                        id = id,
-                        title = title.trim(),
-                        dueAt = at,
-                        anchorAt = if (existing != null && unchangedTime && existing.repeatRule == repeat) existing.anchorAt else at,
-                        zone = zone.id,
-                        category = category,
-                        priority = priority,
-                        repeatRule = repeat,
-                        notes = notes.trim(),
-                        announcementText = announcement.trim().ifBlank { title.trim() },
-                        languageTag = spokenLanguage,
-                        revision = revision,
-                        owner = owner,
-                    )
-                    saving = true
-                    formError = null
-                    scope.launch {
-                        try {
-                            onSave(reminder)
-                        } catch (failure: CancellationException) {
-                            throw failure
-                        } catch (_: Exception) {
-                            formError = context.getString(R.string.error_save_reminder)
-                        } finally {
-                            saving = false
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PingMeeGradientPillButton(
+                    text = if (saving) reminderLabel("Saving…") else if (existing != null) "Save changes" else reminderLabel("Save"),
+                    enabled = !saving && !stale && title.isNotBlank(),
+                    leadingContent = { Glyph("Check", Modifier.size(18.dp), color = Color.White) },
+                    onClick = {
+                        val unchangedTime = existing != null && due == initial
+                        val offsets = zone.rules.getValidOffsets(due)
+                        val at = if (existing != null && unchangedTime) existing.dueAt else offsets.firstOrNull()?.let {
+                            due.toInstant(it).toEpochMilli()
                         }
-                    }
-                },
-            ) {
-                Text(reminderLabel(if (saving) "Saving…" else "Save"))
+                        if (at == null || at <= System.currentTimeMillis()) {
+                            formError = if (at == null) context.getString(R.string.error_time_skipped_dst)
+                            else context.getString(R.string.error_choose_future_time)
+                            return@PingMeeGradientPillButton
+                        }
+                        val reminder = Reminder(
+                            id = id,
+                            title = title.trim(),
+                            dueAt = at,
+                            anchorAt = if (existing != null && unchangedTime && existing.repeatRule == repeat) existing.anchorAt else at,
+                            zone = zone.id,
+                            category = category,
+                            priority = priority,
+                            repeatRule = repeat,
+                            notes = notes.trim(),
+                            announcementText = announcement.trim().ifBlank { title.trim() },
+                            languageTag = spokenLanguage,
+                            revision = revision,
+                            owner = owner,
+                        )
+                        saving = true
+                        formError = null
+                        scope.launch {
+                            try {
+                                onSave(reminder)
+                            } catch (failure: CancellationException) {
+                                throw failure
+                            } catch (_: Exception) {
+                                formError = context.getString(R.string.error_save_reminder)
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                )
+                PingMeeSoftPillButton(
+                    text = reminderLabel("Cancel"),
+                    enabled = !saving,
+                    outlined = true,
+                    onClick = onDismiss,
+                )
             }
         },
-        dismissButton = {
-            OutlinedButton(enabled = !saving, shape = RoundedCornerShape(999.dp), onClick = onDismiss) {
-                Text(reminderLabel("Cancel"))
-            }
-        },
+        dismissButton = {},
     )
 }
 
@@ -414,6 +441,8 @@ private fun Choice(label: String, selected: String, values: List<String>, enable
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Text("${reminderLabel(label)} · ${reminderLabel(selected)}")
+            Spacer(Modifier.width(6.dp))
+            PingMeeChevron()
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             values.forEach { value ->
@@ -425,6 +454,79 @@ private fun Choice(label: String, selected: String, values: List<String>, enable
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ReminderEditorHeroIllustration(
+    isEdit: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawOval(
+            color = colors.primaryContainer.copy(alpha = 0.7f),
+            topLeft = Offset(w * 0.16f, h * 0.76f),
+            size = Size(w * 0.68f, h * 0.18f),
+        )
+        if (!isEdit) {
+            // Ringing bell hero
+            drawArc(
+                brush = Brush.verticalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A))),
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = Offset(w * 0.32f, h * 0.12f),
+                size = Size(w * 0.36f, h * 0.62f),
+            )
+            drawRoundRect(
+                color = colors.primary,
+                topLeft = Offset(w * 0.28f, h * 0.64f),
+                size = Size(w * 0.44f, h * 0.10f),
+                cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+            )
+            drawCircle(colors.secondary, radius = w * 0.045f, center = Offset(w * 0.50f, h * 0.78f))
+            listOf(
+                Offset(w * 0.24f, h * 0.26f) to Offset(w * 0.16f, h * 0.18f),
+                Offset(w * 0.21f, h * 0.42f) to Offset(w * 0.12f, h * 0.42f),
+                Offset(w * 0.76f, h * 0.26f) to Offset(w * 0.84f, h * 0.18f),
+                Offset(w * 0.79f, h * 0.42f) to Offset(w * 0.88f, h * 0.42f),
+            ).forEach { (start, end) ->
+                drawLine(colors.secondary, start, end, 3.dp.toPx(), StrokeCap.Round)
+            }
+        } else {
+            // Briefcase + bell + calendar hero
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A))),
+                topLeft = Offset(w * 0.30f, h * 0.24f),
+                size = Size(w * 0.40f, h * 0.52f),
+                cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
+            )
+            drawRoundRect(
+                color = colors.primary,
+                topLeft = Offset(w * 0.42f, h * 0.10f),
+                size = Size(w * 0.16f, h * 0.18f),
+                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                style = Stroke(width = 3.5.dp.toPx()),
+            )
+            // Mini calendar on right
+            drawRoundRect(
+                color = colors.surface,
+                topLeft = Offset(w * 0.60f, h * 0.42f),
+                size = Size(w * 0.24f, h * 0.36f),
+                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+            )
+            drawRoundRect(
+                color = colors.secondary,
+                topLeft = Offset(w * 0.60f, h * 0.42f),
+                size = Size(w * 0.24f, h * 0.12f),
+                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+            )
+            // Mini bell on left
+            drawCircle(colors.primaryContainer, radius = w * 0.11f, center = Offset(w * 0.26f, h * 0.62f))
         }
     }
 }

@@ -86,6 +86,13 @@ const copy:Record<string,Copy>={
    'Keep an independent way to track anything that cannot be missed. The website walkthrough uses sample data and does not create real alarms.'
   ]}
  },
+ refund:{
+  title:'Refund & Cancellation Policy',
+  section:{title:'Ask a billing or cancellation question',paragraphs:[
+   'PingMee is currently free to use with no paid subscriptions active today. When optional paid plans launch later, every charge and cancellation rule will appear clearly before confirmation.',
+   'If you ever need help with an accidental charge or renewal question, email '+site.email+' with the payment date and order ID.'
+  ],links:[['Contact support','/contact/']]}
+ },
  'delete-account':{
   title:'Delete your PingMee account and cloud data',
   section:{title:'If you can’t access the account email',paragraphs:[
@@ -147,6 +154,7 @@ const openings:Record<string,string>={
  help:'Start with what you saw: nothing on the lock screen, a notification with no sound, a sign-in error, or a reminder missing on another phone. The right fix depends on what failed.',
  privacy:'You can use PingMee to remember things without sharing every item with your family. This policy explains what stays on your phone, what an online feature needs, and how to ask us about your data.',
  terms:'These terms explain your responsibilities when using PingMee and what your Android phone needs for alerts. For anything you cannot afford to miss, keep a separate reminder or backup.',
+ refund:'PingMee is free to use today. This policy records our clear cancellation, billing transparency, and refund standards before any optional paid subscription plans are introduced.',
  'delete-account':'You don’t need to reinstall PingMee to request deletion. Use the email below, write from the address tied to your account, and keep your password and verification codes to yourself.',
  contact:'You don’t need to write a long report. Tell us what you expected to happen, what actually happened, and which phone and app version you used.',
  about:'PingMee is for the thoughts that show up at the wrong time: a call you need to make after work, the form you have to pack tonight, or an errand you agreed to share.',
@@ -166,7 +174,7 @@ const sectionSelection: Record<string, readonly number[]> = {
 };
 const useEditorialSection = new Set([
  'faq','features','guide','family','offline','speak','reminders','planner','events',
- 'help','privacy','terms','delete-account','contact','developer',
+ 'help','privacy','terms','refund','delete-account','contact','developer',
  'speak/multiple-voice-reminders','reminders/lock-screen-alerts','planner/plan-around-an-appointment'
 ]);
 

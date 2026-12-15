@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private var speakTapOwner: String? = null
     private val notesTarget = MutableStateFlow<String?>(null)
     private val page = MutableStateFlow(Page.REMINDERS)
+    private val requestedNavTab = MutableStateFlow<String?>(null)
     private val manualAdd = MutableStateFlow(false)
     private val busy = MutableStateFlow(false)
     private val status = MutableStateFlow<String?>(null)
@@ -362,12 +363,29 @@ class MainActivity : ComponentActivity() {
                                     pendingFamilyInvite = familyInvite,
                                     onConsumeFamilyInvite = { pendingFamilyInvite.value = null },
                                     onOpenProfile = if (backend != null && !guest) ::openProfile else null,
+                                    requestedScreen = requestedNavTab.collectAsStateWithLifecycle().value,
+                                    onConsumeRequestedScreen = { requestedNavTab.value = null },
                                 )
                             }
                         } else {
-                            Scaffold { padding ->
+                            Scaffold(
+                                bottomBar = {
+                                    if (destination == Page.SETTINGS || destination == Page.PROFILE) {
+                                        com.pingmee.app.ui.theme.PingMeeBottomBar(
+                                            activeTab = "Home",
+                                            onSelectTab = { tab ->
+                                                requestedNavTab.value = tab
+                                                page.value = Page.REMINDERS
+                                            },
+                                        )
+                                    }
+                                },
+                            ) { padding ->
                                 Column(Modifier.fillMaxSize().padding(padding)) {
-                                    if (destination != Page.ACCOUNT && destination != Page.RECOVERY && destination != Page.PROFILE) {
+                                    if (destination != Page.ACCOUNT && destination != Page.RECOVERY &&
+                                        destination != Page.PROFILE && destination != Page.SETTINGS &&
+                                        destination != Page.IMPORT
+                                    ) {
                                         TextButton(
                                             enabled = !working,
                                             onClick = { page.value = Page.REMINDERS },
@@ -396,6 +414,10 @@ class MainActivity : ComponentActivity() {
                                                 accountAction(localized.getString(R.string.error_save_language)) {
                                                     app.prefs.setLanguage(language, OnboardingLanguageTags)
                                                 }
+                                            },
+                                            onBack = { page.value = Page.REMINDERS },
+                                            onTimeFormatChanged = { mode ->
+                                                lifecycleScope.launch { app.prefs.setTimeFormatMode(mode) }
                                             },
                                             onAlertsChanged = { speech, privateWhenLocked ->
                                                 accountAction(localized.getString(R.string.error_save_alerts)) {
@@ -512,6 +534,14 @@ class MainActivity : ComponentActivity() {
                                                     val verified = verifyActiveAccount(backend.auth)
                                                     backend.rpc.deleteProfilePhoto(verified)
                                                 },
+                                                email = backend.auth.accountEmail(),
+                                                languageTag = preferences.languageTag,
+                                                onLanguageChanged = { language ->
+                                                    accountAction(localized.getString(R.string.error_save_language)) {
+                                                        app.prefs.setLanguage(language, OnboardingLanguageTags)
+                                                    }
+                                                },
+                                                onOpenSettings = { page.value = Page.SETTINGS },
                                             )
                                         }
                                         Page.IMPORT -> {

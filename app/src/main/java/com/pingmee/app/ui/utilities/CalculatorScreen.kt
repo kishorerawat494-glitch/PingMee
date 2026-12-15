@@ -2,12 +2,14 @@ package com.pingmee.app.ui.utilities
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,8 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -39,9 +40,13 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -85,30 +90,46 @@ fun CalculatorScreen() {
     val holder = rememberSaveableStateHolder()
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(
-            stringResource(R.string.util_tools),
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                when (mode) {
+                    "Units" -> "Unit Converter"
+                    "Currency" -> stringResource(R.string.util_currency)
+                    else -> stringResource(R.string.util_calc)
+                },
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            if (mode == "Units") {
+                Text(
+                    "Convert between common units",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondary,
+                )
+            }
+        }
         Surface(
-            color = colors.surfaceContainerLow,
+            color = colors.surfaceContainer,
             shape = RoundedCornerShape(999.dp),
             border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
             Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (item in listOf("Calculator", "Currency", "Units")) {
                     val selected = mode == item
+                    val activeBrush = Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
                     Surface(
                         selected = selected,
                         onClick = { mode = item },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.Tab }.testTag("calc_mode_$item"),
                         shape = RoundedCornerShape(999.dp),
-                        color = if (selected) colors.primary else Color.Transparent,
-                        contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                        color = Color.Transparent,
+                        contentColor = if (selected) Color.White else colors.onSurfaceVariant,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                            modifier = Modifier
+                                .then(if (selected) Modifier.background(activeBrush, RoundedCornerShape(999.dp)) else Modifier)
+                                .padding(horizontal = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -119,7 +140,7 @@ fun CalculatorScreen() {
                                     else -> "Utilities"
                                 },
                                 modifier = Modifier.size(16.dp),
-                                color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                                color = if (selected) Color.White else colors.secondary,
                             )
                             Text(
                                 stringResource(
@@ -130,7 +151,7 @@ fun CalculatorScreen() {
                                     },
                                 ),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                             )
                         }
@@ -149,11 +170,91 @@ fun CalculatorScreen() {
 }
 
 @Composable
+private fun CalculatorHeroArt(modifier: Modifier = Modifier.size(64.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRoundRect(
+            color = colors.secondary,
+            topLeft = Offset(w * 0.14f, h * 0.08f),
+            size = Size(w * 0.72f, h * 0.84f),
+            cornerRadius = CornerRadius(w * 0.16f),
+        )
+        drawRoundRect(
+            color = colors.primaryContainer,
+            topLeft = Offset(w * 0.24f, h * 0.18f),
+            size = Size(w * 0.52f, h * 0.18f),
+            cornerRadius = CornerRadius(w * 0.06f),
+        )
+        for (row in listOf(0.46f, 0.62f, 0.76f)) {
+            for (col in listOf(0.28f, 0.48f, 0.68f)) {
+                drawCircle(
+                    color = colors.surface,
+                    radius = w * 0.06f,
+                    center = Offset(w * col, h * row),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeasuringTapeArt(modifier: Modifier = Modifier.size(72.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        // Tape ribbon extending left
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.85f),
+            topLeft = Offset(w * 0.04f, h * 0.52f),
+            size = Size(w * 0.48f, h * 0.24f),
+            cornerRadius = CornerRadius(w * 0.06f),
+        )
+        for (i in 1..4) {
+            val x = w * (0.08f + i * 0.08f)
+            drawLine(colors.primary, Offset(x, h * 0.52f), Offset(x, h * 0.63f), w * 0.03f, StrokeCap.Round)
+        }
+        // Tape housing circle
+        drawCircle(
+            color = colors.primaryContainer,
+            radius = w * 0.28f,
+            center = Offset(w * 0.68f, h * 0.50f),
+        )
+        drawCircle(
+            color = colors.secondary,
+            radius = w * 0.15f,
+            center = Offset(w * 0.68f, h * 0.50f),
+            style = Stroke(w * 0.05f),
+        )
+    }
+}
+
+@Composable
+private fun RulerGlyph(color: Color, modifier: Modifier = Modifier.size(20.dp)) {
+    Canvas(modifier) {
+        val sw = size.width * 0.09f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(size.width * 0.12f, size.height * 0.30f),
+            size = Size(size.width * 0.76f, size.height * 0.40f),
+            cornerRadius = CornerRadius(size.width * 0.08f),
+            style = Stroke(sw),
+        )
+        for (x in listOf(0.30f, 0.50f, 0.70f)) {
+            drawLine(color, Offset(size.width * x, size.height * 0.30f), Offset(size.width * x, size.height * 0.50f), sw, StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
 private fun ResultDisplay(
     label: String,
     amount: String,
     valueTag: String? = null,
     copyable: Boolean = true,
+    isCalculator: Boolean = false,
     onDelete: (() -> Unit)? = null,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -173,63 +274,122 @@ private fun ResultDisplay(
     val errorLabel = stringResource(R.string.util_error)
     val canCopy = copyable && amount.isNotBlank() && amount != "—" && amount != errorLabel
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.background == Color(0xFF16121F)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = colors.primary,
-        contentColor = colors.onPrimary,
-    ) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), horizontalAlignment = Alignment.End) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    label,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onPrimary.copy(alpha = 0.78f),
-                )
-                if (canCopy) {
-                    Surface(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(amount))
-                            copied = true
-                        },
-                        modifier = Modifier.heightIn(min = 36.dp).testTag("calc_copy_result"),
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.onPrimary.copy(alpha = 0.14f),
-                        contentColor = colors.onPrimary,
-                    ) {
-                        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (copied) "Copied" else "Copy",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+    if (isCalculator) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = colors.surfaceContainer,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                CalculatorHeroArt()
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        if (canCopy) {
+                            Surface(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(amount))
+                                    copied = true
+                                },
+                                modifier = Modifier.heightIn(min = 28.dp).testTag("calc_copy_result"),
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.primaryContainer,
+                            ) {
+                                Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                    Text(if (copied) "Copied" else "Copy", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                                }
+                            }
+                        }
+                        if (onDelete != null) {
+                            TextButton(onClick = onDelete, modifier = Modifier.testTag("calc_key_DEL")) {
+                                val back = stringResource(R.string.util_back)
+                                Text("⌫", Modifier.semantics { contentDescription = back }, color = colors.primary, fontSize = 18.sp)
+                            }
                         }
                     }
-                }
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete, modifier = Modifier.testTag("calc_key_DEL")) {
-                        val back = stringResource(R.string.util_back)
-                        Text(
-                            "⌫",
-                            Modifier.semantics { contentDescription = back },
-                            color = colors.onPrimary,
-                            fontSize = 20.sp,
-                        )
-                    }
+                    Text(
+                        amount,
+                        modifier = (if (valueTag != null) Modifier.testTag(valueTag) else Modifier).horizontalScroll(scrollState),
+                        maxLines = 1,
+                        softWrap = false,
+                        fontFamily = MaterialTheme.typography.headlineLarge.fontFamily,
+                        fontSize = if (amount.length > 10) 28.sp else 42.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface,
+                    )
                 }
             }
-            Text(
-                amount,
-                modifier = (if (valueTag != null) Modifier.testTag(valueTag) else Modifier).horizontalScroll(scrollState),
-                maxLines = 1,
-                softWrap = false,
-                fontFamily = MaterialTheme.typography.headlineLarge.fontFamily,
-                fontSize = if (amount.length > 10) 28.sp else 44.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.onPrimary,
-            )
+        }
+    } else {
+        val gradient = if (isDark) {
+            Brush.horizontalGradient(listOf(colors.secondary, colors.primaryContainer))
+        } else {
+            Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = Color.Transparent,
+            shadowElevation = 3.dp,
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(gradient, RoundedCornerShape(24.dp))
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            label.uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                        if (canCopy) {
+                            Surface(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(amount))
+                                    copied = true
+                                },
+                                modifier = Modifier.heightIn(min = 28.dp).testTag("calc_copy_result"),
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.18f),
+                            ) {
+                                Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                    Text(if (copied) "Copied" else "Copy", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        amount,
+                        modifier = (if (valueTag != null) Modifier.testTag(valueTag) else Modifier).horizontalScroll(scrollState),
+                        maxLines = 1,
+                        softWrap = false,
+                        fontFamily = MaterialTheme.typography.headlineLarge.fontFamily,
+                        fontSize = if (amount.length > 10) 26.sp else 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+                MeasuringTapeArt()
+            }
         }
     }
 }
@@ -241,40 +401,43 @@ private fun Keypad() {
         label = state.expression.ifEmpty { stringResource(R.string.util_standard) },
         amount = if (state.display == "Error") stringResource(R.string.util_error) else state.display,
         valueTag = "calc_display",
+        isCalculator = true,
         onDelete = { state = state.press("DEL") },
     )
     val colors = MaterialTheme.colorScheme
+    val equalsBrush = Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
     for (row in listOf("AC ± % ÷", "7 8 9 ×", "4 5 6 −", "1 2 3 +", "0 . =")) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (key in row.split(" ")) {
                 val active = state.left != null && key == state.operator
                 val isEquals = key == "="
                 val isOperator = key in setOf("+", "−", "÷", "×")
-                val isUtility = key in setOf("AC", "±", "%")
                 Surface(
                     onClick = { state = state.press(key) },
-                    modifier = Modifier.weight(if (key == "0") 2f else 1f).heightIn(min = 56.dp).testTag("calc_key_$key"),
-                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(if (key == "0") 2f else 1f).heightIn(min = 58.dp).testTag("calc_key_$key"),
+                    shape = RoundedCornerShape(18.dp),
                     color = when {
-                        isEquals -> colors.primary
+                        isEquals -> Color.Transparent
                         isOperator -> colors.primaryContainer
-                        isUtility -> colors.surfaceContainerLow
-                        else -> colors.surface
+                        else -> colors.surfaceContainer
                     },
                     contentColor = when {
-                        isEquals -> colors.onPrimary
-                        isOperator -> colors.onPrimaryContainer
-                        isUtility -> colors.onSurfaceVariant
+                        isEquals -> Color.White
+                        isOperator -> colors.primary
                         else -> colors.onSurface
                     },
                     border = when {
-                        active -> BorderStroke(2.dp, colors.primary)
-                        isEquals || isOperator -> null
+                        active -> BorderStroke(2.dp, colors.secondary)
+                        isEquals -> null
                         else -> BorderStroke(1.dp, colors.outlineVariant)
                     },
+                    shadowElevation = if (isEquals) 2.dp else 0.dp,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(key, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Box(
+                        modifier = if (isEquals) Modifier.background(equalsBrush, RoundedCornerShape(18.dp)) else Modifier,
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(key, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -419,23 +582,31 @@ private fun UnitConverter() {
     var from by rememberSaveable { mutableStateOf("cm") }
     var to by rememberSaveable { mutableStateOf("in") }
     var amount by rememberSaveable { mutableStateOf("100") }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        converterUnits.forEach { (name, units) ->
-            val colors = MaterialTheme.colorScheme
-            FilterChip(
-                selected = category == name,
-                modifier = Modifier.testTag("unit_category_$name"),
-                shape = RoundedCornerShape(999.dp),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = colors.primary,
-                    selectedLabelColor = colors.onPrimary,
-                    containerColor = colors.surface,
-                    labelColor = colors.onSurfaceVariant,
-                ),
-                label = {
+    val colors = MaterialTheme.colorScheme
+
+    var catOpen by rememberSaveable { mutableStateOf(false) }
+    var fromOpen by rememberSaveable { mutableStateOf(false) }
+    var toOpen by rememberSaveable { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Category", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+        Box(Modifier.fillMaxWidth()) {
+            Surface(
+                onClick = { catOpen = true },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainer,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    RulerGlyph(color = colors.secondary)
                     Text(
                         stringResource(
-                            when (name) {
+                            when (category) {
                                 "Length" -> R.string.util_length
                                 "Area" -> R.string.util_area
                                 "Volume" -> R.string.util_volume
@@ -446,39 +617,144 @@ private fun UnitConverter() {
                                 else -> R.string.util_data
                             },
                         ),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                },
-                onClick = {
-                    if (category != name) {
-                        category = name
-                        val keys = units.keys.toList()
-                        from = keys[0]
-                        to = keys[1]
+                    Canvas(Modifier.size(16.dp)) {
+                        val sw = size.width * 0.12f
+                        drawLine(colors.onSurfaceVariant, Offset(size.width * 0.2f, size.height * 0.35f), Offset(size.width * 0.5f, size.height * 0.65f), sw, StrokeCap.Round)
+                        drawLine(colors.onSurfaceVariant, Offset(size.width * 0.5f, size.height * 0.65f), Offset(size.width * 0.8f, size.height * 0.35f), sw, StrokeCap.Round)
                     }
-                },
-            )
+                }
+            }
+            DropdownMenu(expanded = catOpen, onDismissRequest = { catOpen = false }) {
+                converterUnits.forEach { (name, units) ->
+                    DropdownMenuItem(
+                        modifier = Modifier.testTag("unit_category_$name"),
+                        text = { Text(name) },
+                        onClick = {
+                            catOpen = false
+                            if (category != name) {
+                                category = name
+                                val keys = units.keys.toList()
+                                from = keys[0]
+                                to = keys[1]
+                            }
+                        },
+                    )
+                }
+            }
         }
+
+        val unitOptions = converterUnits.getValue(category).keys.toList()
+        Text(stringResource(R.string.util_from), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                Surface(
+                    onClick = { fromOpen = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceContainer,
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(from, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Canvas(Modifier.size(16.dp)) {
+                            val sw = size.width * 0.12f
+                            drawLine(colors.onSurfaceVariant, Offset(size.width * 0.2f, size.height * 0.35f), Offset(size.width * 0.5f, size.height * 0.65f), sw, StrokeCap.Round)
+                            drawLine(colors.onSurfaceVariant, Offset(size.width * 0.5f, size.height * 0.65f), Offset(size.width * 0.8f, size.height * 0.35f), sw, StrokeCap.Round)
+                        }
+                    }
+                }
+                DropdownMenu(expanded = fromOpen, onDismissRequest = { fromOpen = false }) {
+                    unitOptions.forEach { opt ->
+                        DropdownMenuItem(text = { Text(opt) }, onClick = { fromOpen = false; from = opt })
+                    }
+                }
+            }
+            Box(Modifier.weight(0.75f)) {
+                DecimalField(stringResource(R.string.util_amount), amount, "unit_amount_input", allowNegative = category == "Temperature") { amount = it }
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+            Surface(
+                onClick = {
+                    val old = from
+                    from = to
+                    to = old
+                },
+                modifier = Modifier.size(44.dp).testTag("unit_swap_button"),
+                shape = RoundedCornerShape(14.dp),
+                color = colors.primaryContainer,
+                contentColor = colors.primary,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("⇅", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+        }
+
+        Text(stringResource(R.string.util_to), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+        Box(Modifier.fillMaxWidth()) {
+            Surface(
+                onClick = { toOpen = true },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainer,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(to, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Canvas(Modifier.size(16.dp)) {
+                        val sw = size.width * 0.12f
+                        drawLine(colors.onSurfaceVariant, Offset(size.width * 0.2f, size.height * 0.35f), Offset(size.width * 0.5f, size.height * 0.65f), sw, StrokeCap.Round)
+                        drawLine(colors.onSurfaceVariant, Offset(size.width * 0.5f, size.height * 0.65f), Offset(size.width * 0.8f, size.height * 0.35f), sw, StrokeCap.Round)
+                    }
+                }
+            }
+            DropdownMenu(expanded = toOpen, onDismissRequest = { toOpen = false }) {
+                unitOptions.forEach { opt ->
+                    DropdownMenuItem(text = { Text(opt) }, onClick = { toOpen = false; to = opt })
+                }
+            }
+        }
+
+        val parsedAmount = parseDecimalInput(amount)
+        val result = convertUnit(parsedAmount ?: Double.NaN, category, from, to)
+        val overflow = (parsedAmount != null && parsedAmount >= 0.0 && !result.isFinite()) ||
+            (parsedAmount == null && isDecimalSyntax(amount) && !amount.trim().startsWith("-"))
+        ResultDisplay(stringResource(R.string.util_result), if (result.isFinite()) "${displayNumber(result)} $to" else "—", "unit_result_display")
+        if (!result.isFinite()) Text(
+            when {
+                overflow -> stringResource(R.string.util_overflow_error)
+                category == "Temperature" -> stringResource(R.string.util_temp_error)
+                else -> stringResource(R.string.util_amount_error)
+            },
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("unit_error_text"),
+            color = MaterialTheme.colorScheme.error,
+        )
     }
-    DecimalField(stringResource(R.string.util_amount), amount, "unit_amount_input", allowNegative = category == "Temperature") { amount = it }
-    PairSelector(converterUnits.getValue(category).keys.toList(), from, to, "unit_swap_button", { a, b -> from = a; to = b }) {
-        val old = from
-        from = to
-        to = old
-    }
-    val parsedAmount = parseDecimalInput(amount)
-    val result = convertUnit(parsedAmount ?: Double.NaN, category, from, to)
-    val overflow = (parsedAmount != null && parsedAmount >= 0.0 && !result.isFinite()) ||
-        (parsedAmount == null && isDecimalSyntax(amount) && !amount.trim().startsWith("-"))
-    ResultDisplay(stringResource(R.string.util_result), if (result.isFinite()) "${displayNumber(result)} $to" else "—", "unit_result_display")
-    if (!result.isFinite()) Text(
-        when {
-            overflow -> stringResource(R.string.util_overflow_error)
-            category == "Temperature" -> stringResource(R.string.util_temp_error)
-            else -> stringResource(R.string.util_amount_error)
-        },
-        Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("unit_error_text"),
-        color = MaterialTheme.colorScheme.error,
-    )
 }
 
 @Composable

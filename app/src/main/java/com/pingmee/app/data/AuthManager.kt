@@ -279,6 +279,8 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
 
     suspend fun hasStoredAccount(): Boolean = locked { read(ACCOUNT) != null }
 
+    fun accountEmail(): String? = read(ACCOUNT)?.optString("email")?.takeIf { it.isNotBlank() }
+
     fun isCurrentVerifiedSession(session: VerifiedSession): Boolean {
         val gate = verifiedGate ?: return false
         return gate.first == session.authUserId && gate.second == session.generation
@@ -397,6 +399,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         val ttl = result.optLong("expires_in", 3600).coerceIn(1L, 86400L)
         val session = JSONObject().put("id", id).put("access", access).put("refresh", refresh)
             .put("expiresAt", System.currentTimeMillis() + ttl * 1000L)
+        (user.opt("email") as? String)?.trim()?.takeIf { it.isNotEmpty() }?.let { session.put("email", it) }
         if (anonymous) {
             val createdAt = java.time.Instant.parse(user.getString("created_at")).toEpochMilli()
             val serverDeadline = createdAt + UserPrefs.GUEST_TRIAL_MS

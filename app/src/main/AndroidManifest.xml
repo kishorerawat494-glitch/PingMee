@@ -42,6 +42,21 @@
                 <data android:scheme="${pingmeeAuthScheme}" android:host="auth" android:path="/callback" />
             </intent-filter>
         </activity-alias>
+        <activity-alias android:name=".FamilyInvite" android:targetActivity=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.pingmee.app" android:host="join" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="www.pingmeeapp.in" android:pathPrefix="/family" />
+            </intent-filter>
+        </activity-alias>
         <receiver android:name=".alarm.AlarmReceiver" android:exported="false" />
         <receiver android:name=".alarm.AlarmActionReceiver" android:exported="false" />
         <service android:name=".alarm.TtsEngine" android:exported="false"

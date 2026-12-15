@@ -2,6 +2,7 @@ package com.pingmee.app.ui.utilities
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,14 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +35,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -169,6 +171,12 @@ fun ExpensesManagerScreen(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        Text(
+            "Expenses",
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
@@ -355,7 +363,7 @@ fun ExpensesManagerScreen(
                     ),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Glyph("Add", modifier = Modifier.size(18.dp), color = colors.onPrimary)
                     Text(" Add expense ($detectedCategory)", fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -429,9 +437,13 @@ fun ExpensesManagerScreen(
                             )
                             IconButton(
                                 onClick = { persist(items.filterNot { it.id == exp.id }) },
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(40.dp).semantics { contentDescription = "Remove expense" },
                             ) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Remove expense", tint = colors.error, modifier = Modifier.size(18.dp))
+                                Canvas(Modifier.size(16.dp)) {
+                                    val sw = size.width * 0.12f
+                                    drawLine(colors.error, Offset(size.width * 0.22f, size.height * 0.22f), Offset(size.width * 0.78f, size.height * 0.78f), sw, StrokeCap.Round)
+                                    drawLine(colors.error, Offset(size.width * 0.78f, size.height * 0.22f), Offset(size.width * 0.22f, size.height * 0.78f), sw, StrokeCap.Round)
+                                }
                             }
                         }
                     }

@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,6 +56,7 @@ import com.pingmee.app.R
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.ui.auth.ReminderLanguagePicker
 import com.pingmee.app.ui.reminderLabel
+import com.pingmee.app.ui.theme.Glyph
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -144,9 +148,59 @@ fun ReminderEditor(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
+                    leadingIcon = { Glyph(category, Modifier.size(20.dp), color = colors.onSurfaceVariant) },
                     label = { Text(reminderLabel("Title")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                // Side-by-side Date & Time pickers
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            DatePickerDialog(
+                                context,
+                                { _, year, month, day ->
+                                    dueValue = LocalDate.of(year, month + 1, day).atTime(due.toLocalTime()).toString()
+                                },
+                                due.year,
+                                due.monthValue - 1,
+                                due.dayOfMonth,
+                            ).show()
+                        },
+                        enabled = editable,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colors.outlineVariant),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$chooseDateLabel · $dateText" },
+                    ) {
+                        Glyph("Events", Modifier.size(18.dp), color = colors.primary)
+                        Spacer(Modifier.width(6.dp))
+                        Text(dateText, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    dueValue = due.toLocalDate().atTime(hour, minute).toString()
+                                },
+                                due.hour,
+                                due.minute,
+                                DateFormat.is24HourFormat(context),
+                            ).show()
+                        },
+                        enabled = editable,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colors.outlineVariant),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$chooseTimeLabel · $timeText" },
+                    ) {
+                        Glyph("Clock", Modifier.size(18.dp), color = colors.primary)
+                        Spacer(Modifier.width(6.dp))
+                        Text(timeText, maxLines = 1)
+                    }
+                }
 
                 // Quick time shortcuts for fast entry
                 val quickChipColors = AssistChipDefaults.assistChipColors(
@@ -196,51 +250,6 @@ fun ReminderEditor(
                     )
                 }
 
-                // Side-by-side Date & Time pickers
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            DatePickerDialog(
-                                context,
-                                { _, year, month, day ->
-                                    dueValue = LocalDate.of(year, month + 1, day).atTime(due.toLocalTime()).toString()
-                                },
-                                due.year,
-                                due.monthValue - 1,
-                                due.dayOfMonth,
-                            ).show()
-                        },
-                        enabled = editable,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, colors.outlineVariant),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$chooseDateLabel · $dateText" },
-                    ) {
-                        Text(dateText, maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            TimePickerDialog(
-                                context,
-                                { _, hour, minute ->
-                                    dueValue = due.toLocalDate().atTime(hour, minute).toString()
-                                },
-                                due.hour,
-                                due.minute,
-                                DateFormat.is24HourFormat(context),
-                            ).show()
-                        },
-                        enabled = editable,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, colors.outlineVariant),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$chooseTimeLabel · $timeText" },
-                    ) {
-                        Text(timeText, maxLines = 1)
-                    }
-                }
-
                 // Only show a clean timezone note if the reminder is in a different timezone or hits a DST overlap
                 val offsets = zone.rules.getValidOffsets(due)
                 val offset = if (existing != null && due == initial) {
@@ -267,13 +276,20 @@ fun ReminderEditor(
                         FilterChip(
                             selected = selected,
                             enabled = editable,
-                            shape = RoundedCornerShape(999.dp),
+                            shape = RoundedCornerShape(12.dp),
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = colors.surface,
                                 labelColor = colors.onSurface,
                                 selectedContainerColor = colors.primary,
                                 selectedLabelColor = colors.onPrimary,
                             ),
+                            leadingIcon = {
+                                Glyph(
+                                    name = option,
+                                    modifier = Modifier.size(16.dp),
+                                    color = if (selected) colors.onPrimary else colors.primary,
+                                )
+                            },
                             onClick = {
                                 category = option
                                 if (option == "Birthday" || option == "Anniversary") repeat = "Yearly"
@@ -312,6 +328,7 @@ fun ReminderEditor(
                     enabled = editable,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
+                    leadingIcon = { Glyph("Speak", Modifier.size(18.dp), color = colors.primary) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     label = { Text(reminderLabel("Spoken announcement (optional)")) },
                     supportingText = { Text(stringResource(R.string.announcement_uses_title_when_blank, announcement.codePointCount(0, announcement.length))) },
@@ -390,7 +407,12 @@ fun ReminderEditor(
 private fun Choice(label: String, selected: String, values: List<String>, enabled: Boolean = true, onSelect: (String) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled) {
+        OutlinedButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
             Text("${reminderLabel(label)} · ${reminderLabel(selected)}")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

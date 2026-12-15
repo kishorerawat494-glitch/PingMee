@@ -81,7 +81,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.R
 import com.pingmee.app.speak.GeminiLiveSession
 import com.pingmee.app.speak.LiveTokenClient
-import com.pingmee.app.ui.navigation.SpeakIcon
+import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeBrandBar
 import kotlin.math.PI
 import kotlin.math.sin
@@ -259,15 +259,25 @@ fun SpeakScreen(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.nav_speak),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.nav_speak),
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Say what you want to remember.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
             StatusBadge(
                 label = statusPill,
                 active = listening || connecting,
@@ -284,7 +294,7 @@ fun SpeakScreen(
             border = BorderStroke(
                 width = 1.dp,
                 color = if (listening || connecting) colors.secondary.copy(alpha = 0.45f)
-                else colors.outlineVariant,
+                else colors.outlineVariant.copy(alpha = 0.65f),
             ),
         ) {
             Column(
@@ -561,12 +571,12 @@ private fun GeminiVoiceOrb(
             enabled = enabled,
             onClick = onClick,
             shape = CircleShape,
-            color = if (active) colors.primary else colors.surface,
-            contentColor = if (active) colors.onPrimary else colors.primary,
-            shadowElevation = if (active) 8.dp else 4.dp,
+            color = colors.primary,
+            contentColor = colors.onPrimary,
+            shadowElevation = if (active) 8.dp else 5.dp,
             border = BorderStroke(
-                width = 3.dp,
-                color = if (active) colors.primaryContainer else colors.primary.copy(alpha = 0.35f),
+                width = 4.dp,
+                color = if (active) colors.primaryContainer else colors.primary.copy(alpha = 0.22f),
             ),
             modifier = Modifier
                 .size(96.dp)
@@ -582,7 +592,7 @@ private fun GeminiVoiceOrb(
                         tint = colors.onPrimary,
                     )
                 } else {
-                    SpeakIcon(54)
+                    Glyph("Speak", modifier = Modifier.size(42.dp), color = colors.onPrimary)
                 }
             }
         }

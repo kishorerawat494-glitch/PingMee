@@ -1,12 +1,15 @@
 package com.pingmee.app.ui.utilities
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,20 +18,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -58,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
@@ -68,6 +65,7 @@ import com.pingmee.app.data.NoteSync
 import com.pingmee.app.data.QuickNote
 import com.pingmee.app.data.QuickNoteDao
 import com.pingmee.app.data.Reminder
+import com.pingmee.app.ui.theme.Glyph
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -82,15 +80,44 @@ private enum class UtilityEntry(
     val hintRes: Int?,
     val customTitle: String?,
     val customHint: String?,
-    val badge: String?,
+    val glyphName: String,
 ) {
-    NOTES("util_menu_notes", R.string.pm_notes, R.string.util_notes_hint, null, null, null),
-    TODO("util_menu_todo", R.string.pm_to_do_lists, R.string.util_lists_hint, null, null, null),
-    CALCULATOR("util_menu_calculator", R.string.util_tools, R.string.util_tools_hint, null, null, null),
-    FAMILY_TRANSFER("util_menu_family_transfer", null, null, "Family Task Transfer", "Hand off tasks to family members with notes", "⇄"),
-    HABITS("util_menu_habits", null, null, "Habit Tracker", "Track daily habits and build streaks", "✓"),
-    FOCUS("util_menu_focus", null, null, "Focus / Pomodoro", "Timed focus sessions with break presets", "⏱"),
-    EXPENSES("util_menu_expenses", null, null, "Expenses Manager", "Track monthly spending, budgets & categories", "₹"),
+    NOTES("util_menu_notes", R.string.pm_notes, R.string.util_notes_hint, null, null, "Notes"),
+    TODO("util_menu_todo", R.string.pm_to_do_lists, R.string.util_lists_hint, null, null, "Tasks"),
+    CALCULATOR("util_menu_calculator", R.string.util_tools, R.string.util_tools_hint, null, null, "Calculator"),
+    FAMILY_TRANSFER("util_menu_family_transfer", null, null, "Family Task Transfer", "Hand off tasks to family members with notes", "Family"),
+    HABITS("util_menu_habits", null, null, "Habit Tracker", "Track daily habits and build streaks", "Habit"),
+    FOCUS("util_menu_focus", null, null, "Focus / Pomodoro", "Timed focus sessions with break presets", "Focus"),
+    EXPENSES("util_menu_expenses", null, null, "Expenses Manager", "Track monthly spending, budgets & categories", "Expenses"),
+}
+
+@Composable
+private fun ChevronRightGlyph(color: Color, modifier: Modifier = Modifier.size(18.dp)) {
+    Canvas(modifier) {
+        val sw = size.width * 0.11f
+        drawLine(color, Offset(size.width * 0.35f, size.height * 0.22f), Offset(size.width * 0.68f, size.height * 0.5f), sw, StrokeCap.Round)
+        drawLine(color, Offset(size.width * 0.68f, size.height * 0.5f), Offset(size.width * 0.35f, size.height * 0.78f), sw, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun SearchGlyph(color: Color, modifier: Modifier = Modifier.size(20.dp)) {
+    Canvas(modifier) {
+        val sw = size.width * 0.09f
+        val r = size.width * 0.28f
+        val c = Offset(size.width * 0.42f, size.height * 0.42f)
+        drawCircle(color, r, c, style = Stroke(sw))
+        drawLine(color, Offset(c.x + r * 0.72f, c.y + r * 0.72f), Offset(size.width * 0.84f, size.height * 0.84f), sw, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun CloseGlyph(color: Color, modifier: Modifier = Modifier.size(18.dp)) {
+    Canvas(modifier) {
+        val sw = size.width * 0.1f
+        drawLine(color, Offset(size.width * 0.25f, size.height * 0.25f), Offset(size.width * 0.75f, size.height * 0.75f), sw, StrokeCap.Round)
+        drawLine(color, Offset(size.width * 0.75f, size.height * 0.25f), Offset(size.width * 0.25f, size.height * 0.75f), sw, StrokeCap.Round)
+    }
 }
 
 private fun String.codePointLength(): Int = codePointCount(0, length)
@@ -151,28 +178,20 @@ fun UtilitiesMenu(
                         color = colors.surface,
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.primaryContainer,
-                                contentColor = colors.onPrimaryContainer,
-                            ) {
-                                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                    when (entry) {
-                                        UtilityEntry.NOTES -> Icon(Icons.Default.Edit, null, modifier = Modifier.size(20.dp))
-                                        UtilityEntry.TODO -> Icon(Icons.Default.Check, null, modifier = Modifier.size(20.dp))
-                                        UtilityEntry.CALCULATOR -> Text("±", style = MaterialTheme.typography.titleLarge)
-                                        else -> Text(entry.badge ?: "•", style = MaterialTheme.typography.titleMedium)
-                                    }
-                                }
-                            }
+                            Glyph(
+                                entry.glyphName,
+                                modifier = Modifier.size(24.dp),
+                                color = colors.primary,
+                            )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     entry.titleRes?.let { stringResource(it) } ?: entry.customTitle.orEmpty(),
                                     style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Medium,
                                 )
                                 Text(
                                     entry.hintRes?.let { stringResource(it) } ?: entry.customHint.orEmpty(),
@@ -180,11 +199,7 @@ fun UtilitiesMenu(
                                     color = colors.onSurfaceVariant,
                                 )
                             }
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = colors.onSurfaceVariant,
-                            )
+                            ChevronRightGlyph(color = colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -268,16 +283,22 @@ fun NotesScreen(
                     checkedItems(note).count { it in 0 until lineCount }
                 }
             }
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text(
-                        stringResource(if (checklistOnly) R.string.pm_to_do_lists else R.string.pm_notes) + " · ${notes.size}",
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    if (checklistOnly) {
-                        Text(stringResource(R.string.pm_completed) + " · $totalChecked")
-                    }
-                }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(if (checklistOnly) R.string.pm_to_do_lists else R.string.pm_notes),
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    if (checklistOnly) "${notes.size} · $totalChecked ${stringResource(R.string.pm_completed).lowercase()}" else "${notes.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         OutlinedTextField(
@@ -291,16 +312,16 @@ fun NotesScreen(
                 unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
             ),
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            leadingIcon = { SearchGlyph(color = MaterialTheme.colorScheme.onSurfaceVariant) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
                     IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.pm_cancel))
+                        CloseGlyph(color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            label = { Text(stringResource(R.string.util_search)) },
+            placeholder = { Text(stringResource(R.string.util_search)) },
         )
         error?.let {
             Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
@@ -377,22 +398,33 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = colors.primaryContainer,
-                    contentColor = colors.onPrimaryContainer,
+                    contentColor = colors.primary,
                 ) {
                     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (note.checklist) Icons.Default.Check else Icons.Default.Edit,
-                            contentDescription = null,
+                        Glyph(
+                            if (note.checklist) "Tasks" else "Notes",
                             modifier = Modifier.size(20.dp),
+                            color = colors.primary,
                         )
                     }
                 }
-                Text(displayTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(displayTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (note.checklist) {
+                        val lines = checklistLines(note)
+                        val checked = checkedItems(note).count { it in lines.indices }
+                        Text(
+                            "$checked of ${lines.size} complete",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
                 TextButton(
                     onClick = onEdit,
                     modifier = Modifier
@@ -403,14 +435,10 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
             if (note.checklist) {
                 val lines = checklistLines(note)
                 val checked = checkedItems(note).filterTo(mutableSetOf()) { it in lines.indices }
-                Text(
-                    stringResource(R.string.pm_completed) + " · ${checked.size}/${lines.size}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
                 LinearProgressIndicator(
                     progress = { if (lines.isEmpty()) 0f else (checked.size.toFloat() / lines.size).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)),
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
+                    color = colors.primary,
                     trackColor = colors.primaryContainer,
                 )
                 lines.forEachIndexed { index, line ->
@@ -418,18 +446,32 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 44.dp)
                             .testTag("util_checklist_item_${note.id}_$index")
                             .toggleable(done, role = Role.Checkbox) { onToggle(index) },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Checkbox(checked = done, onCheckedChange = null)
-                        Text(line, textDecoration = if (done) TextDecoration.LineThrough else null)
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (done) colors.primary else Color.Transparent)
+                                .border(1.5.dp, colors.primary, RoundedCornerShape(6.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (done) Glyph("Check", modifier = Modifier.size(14.dp), color = colors.onPrimary)
+                        }
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (done) colors.onSurfaceVariant else colors.onSurface,
+                            textDecoration = if (done) TextDecoration.LineThrough else null,
+                        )
                     }
                 }
             } else {
-                Text(note.content, style = MaterialTheme.typography.bodyMedium)
+                Text(note.content, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
             if (link != null) Text(stringResource(R.string.util_linked) + " · $link", style = MaterialTheme.typography.labelMedium)
             val date = Instant.ofEpochMilli(note.updatedAt).atZone(ZoneId.systemDefault()).format(dateFormatter)
@@ -537,36 +579,38 @@ fun NoteEditor(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilterChip(
-                            selected = !checklist,
-                            onClick = { checklist = false },
-                            label = { Text(stringResource(R.string.util_note)) },
-                            enabled = editable,
-                            shape = RoundedCornerShape(999.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = Color.Transparent,
-                                labelColor = colors.onPrimaryContainer,
-                                selectedContainerColor = colors.primary,
-                                selectedLabelColor = colors.onPrimary,
-                            ),
-                            border = null,
-                            modifier = Modifier.weight(1f).testTag("util_editor_mode_note"),
-                        )
-                        FilterChip(
-                            selected = checklist,
-                            onClick = { checklist = true },
-                            label = { Text(stringResource(R.string.util_checklist)) },
-                            enabled = editable,
-                            shape = RoundedCornerShape(999.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = Color.Transparent,
-                                labelColor = colors.onPrimaryContainer,
-                                selectedContainerColor = colors.primary,
-                                selectedLabelColor = colors.onPrimary,
-                            ),
-                            border = null,
-                            modifier = Modifier.weight(1f).testTag("util_editor_mode_checklist"),
-                        )
+                        listOf(false to R.string.util_note, true to R.string.util_checklist).forEach { (isList, labelRes) ->
+                            val selected = checklist == isList
+                            Surface(
+                                selected = selected,
+                                onClick = { if (editable) checklist = isList },
+                                enabled = editable,
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) colors.primary else Color.Transparent,
+                                contentColor = if (selected) colors.onPrimary else colors.onPrimaryContainer,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .testTag(if (isList) "util_editor_mode_checklist" else "util_editor_mode_note"),
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Glyph(
+                                        if (isList) "Tasks" else "Notes",
+                                        modifier = Modifier.size(16.dp),
+                                        color = if (selected) colors.onPrimary else colors.onPrimaryContainer,
+                                    )
+                                    Text(
+                                        stringResource(labelRes),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 OutlinedTextField(

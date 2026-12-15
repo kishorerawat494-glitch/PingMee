@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,7 +49,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import com.pingmee.app.ui.theme.Glyph
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -124,7 +129,26 @@ fun OnboardingScreen(
                     }
                 }
                 if (safeStep > 0) {
-                    TourSlide(safeStep - 1)
+                    val pagerState = rememberPagerState(initialPage = (safeStep - 1).coerceIn(0, 2), pageCount = { 3 })
+                    LaunchedEffect(safeStep) {
+                        val target = (safeStep - 1).coerceIn(0, 2)
+                        if (pagerState.currentPage != target) {
+                            pagerState.animateScrollToPage(target)
+                        }
+                    }
+                    LaunchedEffect(pagerState.currentPage) {
+                        val nextStep = pagerState.currentPage + 1
+                        if (step > 0 && step != nextStep) {
+                            step = nextStep
+                        }
+                    }
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxWidth(),
+                        beyondViewportPageCount = 1,
+                    ) { page ->
+                        TourSlide(page)
+                    }
                     return@page
                 }
                 Text(
@@ -132,42 +156,38 @@ fun OnboardingScreen(
                     Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineLarge,
                     fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
                 )
                 Text(
                     stringResource(R.string.tour_setup_hint),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        SetupRow(
-                            stringResource(R.string.tour_notifications),
-                            stringResource(R.string.tour_notifications_hint),
-                            notificationAccess,
-                            stringResource(R.string.tour_allow),
-                            onEnableNotifications,
-                        )
-                        HorizontalDivider()
-                        SetupRow(
-                            stringResource(R.string.tour_exact),
-                            stringResource(R.string.tour_exact_hint),
-                            health.exact.asSetupAccess(),
-                            stringResource(R.string.tour_configure),
-                            onExactAlarms,
-                        )
-                        HorizontalDivider()
-                        SetupRow(
-                            stringResource(R.string.tour_fullscreen),
-                            stringResource(R.string.tour_fullscreen_hint),
-                            health.fullScreen.asSetupAccess(),
-                            stringResource(R.string.tour_configure),
-                            onFullScreen,
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SetupPermissionCard(
+                        iconName = "Bell",
+                        title = stringResource(R.string.tour_notifications),
+                        description = stringResource(R.string.tour_notifications_hint),
+                        access = notificationAccess,
+                        actionLabel = stringResource(R.string.tour_allow),
+                        onAction = onEnableNotifications,
+                    )
+                    SetupPermissionCard(
+                        iconName = "Clock",
+                        title = stringResource(R.string.tour_exact),
+                        description = stringResource(R.string.tour_exact_hint),
+                        access = health.exact.asSetupAccess(),
+                        actionLabel = stringResource(R.string.tour_configure),
+                        onAction = onExactAlarms,
+                    )
+                    SetupPermissionCard(
+                        iconName = "Important",
+                        title = stringResource(R.string.tour_fullscreen),
+                        description = stringResource(R.string.tour_fullscreen_hint),
+                        access = health.fullScreen.asSetupAccess(),
+                        actionLabel = stringResource(R.string.tour_configure),
+                        onAction = onFullScreen,
+                    )
                 }
                 Text(
                     stringResource(R.string.tour_mic),
@@ -177,22 +197,16 @@ fun OnboardingScreen(
                 ReminderLanguagePicker(languageTag, onLanguageChange)
             }
 
-            Surface(tonalElevation = 1.dp) {
+            Surface(color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (safeStep > 0) {
-                            OutlinedButton(
-                                onClick = { step = (safeStep - 1).coerceAtLeast(0) },
-                                enabled = !completed,
-                            ) { Text(stringResource(R.string.tour_back)) }
-                        }
                         Button(
                             onClick = {
                                 if (safeStep >= LAST_TOUR_STEP) finishOnboarding() else step = (safeStep + 1).coerceAtMost(LAST_TOUR_STEP)
                             },
                             enabled = !completed,
                             shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         ) {
                             Text(if (safeStep >= LAST_TOUR_STEP) stringResource(R.string.tour_start) else stringResource(R.string.tour_continue))
                         }
@@ -234,11 +248,6 @@ private fun TourSlide(index: Int) {
         else -> stringResource(R.string.tour_father)
     }
     val colors = MaterialTheme.colorScheme
-    val exampleGlyph = when (safeIndex) {
-        0 -> "Microphone"
-        1 -> "Planner"
-        else -> "Family"
-    }
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -260,90 +269,206 @@ private fun TourSlide(index: Int) {
             textAlign = TextAlign.Center,
             color = colors.onSurfaceVariant,
         )
-        Surface(
-            Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = colors.primary,
-            contentColor = colors.onPrimary,
-        ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(
+        when (safeIndex) {
+            0 -> {
+                Surface(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.primary,
+                    contentColor = colors.onPrimary,
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.onPrimary.copy(alpha = 0.16f),
-                        contentColor = colors.onPrimary,
+                    Column(
+                        Modifier.padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Text(
-                            stringResource(R.string.tour_example),
-                            Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Surface(
-                        Modifier.size(40.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.onPrimary.copy(alpha = 0.16f),
-                        contentColor = colors.onPrimary,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            com.pingmee.app.ui.theme.Glyph(
-                                exampleGlyph,
-                                modifier = Modifier.size(22.dp),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                listOf(10.dp, 20.dp, 28.dp, 16.dp).forEach { h ->
+                                    Box(
+                                        Modifier.width(4.dp).height(h)
+                                            .background(colors.onPrimary.copy(alpha = 0.55f), CircleShape),
+                                    )
+                                }
+                            }
+                            Glyph(
+                                "Microphone",
+                                modifier = Modifier.size(34.dp),
                                 color = colors.onPrimary,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                listOf(16.dp, 28.dp, 20.dp, 10.dp).forEach { h ->
+                                    Box(
+                                        Modifier.width(4.dp).height(h)
+                                            .background(colors.onPrimary.copy(alpha = 0.55f), CircleShape),
+                                    )
+                                }
+                            }
+                        }
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                        ) {
+                            Text(
+                                example,
+                                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        HorizontalDivider(color = colors.onPrimary.copy(alpha = 0.22f))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Glyph(
+                                "Planner",
+                                modifier = Modifier.size(20.dp),
+                                color = colors.onPrimary.copy(alpha = 0.9f),
+                            )
+                            Text(
+                                detail,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.onPrimary.copy(alpha = 0.92f),
                             )
                         }
                     }
                 }
+            }
+            1 -> {
                 Surface(
                     Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.surface,
-                    contentColor = colors.onSurface,
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.primary,
+                    contentColor = colors.onPrimary,
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            example,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onSurface,
-                        )
-                        Text(
-                            detail,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                        )
+                    Column(
+                        Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                example,
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onPrimary,
+                            )
+                            Surface(
+                                Modifier.size(44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.primaryContainer,
+                                contentColor = colors.primary,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Glyph("Planner", modifier = Modifier.size(22.dp), color = colors.primary)
+                                }
+                            }
+                        }
+                        val agendaLines = remember(detail) {
+                            detail.split("\n", " / ").map { it.trim() }.filter { it.isNotEmpty() }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            agendaLines.forEach { line ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        Modifier.size(8.dp)
+                                            .background(colors.primaryContainer, CircleShape),
+                                    )
+                                    Text(
+                                        line,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.onPrimary.copy(alpha = 0.94f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                Glyph(
+                    "Family",
+                    modifier = Modifier.size(80.dp).padding(vertical = 4.dp),
+                    color = colors.primary,
+                )
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.primary,
+                    contentColor = colors.onPrimary,
+                ) {
+                    Row(
+                        Modifier.padding(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            Modifier.size(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.primaryContainer,
+                            contentColor = colors.primary,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Glyph("Health", modifier = Modifier.size(24.dp), color = colors.primary)
+                            }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                example,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onPrimary,
+                            )
+                            Text(
+                                detail,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onPrimary.copy(alpha = 0.88f),
+                            )
+                        }
                     }
                 }
             }
         }
+        val stepDesc = stringResource(R.string.tour_step, safeIndex + 1)
         Row(
-            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = stepDesc },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             repeat(3) { dotIndex ->
                 Box(
                     Modifier
-                        .padding(horizontal = 3.dp)
-                        .width(if (dotIndex == safeIndex) 24.dp else 8.dp)
-                        .height(8.dp)
+                        .padding(horizontal = 4.dp)
+                        .size(9.dp)
                         .background(
                             if (dotIndex == safeIndex) colors.primary else colors.outlineVariant,
                             CircleShape,
                         ),
                 )
             }
-            Text(
-                stringResource(R.string.tour_step, safeIndex + 1),
-                Modifier.padding(start = 8.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
-            )
         }
     }
 }
@@ -452,6 +577,73 @@ fun AlarmHealthCard(
                 stringResource(R.string.tour_allow),
                 onBatterySettings,
             )
+        }
+    }
+}
+
+@Composable
+private fun SetupPermissionCard(
+    iconName: String,
+    title: String,
+    description: String,
+    access: SetupAccess,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val label = actionLabel.ifBlank { stringResource(R.string.tour_settings) }
+    val actionDesc = stringResource(R.string.tour_action, label, title)
+    Surface(
+        onClick = onAction,
+        enabled = access != SetupAccess.AVAILABLE,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp).let {
+            if (access != SetupAccess.AVAILABLE) it.semantics { contentDescription = actionDesc } else it
+        },
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Glyph(
+                iconName,
+                modifier = Modifier.size(24.dp),
+                color = colors.primary,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                )
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            when (access) {
+                SetupAccess.AVAILABLE -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Glyph("Check", modifier = Modifier.size(16.dp), color = colors.primary)
+                    Text(
+                        stringResource(R.string.tour_allowed),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.primary,
+                    )
+                }
+                SetupAccess.REQUEST, SetupAccess.SETTINGS -> Glyph(
+                    "Back",
+                    modifier = Modifier.size(16.dp).graphicsLayer { scaleX = -1f },
+                    color = colors.onSurfaceVariant,
+                )
+            }
         }
     }
 }

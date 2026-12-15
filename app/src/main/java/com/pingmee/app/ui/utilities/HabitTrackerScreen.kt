@@ -2,7 +2,10 @@ package com.pingmee.app.ui.utilities
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,17 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -42,10 +38,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pingmee.app.ui.theme.Glyph
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -148,7 +152,17 @@ fun HabitTrackerScreen(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Habits", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "Habits",
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            "Today",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -216,11 +230,11 @@ fun HabitTrackerScreen(
                 Surface(
                     modifier = Modifier.size(48.dp),
                     shape = RoundedCornerShape(14.dp),
-                    color = colors.onPrimary.copy(alpha = 0.16f),
-                    contentColor = colors.onPrimary,
+                    color = colors.primaryContainer,
+                    contentColor = colors.primary,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Check, contentDescription = null)
+                        Glyph("Check", modifier = Modifier.size(22.dp), color = colors.primary)
                     }
                 }
             }
@@ -286,7 +300,7 @@ fun HabitTrackerScreen(
                     ),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Glyph("Add", modifier = Modifier.size(18.dp), color = colors.onPrimary)
                     Text(" Add habit", fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -310,25 +324,29 @@ fun HabitTrackerScreen(
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Checkbox(
-                                checked = checkedToday,
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = colors.primary,
-                                    checkmarkColor = colors.onPrimary,
-                                ),
-                                onCheckedChange = { checked ->
-                                    val updatedDays = if (checked) {
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Checkbox) {
+                                    val updatedDays = if (!checkedToday) {
                                         habit.completedDays + todayKey
                                     } else {
                                         habit.completedDays - todayKey
                                     }
                                     persist(habits.map { if (it.id == habit.id) it.copy(completedDays = updatedDays) else it })
                                 },
-                            )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (checkedToday) colors.primary else Color.Transparent)
+                                    .border(1.5.dp, colors.primary, RoundedCornerShape(6.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (checkedToday) Glyph("Check", modifier = Modifier.size(14.dp), color = colors.onPrimary)
+                            }
                             Column(Modifier.weight(1f)) {
                                 Text(habit.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Text(
@@ -339,9 +357,13 @@ fun HabitTrackerScreen(
                             }
                             IconButton(
                                 onClick = { persist(habits.filterNot { it.id == habit.id }) },
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(40.dp).semantics { contentDescription = "Delete habit" },
                             ) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Delete habit", tint = colors.error, modifier = Modifier.size(18.dp))
+                                Canvas(Modifier.size(16.dp)) {
+                                    val sw = size.width * 0.12f
+                                    drawLine(colors.error, Offset(size.width * 0.22f, size.height * 0.22f), Offset(size.width * 0.78f, size.height * 0.78f), sw, StrokeCap.Round)
+                                    drawLine(colors.error, Offset(size.width * 0.78f, size.height * 0.22f), Offset(size.width * 0.22f, size.height * 0.78f), sw, StrokeCap.Round)
+                                }
                             }
                         }
                         Row(

@@ -43,10 +43,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -111,6 +113,8 @@ fun SettingsScreen(
                 stringResource(R.string.open_settings),
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
             )
             if (accountAvailable) {
                 if (settings.activeAuthId == null) {
@@ -146,17 +150,37 @@ fun SettingsScreen(
                 }
             }
             SettingsSectionCard(stringResource(R.string.reminder_alerts)) {
-                SettingToggle(stringResource(R.string.account_ui_read), settings.spokenAlertsEnabled) {
+                SettingToggle(
+                    label = stringResource(R.string.account_ui_read),
+                    checked = settings.spokenAlertsEnabled,
+                    iconName = "Speak",
+                ) {
                     onAlertsChanged(it, settings.privateOnLockScreen)
                 }
-                SettingToggle(stringResource(R.string.account_ui_private), settings.privateOnLockScreen) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingToggle(
+                    label = stringResource(R.string.account_ui_private),
+                    checked = settings.privateOnLockScreen,
+                    iconName = "Important",
+                ) {
                     onAlertsChanged(settings.spokenAlertsEnabled, it)
                 }
-                TextButton(onClick = onNotifications) { Text(stringResource(R.string.tour_notifications)) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingActionRow(
+                    label = stringResource(R.string.tour_notifications),
+                    iconName = "Bell",
+                    onClick = onNotifications,
+                )
                 AlarmHealthCard(onExactAlarms, onFullScreen, onBatterySettings)
             }
             SettingsSectionCard(stringResource(R.string.account_ui_voice)) {
-                SettingToggle(stringResource(R.string.account_ui_enable), settings.speakEnabled, onSpeakChanged)
+                SettingToggle(
+                    label = stringResource(R.string.account_ui_enable),
+                    checked = settings.speakEnabled,
+                    iconName = "Microphone",
+                    onChecked = onSpeakChanged,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 ReminderLanguagePicker(settings.languageTag, onLanguageChanged)
             }
             if (accountAvailable && settings.activeAuthId != null) {
@@ -181,7 +205,7 @@ private fun SettingsSectionCard(
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp,
-            color = colors.secondary,
+            color = colors.primary,
         )
         Surface(
             Modifier.fillMaxWidth(),
@@ -330,22 +354,22 @@ fun GuestImportScreen(
     Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            PingMeeBrandBar()
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(
                 stringResource(R.string.account_ui_import),
                 Modifier.fillMaxWidth().semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineLarge,
+                fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
             )
             Text(
                 stringResource(R.string.account_ui_import_hint),
                 Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center,
             )
             if (items.isEmpty()) {
                 Text(stringResource(R.string.pm_no_reminders_here_yet), color = colors.onSurfaceVariant)
@@ -383,7 +407,7 @@ fun GuestImportScreen(
                 Surface(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, !busy, Role.Checkbox, toggle),
                     shape = RoundedCornerShape(16.dp),
-                    color = if (checked) colors.primaryContainer.copy(alpha = 0.5f) else colors.surface,
+                    color = colors.surface,
                     border = BorderStroke(1.dp, if (checked) colors.primary else colors.outlineVariant),
                 ) {
                     Row(
@@ -446,13 +470,50 @@ fun GuestImportScreen(
 }
 
 @Composable
-private fun SettingToggle(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+private fun SettingToggle(
+    label: String,
+    checked: Boolean,
+    iconName: String? = null,
+    onChecked: (Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChecked),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f).padding(end = 12.dp))
+        if (iconName != null) {
+            Glyph(iconName, modifier = Modifier.size(20.dp), color = colors.onSurfaceVariant)
+        }
+        Text(label, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge)
         Switch(checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun SettingActionRow(
+    label: String,
+    iconName: String,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        color = colors.surface,
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Glyph(iconName, modifier = Modifier.size(20.dp), color = colors.onSurfaceVariant)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Glyph(
+                "Back",
+                modifier = Modifier.size(16.dp).graphicsLayer { scaleX = -1f },
+                color = colors.onSurfaceVariant,
+            )
+        }
     }
 }

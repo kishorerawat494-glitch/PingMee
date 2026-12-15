@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -187,6 +188,8 @@ fun ProfileScreen(
                 if (editing) stringResource(R.string.account_ui_edit) else stringResource(R.string.account_ui_profile),
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
             )
             if (editing) {
                 val countryValid = country.length == 2 && country in validCountries
@@ -272,6 +275,14 @@ fun ProfileScreen(
                     current.displayName,
                     email ?: stringResource(R.string.account_ui_pingmee_id, current.userId),
                     photo = profilePhoto,
+                    actionLabel = stringResource(R.string.account_ui_edit),
+                    onAction = {
+                        name = current.displayName
+                        country = current.countryCode.orEmpty().uppercase(Locale.ROOT)
+                        phone = current.phoneNumber.orEmpty()
+                        profileMessage = null
+                        editing = true
+                    },
                 )
                 if (onUploadProfilePhoto != null) {
                     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -415,7 +426,13 @@ private fun formatCountryDisplay(code: String?): String? {
 }
 
 @Composable
-internal fun AccountSummary(name: String, detail: String, photo: Bitmap? = null) {
+internal fun AccountSummary(
+    name: String,
+    detail: String,
+    photo: Bitmap? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
     val colors = MaterialTheme.colorScheme
     Surface(
         Modifier.fillMaxWidth(),
@@ -424,11 +441,11 @@ internal fun AccountSummary(name: String, detail: String, photo: Bitmap? = null)
         contentColor = colors.onPrimary,
     ) {
         Row(
-            Modifier.padding(18.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.padding(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(Modifier.size(56.dp), shape = CircleShape, color = colors.primaryContainer) {
+            Surface(Modifier.size(64.dp), shape = CircleShape, color = colors.primaryContainer) {
                 Box(contentAlignment = Alignment.Center) {
                     if (photo != null) {
                         Image(
@@ -439,13 +456,41 @@ internal fun AccountSummary(name: String, detail: String, photo: Bitmap? = null)
                         )
                     } else {
                         val initial = name.trim().firstOrNull()?.takeIf { it.isLetterOrDigit() }?.uppercase() ?: "P"
-                        Text(initial, style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer)
+                        Text(
+                            initial,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onPrimaryContainer,
+                        )
                     }
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(name, style = MaterialTheme.typography.titleLarge, color = colors.onPrimary)
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimary.copy(alpha = 0.85f))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onPrimary,
+                )
+                if (actionLabel != null && onAction != null) {
+                    Surface(
+                        onClick = onAction,
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.primaryContainer,
+                        contentColor = colors.onPrimaryContainer,
+                    ) {
+                        Text(
+                            actionLabel,
+                            Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                } else {
+                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimary.copy(alpha = 0.85f))
+                }
             }
         }
     }
@@ -453,9 +498,27 @@ internal fun AccountSummary(name: String, detail: String, photo: Bitmap? = null)
 
 @Composable
 private fun ProfileDetail(label: String, value: String?) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-        Text(value?.takeIf(String::isNotBlank) ?: stringResource(R.string.account_ui_unset), style = MaterialTheme.typography.bodyLarge)
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            label,
+            color = colors.onSurface,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Surface(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Text(
+                value?.takeIf(String::isNotBlank) ?: stringResource(R.string.account_ui_unset),
+                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (value.isNullOrBlank()) colors.onSurfaceVariant else colors.onSurface,
+            )
+        }
     }
 }
 

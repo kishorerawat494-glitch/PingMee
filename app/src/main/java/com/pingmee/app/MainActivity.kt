@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
     private val profile = MutableStateFlow<AuthManager.Profile?>(null)
     private val deletionRefresh = MutableStateFlow(0)
     private val familySession = MutableStateFlow<AuthManager.VerifiedSession?>(null)
+    private val pendingFamilyInvite = MutableStateFlow<String?>(null)
     private val permissionsChanged = MutableStateFlow(0)
     private var activeLanguageTag: String? = null
     private var alertsAvailable = false
@@ -122,6 +123,7 @@ class MainActivity : ComponentActivity() {
             val working by busy.collectAsStateWithLifecycle()
             val message by status.collectAsStateWithLifecycle()
             val session by familySession.collectAsStateWithLifecycle()
+            val familyInvite by pendingFamilyInvite.collectAsStateWithLifecycle()
             val accountProfile by profile.collectAsStateWithLifecycle()
             val refresh by deletionRefresh.collectAsStateWithLifecycle()
             val permissionVersion by permissionsChanged.collectAsStateWithLifecycle()
@@ -238,6 +240,8 @@ class MainActivity : ComponentActivity() {
                                         else if (guest) openAccount()
                                         else openFamily()
                                     },
+                                    pendingFamilyInvite = familyInvite,
+                                    onConsumeFamilyInvite = { pendingFamilyInvite.value = null },
                                 )
                             }
                         } else {
@@ -397,6 +401,8 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     }
                                                 },
+                                                pendingFamilyInvite = familyInvite,
+                                                onConsumeFamilyInvite = { pendingFamilyInvite.value = null },
                                             )
                                         }
                                         Page.REMINDERS -> Unit
@@ -438,7 +444,15 @@ class MainActivity : ComponentActivity() {
             page.value = Page.REMINDERS
         }
         val callback = intent.data ?: return
-        if (intent.action != Intent.ACTION_VIEW || callback.scheme != packageName) return
+        if (intent.action != Intent.ACTION_VIEW) return
+        if (isFamilyInviteUri(callback)) {
+            extractFamilyInvite(callback)?.let { invite ->
+                pendingFamilyInvite.value = invite
+                page.value = Page.REMINDERS
+            }
+            return
+        }
+        if (callback.scheme != packageName) return
         val backend = app.backend ?: return
         val auth = backend.auth
         accountAction(localizedString(R.string.error_account_verification)) {
@@ -458,6 +472,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun isFamilyInviteUri(uri: Uri): Boolean =
+        (uri.scheme == "com.pingmee.app" && uri.host == "join") ||
+            (uri.scheme == "https" && uri.host == "www.pingmeeapp.in" &&
+                (uri.path == "/family" || uri.path?.startsWith("/family/") == true))
+
+    private fun extractFamilyInvite(uri: Uri): String? =
+        (uri.getQueryParameter("code") ?: uri.getQueryParameter("token"))
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
 
     private fun startGoogleSignIn() {
         val auth = app.backend?.auth ?: return

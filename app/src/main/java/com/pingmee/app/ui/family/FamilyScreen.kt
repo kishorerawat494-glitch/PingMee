@@ -22,11 +22,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,10 +45,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +66,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -80,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
+import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeBrandBar
 import com.pingmee.app.data.AuthManager.VerifiedSession
 import com.pingmee.app.data.FamilyAssignment
@@ -275,12 +282,12 @@ private fun FamilyPanel(
     val colors = MaterialTheme.colorScheme
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = if (highlighted) colors.primary else colors.surface,
         contentColor = if (highlighted) colors.onPrimary else colors.onSurface,
         border = if (highlighted) null else BorderStroke(1.dp, colors.outlineVariant),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
     }
 }
 
@@ -333,6 +340,8 @@ fun FamilyScreen(
     onAssignmentsChanged: () -> Unit,
     onEnableDelivery: () -> Unit,
     modifier: Modifier = Modifier,
+    pendingFamilyInvite: String? = null,
+    onConsumeFamilyInvite: () -> Unit = {},
 ) {
     if (session == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -355,7 +364,15 @@ fun FamilyScreen(
             }
         }
     } else key(session) {
-        SignedInFamily(session, rpc, onAssignmentsChanged, onEnableDelivery, modifier)
+        SignedInFamily(
+            session = session,
+            rpc = rpc,
+            onAssignmentsChanged = onAssignmentsChanged,
+            onEnableDelivery = onEnableDelivery,
+            modifier = modifier,
+            pendingFamilyInvite = pendingFamilyInvite,
+            onConsumeFamilyInvite = onConsumeFamilyInvite,
+        )
     }
 }
 
@@ -366,6 +383,8 @@ private fun SignedInFamily(
     onAssignmentsChanged: () -> Unit,
     onEnableDelivery: () -> Unit,
     modifier: Modifier,
+    pendingFamilyInvite: String? = null,
+    onConsumeFamilyInvite: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -387,6 +406,7 @@ private fun SignedInFamily(
     var now by remember { mutableStateOf(Instant.now()) }
     var editingId by rememberSaveable(session.authUserId) { mutableStateOf<String?>(null) }
     var formName by rememberSaveable(session.authUserId) { mutableStateOf<String?>(null) }
+    var prefilledInviteValue by rememberSaveable(session.authUserId) { mutableStateOf<String?>(null) }
     var composingNew by rememberSaveable(session.authUserId) { mutableStateOf(false) }
     var preselectedMemberId by rememberSaveable(session.authUserId) { mutableStateOf<String?>(null) }
     var managing by rememberSaveable(session.authUserId) { mutableStateOf(false) }
@@ -453,6 +473,15 @@ private fun SignedInFamily(
         sync.familyChanges.collect {
             if (!busy) work { assignments = sync.familyTasks(session) }
         }
+    }
+
+    LaunchedEffect(pendingFamilyInvite) {
+        val invite = pendingFamilyInvite?.trim()?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        val normalized = normalizeFamilyCode(invite)
+        val isCode = normalized.matches(FAMILY_CODE_PATTERN)
+        prefilledInviteValue = if (isCode) normalized else invite
+        formName = if (isCode) FamilyForm.JOIN_CODE.name else FamilyForm.JOIN_INVITE.name
+        onConsumeFamilyInvite()
     }
 
     val tasks = remember(assignments, alarms) {
@@ -819,29 +848,54 @@ private fun SignedInFamily(
             }
 
             item {
+                val colors = MaterialTheme.colorScheme
+                val chipColors = FilterChipDefaults.filterChipColors(
+                    containerColor = colors.surface,
+                    labelColor = colors.onSurface,
+                    selectedContainerColor = colors.primary,
+                    selectedLabelColor = colors.onPrimary,
+                )
                 Text(
                     stringResource(R.string.fam_shared) + if (groups.size > 1) " · " + reminderLabel("All") else "",
                     Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(!showPast, { showPast = false }, { Text(reminderLabel("Upcoming") + " (${upcoming.size})") })
-                    FilterChip(showPast, { showPast = true }, { Text(stringResource(R.string.fam_past) + " (${past.size})") })
+                    FilterChip(
+                        selected = !showPast,
+                        onClick = { showPast = false },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = chipColors,
+                        label = { Text(reminderLabel("Upcoming") + " (${upcoming.size})") },
+                    )
+                    FilterChip(
+                        selected = showPast,
+                        onClick = { showPast = true },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = chipColors,
+                        label = { Text(stringResource(R.string.fam_past) + " (${past.size})") },
+                    )
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = directionFilter == DirectionFilter.ALL,
                         onClick = { directionFilterName = DirectionFilter.ALL.name },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = chipColors,
                         label = { Text(reminderLabel("All")) },
                     )
                     FilterChip(
                         selected = directionFilter == DirectionFilter.RECEIVED,
                         onClick = { directionFilterName = DirectionFilter.RECEIVED.name },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = chipColors,
                         label = { Text("Received") },
                     )
                     FilterChip(
                         selected = directionFilter == DirectionFilter.SENT,
                         onClick = { directionFilterName = DirectionFilter.SENT.name },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = chipColors,
                         label = { Text(stringResource(R.string.fam_sent)) },
                     )
                 }
@@ -878,12 +932,14 @@ private fun SignedInFamily(
 
     form?.let { input ->
         LaunchedEffect(input) { problem = null }
-        var value by rememberSaveable(input) { mutableStateOf("") }
+        var value by rememberSaveable(input, prefilledInviteValue) {
+            mutableStateOf(if (input != FamilyForm.CREATE) prefilledInviteValue.orEmpty() else "")
+        }
         val creating = input == FamilyForm.CREATE
         val normalized = if (creating) value.trim() else normalizeFamilyCode(value)
         val valid = if (creating) normalized.isNotEmpty() else normalized.matches(FAMILY_CODE_PATTERN)
         AlertDialog(
-            onDismissRequest = { if (!busy) { formName = null; problem = null } },
+            onDismissRequest = { if (!busy) { formName = null; prefilledInviteValue = null; problem = null } },
             title = { Text(stringResource(input.title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -923,6 +979,7 @@ private fun SignedInFamily(
                                 FamilyForm.JOIN_INVITE -> rpc.joinByFamilyInvite(session, normalized)
                             }
                             formName = null
+                            prefilledInviteValue = null
                             refresh(preferredGroupId = createdOrJoinedId)
                         }
                     },
@@ -930,7 +987,7 @@ private fun SignedInFamily(
                 ) { Text(if (creating) stringResource(R.string.fam_create_action) else stringResource(R.string.fam_join)) }
             },
             dismissButton = {
-                TextButton(onClick = { formName = null; problem = null }, enabled = !busy) { Text(reminderLabel("Cancel")) }
+                TextButton(onClick = { formName = null; prefilledInviteValue = null; problem = null }, enabled = !busy) { Text(reminderLabel("Cancel")) }
             },
         )
     }
@@ -957,13 +1014,15 @@ private fun SignedInFamily(
                                 copied = true
                             },
                             enabled = !busy,
+                            shape = RoundedCornerShape(999.dp),
                         ) { Text(if (copied) "Copied" else "Copy") }
-                        OutlinedButton(
+                        Button(
                             onClick = {
+                                val inviteUrl = "https://www.pingmeeapp.in/family/?code=${activeCode.code}"
                                 val shareText = if (isInvite) {
-                                    "Join my family on PingMee with this invite code: ${activeCode.code}"
+                                    "Join my family on PingMee with this invite link: $inviteUrl\nInvite code: ${activeCode.code}"
                                 } else {
-                                    "Join my family on PingMee with this family code: ${activeCode.code}"
+                                    "Join my family on PingMee with this family link: $inviteUrl\nFamily code: ${activeCode.code}"
                                 }
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
@@ -972,7 +1031,8 @@ private fun SignedInFamily(
                                 context.startActivity(Intent.createChooser(sendIntent, null))
                             },
                             enabled = !busy,
-                        ) { Text("Share") }
+                            shape = RoundedCornerShape(999.dp),
+                        ) { Text("Share invite link") }
                     }
                     problem?.let {
                         Text(
@@ -1176,27 +1236,37 @@ private fun FamilyAssignmentCard(
 ) {
     val task = card.primary
     val isReceived = task.direction == FamilyDirection.RECEIVED
-    FamilyPanel {
+    val isHighlighted = isReceived && !past && task.status == "active" && task.role == FamilyRole.ASSIGNEE
+    val colors = MaterialTheme.colorScheme
+    FamilyPanel(highlighted = isHighlighted) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(task.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = task.title,
+                modifier = Modifier.weight(1f),
+                style = if (isHighlighted) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.SemiBold,
+            )
             val badgeText = when {
                 !isReceived -> stringResource(R.string.fam_sent)
                 task.role == FamilyRole.NOTIFY -> "Heads-up"
+                isHighlighted -> "Needs your reply"
                 else -> "Assigned to you"
             }
             val badgeContainer = when {
-                !isReceived -> MaterialTheme.colorScheme.primaryContainer
-                task.role == FamilyRole.NOTIFY -> MaterialTheme.colorScheme.tertiaryContainer
-                else -> MaterialTheme.colorScheme.secondaryContainer
+                isHighlighted -> colors.primaryContainer
+                !isReceived -> colors.primaryContainer
+                task.role == FamilyRole.NOTIFY -> colors.tertiaryContainer
+                else -> colors.secondaryContainer
             }
             val badgeContent = when {
-                !isReceived -> MaterialTheme.colorScheme.onPrimaryContainer
-                task.role == FamilyRole.NOTIFY -> MaterialTheme.colorScheme.onTertiaryContainer
-                else -> MaterialTheme.colorScheme.onSecondaryContainer
+                isHighlighted -> colors.onPrimaryContainer
+                !isReceived -> colors.onPrimaryContainer
+                task.role == FamilyRole.NOTIFY -> colors.onTertiaryContainer
+                else -> colors.onSecondaryContainer
             }
             StatusPill(badgeText, badgeContainer, badgeContent)
         }
@@ -1208,7 +1278,21 @@ private fun FamilyAssignmentCard(
             differentZoneLabel(task.timeZone, localZone),
             reminderLabel(task.repeatRule).takeIf { task.repeatRule != "Once" },
         ).joinToString(" · ")
-        Text(scheduleMeta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Glyph(
+                name = "Events",
+                modifier = Modifier.size(16.dp),
+                color = if (isHighlighted) colors.onPrimary.copy(alpha = 0.85f) else colors.primary,
+            )
+            Text(
+                text = scheduleMeta,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isHighlighted) colors.onPrimary.copy(alpha = 0.9f) else colors.onSurfaceVariant,
+            )
+        }
 
         if (isReceived) {
             val context = LocalContext.current
@@ -1218,6 +1302,7 @@ private fun FamilyAssignmentCard(
                 text = if (relation != null) stringResource(R.string.fam_from_sender_relation, sender, relation)
                 else stringResource(R.string.fam_from_sender, sender),
                 style = MaterialTheme.typography.bodyMedium,
+                color = if (isHighlighted) colors.onPrimary.copy(alpha = 0.9f) else colors.onSurface,
             )
         } else {
             // Grouped participant pills for sent reminders
@@ -1237,10 +1322,20 @@ private fun FamilyAssignmentCard(
                             FamilyDelivery.SYNC_PENDING -> stringResource(R.string.fam_pending)
                         }
                     }
+                    val pillContainer = when (sibling.status) {
+                        "done" -> MaterialTheme.colorScheme.secondaryContainer
+                        "declined" -> MaterialTheme.colorScheme.errorContainer
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    }
+                    val pillContent = when (sibling.status) {
+                        "done" -> MaterialTheme.colorScheme.onSecondaryContainer
+                        "declined" -> MaterialTheme.colorScheme.onErrorContainer
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                     StatusPill(
                         text = "$name · $roleTag: $stateTag",
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        containerColor = pillContainer,
+                        contentColor = pillContent,
                     )
                 }
             }
@@ -1298,11 +1393,34 @@ private fun FamilyAssignmentCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!isReceived) {
                     if (card.siblings.size == 1) {
-                        TextButton(onClick = onEdit, enabled = !busy) { Text(stringResource(R.string.fam_edit)) }
+                        OutlinedButton(
+                            onClick = onEdit,
+                            enabled = !busy,
+                            shape = RoundedCornerShape(999.dp),
+                        ) { Text(stringResource(R.string.fam_edit)) }
                     }
                     TextButton(onClick = { onAct(task, PendingTaskAction.CANCEL) }, enabled = !busy) {
                         Text(stringResource(R.string.fam_cancel))
                     }
+                } else if (isHighlighted) {
+                    Button(
+                        onClick = { onAct(task, PendingTaskAction.DONE) },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.onPrimary,
+                            contentColor = colors.primary,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.fam_done), fontWeight = FontWeight.Bold) }
+                    OutlinedButton(
+                        onClick = { onAct(task, PendingTaskAction.DECLINE) },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onPrimary),
+                        border = BorderStroke(1.dp, colors.onPrimary.copy(alpha = 0.5f)),
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.fam_decline)) }
                 } else {
                     TextButton(onClick = { onAct(task, PendingTaskAction.DONE) }, enabled = !busy) {
                         Text(if (task.role == FamilyRole.NOTIFY) "Got it" else stringResource(R.string.fam_done))
@@ -1370,9 +1488,18 @@ private fun FamilyAssignmentEditor(
         else detectMentionedMembers(title, assignableMembers, selectedAssignees.toSet(), selectedNotify.toSet())
     }
 
+    val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
-        title = { Text(if (existing == null) stringResource(R.string.fam_assign) else reminderLabel("Edit reminder")) },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = colors.surface,
+        title = {
+            Text(
+                text = if (existing == null) stringResource(R.string.fam_assign) else reminderLabel("Edit reminder"),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1388,11 +1515,14 @@ private fun FamilyAssignmentEditor(
                     label = { Text(reminderLabel("Title")) },
                     placeholder = { Text("e.g., Bring the medicine for Dad") },
                     enabled = !busy,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
                         imeAction = ImeAction.Next,
                     ),
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 if (smartSuggestions.isNotEmpty()) {
@@ -1510,8 +1640,14 @@ private fun FamilyAssignmentEditor(
                             ).show()
                         },
                         enabled = !busy,
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "$datePrompt · $dateDisplay" },
-                    ) { Text(dateDisplay) }
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colors.outlineVariant),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$datePrompt · $dateDisplay" },
+                    ) {
+                        Glyph("Events", Modifier.size(18.dp), color = colors.primary)
+                        Spacer(Modifier.width(6.dp))
+                        Text(dateDisplay, maxLines = 1)
+                    }
 
                     val timePrompt = stringResource(R.string.fam_time)
                     val timeDisplay = time?.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)) ?: timePrompt
@@ -1525,8 +1661,14 @@ private fun FamilyAssignmentEditor(
                             ).show()
                         },
                         enabled = !busy,
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "$timePrompt · $timeDisplay" },
-                    ) { Text(timeDisplay) }
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colors.outlineVariant),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$timePrompt · $timeDisplay" },
+                    ) {
+                        Glyph("Clock", Modifier.size(18.dp), color = colors.primary)
+                        Spacer(Modifier.width(6.dp))
+                        Text(timeDisplay, maxLines = 1)
+                    }
                 }
 
                 if (existing == null) {
@@ -1608,13 +1750,13 @@ private fun FamilyAssignmentEditor(
         },
         confirmButton = {
             val hasTargets = existing != null || selectedAssignees.isNotEmpty() || selectedNotify.isNotEmpty()
-            TextButton(
+            Button(
                 onClick = {
                     val day = date
                     val at = time
                     if (day == null || at == null) {
                         invalid = context.getString(R.string.fam_invalid_schedule)
-                        return@TextButton
+                        return@Button
                     }
                     val local = day.atTime(at)
                     val offset = targetZone.rules.getValidOffsets(local).singleOrNull()
@@ -1625,7 +1767,7 @@ private fun FamilyAssignmentEditor(
                     }
                     if (due == null || due <= Instant.now()) {
                         invalid = context.getString(R.string.fam_invalid_future_time)
-                        return@TextButton
+                        return@Button
                     }
                     invalid = null
                     val announcement = speech.trim().takeIf { it.isNotEmpty() }?.let { PersonalTaskAnnouncement(language, it) }
@@ -1645,10 +1787,15 @@ private fun FamilyAssignmentEditor(
                     )
                 },
                 enabled = current && !busy && title.isNotBlank() && hasTargets,
+                shape = RoundedCornerShape(999.dp),
             ) { Text(if (existing == null) stringResource(R.string.fam_send) else reminderLabel("Save")) }
         },
         dismissButton = {
-            TextButton(onClick = onClose, enabled = !busy) { Text(reminderLabel("Cancel")) }
+            OutlinedButton(
+                onClick = onClose,
+                enabled = !busy,
+                shape = RoundedCornerShape(999.dp),
+            ) { Text(reminderLabel("Cancel")) }
         },
     )
 }
@@ -1696,7 +1843,7 @@ private fun FamilyCover(
                 Image(
                     bitmap = it.asImageBitmap(),
                     contentDescription = stringResource(R.string.fam_photo),
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)),
                     contentScale = ContentScale.Crop,
                 )
             }

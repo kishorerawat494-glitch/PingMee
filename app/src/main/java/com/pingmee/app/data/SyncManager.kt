@@ -160,6 +160,7 @@ class SyncManager(
             withContext(NonCancellable) {
                 val ended = task.copy(status = if (decline) "declined" else "done")
                 alarms.discardObsolete(session.authUserId, listOf(ended))
+                refreshed.tryEmit(Unit)
             }
         }
 

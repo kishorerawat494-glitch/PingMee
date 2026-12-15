@@ -10,27 +10,27 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -62,6 +62,7 @@ import androidx.lifecycle.lifecycleScope
 import com.pingmee.app.MainActivity
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
+import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.Lavender
 import com.pingmee.app.ui.theme.PingMeeTheme
 import com.pingmee.app.ui.theme.Plum
@@ -202,16 +203,16 @@ class AlarmAlertActivity : ComponentActivity() {
                             )
 
                             Surface(
-                                modifier = Modifier.size(112.dp),
+                                modifier = Modifier.size(120.dp),
                                 shape = CircleShape,
-                                color = Lavender.copy(alpha = 0.14f),
+                                color = Color.White.copy(alpha = 0.12f),
                                 contentColor = Lavender,
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Notifications,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(56.dp),
+                                    Glyph(
+                                        name = "Alarm",
+                                        modifier = Modifier.size(60.dp),
+                                        color = Lavender,
                                     )
                                 }
                             }
@@ -250,8 +251,9 @@ class AlarmAlertActivity : ComponentActivity() {
                                 shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Lavender, contentColor = Color(0xFF361654)),
                             ) {
-                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Text("  " + strings.getString(R.string.done), fontWeight = FontWeight.Bold)
+                                Glyph("Check", modifier = Modifier.size(20.dp), color = Color(0xFF361654))
+                                Spacer(Modifier.width(10.dp))
+                                Text(strings.getString(R.string.done), fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = { act(true) },
@@ -259,12 +261,17 @@ class AlarmAlertActivity : ComponentActivity() {
                                 modifier = actionWidth,
                                 shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
+                                border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.5f)),
                             ) {
+                                Glyph("Clock", modifier = Modifier.size(20.dp), color = Color.White)
+                                Spacer(Modifier.width(10.dp))
                                 Text(strings.getString(R.string.snooze_ten))
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
                                 if (!voiceMuted) {
                                     TextButton(
                                         onClick = { silenceVoice() },
@@ -274,12 +281,22 @@ class AlarmAlertActivity : ComponentActivity() {
                                         Text("Mute voice")
                                     }
                                 }
+                                if (!voiceMuted && hasNotes) {
+                                    Box(
+                                        Modifier
+                                            .width(1.dp)
+                                            .height(18.dp)
+                                            .background(Color.White.copy(alpha = 0.25f)),
+                                    )
+                                }
                                 if (hasNotes) {
                                     TextButton(
                                         onClick = { openNotes(id) },
                                         enabled = !working,
                                         colors = ButtonDefaults.textButtonColors(contentColor = Lavender),
                                     ) {
+                                        Glyph("Notes", modifier = Modifier.size(16.dp), color = Lavender)
+                                        Spacer(Modifier.width(6.dp))
                                         Text(strings.getString(R.string.view_notes))
                                     }
                                 }

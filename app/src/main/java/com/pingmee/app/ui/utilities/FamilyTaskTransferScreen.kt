@@ -33,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.data.Reminder
@@ -127,6 +129,12 @@ fun FamilyTaskTransferScreen(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        Text(
+            "Family Task Transfer",
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
@@ -280,7 +288,8 @@ fun FamilyTaskTransferScreen(
                     ),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 ) {
-                    Text("Transfer responsibility", fontWeight = FontWeight.SemiBold)
+                    Glyph("Family", modifier = Modifier.size(18.dp), color = colors.onPrimary)
+                    Text(" Transfer responsibility", fontWeight = FontWeight.SemiBold)
                 }
             }
         }

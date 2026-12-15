@@ -2,28 +2,23 @@ package com.pingmee.app.ui.utilities
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,8 +36,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.ui.theme.Glyph
@@ -111,7 +111,6 @@ private object FocusStore {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FocusPomodoroScreen(
     owner: String,
@@ -163,7 +162,7 @@ fun FocusPomodoroScreen(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Focus", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Focus", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = sessionLabel,
             onValueChange = { sessionLabel = it.take(60) },
@@ -171,7 +170,7 @@ fun FocusPomodoroScreen(
             singleLine = true,
             shape = RoundedCornerShape(999.dp),
             leadingIcon = {
-                Icon(Icons.Rounded.Edit, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                Glyph("Quick Notes", modifier = Modifier.size(18.dp), color = colors.primary)
             },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = colors.primaryContainer,
@@ -182,7 +181,10 @@ fun FocusPomodoroScreen(
             placeholder = { Text("What are you focusing on? (optional)") },
         )
 
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             PomodoroPreset.entries.forEach { option ->
                 FilterChip(
                     selected = preset == option,
@@ -274,7 +276,15 @@ fun FocusPomodoroScreen(
                     if (running) {
                         Glyph("Clock", modifier = Modifier.size(18.dp), color = colors.onPrimary)
                     } else {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Canvas(Modifier.size(16.dp)) {
+                            val path = Path().apply {
+                                moveTo(size.width * 0.25f, size.height * 0.15f)
+                                lineTo(size.width * 0.85f, size.height * 0.5f)
+                                lineTo(size.width * 0.25f, size.height * 0.85f)
+                                close()
+                            }
+                            drawPath(path, colors.onPrimary)
+                        }
                     }
                     Text(if (running) " Pause" else " Start", fontWeight = FontWeight.SemiBold)
                 }
@@ -288,7 +298,7 @@ fun FocusPomodoroScreen(
                         border = BorderStroke(1.dp, colors.outlineVariant),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Glyph("Clock", modifier = Modifier.size(16.dp), color = colors.primary)
                         Text(" Reset")
                     }
                     if (running || remainingSeconds < totalSeconds) {
@@ -350,9 +360,13 @@ fun FocusPomodoroScreen(
                                     logs = next
                                     FocusStore.save(context, owner, next)
                                 },
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(40.dp).semantics { contentDescription = "Delete session" },
                             ) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Delete session", tint = colors.error, modifier = Modifier.size(18.dp))
+                                Canvas(Modifier.size(16.dp)) {
+                                    val sw = size.width * 0.12f
+                                    drawLine(colors.error, Offset(size.width * 0.22f, size.height * 0.22f), Offset(size.width * 0.78f, size.height * 0.78f), sw, StrokeCap.Round)
+                                    drawLine(colors.error, Offset(size.width * 0.78f, size.height * 0.22f), Offset(size.width * 0.22f, size.height * 0.78f), sw, StrokeCap.Round)
+                                }
                             }
                         }
                     }

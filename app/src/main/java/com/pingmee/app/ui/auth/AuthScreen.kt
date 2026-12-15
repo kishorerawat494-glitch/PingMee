@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -95,7 +96,6 @@ fun AuthScreen(
     val validCountries = remember { Locale.getISOCountries().toSet() }
     val offerWelcome = showWelcome && !resetPassword && onContinueAsGuest != null
     var welcome by rememberSaveable(offerWelcome) { mutableStateOf(offerWelcome) }
-    var emailMode by rememberSaveable { mutableStateOf(false) }
     var step by rememberSaveable(resetPassword) {
         mutableStateOf(if (resetPassword) AuthStep.SetPassword else AuthStep.SignIn)
     }
@@ -135,14 +135,7 @@ fun AuthScreen(
         if (disabled) return
         if (welcome) return onBack()
         when (step) {
-            AuthStep.SignIn -> when {
-                emailMode -> {
-                    emailMode = false
-                    goTo(AuthStep.SignIn)
-                }
-                offerWelcome -> welcome = true
-                else -> onBack()
-            }
+            AuthStep.SignIn -> if (offerWelcome) welcome = true else onBack()
             AuthStep.VerifyEmail -> goTo(AuthStep.CreateAccount)
             AuthStep.SetPassword -> scope.launch {
                 auth.abandonPasswordRecovery()
@@ -316,9 +309,9 @@ fun AuthScreen(
                     AuthStep.RecoverEmail -> stringResource(R.string.auth_reset_hint)
                     AuthStep.SetPassword -> stringResource(R.string.auth_minimum)
                 },
-                step == AuthStep.SignIn,
+                false,
             )
-            if (step == AuthStep.SignIn || step == AuthStep.CreateAccount) {
+            if (step == AuthStep.CreateAccount) {
                 OutlinedButton(
                     onClick = onGoogleSignIn,
                     enabled = !disabled,
@@ -327,27 +320,13 @@ fun AuthScreen(
                 ) {
                     Text(stringResource(R.string.auth_google))
                 }
-                if (step == AuthStep.SignIn) {
-                    OutlinedButton(
-                        onClick = {
-                            if (emailMode) goTo(AuthStep.SignIn)
-                            emailMode = !emailMode
-                        },
-                        enabled = !disabled,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Text(if (emailMode) stringResource(R.string.auth_hide_email) else stringResource(R.string.auth_email_login))
-                    }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HorizontalDivider(Modifier.weight(1f))
-                        Text(stringResource(R.string.auth_email_signup), style = MaterialTheme.typography.labelMedium)
-                        HorizontalDivider(Modifier.weight(1f))
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HorizontalDivider(Modifier.weight(1f))
+                    Text(stringResource(R.string.auth_email_signup), style = MaterialTheme.typography.labelMedium)
+                    HorizontalDivider(Modifier.weight(1f))
                 }
             }
-            if (step != AuthStep.SignIn || emailMode) Card(
+            Card(
                 Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -501,13 +480,24 @@ fun AuthScreen(
                     }
                 }
             }
+            if (step == AuthStep.SignIn) {
+                OutlinedButton(
+                    onClick = onGoogleSignIn,
+                    enabled = !disabled,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Text(stringResource(R.string.auth_google))
+                }
+            }
             when (step) {
                 AuthStep.SignIn -> {
                     TextButton(
                         onClick = { goTo(AuthStep.CreateAccount) },
                         enabled = !disabled,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.auth_new_user)) }
+                    ) { Text(stringResource(R.string.auth_new_user), fontWeight = FontWeight.SemiBold) }
                 }
                 AuthStep.CreateAccount, AuthStep.RecoverEmail -> TextButton(
                     onClick = { goTo(AuthStep.SignIn) },
@@ -538,26 +528,52 @@ fun AuthScreen(
 
 @Composable
 private fun AuthHeader(title: String, description: String, showMark: Boolean) {
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
+    if (showMark) {
+        Surface(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            Column(
+                Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(painterResource(R.drawable.pingmee_auth_mark), null, Modifier.size(90.dp))
+                Text(
+                    title,
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            }
+        }
+    } else {
         Column(
-            Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (showMark) Image(painterResource(R.drawable.pingmee_auth_mark), null, Modifier.size(90.dp))
             Text(
                 title,
                 Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineLarge,
                 textAlign = TextAlign.Center,
                 fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
             )
-            Text(description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            if (description.isNotBlank()) {
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

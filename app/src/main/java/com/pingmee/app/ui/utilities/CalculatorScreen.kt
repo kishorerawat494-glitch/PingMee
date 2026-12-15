@@ -1,6 +1,7 @@
 package com.pingmee.app.ui.utilities
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,15 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,7 +39,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
 import com.pingmee.app.data.CurrencyRateClient
+import com.pingmee.app.ui.theme.Glyph
 import java.math.BigDecimal
 import java.math.MathContext
 import java.time.LocalDate
@@ -106,7 +107,20 @@ fun CalculatorScreen() {
                         color = if (selected) colors.primary else Color.Transparent,
                         contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Glyph(
+                                when (item) {
+                                    "Calculator" -> "Calculator"
+                                    "Currency" -> "Wallet"
+                                    else -> "Utilities"
+                                },
+                                modifier = Modifier.size(16.dp),
+                                color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                            )
                             Text(
                                 stringResource(
                                     when (item) {
@@ -350,11 +364,12 @@ private fun PairSelector(
                                 color = colors.onSurface,
                             )
                         }
-                        Icon(
-                            Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = colors.onSurfaceVariant,
-                        )
+                        Canvas(Modifier.size(18.dp)) {
+                            val sw = size.width * 0.11f
+                            val tint = colors.onSurfaceVariant
+                            drawLine(tint, Offset(size.width * 0.22f, size.height * 0.36f), Offset(size.width * 0.5f, size.height * 0.66f), sw, StrokeCap.Round)
+                            drawLine(tint, Offset(size.width * 0.5f, size.height * 0.66f), Offset(size.width * 0.78f, size.height * 0.36f), sw, StrokeCap.Round)
+                        }
                     }
                 }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

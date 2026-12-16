@@ -146,7 +146,7 @@ internal fun PingMeeBrandBar(
             Image(
                 painter = painterResource(R.drawable.pingmee_auth_mark),
                 contentDescription = null,
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(34.dp),
             )
             Text(
                 text = stringResource(R.string.app_name),

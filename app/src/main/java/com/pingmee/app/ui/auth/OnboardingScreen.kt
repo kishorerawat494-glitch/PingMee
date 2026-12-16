@@ -222,12 +222,20 @@ fun OnboardingScreen(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (missingNotifications) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Image(
-                                    painter = painterResource(R.drawable.onboarding_perm_notifications),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(26.dp),
-                                )
+                                Surface(
+                                    Modifier.size(44.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.primaryContainer,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Image(
+                                            painter = painterResource(R.drawable.onboarding_perm_notifications),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.size(32.dp),
+                                        )
+                                    }
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(stringResource(R.string.tour_notifications), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text("Reminder notifications won't appear.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -239,12 +247,20 @@ fun OnboardingScreen(
                         }
                         if (missingExact) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Image(
-                                    painter = painterResource(R.drawable.onboarding_perm_alarms),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(26.dp),
-                                )
+                                Surface(
+                                    Modifier.size(44.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.primaryContainer,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Image(
+                                            painter = painterResource(R.drawable.onboarding_perm_alarms),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.size(32.dp),
+                                        )
+                                    }
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text("On-time alarms", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text("No alarm will be scheduled for the time you set.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -363,7 +379,7 @@ fun OnboardingScreen(
                     when (currentStep) {
                         SetupStep.COMMON_SETUP -> {
                             SetupHeroIllustration(
-                                modifier = Modifier.fillMaxWidth().height(124.dp),
+                                modifier = Modifier.fillMaxWidth().height(160.dp),
                             )
                             Text(
                                 "Make reminders work",
@@ -472,8 +488,8 @@ fun OnboardingScreen(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         Surface(
-                                            Modifier.size(40.dp),
-                                            shape = RoundedCornerShape(12.dp),
+                                            Modifier.size(48.dp),
+                                            shape = RoundedCornerShape(14.dp),
                                             color = colors.primaryContainer,
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
@@ -481,7 +497,7 @@ fun OnboardingScreen(
                                                     painter = painterResource(R.drawable.onboarding_perm_microphone),
                                                     contentDescription = null,
                                                     contentScale = ContentScale.Fit,
-                                                    modifier = Modifier.size(28.dp),
+                                                    modifier = Modifier.size(36.dp),
                                                 )
                                             }
                                         }
@@ -629,7 +645,7 @@ fun OnboardingScreen(
                                                     Image(
                                                         painterResource(R.drawable.pingmee_auth_mark),
                                                         contentDescription = null,
-                                                        modifier = Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)),
+                                                        modifier = Modifier.size(26.dp).clip(RoundedCornerShape(4.dp)),
                                                     )
                                                     Text(
                                                         stringResource(R.string.app_name),
@@ -717,7 +733,7 @@ fun OnboardingScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                                             ) {
                                                 Surface(
-                                                    Modifier.size(48.dp),
+                                                    Modifier.size(52.dp),
                                                     shape = RoundedCornerShape(14.dp),
                                                     color = colors.primaryContainer,
                                                 ) {
@@ -726,7 +742,7 @@ fun OnboardingScreen(
                                                             painter = painterResource(R.drawable.onboarding_perm_alarms),
                                                             contentDescription = null,
                                                             contentScale = ContentScale.Fit,
-                                                            modifier = Modifier.size(30.dp),
+                                                            modifier = Modifier.size(38.dp),
                                                         )
                                                     }
                                                 }
@@ -1021,8 +1037,8 @@ private fun PermissionToggleRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Surface(
-                Modifier.size(40.dp),
-                shape = RoundedCornerShape(12.dp),
+                Modifier.size(48.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = colors.primaryContainer,
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -1031,10 +1047,10 @@ private fun PermissionToggleRow(
                             painter = painterResource(iconRes),
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(36.dp),
                         )
                     } else {
-                        Glyph(iconName, modifier = Modifier.size(20.dp), color = colors.primary)
+                        Glyph(iconName, modifier = Modifier.size(24.dp), color = colors.primary)
                     }
                 }
             }
@@ -1096,7 +1112,7 @@ private fun TourSlide(index: Int) {
     ) {
         TourSlideHeroIllustration(
             slideIndex = safeIndex,
-            modifier = Modifier.fillMaxWidth().height(210.dp),
+            modifier = Modifier.fillMaxWidth().height(220.dp),
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -1125,7 +1141,7 @@ private fun SetupHeroIllustration(modifier: Modifier = Modifier) {
             painter = painterResource(R.drawable.onboarding_hero_setup),
             contentDescription = null,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxHeight().padding(vertical = 4.dp),
+            modifier = Modifier.fillMaxHeight(),
         )
     }
 }
@@ -1142,7 +1158,7 @@ private fun TourSlideHeroIllustration(slideIndex: Int, modifier: Modifier = Modi
             painter = painterResource(drawableRes),
             contentDescription = null,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxHeight().padding(vertical = 4.dp),
+            modifier = Modifier.fillMaxHeight(),
         )
     }
 }

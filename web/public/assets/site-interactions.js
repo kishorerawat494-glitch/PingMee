@@ -9,6 +9,17 @@
   drawer.addEventListener('click',event=>{if(event.target.closest('a')) drawer.open=false;});
   matchMedia('(min-width: 801px)').addEventListener('change',event=>{if(event.matches)drawer.open=false;});
  }
+ const focusWaitlist=()=>{
+  if(location.hash!=='#early-access')return;
+  document.getElementById('launch-email')?.focus({preventScroll:true});
+ };
+ addEventListener('pageshow',()=>requestAnimationFrame(focusWaitlist));
+ addEventListener('hashchange',()=>requestAnimationFrame(focusWaitlist));
+ document.querySelectorAll('[data-launch-link="waitlist"]').forEach(link=>{
+  link.addEventListener('click',()=>{
+   if(location.hash==='#early-access')focusWaitlist();
+  });
+ });
  const form=document.querySelector('[data-waitlist]');
  if(form){
   const input=form.elements.email, button=form.querySelector('button'), message=form.querySelector('[role="status"]');

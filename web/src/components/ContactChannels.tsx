@@ -33,7 +33,7 @@ export function ContactChannels(){
     <p className="fine contact-result" data-contact-error role="alert" aria-atomic="true"></p>
    </form>
    <noscript><p className="fine">This form requires JavaScript. You can still write to <a href={'mailto:'+site.contact.support}>{site.contact.support}</a>.</p></noscript>
-   <script defer src="/contact-form.js"/>
+   <script defer src="/assets/contact-form.js"/>
   </section>
   <section className="contact-channels" aria-labelledby="contact-channels">
    <h2 id="contact-channels">Write to us directly</h2>

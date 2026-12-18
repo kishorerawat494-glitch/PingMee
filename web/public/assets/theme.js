@@ -29,6 +29,17 @@
     control = document.querySelector('[data-theme-switch]');
     if (!control) return;
     apply();
+    const slot = document.querySelector('[data-drawer-theme-slot]');
+    const drawer = document.querySelector('[data-nav-drawer]');
+    if (slot && drawer) {
+      const narrow = matchMedia('(max-width: 356px)');
+      function place(event) {
+        if (event.matches) slot.append(control);
+        else drawer.before(control);
+      }
+      place(narrow);
+      narrow.addEventListener('change', place);
+    }
     control.hidden = false;
     control.addEventListener('click', () => setTheme(darkNow() ? 'light' : 'night'));
     window.addEventListener('storage', event => {
@@ -52,6 +63,7 @@ function bindReminderExample() {
   const status = sample.querySelector('[data-split-status]');
   const edits = [...sample.querySelectorAll('[data-split-edit]')];
   const times = [...sample.querySelectorAll('[data-split-time]')];
+  const phoneTimes = [...document.querySelectorAll('[data-phone-preview-time]')];
   review.hidden = false;
   edits.forEach(el => { el.hidden = false; });
   const format = value => {
@@ -69,7 +81,11 @@ function bindReminderExample() {
       missing.focus();
       return;
     }
-    inputs.forEach((input, index) => { times[index].textContent = 'Tomorrow · ' + format(input.value); });
+    inputs.forEach((input, index) => {
+      const time = 'Tomorrow · ' + format(input.value);
+      times[index].textContent = time;
+      if (phoneTimes[index]) phoneTimes[index].textContent = time;
+    });
     status.textContent = 'Example times confirmed. No alarms were set.';
   });
 }

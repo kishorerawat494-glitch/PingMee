@@ -285,7 +285,7 @@ test('product overview links to owned procedures instead of duplicating them',as
 test('homepage has a platform-neutral brand and only the real Android platform',async()=>{
  const home=await read('index.html');
  assert.match(home,/<title>PingMee - Your Personal Reminder<\/title>/);
- assert.match(home,/class="lead">Send the invoice in the morning/);
+ assert.match(home,/class="lead">Say or type what you need to remember/);
  assert.match(home,/sizes="512x512"/);
  const nodes=JSON.parse(home.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1])['@graph'];
  const app=nodes.find(n=>n['@type']==='SoftwareApplication');
@@ -366,4 +366,18 @@ test('all website routes use English; the reminder example still supports time e
  assert.match(home,/<q>Tomorrow, send the invoice at 10:30 am and pay the Wi-Fi bill at 8 pm\.<\/q>/);
  assert.match(home,/Confirm example times/);
  assert.match(home,/Works in English &amp; Hinglish/);
+});
+
+test('corrected live page entry points use the same launch destination and versioned scripts',async()=>{
+ const home=await read('index.html'), faq=await read('faq/index.html'), contact=await read('contact/index.html');
+ assert.match(home,/class="button header-launch" href="\/#early-access"/);
+ assert.match(home,/class="button mobile-launch" href="\/#early-access"/);
+ assert.equal((home.match(/data-phone-preview-time=/g)??[]).length,2);
+ assert.match(home,/Illustrated example/);
+ assert.match(faq,/Is PingMee free to use/);
+ assert.match(faq,/including in airplane mode/);
+ assert.match(faq,/<a href="\/#early-access">Get Early Access/);
+ const script=contact.match(/src="\/assets\/(contact-form\.[a-f0-9]{12}\.js)"/)[1];
+ assert.match(await read('assets/'+script),/data-pingmee-contact/);
+ assert.match(await read('_redirects'),/\/offline-alerts\/ \/offline\/ 301/);
 });

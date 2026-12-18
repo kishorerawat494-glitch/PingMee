@@ -28,8 +28,10 @@ for(const width of [320,390,768,801,1440]){
  assert.equal(Math.round((await nav.boundingBox()).y),0);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),width);
  if(width<=800){
+  assert.ok(await nav.locator('.header-launch').isVisible());
   const summary=page.locator('[data-nav-drawer] summary');
   await summary.click();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),width);
   assert.equal(await page.locator('nav[aria-label="Mobile navigation"] a').count(),4);
   assert.equal(await nav.locator('.mobile-launch').getAttribute('href'),'/#early-access');
   await page.keyboard.press('Escape');assert.equal(await page.locator('[data-nav-drawer]').evaluate(el=>el.open),false);
@@ -40,6 +42,7 @@ for(const width of [320,390,768,801,1440]){
   await nav.locator('.header-launch').click();
  }
  await page.waitForURL('**/#early-access');
+ await page.locator('#launch-email:focus').waitFor();
  assert.equal(await page.locator('main h1').innerText(),'One sentence. Two reminders.');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),width);
  assert.equal(await page.locator('html').getAttribute('lang'),'en');
@@ -48,6 +51,7 @@ for(const width of [320,390,768,801,1440]){
  await page.getByLabel('Invoice time').fill('11:15');
  await page.getByRole('button',{name:'Confirm example times'}).click();
  assert.equal(await page.locator('[data-split-time]').first().innerText(),'Tomorrow · 11:15 AM');
+ assert.equal(await page.locator('[data-phone-preview-time=invoice]').innerText(),'Tomorrow · 11:15 AM');
  assert.match(await page.locator('[data-split-status]').innerText(),/No alarms were set/);
  await page.locator('.hero-how').click();await page.waitForURL('**/#home-reminder-flow');
  assert.ok((await page.locator('#home-reminder-flow').boundingBox()).y>=60);
@@ -55,10 +59,10 @@ for(const width of [320,390,768,801,1440]){
  assert.ok(await page.locator('.home-answers-list details').last().evaluate(el=>el.open));
  await page.goto(origin+'/faq/');
  await page.getByRole('searchbox').fill('airplane');
- assert.ok(await page.locator('main details.faq:visible').count()<7);
+ assert.equal(await page.locator('main details.faq:visible').count(),1);
  await page.getByRole('searchbox').fill('');
  await page.getByText("How can I hear about the Android release?",{exact:true}).click();
- await page.getByRole('link',{name:'Check Android availability'}).click();
+ await page.locator('main').getByRole('link',{name:'Get Early Access'}).click();
  await page.waitForURL('**/#early-access');
  await page.goto(origin+'/help/');
  assert.ok(await page.getByRole('navigation',{name:'Start with what went wrong'}).isVisible());

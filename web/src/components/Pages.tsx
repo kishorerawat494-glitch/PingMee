@@ -25,13 +25,13 @@ export function Home(){return <div className="story-home">
   <div className="hero-copy">
    <p className="story-signature"><span>PingMee</span>{' '}<span>Your Personal Reminder</span></p>
    <h1 id="story-title">One sentence. <em>Two reminders.</em></h1>
-   <p className="lead">Send the invoice in the morning. Pay the Wi-Fi bill after dinner. Say both together, then check the time for each reminder before you save.</p>
+   <p className="lead">Say or type what you need to remember. PingMee splits it into separate reminders so you can check each time before you save.</p>
    <HeroLaunch/>
    <p className="launch-trust">Free for Android · Works in English &amp; Hinglish · Personal tasks stay private</p>
    <a className="home-guide-link hero-how" href="#home-reminder-flow">See how it works <Icon name="arrow" size={15}/></a>
    <SplitReminderExample/>
   </div>
-  <figure className="story-hero-figure"><div className="hero-visual home-hero-visual"><Showcase/></div><figcaption><span>On the phone</span> Two reminders from one request</figcaption></figure>
+  <figure className="story-hero-figure"><div className="hero-visual home-hero-visual"><Showcase/></div><figcaption><span>Illustrated example</span> Two reminders from one request</figcaption></figure>
  </section>
  <section className="wrap section home-journey story-journey" aria-labelledby="home-reminder-flow">
   <div className="story-section-head"><p className="story-kicker">ONE REMINDER, START TO FINISH</p><h2 id="home-reminder-flow" tabIndex={-1}>Get it out of your head.<br/>Put it on your day.</h2></div>

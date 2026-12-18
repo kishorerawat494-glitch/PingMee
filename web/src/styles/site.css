@@ -626,3 +626,33 @@ html{scroll-padding-top:calc(var(--global-header-height) + 12px)}
 .faq-search input::placeholder,.faq-search-status{color:var(--soft)}
 .faq-search input:focus-visible{outline:3px solid var(--strong-link);outline-offset:2px}
 .faq-search-status{min-height:1.65em;font-size:.875rem}
+
+/* Keep the primary path within reach, including outside the mobile drawer. */
+@media(max-width:800px){
+ .global-top .header-launch{display:inline-flex;min-height:44px;padding:8px 12px;font-size:.79rem}
+ .global-top .header-launch svg{display:none}
+ .global-top .brand img{width:33px;height:33px}
+ .global-top .brand-type small{display:none}
+ .global-mobile-menu summary{justify-content:center;width:44px;padding:0}
+ .global-mobile-menu summary span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+@media(max-width:375px){
+ .global-top .header-inner{padding-inline:12px;gap:7px}
+ .global-header-actions{gap:6px}
+ .global-top .brand{gap:4px;font-size:1.16rem}
+ .global-top .brand img{width:29px;height:29px}
+ .global-top .header-launch{padding-inline:8px;font-size:.74rem}
+}
+.story-home .story-hero{align-items:start}
+.story-hero .hero-copy h1{font-size:clamp(2.6rem,5.25vw,4.9rem)}
+.story-hero .lead{margin-top:14px;max-width:45ch}
+.story-hero .home-hero-visual{padding-block:clamp(16px,2.5vw,30px)}
+.home-phone-fallback .phone-main:has(.device-card+.device-card) .orb{width:62px;height:62px;margin:15px auto 3px}
+.home-phone-fallback .phone-main:has(.device-card+.device-card) .wave{height:33px}
+.home-phone-fallback .device-card+.device-card{margin-top:6px}
+.home-phone-fallback .device-card{min-height:46px}
+#early-access:target .waitlist-row input{border-color:var(--purple)}
+
+
+.global-top .global-mobile-menu:not([open]) .global-menu-panel{display:none}
+.global-top [data-drawer-theme-slot] .theme-switch:not([hidden]){margin-block-start:8px}

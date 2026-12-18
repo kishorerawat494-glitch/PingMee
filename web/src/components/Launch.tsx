@@ -4,7 +4,7 @@ import {websiteForms} from '../content/site-forms';
 
 export function LaunchAction({className='button',nav=false}:{className?:string;nav?:boolean}){
  const label=nav?launch.label:launch.actionLabel;
- return <a className={className} href={launch.href}>{label}<Icon name="arrow" size={16}/></a>;
+ return <a className={className} href={launch.href} data-launch-link={launch.mode==='waitlist'?'waitlist':undefined}>{label}<Icon name="arrow" size={16}/></a>;
 }
 export function HeroLaunch(){
  return <div id="early-access" className="early-access" tabIndex={-1}>

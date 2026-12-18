@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">クイック追加</string>
+    <string name="pm_more_options">その他のオプション</string>
+    <string name="speak_ready">準備完了</string>
+    <string name="speak_unavailable">利用不可</string>
+    <string name="speak_mic">マイク</string>
+    <string name="speak_connecting">接続中</string>
+    <string name="speak_offline">オフライン</string>
+    <string name="speak_paused">一時停止</string>
+    <string name="speak_limit">本日の上限</string>
+    <string name="speak_try">話しかけてみよう</string>
+    <string name="speak_medicine">夜8時に薬を飲むように教えて</string>
+    <string name="speak_schedule">明日の予定は？</string>
+    <string name="speak_move">今晩のタスクを明日に移して</string>
+    <string name="alarm_mute_voice">音声をミュート</string>
+    <string name="transfer_save_local">この端末に保存</string>
+    <string name="transfer_local_hint">端末内の記録のみです。リマインダーは家族から送信できます。</string>
+</resources>

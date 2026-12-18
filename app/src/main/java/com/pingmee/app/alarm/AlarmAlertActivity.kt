@@ -1,5 +1,7 @@
 package com.pingmee.app.alarm
 
+import com.pingmee.app.ui.theme.PingMeeIcons
+
 import android.app.KeyguardManager
 import android.os.Build
 import android.os.Bundle
@@ -195,7 +197,7 @@ class AlarmAlertActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Image(painterResource(R.drawable.pingmee_auth_mark), contentDescription = null, modifier = Modifier.size(32.dp))
+                                Image(painterResource(PingMeeIcons.pingmee_auth_mark), contentDescription = null, modifier = Modifier.size(32.dp))
                                 Text(
                                     strings.getString(R.string.app_name),
                                     style = MaterialTheme.typography.titleLarge,
@@ -203,7 +205,7 @@ class AlarmAlertActivity : ComponentActivity() {
                                 )
                             }
 
-                            Surface(
+                            if (alertTitle != strings.getString(R.string.reminder_due)) Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = colors.primaryContainer,
                                 contentColor = colors.onPrimaryContainer,
@@ -218,7 +220,10 @@ class AlarmAlertActivity : ComponentActivity() {
 
                             Text(
                                 text = liveClock,
-                                style = MaterialTheme.typography.displayLarge,
+                                style = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp /
+                                    androidx.compose.ui.platform.LocalDensity.current.fontScale < 360f
+                                ) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge,
+                                textAlign = TextAlign.Center,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.primary,
                             )
@@ -234,7 +239,9 @@ class AlarmAlertActivity : ComponentActivity() {
 
                             AlarmClockHeroIllustration(
                                 nowMillis = nowMillis,
-                                modifier = Modifier.size(width = 230.dp, height = 180.dp),
+                                modifier = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700 ||
+                                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
+                                ) Modifier.size(144.dp, 108.dp) else Modifier.size(230.dp, 180.dp),
                             )
 
                             if (working) {
@@ -275,7 +282,7 @@ class AlarmAlertActivity : ComponentActivity() {
                                         enabled = !working,
                                         colors = ButtonDefaults.textButtonColors(contentColor = colors.primary),
                                     ) {
-                                        Text("Mute voice")
+                                        Text(strings.getString(R.string.alarm_mute_voice))
                                     }
                                 }
                                 if (!voiceMuted && hasNotes) {

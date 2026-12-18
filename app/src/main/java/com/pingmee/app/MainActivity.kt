@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -370,9 +371,9 @@ class MainActivity : ComponentActivity() {
                         } else {
                             Scaffold(
                                 bottomBar = {
-                                    if (destination == Page.SETTINGS || destination == Page.PROFILE) {
+                                    if (destination == Page.SETTINGS || destination == Page.PROFILE || destination == Page.SPEAK) {
                                         com.pingmee.app.ui.theme.PingMeeBottomBar(
-                                            activeTab = "Home",
+                                            activeTab = null,
                                             onSelectTab = { tab ->
                                                 requestedNavTab.value = tab
                                                 page.value = Page.REMINDERS
@@ -382,7 +383,12 @@ class MainActivity : ComponentActivity() {
                                 },
                             ) { padding ->
                                 Column(Modifier.fillMaxSize().padding(padding)) {
-                                    if (destination != Page.ACCOUNT && destination != Page.RECOVERY &&
+                                    if (destination == Page.SPEAK) {
+                                        com.pingmee.app.ui.theme.PingMeeBrandBar(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            onBack = { page.value = Page.REMINDERS },
+                                        )
+                                    } else if (destination != Page.ACCOUNT && destination != Page.RECOVERY &&
                                         destination != Page.PROFILE && destination != Page.SETTINGS &&
                                         destination != Page.IMPORT
                                     ) {

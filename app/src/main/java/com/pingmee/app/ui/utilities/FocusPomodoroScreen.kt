@@ -1,4 +1,7 @@
 package com.pingmee.app.ui.utilities
+import com.pingmee.app.R
+import androidx.compose.ui.res.stringResource
+import com.pingmee.app.ui.theme.EmptyState
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
@@ -185,14 +188,15 @@ fun FocusPomodoroScreen(
     val todaySessions = logs.count { it.dateIso == todayIso }
 
     val colors = MaterialTheme.colorScheme
+    val deleteLabel = stringResource(R.string.pm_delete)
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Focus", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text("Pomodoro timer", style = MaterialTheme.typography.bodySmall, color = colors.secondary)
+            Text(stringResource(R.string.ui_focus), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Pomodoro", style = MaterialTheme.typography.bodySmall, color = colors.secondary)
         }
 
         Box(
@@ -226,7 +230,8 @@ fun FocusPomodoroScreen(
                 HourglassArt()
                 Text(
                     formatted,
-                    style = MaterialTheme.typography.displayLarge.merge(
+                    style = (if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f)
+                        MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge).merge(
                         TextStyle(fontFeatureSettings = "tnum"),
                     ),
                     fontWeight = FontWeight.Bold,
@@ -260,14 +265,14 @@ fun FocusPomodoroScreen(
                         if (selected) {
                             Glyph("Check", modifier = Modifier.size(14.dp), color = colors.onPrimary)
                         }
-                        Text(option.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text(utilityLabel(option.label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
 
         PingMeeGradientPillButton(
-            text = if (running) "Pause" else "Start",
+            text = if (running) stringResource(R.string.ui_pause) else stringResource(R.string.ui_start),
             onClick = {
                 if (remainingSeconds == 0) remainingSeconds = preset.minutes * 60
                 running = !running
@@ -294,7 +299,7 @@ fun FocusPomodoroScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PingMeeSoftPillButton(
-                text = "Reset",
+                text = stringResource(R.string.ui_reset),
                 modifier = Modifier.widthIn(min = 148.dp, max = 180.dp),
                 onClick = {
                     running = false
@@ -313,7 +318,7 @@ fun FocusPomodoroScreen(
                         recordSession(elapsedMin)
                     },
                     modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text("Log Now", fontWeight = FontWeight.SemiBold) }
+                ) { Text(stringResource(R.string.ui_log), fontWeight = FontWeight.SemiBold) }
             }
         }
 
@@ -332,7 +337,7 @@ fun FocusPomodoroScreen(
                 focusedBorderColor = colors.primary,
                 unfocusedBorderColor = colors.outlineVariant,
             ),
-            placeholder = { Text("What are you focusing on? (optional)") },
+            placeholder = { Text(stringResource(R.string.ui_session_label)) },
         )
 
         Surface(
@@ -343,21 +348,17 @@ fun FocusPomodoroScreen(
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Recent sessions",
+                    stringResource(R.string.ui_recent_sessions),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "Today: $todayMinutes min · $todaySessions session(s)",
+                    "${stringResource(R.string.pm_today)} · $todayMinutes ${stringResource(R.string.ui_minutes)} · $todaySessions",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.primary,
                 )
                 if (logs.isEmpty()) {
-                    Text(
-                        "Completed focus sessions will appear here.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
+                    EmptyState("Focus", stringResource(R.string.ui_no_sessions))
                 } else {
                     logs.take(10).forEach { entry ->
                         Row(
@@ -366,9 +367,9 @@ fun FocusPomodoroScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(entry.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(utilityLabel(entry.label), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                 Text(
-                                    "${entry.dateIso} · ${entry.minutes} min",
+                                    "${entry.dateIso} · ${entry.minutes} ${stringResource(R.string.ui_minutes)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant,
                                 )
@@ -379,7 +380,7 @@ fun FocusPomodoroScreen(
                                     logs = next
                                     FocusStore.save(context, owner, next)
                                 },
-                                modifier = Modifier.size(40.dp).semantics { contentDescription = "Delete session" },
+                                modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
                             ) {
                                 Canvas(Modifier.size(16.dp)) {
                                     val sw = size.width * 0.12f

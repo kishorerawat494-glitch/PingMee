@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">Añadir rápido</string>
+    <string name="pm_more_options">Más opciones</string>
+    <string name="speak_ready">Listo</string>
+    <string name="speak_unavailable">No disponible</string>
+    <string name="speak_mic">Micrófono</string>
+    <string name="speak_connecting">Conectando</string>
+    <string name="speak_offline">Sin conexión</string>
+    <string name="speak_paused">En pausa</string>
+    <string name="speak_limit">Límite diario</string>
+    <string name="speak_try">Prueba a decir</string>
+    <string name="speak_medicine">Recuérdame tomar la medicina a las ocho de la noche</string>
+    <string name="speak_schedule">¿Qué tengo mañana?</string>
+    <string name="speak_move">Pasa las tareas de esta noche a mañana</string>
+    <string name="alarm_mute_voice">Silenciar voz</string>
+    <string name="transfer_save_local">Guardar en este dispositivo</string>
+    <string name="transfer_local_hint">Solo en este dispositivo. Usa Familia para enviar un recordatorio.</string>
+</resources>

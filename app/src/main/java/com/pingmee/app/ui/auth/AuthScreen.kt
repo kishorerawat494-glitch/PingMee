@@ -1,5 +1,8 @@
 package com.pingmee.app.ui.auth
 
+import com.pingmee.app.ui.theme.PingMeeIcons
+import com.pingmee.app.ui.theme.CatalogIcon
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -23,12 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -282,7 +281,6 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth().semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
                 textAlign = TextAlign.Center,
-                fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
             )
@@ -343,7 +341,7 @@ fun AuthScreen(
                         { email = it.take(254) },
                         disabled,
                         KeyboardType.Email,
-                        leadingIcon = { Icon(Icons.Default.Email, null, tint = MaterialTheme.colorScheme.primary) },
+                        leadingIcon = { CatalogIcon(PingMeeIcons.Email, null, tint = MaterialTheme.colorScheme.primary) },
                         last = true,
                         onSubmit = submit,
                     )
@@ -356,7 +354,7 @@ fun AuthScreen(
                             { password = it.take(128) },
                             disabled,
                             KeyboardType.Password,
-                            leadingIcon = { Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary) },
+                            leadingIcon = { CatalogIcon(PingMeeIcons.Lock, null, tint = MaterialTheme.colorScheme.primary) },
                             supportingText = stringResource(R.string.auth_length),
                             isError = passwordTooShort,
                         )
@@ -366,7 +364,7 @@ fun AuthScreen(
                             { confirmation = it.take(128) },
                             disabled,
                             KeyboardType.Password,
-                            leadingIcon = { Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary) },
+                            leadingIcon = { CatalogIcon(PingMeeIcons.Lock, null, tint = MaterialTheme.colorScheme.primary) },
                             supportingText = if (mismatch) stringResource(R.string.auth_mismatch) else null,
                             isError = mismatch,
                             last = true,
@@ -389,7 +387,7 @@ fun AuthScreen(
                             { email = it.take(254) },
                             disabled,
                             KeyboardType.Email,
-                            leadingIcon = { Icon(Icons.Default.Email, null, tint = MaterialTheme.colorScheme.primary) },
+                            leadingIcon = { CatalogIcon(PingMeeIcons.Email, null, tint = MaterialTheme.colorScheme.primary) },
                         )
                         val passwordTooShort = step == AuthStep.CreateAccount && password.isNotEmpty() && password.length < 8
                         AuthField(
@@ -398,7 +396,7 @@ fun AuthScreen(
                             { password = it.take(128) },
                             disabled,
                             KeyboardType.Password,
-                            leadingIcon = { Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary) },
+                            leadingIcon = { CatalogIcon(PingMeeIcons.Lock, null, tint = MaterialTheme.colorScheme.primary) },
                             supportingText = if (step == AuthStep.CreateAccount) stringResource(R.string.auth_length) else null,
                             isError = passwordTooShort,
                             last = step == AuthStep.SignIn,
@@ -432,7 +430,7 @@ fun AuthScreen(
                                 { confirmation = it.take(128) },
                                 disabled,
                                 KeyboardType.Password,
-                                leadingIcon = { Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary) },
+                                leadingIcon = { CatalogIcon(PingMeeIcons.Lock, null, tint = MaterialTheme.colorScheme.primary) },
                                 supportingText = if (mismatch) stringResource(R.string.auth_mismatch) else null,
                                 isError = mismatch,
                             )

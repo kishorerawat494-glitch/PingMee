@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">إضافة سريعة</string>
+    <string name="pm_more_options">خيارات أخرى</string>
+    <string name="speak_ready">جاهز</string>
+    <string name="speak_unavailable">غير متاح</string>
+    <string name="speak_mic">الميكروفون</string>
+    <string name="speak_connecting">جارٍ الاتصال</string>
+    <string name="speak_offline">غير متصل</string>
+    <string name="speak_paused">متوقف مؤقتًا</string>
+    <string name="speak_limit">الحد اليومي</string>
+    <string name="speak_try">جرّب قول</string>
+    <string name="speak_medicine">ذكّرني بتناول الدواء الساعة الثامنة مساءً</string>
+    <string name="speak_schedule">ما خطتي للغد؟</string>
+    <string name="speak_move">انقل مهام هذا المساء إلى الغد</string>
+    <string name="alarm_mute_voice">كتم الصوت</string>
+    <string name="transfer_save_local">حفظ على هذا الجهاز</string>
+    <string name="transfer_local_hint">سجل محلي فقط. استخدم العائلة لإرسال تذكير.</string>
+</resources>

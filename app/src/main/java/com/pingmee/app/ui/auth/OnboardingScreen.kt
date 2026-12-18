@@ -1,5 +1,8 @@
 package com.pingmee.app.ui.auth
 
+import com.pingmee.app.ui.theme.PingMeeIcons
+import com.pingmee.app.ui.theme.CatalogIcon
+
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
@@ -33,10 +36,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -44,7 +43,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -199,19 +197,15 @@ fun OnboardingScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
-                    "Continue without alerts?",
+                    stringResource(R.string.setup_notifications_decline_title),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = colors.onSurface,
-                )
-                Text(
-                    "You can still create and view your tasks.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
                 )
                 Surface(
                     Modifier.fillMaxWidth(),
@@ -229,7 +223,7 @@ fun OnboardingScreen(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Image(
-                                            painter = painterResource(R.drawable.onboarding_perm_notifications),
+                                            painter = painterResource(PingMeeIcons.onboarding_perm_notifications),
                                             contentDescription = null,
                                             contentScale = ContentScale.Fit,
                                             modifier = Modifier.size(32.dp),
@@ -238,7 +232,7 @@ fun OnboardingScreen(
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(stringResource(R.string.tour_notifications), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text("Reminder notifications won't appear.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    Text(stringResource(R.string.setup_notifications_decline_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                 }
                             }
                         }
@@ -254,7 +248,7 @@ fun OnboardingScreen(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Image(
-                                            painter = painterResource(R.drawable.onboarding_perm_alarms),
+                                            painter = painterResource(PingMeeIcons.onboarding_perm_alarms),
                                             contentDescription = null,
                                             contentScale = ContentScale.Fit,
                                             modifier = Modifier.size(32.dp),
@@ -262,8 +256,8 @@ fun OnboardingScreen(
                                     }
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("On-time alarms", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text("No alarm will be scheduled for the time you set.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    Text(stringResource(R.string.tour_exact), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.ui_skip_alarm), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                 }
                             }
                         }
@@ -274,7 +268,7 @@ fun OnboardingScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
-                    Text("Review access")
+                    Text(stringResource(R.string.ui_review))
                 }
                 TextButton(
                     onClick = {
@@ -285,7 +279,7 @@ fun OnboardingScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Continue without alerts")
+                    Text(stringResource(R.string.ui_skip_alerts))
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -310,23 +304,22 @@ fun OnboardingScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Image(
-                            painterResource(R.drawable.pingmee_auth_mark),
+                            painterResource(PingMeeIcons.pingmee_auth_mark),
                             contentDescription = null,
                             modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)),
                         )
                         Text(
                             stringResource(R.string.app_name),
                             style = MaterialTheme.typography.titleLarge,
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = FontWeight.SemiBold,
                             color = colors.onSurface,
                         )
                     }
                     val stepBadge = when (currentStep) {
-                        SetupStep.COMMON_SETUP -> "Setup"
+                        SetupStep.COMMON_SETUP -> stringResource(R.string.tour_configure)
                         SetupStep.NOTIFICATIONS -> "1 / 3"
                         SetupStep.EXACT_ALARMS -> "2 / 3"
-                        SetupStep.FULL_SCREEN -> "Optional"
+                        SetupStep.FULL_SCREEN -> stringResource(R.string.tour_fullscreen)
                         SetupStep.TOUR -> ""
                     }
                     if (stepBadge.isNotEmpty()) {
@@ -382,16 +375,15 @@ fun OnboardingScreen(
                                 modifier = Modifier.fillMaxWidth().height(160.dp),
                             )
                             Text(
-                                "Make reminders work",
+                                stringResource(R.string.tour_setup),
                                 Modifier.fillMaxWidth().semantics { heading() },
                                 style = MaterialTheme.typography.headlineLarge,
-                                fontFamily = FontFamily.Serif,
-                                fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                                 color = colors.onSurface,
                             )
                             Text(
-                                "Choose what you'd like PingMee to set up on this phone.",
+                                stringResource(R.string.tour_setup_hint),
                                 Modifier.fillMaxWidth(),
                                 style = MaterialTheme.typography.bodyLarge,
                                 textAlign = TextAlign.Center,
@@ -419,13 +411,13 @@ fun OnboardingScreen(
                                 ) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
-                                            "Select all access options",
+                                            stringResource(R.string.ui_select_access),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = colors.onSurface,
                                         )
                                         Text(
-                                            "This prepares requests only.",
+                                            stringResource(R.string.settings_privacy_reminder_hint),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.onSurfaceVariant,
                                         )
@@ -452,23 +444,23 @@ fun OnboardingScreen(
                                 }
                             }
                             PermissionToggleRow(
-                                iconRes = R.drawable.onboarding_perm_notifications,
+                                iconRes = PingMeeIcons.onboarding_perm_notifications,
                                 title = stringResource(R.string.tour_notifications),
-                                subtitle = "See reminders when they're due.",
+                                subtitle = stringResource(R.string.tour_notifications_hint),
                                 checked = wantNotifications,
                                 onCheckedChange = { wantNotifications = it },
                             )
                             PermissionToggleRow(
-                                iconRes = R.drawable.onboarding_perm_alarms,
-                                title = "On-time alarms",
-                                subtitle = "Set alarms for the time you pick.",
+                                iconRes = PingMeeIcons.onboarding_perm_alarms,
+                                title = stringResource(R.string.tour_exact),
+                                subtitle = stringResource(R.string.tour_exact_hint),
                                 checked = wantExactAlarms,
                                 onCheckedChange = { wantExactAlarms = it },
                             )
                             PermissionToggleRow(
                                 iconName = "Important",
                                 title = stringResource(R.string.tour_fullscreen),
-                                subtitle = "Show alarm mode when locked.",
+                                subtitle = stringResource(R.string.tour_fullscreen_hint),
                                 checked = wantFullScreen,
                                 onCheckedChange = { wantFullScreen = it },
                             )
@@ -494,7 +486,7 @@ fun OnboardingScreen(
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Image(
-                                                    painter = painterResource(R.drawable.onboarding_perm_microphone),
+                                                    painter = painterResource(PingMeeIcons.onboarding_perm_microphone),
                                                     contentDescription = null,
                                                     contentScale = ContentScale.Fit,
                                                     modifier = Modifier.size(36.dp),
@@ -503,14 +495,14 @@ fun OnboardingScreen(
                                         }
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
-                                                "Create reminders by voice",
+                                                stringResource(R.string.setup_speak_title),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = colors.onSurface,
                                             )
                                             if (!wantVoice) {
                                                 Text(
-                                                    "Optional. You can type instead.",
+                                                    stringResource(R.string.setup_speak_subtitle),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = colors.onSurfaceVariant,
                                                 )
@@ -526,7 +518,7 @@ fun OnboardingScreen(
                                     }
                                     if (wantVoice) {
                                         Text(
-                                            "When you use Speak online, we send your voice to an external service to create your reminder.",
+                                            stringResource(R.string.setup_cloud_ai_hint),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colors.onSurfaceVariant,
                                         )
@@ -542,8 +534,8 @@ fun OnboardingScreen(
                                                 shape = RoundedCornerShape(999.dp),
                                             ) {
                                                 Text(
-                                                    if (micAccess == SetupAccess.AVAILABLE) "Speak enabled"
-                                                    else "Enable Speak",
+                                                    if (micAccess == SetupAccess.AVAILABLE) stringResource(R.string.setup_status_enabled)
+                                                    else stringResource(R.string.setup_speak_agree_cta),
                                                 )
                                             }
                                             TextButton(
@@ -552,11 +544,11 @@ fun OnboardingScreen(
                                                     onVoiceConsent(false)
                                                 },
                                             ) {
-                                                Text("Type instead")
+                                                Text(stringResource(R.string.voice_type))
                                             }
                                         }
                                         Text(
-                                            "Mic access is only needed for Speak.",
+                                            stringResource(R.string.setup_mic_hint),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.onSurfaceVariant,
                                         )
@@ -580,19 +572,19 @@ fun OnboardingScreen(
                             ) {
                                 Checkbox(checked = age18Confirmed, onCheckedChange = null, modifier = Modifier.size(20.dp))
                                 Text(
-                                    "I confirm I am 18+ and accept the Privacy Policy",
+                                    stringResource(R.string.ui_adult),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                     color = colors.onSurface,
                                 )
                             }
                             Text(
-                                "Android asks for access after Continue.",
+                                stringResource(R.string.ui_request_later),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                             )
                             Text(
-                                "Privacy Policy",
+                                stringResource(R.string.ui_privacy),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.primary,
@@ -603,14 +595,14 @@ fun OnboardingScreen(
                         }
                         SetupStep.NOTIFICATIONS -> {
                             Text(
-                                "See it when it's due",
+                                stringResource(R.string.setup_notifications_title),
                                 Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.onSurface,
                             )
                             Text(
-                                "Show a reminder on this phone, even when PingMee isn't open.",
+                                stringResource(R.string.setup_notifications_subtitle),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = colors.onSurfaceVariant,
                             )
@@ -621,7 +613,7 @@ fun OnboardingScreen(
                             ) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text(
-                                        "WHAT A REMINDER LOOKS LIKE",
+                                        stringResource(R.string.tour_example),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.7.sp,
@@ -643,7 +635,7 @@ fun OnboardingScreen(
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 ) {
                                                     Image(
-                                                        painterResource(R.drawable.pingmee_auth_mark),
+                                                        painterResource(PingMeeIcons.pingmee_auth_mark),
                                                         contentDescription = null,
                                                         modifier = Modifier.size(26.dp).clip(RoundedCornerShape(4.dp)),
                                                     )
@@ -655,20 +647,20 @@ fun OnboardingScreen(
                                                     )
                                                 }
                                                 Text(
-                                                    "now",
+                                                    stringResource(R.string.pm_today),
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = colors.onSurfaceVariant,
                                                 )
                                             }
-                                            Text("Call the dentist", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                            Text("Today at 9:00 AM", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                            Text(stringResource(R.string.tour_vitamins), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                            Text("${stringResource(R.string.pm_today)} · 09:00", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Surface(
                                                     shape = RoundedCornerShape(999.dp),
                                                     color = colors.primaryContainer,
                                                 ) {
                                                     Text(
-                                                        "Done",
+                                                        stringResource(R.string.done),
                                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                                         style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = FontWeight.Bold,
@@ -680,7 +672,7 @@ fun OnboardingScreen(
                                                     color = colors.surfaceContainer,
                                                 ) {
                                                     Text(
-                                                        "Snooze",
+                                                        stringResource(R.string.snooze),
                                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                                         style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = FontWeight.Bold,
@@ -693,19 +685,19 @@ fun OnboardingScreen(
                                 }
                             }
                             IfYouSkipCallout(
-                                text = "We'll save your tasks, but reminder notifications won't appear.",
+                                text = stringResource(R.string.setup_notifications_decline_hint),
                             )
                         }
                         SetupStep.EXACT_ALARMS -> {
                             Text(
-                                "Set the exact time",
+                                stringResource(R.string.setup_exact_title),
                                 Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.onSurface,
                             )
                             Text(
-                                "Give PingMee access to schedule alarms for the exact time you choose.",
+                                stringResource(R.string.setup_exact_subtitle),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = colors.onSurfaceVariant,
                             )
@@ -716,7 +708,7 @@ fun OnboardingScreen(
                             ) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text(
-                                        "EXAMPLE REMINDER",
+                                        stringResource(R.string.tour_example),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.7.sp,
@@ -739,7 +731,7 @@ fun OnboardingScreen(
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Image(
-                                                            painter = painterResource(R.drawable.onboarding_perm_alarms),
+                                                            painter = painterResource(PingMeeIcons.onboarding_perm_alarms),
                                                             contentDescription = null,
                                                             contentScale = ContentScale.Fit,
                                                             modifier = Modifier.size(38.dp),
@@ -748,7 +740,7 @@ fun OnboardingScreen(
                                                 }
                                                 Column {
                                                     Text("9:00 AM", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                                    Text("Leave for the airport", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                                    Text(stringResource(R.string.tour_vitamins), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                                                 }
                                             }
                                             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
@@ -756,14 +748,14 @@ fun OnboardingScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             ) {
-                                                Icon(
-                                                    Icons.Filled.Settings,
+                                                CatalogIcon(
+                                                    PingMeeIcons.Settings,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(16.dp),
                                                     tint = colors.primary,
                                                 )
                                                 Text(
-                                                    if (health.exact) "Exact alarm access is enabled." else "Access is enabled in Android Settings.",
+                                                    if (health.exact) stringResource(R.string.tour_exact_on) else stringResource(R.string.setup_exact_card_hint),
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = colors.primary,
@@ -774,19 +766,19 @@ fun OnboardingScreen(
                                 }
                             }
                             IfYouSkipCallout(
-                                text = "The task stays saved. No on-time alarm or late fallback is set.",
+                                text = stringResource(R.string.ui_skip_alarm),
                             )
                         }
                         SetupStep.FULL_SCREEN -> {
                             Text(
-                                "See an alarm at a glance",
+                                stringResource(R.string.tour_fullscreen),
                                 Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.onSurface,
                             )
                             Text(
-                                "Optional: show an alarm screen when your phone is locked.",
+                                stringResource(R.string.tour_fullscreen_hint),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = colors.onSurfaceVariant,
                             )
@@ -807,21 +799,21 @@ fun OnboardingScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            "LOCK-SCREEN EXAMPLE",
+                                            stringResource(R.string.tour_example),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             letterSpacing = 0.7.sp,
                                             color = colors.onPrimary.copy(alpha = 0.85f),
                                         )
-                                        Icon(
-                                            Icons.Filled.Notifications,
+                                        CatalogIcon(
+                                            PingMeeIcons.Notifications,
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
                                             tint = colors.onPrimary.copy(alpha = 0.85f),
                                         )
                                     }
                                     Text("7:30", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                                    Text("Pick up the keys", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.tour_vitamins), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Row(
                                         Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -833,7 +825,7 @@ fun OnboardingScreen(
                                             contentColor = colors.onSecondaryContainer,
                                         ) {
                                             Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                                Text("Snooze", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                                Text(stringResource(R.string.snooze), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                         Surface(
@@ -843,14 +835,14 @@ fun OnboardingScreen(
                                             contentColor = colors.primary,
                                         ) {
                                             Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                                Text("Done", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                                Text(stringResource(R.string.done), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
                                 }
                             }
                             IfYouSkipCallout(
-                                text = "No full-screen alarm. Standard notifications can still appear if enabled.",
+                                text = stringResource(R.string.tour_full_off),
                             )
                         }
                         SetupStep.TOUR -> Unit
@@ -1005,7 +997,7 @@ fun OnboardingScreen(
                             onClick = { goTo(SetupStep.TOUR) },
                             enabled = !completed,
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Keep standard alerts") }
+                        ) { Text(stringResource(R.string.ui_standard)) }
                         SetupStep.TOUR -> Unit
                     }
                 }
@@ -1077,14 +1069,14 @@ private fun IfYouSkipCallout(text: String) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            Icon(
-                Icons.Outlined.Info,
+            CatalogIcon(
+                PingMeeIcons.Info,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp).padding(top = 2.dp),
                 tint = colors.secondary,
             )
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("If you skip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.onSurface)
+                Text(stringResource(R.string.setup_notifications_decline_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.onSurface)
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
@@ -1112,14 +1104,13 @@ private fun TourSlide(index: Int) {
     ) {
         TourSlideHeroIllustration(
             slideIndex = safeIndex,
-            modifier = Modifier.fillMaxWidth().height(220.dp),
+            modifier = Modifier.fillMaxWidth().height((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.27f).dp.coerceIn(120.dp, 220.dp)),
         )
         Spacer(Modifier.height(4.dp))
         Text(
             title,
             Modifier.fillMaxWidth().semantics { heading() },
             style = MaterialTheme.typography.headlineLarge,
-            fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             color = colors.onSurface,
@@ -1138,7 +1129,7 @@ private fun TourSlide(index: Int) {
 private fun SetupHeroIllustration(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Image(
-            painter = painterResource(R.drawable.onboarding_hero_setup),
+            painter = painterResource(PingMeeIcons.onboarding_hero_setup),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxHeight(),
@@ -1149,9 +1140,9 @@ private fun SetupHeroIllustration(modifier: Modifier = Modifier) {
 @Composable
 private fun TourSlideHeroIllustration(slideIndex: Int, modifier: Modifier = Modifier) {
     val drawableRes = when (slideIndex) {
-        0 -> R.drawable.onboarding_hero_speak
-        1 -> R.drawable.onboarding_hero_planner
-        else -> R.drawable.onboarding_hero_family
+        0 -> PingMeeIcons.onboarding_hero_speak
+        1 -> PingMeeIcons.onboarding_hero_planner
+        else -> PingMeeIcons.onboarding_hero_family
     }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Image(

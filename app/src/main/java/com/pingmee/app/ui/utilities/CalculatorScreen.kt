@@ -1,5 +1,6 @@
 package com.pingmee.app.ui.utilities
 
+import com.pingmee.app.ui.theme.ActionGradient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -89,11 +90,11 @@ fun CalculatorScreen() {
     var mode by rememberSaveable { mutableStateOf("Calculator") }
     val holder = rememberSaveableStateHolder()
     val colors = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (mode == "Calculator") 8.dp else 14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 when (mode) {
-                    "Units" -> "Unit Converter"
+                    "Units" -> stringResource(R.string.util_units)
                     "Currency" -> stringResource(R.string.util_currency)
                     else -> stringResource(R.string.util_calc)
                 },
@@ -101,13 +102,6 @@ fun CalculatorScreen() {
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
             )
-            if (mode == "Units") {
-                Text(
-                    "Convert between common units",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.secondary,
-                )
-            }
         }
         Surface(
             color = colors.surfaceContainer,
@@ -117,7 +111,7 @@ fun CalculatorScreen() {
             Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (item in listOf("Calculator", "Currency", "Units")) {
                     val selected = mode == item
-                    val activeBrush = Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
+                    val activeBrush = ActionGradient
                     Surface(
                         selected = selected,
                         onClick = { mode = item },
@@ -274,7 +268,6 @@ private fun ResultDisplay(
     val errorLabel = stringResource(R.string.util_error)
     val canCopy = copyable && amount.isNotBlank() && amount != "—" && amount != errorLabel
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.background == Color(0xFF16121F)
 
     if (isCalculator) {
         Surface(
@@ -284,7 +277,7 @@ private fun ResultDisplay(
             border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -293,6 +286,7 @@ private fun ResultDisplay(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             label,
+                            modifier = Modifier.weight(1f, fill = false),
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -303,12 +297,12 @@ private fun ResultDisplay(
                                     clipboard.setText(AnnotatedString(amount))
                                     copied = true
                                 },
-                                modifier = Modifier.heightIn(min = 28.dp).testTag("calc_copy_result"),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("calc_copy_result"),
                                 shape = RoundedCornerShape(999.dp),
                                 color = colors.primaryContainer,
                             ) {
                                 Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-                                    Text(if (copied) "Copied" else "Copy", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                                    Text(if (copied) stringResource(R.string.ui_copied) else stringResource(R.string.ui_copy), style = MaterialTheme.typography.labelSmall, color = colors.primary)
                                 }
                             }
                         }
@@ -333,11 +327,7 @@ private fun ResultDisplay(
             }
         }
     } else {
-        val gradient = if (isDark) {
-            Brush.horizontalGradient(listOf(colors.secondary, colors.primaryContainer))
-        } else {
-            Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
-        }
+        val gradient = ActionGradient
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -372,7 +362,7 @@ private fun ResultDisplay(
                                 color = Color.White.copy(alpha = 0.18f),
                             ) {
                                 Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-                                    Text(if (copied) "Copied" else "Copy", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                    Text(if (copied) stringResource(R.string.ui_copied) else stringResource(R.string.ui_copy), style = MaterialTheme.typography.labelSmall, color = Color.White)
                                 }
                             }
                         }
@@ -405,7 +395,7 @@ private fun Keypad() {
         onDelete = { state = state.press("DEL") },
     )
     val colors = MaterialTheme.colorScheme
-    val equalsBrush = Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
+    val equalsBrush = ActionGradient
     for (row in listOf("AC ± % ÷", "7 8 9 ×", "4 5 6 −", "1 2 3 +", "0 . =")) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (key in row.split(" ")) {
@@ -414,7 +404,7 @@ private fun Keypad() {
                 val isOperator = key in setOf("+", "−", "÷", "×")
                 Surface(
                     onClick = { state = state.press(key) },
-                    modifier = Modifier.weight(if (key == "0") 2f else 1f).heightIn(min = 58.dp).testTag("calc_key_$key"),
+                    modifier = Modifier.weight(if (key == "0") 2f else 1f).heightIn(min = 50.dp).testTag("calc_key_$key"),
                     shape = RoundedCornerShape(18.dp),
                     color = when {
                         isEquals -> Color.Transparent
@@ -589,7 +579,7 @@ private fun UnitConverter() {
     var toOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Category", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+        Text(stringResource(R.string.pm_category), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
         Box(Modifier.fillMaxWidth()) {
             Surface(
                 onClick = { catOpen = true },

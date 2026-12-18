@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">빠른 추가</string>
+    <string name="pm_more_options">추가 옵션</string>
+    <string name="speak_ready">준비됨</string>
+    <string name="speak_unavailable">사용 불가</string>
+    <string name="speak_mic">마이크</string>
+    <string name="speak_connecting">연결 중</string>
+    <string name="speak_offline">오프라인</string>
+    <string name="speak_paused">일시 중지</string>
+    <string name="speak_limit">일일 한도</string>
+    <string name="speak_try">이렇게 말해 보세요</string>
+    <string name="speak_medicine">저녁 8시에 약 먹으라고 알려 줘</string>
+    <string name="speak_schedule">내일 일정이 뭐야?</string>
+    <string name="speak_move">오늘 저녁 할 일을 내일로 옮겨 줘</string>
+    <string name="alarm_mute_voice">음성 끄기</string>
+    <string name="transfer_save_local">이 기기에 저장</string>
+    <string name="transfer_local_hint">이 기기에만 저장됩니다. 알림 전송은 가족에서 하세요.</string>
+</resources>

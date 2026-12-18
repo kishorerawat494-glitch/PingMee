@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">Ajout rapide</string>
+    <string name="pm_more_options">Plus d’options</string>
+    <string name="speak_ready">Prêt</string>
+    <string name="speak_unavailable">Indisponible</string>
+    <string name="speak_mic">Microphone</string>
+    <string name="speak_connecting">Connexion</string>
+    <string name="speak_offline">Hors ligne</string>
+    <string name="speak_paused">En pause</string>
+    <string name="speak_limit">Limite du jour</string>
+    <string name="speak_try">Essayez de dire</string>
+    <string name="speak_medicine">Rappelle-moi de prendre mon médicament à 20 h</string>
+    <string name="speak_schedule">Qu’ai-je de prévu demain ?</string>
+    <string name="speak_move">Reporte les tâches de ce soir à demain</string>
+    <string name="alarm_mute_voice">Couper la voix</string>
+    <string name="transfer_save_local">Enregistrer sur cet appareil</string>
+    <string name="transfer_local_hint">Enregistrement local. Utilisez Famille pour envoyer un rappel.</string>
+</resources>

@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">Quick add</string>
+    <string name="pm_more_options">More options</string>
+    <string name="speak_ready">Ready</string>
+    <string name="speak_unavailable">Unavailable</string>
+    <string name="speak_mic">Microphone</string>
+    <string name="speak_connecting">Connecting</string>
+    <string name="speak_offline">Offline</string>
+    <string name="speak_paused">Paused</string>
+    <string name="speak_limit">Daily limit</string>
+    <string name="speak_try">Try saying</string>
+    <string name="speak_medicine">Remind me at 8 pm to take my medicine</string>
+    <string name="speak_schedule">What’s on my schedule tomorrow?</string>
+    <string name="speak_move">Move this evening’s tasks to tomorrow</string>
+    <string name="alarm_mute_voice">Mute voice</string>
+    <string name="transfer_save_local">Save on this device</string>
+    <string name="transfer_local_hint">Local record only. Use Family to send a reminder.</string>
+</resources>

@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">விரைவாகச் சேர்</string>
+    <string name="pm_more_options">மேலும் விருப்பங்கள்</string>
+    <string name="speak_ready">தயார்</string>
+    <string name="speak_unavailable">கிடைக்கவில்லை</string>
+    <string name="speak_mic">மைக்ரோஃபோன்</string>
+    <string name="speak_connecting">இணைக்கிறது</string>
+    <string name="speak_offline">இணையம் இல்லை</string>
+    <string name="speak_paused">இடைநிறுத்தம்</string>
+    <string name="speak_limit">தினசரி வரம்பு</string>
+    <string name="speak_try">இப்படிச் சொல்லுங்கள்</string>
+    <string name="speak_medicine">இரவு எட்டு மணிக்கு மருந்து எடுக்க நினைவூட்டு</string>
+    <string name="speak_schedule">நாளை என்ன வேலை இருக்கிறது?</string>
+    <string name="speak_move">இன்று மாலைக்கான வேலைகளை நாளைக்கு மாற்று</string>
+    <string name="alarm_mute_voice">குரலை முடக்கு</string>
+    <string name="transfer_save_local">இந்தச் சாதனத்தில் சேமி</string>
+    <string name="transfer_local_hint">இந்தச் சாதனத்தில் மட்டும். நினைவூட்டலை அனுப்ப குடும்பத்தைத் திறக்கவும்.</string>
+</resources>

@@ -8,8 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,6 +37,8 @@ import com.pingmee.app.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+// White text and icons need a dark background in both themes.
+internal val ActionGradient = Brush.horizontalGradient(listOf(Color(0xFF7734AC), Color(0xFF491860)))
 internal val Plum = Color(0xFF47206B)
 internal val AccentPurple = Color(0xFF6B3FA0)
 internal val Lavender = Color(0xFFF1EAFA)
@@ -55,7 +56,7 @@ private val Light = lightColorScheme(
     onPrimaryContainer = Plum,
     secondary = AccentPurple,
     onSecondary = Color.White,
-    background = Color(0xFFFAF7FE),
+    background = Color(0xFFF9F5FF),
     onBackground = Color(0xFF24113D),
     surface = Color.White,
     onSurface = Color(0xFF24113D),
@@ -104,7 +105,7 @@ internal val PingMeeFontFamily = FontFamily(
         headlineMedium=t.headlineMedium.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
         headlineSmall=t.headlineSmall.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
         titleLarge=t.titleLarge.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold),
-        titleMedium=t.titleMedium.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.SemiBold),
+        titleMedium=t.titleMedium.copy(fontFamily=PingMeeFontFamily,fontWeight=FontWeight.Bold,fontSize=18.sp,lineHeight=23.sp),
         titleSmall=t.titleSmall.copy(fontFamily=FontFamily.SansSerif,fontSize=15.sp,fontWeight=FontWeight.SemiBold),
         bodyLarge=t.bodyLarge.copy(fontFamily=FontFamily.SansSerif),
         bodyMedium=t.bodyMedium.copy(fontFamily=FontFamily.SansSerif),
@@ -131,8 +132,8 @@ internal fun PingMeeBrandBar(
     ) {
         if (onBack != null) {
             IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                CatalogIcon(
+                    PingMeeIcons.ArrowBack,
                     contentDescription = stringResource(R.string.auth_back),
                     tint = colors.onBackground,
                 )
@@ -144,9 +145,9 @@ internal fun PingMeeBrandBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Image(
-                painter = painterResource(R.drawable.pingmee_auth_mark),
+                painter = painterResource(PingMeeIcons.pingmee_auth_mark),
                 contentDescription = null,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(36.dp),
             )
             Text(
                 text = stringResource(R.string.app_name),
@@ -173,7 +174,6 @@ internal fun PingMeeGradientPillButton(
     leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.background == Color(0xFF16121F)
     val gradient = if (!enabled) {
         Brush.horizontalGradient(
             listOf(
@@ -181,18 +181,8 @@ internal fun PingMeeGradientPillButton(
                 colors.onSurface.copy(alpha = 0.14f),
             ),
         )
-    } else if (isDark) {
-        Brush.horizontalGradient(listOf(colors.secondary, colors.primaryContainer))
-    } else {
-        Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
-    }
-    val contentColor = if (!enabled) {
-        colors.onSurface.copy(alpha = 0.38f)
-    } else if (isDark) {
-        colors.onBackground
-    } else {
-        Color.White
-    }
+    } else ActionGradient
+    val contentColor = if (enabled) Color.White else colors.onSurface.copy(alpha = 0.38f)
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -219,7 +209,8 @@ internal fun PingMeeGradientPillButton(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = contentColor,
-                    maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -260,7 +251,8 @@ internal fun PingMeeSoftPillButton(
                 text = text,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -293,20 +285,34 @@ internal fun PingMeeBottomBar(
         NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
             PingMeeTabs.forEach { (name, label) ->
                 val active = activeTab == name
-                val tint = if (active) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                val navDrawable = when (name) {
+                    "Home" -> PingMeeIcons.nav_icon_home
+                    "Tasks" -> PingMeeIcons.nav_icon_tasks
+                    "Planner" -> PingMeeIcons.nav_icon_planner
+                    else -> PingMeeIcons.nav_icon_events
+                }
                 NavigationBarItem(
                     modifier = Modifier.testTag("nav_tab_${name.lowercase()}"),
                     selected = active,
                     onClick = { onSelectTab(name) },
                     icon = {
-                        Glyph(
-                            if (name == "Occasions") "Events" else name,
-                            color = tint,
+                        Image(
+                            painter = painterResource(navDrawable),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .graphicsLayer {
+                                    val s = if (active) 1.08f else 0.96f
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = if (active) 1f else 0.76f
+                                },
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = Color.Transparent,
-                        selectedTextColor = MaterialTheme.colorScheme.secondary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                     label = {
@@ -317,7 +323,8 @@ internal fun PingMeeBottomBar(
                             Text(
                                 stringResource(label),
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Box(
@@ -338,12 +345,23 @@ internal fun PingMeeBottomBar(
 }
 
 // Approved vector artwork, independent of the preview-only state model.
-@Composable internal fun Glyph(name:String,modifier:Modifier=Modifier.size(24.dp),color:Color=MaterialTheme.colorScheme.primary){Canvas(modifier){val w=size.width;val h=size.height;val sw=w*.073f
+@Composable internal fun Glyph(name:String,modifier:Modifier=Modifier.size(24.dp),color:Color=MaterialTheme.colorScheme.primary){
+    val drawable = PingMeeIcons.artwork[name]
+    if (drawable != null) {
+        Image(painterResource(drawable), contentDescription = null, modifier = modifier)
+        return
+    }
+    if (name == "Profile") {
+        CatalogIcon(PingMeeIcons.Person, null, modifier, color)
+        return
+    }
+    val key = PingMeeIcons.glyph(name)
+    Canvas(modifier){val w=size.width;val h=size.height;val sw=w*.073f
 fun p(x:Float,y:Float)=Offset(w*x,h*y)
 fun line(x:Float,y:Float,xx:Float,yy:Float)=drawLine(color,p(x,y),p(xx,yy),sw,StrokeCap.Round)
 fun box(x:Float,y:Float,ww:Float,hh:Float,r:Float=.12f)=drawRoundRect(color,p(x,y),Size(w*ww,h*hh),CornerRadius(w*r),style=Stroke(sw))
 fun circle(x:Float,y:Float,r:Float)=drawCircle(color,w*r,p(x,y),style=Stroke(sw))
-when(name){
+when(key){
     "Home"->{val path=Path().apply{moveTo(w*.12f,h*.45f);lineTo(w*.5f,h*.12f);lineTo(w*.88f,h*.45f);lineTo(w*.88f,h*.88f);lineTo(w*.62f,h*.88f);lineTo(w*.62f,h*.63f);lineTo(w*.38f,h*.63f);lineTo(w*.38f,h*.88f);lineTo(w*.12f,h*.88f);close()};drawPath(path,color,style=Stroke(sw))}
     "Speak","Microphone"->{box(.37f,.08f,.26f,.53f,.15f);drawArc(color,0f,180f,false,p(.24f,.27f),Size(w*.52f,h*.5f),style=Stroke(sw,cap=StrokeCap.Round));line(.5f,.77f,.5f,.92f);line(.34f,.92f,.66f,.92f)}
     "Planner","Event","Events"->{box(.1f,.2f,.8f,.68f);line(.1f,.42f,.9f,.42f);line(.3f,.08f,.3f,.29f);line(.7f,.08f,.7f,.29f);circle(.33f,.62f,.03f);circle(.65f,.62f,.03f)}
@@ -368,4 +386,4 @@ when(name){
     "Work"->{box(.12f,.29f,.76f,.58f);box(.35f,.12f,.3f,.2f,.05f);line(.12f,.52f,.88f,.52f)}
     else->{drawArc(color,180f,180f,false,p(.23f,.12f),Size(w*.54f,h*.6f),style=Stroke(sw));line(.23f,.42f,.23f,.69f);line(.77f,.42f,.77f,.69f);line(.15f,.69f,.85f,.69f);line(.42f,.85f,.58f,.85f)}
 }}}
-@Composable internal fun Art(name:String){val dark=MaterialTheme.colorScheme.background==Color(0xFF181522);val (bg,ink)=when(name){"Health"->if(dark)Color(0xFF233E35) to Color(0xFF90DFB9) else Color(0xFFE3F5ED) to Color(0xFF24705A);"Work"->if(dark)Color(0xFF27384C) to Color(0xFFB4D4FF) else Color(0xFFE5EDF9) to Color(0xFF355886);"Birthday","Anniversary"->if(dark)Color(0xFF4A2D42) to Color(0xFFFFB9DE) else Color(0xFFF7E5EF) to Color(0xFF923F68);"Fitness"->if(dark)Color(0xFF443323) to Color(0xFFFFD090) else Color(0xFFFFF2DC) to Color(0xFF925A21);else->MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer};Box(Modifier.size(44.dp).background(bg,RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center){Glyph(name,color=ink)}}
+@Composable internal fun Art(name:String){val dark=MaterialTheme.colorScheme.background==Color(0xFF16121F);val (bg,ink)=when(name){"Health"->if(dark)Color(0xFF233E35) to Color(0xFF90DFB9) else Color(0xFFE3F5ED) to Color(0xFF24705A);"Work"->if(dark)Color(0xFF27384C) to Color(0xFFB4D4FF) else Color(0xFFE5EDF9) to Color(0xFF355886);"Birthday","Anniversary"->if(dark)Color(0xFF4A2D42) to Color(0xFFFFB9DE) else Color(0xFFF7E5EF) to Color(0xFF923F68);"Fitness"->if(dark)Color(0xFF443323) to Color(0xFFFFD090) else Color(0xFFFFF2DC) to Color(0xFF925A21);else->MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer};Box(Modifier.size(44.dp).background(bg,RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center){Glyph(name,color=ink)}}

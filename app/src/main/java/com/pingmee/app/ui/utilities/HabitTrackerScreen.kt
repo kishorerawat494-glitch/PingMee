@@ -1,6 +1,10 @@
 package com.pingmee.app.ui.utilities
+import com.pingmee.app.R
+import androidx.compose.ui.res.stringResource
+import com.pingmee.app.ui.theme.EmptyState
 
 import android.content.Context
+import com.pingmee.app.ui.theme.ActionGradient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -8,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -148,12 +153,8 @@ fun HabitTrackerScreen(
     }
 
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.background == Color(0xFF16121F)
-    val pillBrush = if (isDark) {
-        Brush.horizontalGradient(listOf(colors.secondary, colors.primaryContainer))
-    } else {
-        Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
-    }
+    val deleteLabel = stringResource(R.string.pm_delete)
+    val pillBrush = ActionGradient
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -164,7 +165,7 @@ fun HabitTrackerScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Habits",
+                stringResource(R.string.ui_habits),
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
@@ -183,7 +184,7 @@ fun HabitTrackerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Glyph("Add", modifier = Modifier.size(16.dp), color = Color.White)
-                    Text("Add habit", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_add_habit), style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -228,7 +229,7 @@ fun HabitTrackerScreen(
                 border = BorderStroke(1.dp, colors.outlineVariant),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Add a daily habit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_add_habit), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = newTitle,
                         onValueChange = { newTitle = it.take(80) },
@@ -241,7 +242,7 @@ fun HabitTrackerScreen(
                             focusedBorderColor = colors.primary,
                             unfocusedBorderColor = colors.outlineVariant,
                         ),
-                        label = { Text("Habit name (e.g., Morning walk, Read 20m)") },
+                        label = { Text(stringResource(R.string.ui_habit_name)) },
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Health", "Fitness", "Study", "Mindfulness", "Family").forEach { cat ->
@@ -255,12 +256,12 @@ fun HabitTrackerScreen(
                                     containerColor = colors.surfaceContainerLow,
                                     labelColor = colors.onSurfaceVariant,
                                 ),
-                                label = { Text(cat) },
+                                label = { Text(utilityLabel(cat)) },
                             )
                         }
                     }
                     PingMeeGradientPillButton(
-                        text = "Add habit",
+                        text = stringResource(R.string.ui_add_habit),
                         enabled = newTitle.isNotBlank(),
                         onClick = {
                             val clean = newTitle.trim()
@@ -285,11 +286,7 @@ fun HabitTrackerScreen(
         }
 
         if (habits.isEmpty()) {
-            Text(
-                "No habits added yet. Tap Add habit above to create your first daily habit.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
+            EmptyState("Habit", stringResource(R.string.ui_no_habits))
         } else {
             habits.forEach { habit ->
                 val checkedSelectedDay = selectedDayKey in habit.completedDays
@@ -336,14 +333,14 @@ fun HabitTrackerScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(habit.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     Text(
-                                        "${habit.category} · $streak day streak",
+                                        "${utilityLabel(habit.category)} · ${stringResource(R.string.ui_streak)} · $streak",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.onSurfaceVariant,
                                     )
                                 }
                                 IconButton(
                                     onClick = { persist(habits.filterNot { it.id == habit.id }) },
-                                    modifier = Modifier.size(32.dp).semantics { contentDescription = "Delete habit" },
+                                    modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
                                 ) {
                                     Canvas(Modifier.size(14.dp)) {
                                         val sw = size.width * 0.12f
@@ -361,22 +358,24 @@ fun HabitTrackerScreen(
                                     val done = dayKey in habit.completedDays
                                     Box(
                                         Modifier
-                                            .size(24.dp)
+                                            .weight(1f)
+                                            .height(40.dp)
+                                            .semantics { contentDescription = dayKey }
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(if (done) colors.secondary else Color.Transparent)
                                             .border(1.dp, if (done) colors.secondary else colors.outlineVariant, RoundedCornerShape(6.dp))
-                                            .clickable(role = Role.Checkbox) {
+                                            .toggleable(value = done, role = Role.Checkbox) {
                                                 val updatedDays = if (done) habit.completedDays - dayKey else habit.completedDays + dayKey
                                                 persist(habits.map { if (it.id == habit.id) it.copy(completedDays = updatedDays) else it })
                                             },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        if (done) Glyph("Check", modifier = Modifier.size(14.dp), color = Color.White)
+                                        if (done) Glyph("Check", modifier = Modifier.size(14.dp), color = colors.onSecondary)
                                     }
                                 }
                             }
                             PingMeeGradientPillButton(
-                                text = if (checkedSelectedDay) "Completed" else "Mark done",
+                                text = if (checkedSelectedDay) stringResource(R.string.pm_completed) else stringResource(R.string.fam_done),
                                 onClick = {
                                     val updatedDays = if (checkedSelectedDay) {
                                         habit.completedDays - selectedDayKey

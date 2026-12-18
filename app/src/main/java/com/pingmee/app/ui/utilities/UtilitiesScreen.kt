@@ -1,4 +1,5 @@
 package com.pingmee.app.ui.utilities
+import com.pingmee.app.ui.theme.EmptyState
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -88,19 +89,17 @@ import kotlinx.coroutines.launch
 
 private enum class UtilityEntry(
     val tag: String,
-    val titleRes: Int?,
-    val hintRes: Int?,
-    val customTitle: String?,
-    val customHint: String?,
+    val titleRes: Int,
+    val hintRes: Int,
     val glyphName: String,
 ) {
-    NOTES("util_menu_notes", R.string.pm_notes, R.string.util_notes_hint, null, null, "Notes"),
-    TODO("util_menu_todo", R.string.pm_to_do_lists, R.string.util_lists_hint, null, null, "Tasks"),
-    CALCULATOR("util_menu_calculator", R.string.util_tools, R.string.util_tools_hint, null, null, "Calculator"),
-    FAMILY_TRANSFER("util_menu_family_transfer", null, null, "Family Task Transfer", "Hand off tasks to family members with notes", "Family"),
-    HABITS("util_menu_habits", null, null, "Habit Tracker", "Track daily habits and build streaks", "Habit"),
-    FOCUS("util_menu_focus", null, null, "Focus / Pomodoro", "Timed focus sessions with break presets", "Focus"),
-    EXPENSES("util_menu_expenses", null, null, "Expenses Manager", "Track monthly spending, budgets & categories", "Expenses"),
+    NOTES("util_menu_notes", R.string.pm_notes, R.string.util_notes_hint, "Notes"),
+    TODO("util_menu_todo", R.string.pm_to_do_lists, R.string.util_lists_hint, "Tasks"),
+    CALCULATOR("util_menu_calculator", R.string.util_tools, R.string.util_tools_hint, "Calculator"),
+    FAMILY_TRANSFER("util_menu_family_transfer", R.string.ui_transfer, R.string.transfer_local_hint, "Family"),
+    HABITS("util_menu_habits", R.string.ui_habits, R.string.ui_streak, "Habit"),
+    FOCUS("util_menu_focus", R.string.ui_focus, R.string.ui_recent_sessions, "Focus"),
+    EXPENSES("util_menu_expenses", R.string.ui_expenses, R.string.ui_budget, "Expenses"),
 }
 
 @Composable
@@ -257,12 +256,12 @@ fun UtilitiesMenu(
                             )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    entry.titleRes?.let { stringResource(it) } ?: entry.customTitle.orEmpty(),
+                                    stringResource(entry.titleRes),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Text(
-                                    entry.hintRes?.let { stringResource(it) } ?: entry.customHint.orEmpty(),
+                                    stringResource(entry.hintRes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant,
                                 )
@@ -365,7 +364,7 @@ fun NotesScreen(
                     )
                     if (checklistOnly) {
                         Text(
-                            "Keep track with checklists · $totalChecked ${stringResource(R.string.pm_completed).lowercase()}",
+                            "${stringResource(R.string.pm_completed)} · $totalChecked",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary,
                         )
@@ -422,7 +421,7 @@ fun NotesScreen(
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         } else if (matches.isEmpty() && visibleConflicts.isEmpty()) {
-            Text(
+            EmptyState(if (checklistOnly) "Tasks" else "Notes",
                 when {
                     trimmedQuery.isNotEmpty() -> stringResource(R.string.util_none)
                     checklistOnly -> stringResource(R.string.util_empty_lists)
@@ -514,14 +513,14 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
                         displayTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (note.checklist) {
                         val lines = checklistLines(note)
                         val checked = checkedItems(note).count { it in lines.indices }
                         Text(
-                            "$checked of ${lines.size} done",
+                            "${stringResource(R.string.pm_completed)} · $checked/${lines.size}",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.secondary,
                         )
@@ -695,7 +694,12 @@ fun NoteEditor(
         containerColor = colors.surface,
         title = {
             Text(
-                if (existing == null) stringResource(R.string.pm_add_note) else stringResource(R.string.util_edit_note),
+                stringResource(when {
+                    checklist && existing != null -> R.string.ui_edit_checklist
+                    checklist -> R.string.pm_add_checklist
+                    existing != null -> R.string.util_edit_note
+                    else -> R.string.pm_add_note
+                }),
                 style = MaterialTheme.typography.headlineSmall,
             )
         },

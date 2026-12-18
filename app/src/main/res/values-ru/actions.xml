@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">Быстро добавить</string>
+    <string name="pm_more_options">Ещё параметры</string>
+    <string name="speak_ready">Готово</string>
+    <string name="speak_unavailable">Недоступно</string>
+    <string name="speak_mic">Микрофон</string>
+    <string name="speak_connecting">Подключение</string>
+    <string name="speak_offline">Нет сети</string>
+    <string name="speak_paused">Пауза</string>
+    <string name="speak_limit">Дневной лимит</string>
+    <string name="speak_try">Попробуйте сказать</string>
+    <string name="speak_medicine">Напомни мне в восемь вечера принять лекарство</string>
+    <string name="speak_schedule">Что у меня завтра по плану?</string>
+    <string name="speak_move">Перенеси дела с сегодняшнего вечера на завтра</string>
+    <string name="alarm_mute_voice">Выключить голос</string>
+    <string name="transfer_save_local">Сохранить на устройстве</string>
+    <string name="transfer_local_hint">Только на устройстве. Отправляйте напоминания через раздел «Семья».</string>
+</resources>

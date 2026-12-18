@@ -1,6 +1,10 @@
 package com.pingmee.app.ui.utilities
+import com.pingmee.app.R
+import androidx.compose.ui.res.stringResource
+import com.pingmee.app.ui.theme.EmptyState
 
 import android.content.Context
+import com.pingmee.app.ui.theme.ActionGradient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -225,27 +229,18 @@ fun ExpensesManagerScreen(
     }
 
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.background == Color(0xFF16121F)
-    val summaryGradient = if (isDark) {
-        Brush.horizontalGradient(listOf(colors.secondary, colors.primaryContainer))
-    } else {
-        Brush.horizontalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A)))
-    }
+    val deleteLabel = stringResource(R.string.pm_delete)
+    val summaryGradient = ActionGradient
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                "Expenses",
+                stringResource(R.string.ui_expenses),
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "Manage your spending",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondary,
             )
         }
         Surface(
@@ -269,7 +264,7 @@ fun ExpensesManagerScreen(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                "THIS MONTH",
+                                stringResource(R.string.ui_month),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,
@@ -283,7 +278,7 @@ fun ExpensesManagerScreen(
                             ) {
                                 Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
                                     Text(
-                                        if (editingBudget) "Done" else "Budget",
+                                        if (editingBudget) stringResource(R.string.done) else stringResource(R.string.ui_budget),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
                                         fontWeight = FontWeight.SemiBold,
@@ -299,7 +294,7 @@ fun ExpensesManagerScreen(
                             color = Color.White,
                         )
                         Text(
-                            "Total expenses · of ${currencyFormatter.format(monthlyBudget)}",
+                            "${stringResource(R.string.ui_budget)} · ${currencyFormatter.format(monthlyBudget)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.85f),
                         )
@@ -333,7 +328,7 @@ fun ExpensesManagerScreen(
                                 unfocusedBorderColor = colors.outlineVariant,
                             ),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            label = { Text("Monthly budget ($currencySymbol)") },
+                            label = { Text("${stringResource(R.string.ui_budget)} ($currencySymbol)") },
                         )
                         Button(
                             onClick = {
@@ -350,14 +345,14 @@ fun ExpensesManagerScreen(
                                 contentColor = colors.onPrimaryContainer,
                             ),
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Save", fontWeight = FontWeight.SemiBold) }
+                        ) { Text(stringResource(R.string.pm_save), fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
         }
 
         PingMeeGradientPillButton(
-            text = if (showAddForm) "Hide expense form" else "Add expense",
+            text = if (showAddForm) stringResource(R.string.pm_cancel) else stringResource(R.string.ui_add_expense),
             onClick = { showAddForm = !showAddForm },
             leadingContent = {
                 Glyph("Add", modifier = Modifier.size(18.dp), color = Color.White)
@@ -372,7 +367,7 @@ fun ExpensesManagerScreen(
                 border = BorderStroke(1.dp, colors.outlineVariant),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Add expense", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ui_add_expense), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = amountText,
                         onValueChange = { raw ->
@@ -389,7 +384,7 @@ fun ExpensesManagerScreen(
                             unfocusedBorderColor = colors.outlineVariant,
                         ),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        label = { Text("Amount ($currencySymbol)") },
+                        label = { Text("${stringResource(R.string.util_amount)} ($currencySymbol)") },
                     )
                     OutlinedTextField(
                         value = noteText,
@@ -406,7 +401,7 @@ fun ExpensesManagerScreen(
                             focusedBorderColor = colors.primary,
                             unfocusedBorderColor = colors.outlineVariant,
                         ),
-                        label = { Text("Note / Merchant") },
+                        label = { Text(stringResource(R.string.ui_merchant)) },
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         EXPENSE_CATEGORIES.forEach { cat ->
@@ -420,13 +415,13 @@ fun ExpensesManagerScreen(
                                     containerColor = colors.surfaceContainerLow,
                                     labelColor = colors.onSurfaceVariant,
                                 ),
-                                label = { Text(cat) },
+                                label = { Text(utilityLabel(cat)) },
                             )
                         }
                     }
                     val parsedAmount = amountText.toDoubleOrNull()
                     PingMeeGradientPillButton(
-                        text = "Save expense ($detectedCategory)",
+                        text = "${stringResource(R.string.pm_save)} (${utilityLabel(detectedCategory)})",
                         enabled = parsedAmount != null && parsedAmount > 0.0,
                         onClick = {
                             if (parsedAmount != null && parsedAmount > 0.0) {
@@ -466,20 +461,16 @@ fun ExpensesManagerScreen(
                             containerColor = colors.surface,
                             labelColor = colors.onSurfaceVariant,
                         ),
-                        label = { Text(if (cat == "All") "All" else "$cat · ₹${sum.toInt()}") },
+                        label = { Text(if (cat == "All") stringResource(R.string.pm_all) else "${utilityLabel(cat)} · ${currencyFormatter.format(sum)}") },
                     )
                 }
             }
         }
 
-        Text("Recent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.ui_recent), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         val visible = if (filterCategory == "All") monthItems else monthItems.filter { it.category == filterCategory }
         if (visible.isEmpty()) {
-            Text(
-                "No expenses recorded for this filter yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
+            EmptyState("Expenses", stringResource(R.string.ui_no_expenses))
         } else {
             visible.forEach { exp ->
                 Surface(
@@ -501,13 +492,13 @@ fun ExpensesManagerScreen(
                             contentColor = colors.secondary,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Glyph("Wallet", modifier = Modifier.size(22.dp), color = colors.secondary)
+                                Glyph(exp.category, modifier = Modifier.size(22.dp), color = colors.secondary)
                             }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(exp.note, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(
-                                "${exp.category} · ${exp.dateIso}",
+                                "${utilityLabel(exp.category)} · ${exp.dateIso}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
                             )
@@ -527,7 +518,7 @@ fun ExpensesManagerScreen(
                             )
                             IconButton(
                                 onClick = { persist(items.filterNot { it.id == exp.id }) },
-                                modifier = Modifier.size(36.dp).semantics { contentDescription = "Remove expense" },
+                                modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
                             ) {
                                 Canvas(Modifier.size(14.dp)) {
                                     val sw = size.width * 0.12f

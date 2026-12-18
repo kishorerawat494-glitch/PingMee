@@ -3,9 +3,6 @@ package com.pingmee.app
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -47,9 +44,20 @@ class GuestJourneyTest {
     private fun preferences(): UserPrefs.Settings =
         runBlocking { (rule.activity.application as PingMeeApp).prefs.settings.first() }
 
+    private fun assertFloatingSpeak(addTag: String) {
+        val mic = findTag("nav_tab_speak").assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().boundsInRoot
+        val add = findTag(addTag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val tab = findTag("nav_tab_tasks").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val page = findTag("page_content").fetchSemanticsNode().boundsInRoot
+        assertTrue("Scrolling content must stop above both buttons", page.bottom <= minOf(mic.top, add.top))
+        assertTrue("Speak must stay above navigation", mic.bottom <= tab.top)
+        assertTrue("Speak and Add must not overlap", mic.left >= add.right || mic.right <= add.left)
+        assertTrue("Speak and Add must share a row", mic.top < add.bottom && mic.bottom > add.top)
+    }
+
     @Test fun guestPlanningAndSpeakFallback() {
         find(R.string.tour_later).performClick()
-        rule.onNodeWithText("Continue without alerts").performClick()
+        find(R.string.ui_skip_alerts).performScrollTo().performClick()
         find(R.string.tour_skip).performClick()
         if (BuildConfig.PINGMEE_SUPABASE_URL.isNotEmpty()) {
             findTag("auth_continue_guest").performScrollTo().assertIsDisplayed()
@@ -69,16 +77,26 @@ class GuestJourneyTest {
         assertEquals(deadline, preferences().guestTrialEndsAt)
         findTag("nav_tab_tasks").performClick()
         find(R.string.pm_search_reminders).assertIsDisplayed()
+        assertFloatingSpeak("main_add_fab")
         findTag("nav_tab_planner").performClick()
         find(R.string.pm_month).assertIsDisplayed()
+        assertFloatingSpeak("main_add_fab")
         findTag("nav_tab_occasions").performClick()
-        rule.onNodeWithText("+ " + label(R.string.pm_birthday)).performClick()
-        find(R.string.pm_cancel).performClick()
+        findTag("add_event").performClick()
+        find(R.string.pm_cancel).performScrollTo().performClick()
 
         // Notes CRUD via stable tags (avoids fragile text ambiguity and off-screen scroll timeouts)
         findTag("nav_tab_home").performClick()
-        findTag("home_tile_notes").performScrollTo().performClick()
+        findTag("home_quick_add").performScrollTo().performClick()
+        findTag("reminder_save").assertIsNotEnabled()
+        findTag("reminder_title").performTextInput("Quick reminder")
+        findTag("reminder_save").assertIsEnabled()
+        findTag("reminder_more").performScrollTo().performClick()
+        find(R.string.pm_cancel).performScrollTo().performClick()
+        findTag("home_tile_utilities").performScrollTo().performClick()
+        findTag("util_menu_notes").performClick()
         findTag("util_notes_search").assertIsDisplayed()
+        assertFloatingSpeak("notes_add_fab")
         findTag("notes_add_fab").assertIsDisplayed().assertIsEnabled().performClick()
         findTag("util_note_editor_title").performTextInput("Guest Note")
         findTag("util_note_editor_content").performTextInput("Initial note body")
@@ -126,11 +144,13 @@ class GuestJourneyTest {
 
         // Speak manual fallback check
         findTag("nav_tab_speak").performClick()
-        if (BuildConfig.PINGMEE_SUPABASE_URL.isEmpty()) find(R.string.voice_unavailable).assertExists()
-        find(R.string.voice_type).performClick()
+        if (preferences().voiceConsentGranted && BuildConfig.PINGMEE_SUPABASE_URL.isEmpty()) {
+            find(R.string.voice_unavailable).assertExists()
+        }
+        findTag("speak_manual_button").performScrollTo().performClick()
         find(R.string.pm_save).assertIsNotEnabled()
-        rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog())).onFirst().performTextInput("QA reminder")
-        find(R.string.pm_save).performClick()
+        findTag("reminder_title").performTextInput("QA reminder")
+        findTag("reminder_save").performScrollTo().performClick()
         findTag("nav_tab_tasks").performClick()
         find(R.string.pm_all).performClick()
         rule.waitUntil(10_000) {

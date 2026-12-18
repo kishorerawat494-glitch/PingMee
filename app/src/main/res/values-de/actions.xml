@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">Schnell hinzufügen</string>
+    <string name="pm_more_options">Weitere Optionen</string>
+    <string name="speak_ready">Bereit</string>
+    <string name="speak_unavailable">Nicht verfügbar</string>
+    <string name="speak_mic">Mikrofon</string>
+    <string name="speak_connecting">Verbinden…</string>
+    <string name="speak_offline">Offline</string>
+    <string name="speak_paused">Pausiert</string>
+    <string name="speak_limit">Tageslimit</string>
+    <string name="speak_try">Sag zum Beispiel</string>
+    <string name="speak_medicine">Erinnere mich um 20 Uhr an meine Medikamente</string>
+    <string name="speak_schedule">Was steht morgen an?</string>
+    <string name="speak_move">Verschiebe die Aufgaben von heute Abend auf morgen</string>
+    <string name="alarm_mute_voice">Stummschalten</string>
+    <string name="transfer_save_local">Auf diesem Gerät speichern</string>
+    <string name="transfer_local_hint">Nur lokal. Sende Erinnerungen über Familie.</string>
+</resources>

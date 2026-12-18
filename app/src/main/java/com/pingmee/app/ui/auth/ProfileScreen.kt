@@ -1,5 +1,8 @@
 package com.pingmee.app.ui.auth
 
+import com.pingmee.app.ui.theme.PingMeeIcons
+import com.pingmee.app.ui.theme.CatalogIcon
+
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -36,14 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -252,8 +247,8 @@ fun ProfileScreen(
                 trailing = {
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
+                            CatalogIcon(
+                                PingMeeIcons.MoreVert,
                                 contentDescription = stringResource(R.string.open_settings),
                                 tint = MaterialTheme.colorScheme.onBackground,
                             )
@@ -300,8 +295,8 @@ fun ProfileScreen(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 IconButton(onClick = { if (!saving) back() }, enabled = !saving) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    CatalogIcon(
+                        PingMeeIcons.ArrowBack,
                         contentDescription = stringResource(R.string.auth_back),
                         tint = MaterialTheme.colorScheme.onBackground,
                     )
@@ -310,7 +305,6 @@ fun ProfileScreen(
                     if (editing) stringResource(R.string.account_ui_edit) else stringResource(R.string.account_ui_profile),
                     Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineLarge,
-                    fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -427,8 +421,8 @@ fun ProfileScreen(
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Person,
+                                    CatalogIcon(
+                                        PingMeeIcons.Person,
                                         contentDescription = current.displayName,
                                         modifier = Modifier.size(60.dp),
                                         tint = colors.primary,
@@ -473,7 +467,6 @@ fun ProfileScreen(
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.headlineMedium,
-                        fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Bold,
                         color = colors.onBackground,
                     )
@@ -542,7 +535,7 @@ fun ProfileScreen(
                             muted = false,
                             onClick = { showAccountInfo = true },
                             icon = {
-                                Icon(Icons.Default.Email, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                                CatalogIcon(PingMeeIcons.Email, null, tint = colors.primary, modifier = Modifier.size(18.dp))
                             },
                         )
                         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
@@ -552,7 +545,7 @@ fun ProfileScreen(
                             muted = current.phoneNumber.isNullOrBlank(),
                             onClick = ::startEdit,
                             icon = {
-                                Icon(Icons.Default.Phone, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                                CatalogIcon(PingMeeIcons.Phone, null, tint = colors.primary, modifier = Modifier.size(18.dp))
                             },
                         )
                         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
@@ -562,7 +555,7 @@ fun ProfileScreen(
                             muted = current.countryCode.isNullOrBlank(),
                             onClick = ::startEdit,
                             icon = {
-                                Icon(Icons.Default.LocationOn, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                                CatalogIcon(PingMeeIcons.LocationOn, null, tint = colors.primary, modifier = Modifier.size(18.dp))
                             },
                         )
                         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
@@ -587,7 +580,7 @@ fun ProfileScreen(
                     text = stringResource(R.string.profile_edit_cta),
                     onClick = ::startEdit,
                     leadingContent = {
-                        Icon(Icons.Default.Edit, null, modifier = Modifier.size(18.dp), tint = Color.White)
+                        CatalogIcon(PingMeeIcons.Edit, null, modifier = Modifier.size(18.dp), tint = Color.White)
                     },
                 )
 
@@ -718,21 +711,14 @@ private fun ProfileInfoRow(
         ) {
             Box(contentAlignment = Alignment.Center) { icon() }
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = colors.onSurface,
-        )
-        Text(
-            text = value,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (muted) colors.onSurfaceVariant else colors.onSurface,
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (muted) colors.onSurfaceVariant else colors.onSurface,
+            )
+        }
         PingMeeChevron()
     }
 }
@@ -806,7 +792,6 @@ internal fun AccountSummary(
                         Text(
                             initial,
                             style = MaterialTheme.typography.headlineMedium,
-                            fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.Bold,
                             color = colors.onPrimaryContainer,
                         )
@@ -817,7 +802,6 @@ internal fun AccountSummary(
                 Text(
                     name,
                     style = MaterialTheme.typography.titleLarge,
-                    fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold,
                     color = colors.onPrimary,
                 )

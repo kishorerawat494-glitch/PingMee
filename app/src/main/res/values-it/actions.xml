@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">Aggiunta rapida</string>
+    <string name="pm_more_options">Altre opzioni</string>
+    <string name="speak_ready">Pronto</string>
+    <string name="speak_unavailable">Non disponibile</string>
+    <string name="speak_mic">Microfono</string>
+    <string name="speak_connecting">Connessione</string>
+    <string name="speak_offline">Offline</string>
+    <string name="speak_paused">In pausa</string>
+    <string name="speak_limit">Limite giornaliero</string>
+    <string name="speak_try">Prova a dire</string>
+    <string name="speak_medicine">Ricordami di prendere la medicina alle 20</string>
+    <string name="speak_schedule">Che impegni ho domani?</string>
+    <string name="speak_move">Sposta a domani le attività di stasera</string>
+    <string name="alarm_mute_voice">Disattiva voce</string>
+    <string name="transfer_save_local">Salva sul dispositivo</string>
+    <string name="transfer_local_hint">Solo in locale. Usa Famiglia per inviare un promemoria.</string>
+</resources>

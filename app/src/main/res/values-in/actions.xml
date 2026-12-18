@@ -1,0 +1,18 @@
+<resources>
+    <string name="pm_quick_add">Tambah cepat</string>
+    <string name="pm_more_options">Opsi lainnya</string>
+    <string name="speak_ready">Siap</string>
+    <string name="speak_unavailable">Tidak tersedia</string>
+    <string name="speak_mic">Mikrofon</string>
+    <string name="speak_connecting">Menghubungkan</string>
+    <string name="speak_offline">Luring</string>
+    <string name="speak_paused">Dijeda</string>
+    <string name="speak_limit">Batas harian</string>
+    <string name="speak_try">Coba ucapkan</string>
+    <string name="speak_medicine">Ingatkan saya minum obat jam delapan malam</string>
+    <string name="speak_schedule">Apa jadwal saya besok?</string>
+    <string name="speak_move">Pindahkan tugas malam ini ke besok</string>
+    <string name="alarm_mute_voice">Bisukan suara</string>
+    <string name="transfer_save_local">Simpan di perangkat ini</string>
+    <string name="transfer_local_hint">Hanya di perangkat ini. Gunakan Keluarga untuk mengirim pengingat.</string>
+</resources>

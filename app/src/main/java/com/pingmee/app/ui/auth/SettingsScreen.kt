@@ -1,5 +1,8 @@
 package com.pingmee.app.ui.auth
 
+import com.pingmee.app.ui.theme.PingMeeIcons
+import com.pingmee.app.ui.theme.CatalogIcon
+
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -22,9 +25,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -360,7 +360,6 @@ fun SettingsScreen(
                 stringResource(R.string.open_settings),
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
-                fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
             )
 
@@ -380,8 +379,8 @@ fun SettingsScreen(
                     title = stringResource(R.string.tour_notifications),
                     onClick = onNotifications,
                     icon = {
-                        Icon(
-                            imageVector = Icons.Default.Notifications,
+                        CatalogIcon(
+                            PingMeeIcons.Notifications,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp),
@@ -523,21 +522,11 @@ private fun SettingsMenuRow(
         ) {
             Box(contentAlignment = Alignment.Center) { icon() }
         }
-        Text(
-            text = title,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = colors.onSurface,
-        )
-        if (!value.isNullOrBlank()) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+            if (!value.isNullOrBlank()) {
+                Text(value, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
         }
         PingMeeChevron()
     }
@@ -818,7 +807,6 @@ fun GuestImportScreen(
                 stringResource(R.string.account_ui_import),
                 Modifier.fillMaxWidth().semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
-                fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
             )
             Text(
@@ -880,8 +868,8 @@ fun GuestImportScreen(
                         ) {
                             if (checked) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
+                                    CatalogIcon(
+                                        PingMeeIcons.Check,
                                         contentDescription = null,
                                         tint = Color.White,
                                         modifier = Modifier.size(16.dp),

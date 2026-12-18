@@ -1,4 +1,5 @@
 package com.pingmee.app.ui.utilities
+import com.pingmee.app.ui.theme.EmptyState
 
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.res.stringResource
+import com.pingmee.app.R
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -146,7 +150,7 @@ fun FamilyTaskTransferScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            "Transfer task",
+            stringResource(R.string.ui_transfer),
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
@@ -203,7 +207,7 @@ fun FamilyTaskTransferScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (openReminders.size > 1) {
                     Text(
-                        "Quick pick from open reminders:",
+                        stringResource(R.string.pm_reminders),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
                     )
@@ -236,10 +240,10 @@ fun FamilyTaskTransferScreen(
                         focusedBorderColor = colors.primary,
                         unfocusedBorderColor = colors.outlineVariant,
                     ),
-                    label = { Text("Task to transfer") },
+                    label = { Text(stringResource(R.string.pm_title)) },
                 )
                 Text(
-                    "Transfer to",
+                    stringResource(R.string.ui_assignee),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -249,7 +253,7 @@ fun FamilyTaskTransferScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { assignee = quick },
+                                .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton) { assignee = quick },
                             shape = RoundedCornerShape(16.dp),
                             color = if (selected) colors.primaryContainer.copy(alpha = 0.7f) else colors.surfaceContainerLow,
                             border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
@@ -266,7 +270,7 @@ fun FamilyTaskTransferScreen(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            text = quick.take(1),
+                                            text = utilityLabel(quick).take(1),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = colors.primary,
@@ -274,12 +278,12 @@ fun FamilyTaskTransferScreen(
                                     }
                                 }
                                 Text(
-                                    text = quick,
+                                    text = utilityLabel(quick),
                                     modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                RadioButton(selected = selected, onClick = { assignee = quick })
+                                RadioButton(selected = selected, onClick = null)
                             }
                         }
                     }
@@ -296,7 +300,7 @@ fun FamilyTaskTransferScreen(
                         focusedBorderColor = colors.primary,
                         unfocusedBorderColor = colors.outlineVariant,
                     ),
-                    label = { Text("Or enter family member name") },
+                    label = { Text(stringResource(R.string.ui_member_name)) },
                 )
                 OutlinedTextField(
                     value = note,
@@ -311,10 +315,11 @@ fun FamilyTaskTransferScreen(
                         focusedBorderColor = colors.primary,
                         unfocusedBorderColor = colors.outlineVariant,
                     ),
-                    label = { Text("Handoff note (optional)") },
+                    label = { Text(stringResource(R.string.pm_notes_optional)) },
                 )
+                Text(stringResource(R.string.transfer_local_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 PingMeeGradientPillButton(
-                    text = "Send request",
+                    text = stringResource(R.string.transfer_save_local),
                     enabled = selectedTaskTitle.isNotBlank() && assignee.isNotBlank(),
                     onClick = {
                         val cleanTask = selectedTaskTitle.trim()
@@ -355,7 +360,7 @@ fun FamilyTaskTransferScreen(
                         containerColor = colors.surface,
                         labelColor = colors.onSurfaceVariant,
                     ),
-                    label = { Text("$tab · $count") },
+                    label = { Text("${utilityLabel(tab)} · $count") },
                 )
             }
         }
@@ -367,11 +372,7 @@ fun FamilyTaskTransferScreen(
         }
 
         if (visible.isEmpty()) {
-            Text(
-                "No transferred tasks here yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
+            EmptyState("Family", stringResource(R.string.ui_no_transfers))
         } else {
             visible.forEach { rec ->
                 Surface(
@@ -393,7 +394,7 @@ fun FamilyTaskTransferScreen(
                                 contentColor = if (rec.status == "Completed") colors.primary else colors.onSecondaryContainer,
                             ) {
                                 Text(
-                                    rec.status,
+                                    utilityLabel(rec.status),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
@@ -401,7 +402,7 @@ fun FamilyTaskTransferScreen(
                             }
                         }
                         Text(
-                            "Assigned to: ${rec.assigneeName}",
+                            "${stringResource(R.string.ui_assignee)} · ${rec.assigneeName}",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (rec.note.isNotBlank()) {
@@ -420,29 +421,29 @@ fun FamilyTaskTransferScreen(
                             OutlinedButton(
                                 onClick = {
                                     val shareText = buildString {
-                                        appendLine("PingMee Task Handoff")
-                                        appendLine("Task: ${rec.taskTitle}")
-                                        append("Assigned to: ${rec.assigneeName}")
+                                        appendLine(context.getString(R.string.ui_transfer))
+                                        appendLine(rec.taskTitle)
+                                        append(context.getString(R.string.ui_assignee) + " · " + rec.assigneeName)
                                         if (rec.note.isNotBlank()) append("\nNote: ${rec.note}")
                                     }
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
                                         putExtra(Intent.EXTRA_TEXT, shareText)
                                     }
-                                    context.startActivity(Intent.createChooser(intent, "Share task handoff"))
+                                    context.startActivity(Intent.createChooser(intent, context.getString(R.string.ui_share)))
                                 },
                                 shape = RoundedCornerShape(999.dp),
                                 border = BorderStroke(1.dp, colors.outlineVariant),
-                            ) { Text("Share") }
+                            ) { Text(stringResource(R.string.ui_share)) }
                             TextButton(
                                 onClick = {
                                     val nextStatus = if (rec.status == "Pending") "Completed" else "Pending"
                                     persist(records.map { if (it.id == rec.id) it.copy(status = nextStatus) else it })
                                 },
-                            ) { Text(if (rec.status == "Pending") "Mark Done" else "Reopen") }
+                            ) { Text(if (rec.status == "Pending") stringResource(R.string.fam_done) else stringResource(R.string.ui_reopen)) }
                             TextButton(
                                 onClick = { persist(records.filterNot { it.id == rec.id }) },
-                            ) { Text("Remove", color = colors.error) }
+                            ) { Text(stringResource(R.string.pm_delete), color = colors.error) }
                         }
                     }
                 }

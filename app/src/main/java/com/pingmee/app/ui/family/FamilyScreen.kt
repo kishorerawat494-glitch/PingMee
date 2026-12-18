@@ -605,13 +605,13 @@ private fun SignedInFamily(
                                 ) {
                                     Glyph("Family", Modifier.size(22.dp), color = colors.primary)
                                     Text(
-                                        text = "Join a family",
+                                        text = stringResource(R.string.fam_join_code),
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
                                 Text(
-                                    text = "Enter the code someone shared with you.",
+                                    text = stringResource(R.string.fam_code),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.onSurfaceVariant,
                                 )
@@ -1056,7 +1056,7 @@ private fun SignedInFamily(
                         onClick = { directionFilterName = DirectionFilter.RECEIVED.name },
                         shape = RoundedCornerShape(999.dp),
                         colors = chipColors,
-                        label = { Text("Received") },
+                        label = { Text(stringResource(R.string.ui_received)) },
                     )
                     FilterChip(
                         selected = directionFilter == DirectionFilter.SENT,
@@ -1070,7 +1070,7 @@ private fun SignedInFamily(
 
             if (visibleCards.isEmpty() && !busy && problem == null) item {
                 FamilyPanel {
-                    Text(stringResource(R.string.fam_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    com.pingmee.app.ui.theme.EmptyState("Family", stringResource(R.string.fam_empty))
                 }
             }
 
@@ -1124,7 +1124,7 @@ private fun SignedInFamily(
                         ),
                         isError = !creating && normalized.length >= 8 && !valid,
                         supportingText = {
-                            if (!creating) Text("8-character code (spaces and dashes are removed automatically)")
+                            if (!creating) Text(stringResource(R.string.fam_code))
                         },
                     )
                     problem?.let {
@@ -1206,7 +1206,7 @@ private fun SignedInFamily(
                             },
                             enabled = !busy,
                             shape = RoundedCornerShape(999.dp),
-                        ) { Text("Share link") }
+                        ) { Text(stringResource(R.string.ui_share)) }
                     }
                     problem?.let {
                         Text(
@@ -1238,7 +1238,7 @@ private fun SignedInFamily(
                                 codeDialog = FamilyCodeDialogState(FamilyCodeKind.PERMANENT, rotated)
                             }
                         },
-                    ) { Text("Rotate code") }
+                    ) { Text(stringResource(R.string.ui_rotate)) }
                 }
             },
             confirmButton = {
@@ -1426,9 +1426,9 @@ private fun FamilyAssignmentCard(
             )
             val badgeText = when {
                 !isReceived -> stringResource(R.string.fam_sent)
-                task.role == FamilyRole.NOTIFY -> "Heads-up"
+                task.role == FamilyRole.NOTIFY -> stringResource(R.string.tour_notifications)
                 isHighlighted -> "Needs your reply"
-                else -> "Assigned to you"
+                else -> stringResource(R.string.ui_received)
             }
             val badgeContainer = when {
                 isHighlighted -> colors.primaryContainer
@@ -1516,9 +1516,9 @@ private fun FamilyAssignmentCard(
             if (card.siblings.count { it.role == FamilyRole.ASSIGNEE } >= 2 && !past) {
                 Text(
                     text = if (task.completionMode == FamilyCompletionMode.ANY_ONE) {
-                        "Anyone completes it"
+                        stringResource(R.string.ui_anyone)
                     } else {
-                        "Everyone completes separately"
+                        stringResource(R.string.ui_complete)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1529,7 +1529,7 @@ private fun FamilyAssignmentCard(
         val completedBy = card.siblings.firstNotNullOfOrNull { it.completedByName }
         if (completedBy != null) {
             StatusPill(
-                text = "Done by $completedBy",
+                text = "${stringResource(R.string.done)} · $completedBy",
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             )
@@ -1687,7 +1687,7 @@ private fun FamilyAssignmentEditor(
                     value = title,
                     onValueChange = { title = it.take(120) },
                     label = { Text(reminderLabel("Title")) },
-                    placeholder = { Text("e.g., Bring the medicine for Dad") },
+                    placeholder = { Text(stringResource(R.string.pm_title)) },
                     enabled = !busy,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
@@ -1722,7 +1722,7 @@ private fun FamilyAssignmentEditor(
 
                 if (existing == null && assignableMembers.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Assigned to", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.ui_assignee), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                         if (assignableMembers.size > 1) {
                             TextButton(
                                 onClick = {
@@ -1730,7 +1730,7 @@ private fun FamilyAssignmentEditor(
                                     selectedNotify = emptyList()
                                 },
                                 enabled = !busy,
-                            ) { Text("Everyone") }
+                            ) { Text(stringResource(R.string.ui_everyone)) }
                         }
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1756,7 +1756,7 @@ private fun FamilyAssignmentEditor(
 
                     val notifyCandidates = assignableMembers.filter { it.id !in selectedAssignees }
                     if (notifyCandidates.isNotEmpty()) {
-                        Text("Also notify (optional)", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.ui_notify), style = MaterialTheme.typography.labelLarge)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             notifyCandidates.forEach { member ->
                                 val selected = member.id in selectedNotify
@@ -1775,18 +1775,18 @@ private fun FamilyAssignmentEditor(
                     }
 
                     if (selectedAssignees.size >= 2) {
-                        Text("Completion", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.pm_completed), style = MaterialTheme.typography.labelLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(
                                 selected = completionMode == FamilyCompletionMode.ANY_ONE,
                                 onClick = { completionModeName = FamilyCompletionMode.ANY_ONE.name },
-                                label = { Text("Anyone completes") },
+                                label = { Text(stringResource(R.string.ui_anyone)) },
                                 enabled = !busy,
                             )
                             FilterChip(
                                 selected = completionMode == FamilyCompletionMode.EVERYONE,
                                 onClick = { completionModeName = FamilyCompletionMode.EVERYONE.name },
-                                label = { Text("Everyone completes") },
+                                label = { Text(stringResource(R.string.ui_complete)) },
                                 enabled = !busy,
                             )
                         }
@@ -1795,7 +1795,7 @@ private fun FamilyAssignmentEditor(
 
                 differentZoneLabel(targetZone, localZone)?.let { zoneHint ->
                     Text(
-                        text = "Scheduled in their local time ($zoneHint)",
+                        text = "${stringResource(R.string.fam_zone)} · $zoneHint",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1820,7 +1820,7 @@ private fun FamilyAssignmentEditor(
                     ) {
                         Glyph("Events", Modifier.size(18.dp), color = colors.primary)
                         Spacer(Modifier.width(6.dp))
-                        Text(dateDisplay, maxLines = 1)
+                        Text(dateDisplay, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
 
                     val timePrompt = stringResource(R.string.fam_time)
@@ -1841,7 +1841,7 @@ private fun FamilyAssignmentEditor(
                     ) {
                         Glyph("Clock", Modifier.size(18.dp), color = colors.primary)
                         Spacer(Modifier.width(6.dp))
-                        Text(timeDisplay, maxLines = 1)
+                        Text(timeDisplay, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
 
@@ -2031,7 +2031,7 @@ private fun FamilyCover(
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    TextButton(onClick = { manualRetry++ }, enabled = !busy) { Text("Retry") }
+                    TextButton(onClick = { manualRetry++ }, enabled = !busy) { Text(stringResource(R.string.voice_retry)) }
                 }
             }
             if (group.owner) {
@@ -2082,7 +2082,7 @@ private fun FamilyCover(
                                     }
                                 }
                             },
-                        ) { Text("Delete photo", color = MaterialTheme.colorScheme.error) }
+                        ) { Text(stringResource(R.string.profile_remove_photo), color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }

@@ -1,5 +1,8 @@
 package com.pingmee.app.ui.speak
 
+import com.pingmee.app.ui.theme.PingMeeIcons
+import com.pingmee.app.ui.theme.CatalogIcon
+
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -38,12 +41,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -94,7 +94,6 @@ import com.pingmee.app.R
 import com.pingmee.app.speak.GeminiLiveSession
 import com.pingmee.app.speak.LiveTokenClient
 import com.pingmee.app.ui.theme.Glyph
-import com.pingmee.app.ui.theme.PingMeeBrandBar
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import kotlin.math.PI
@@ -242,7 +241,7 @@ fun SpeakScreen(
     val colors = MaterialTheme.colorScheme
     if (!voiceConsentGranted) {
         var consentChecked by rememberSaveable(owner) { mutableStateOf(false) }
-        Box(modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        Box(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), contentAlignment = Alignment.Center) {
             Surface(
                 Modifier.widthIn(max = 460.dp).fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -295,6 +294,7 @@ fun SpeakScreen(
                     )
                     PingMeeSoftPillButton(
                         text = stringResource(R.string.speak_consent_manual),
+                        modifier = Modifier.testTag("speak_manual_button"),
                         onClick = onManualAdd,
                         outlined = true,
                     )
@@ -309,18 +309,18 @@ fun SpeakScreen(
         label = "speak_voice_level",
     )
 
-    val statusPill = when {
-        session == null -> "Unavailable"
-        permissionsDenied -> "Mic permission needed"
-        requesting -> "Checking mic"
-        signInBlocked -> "Sign in required"
-        state == GeminiLiveSession.State.QuotaReached -> "Daily limit reached"
-        state == GeminiLiveSession.State.ServiceDisabled -> "Temporarily paused"
-        listening -> "Listening"
-        connecting -> "Connecting"
-        state == GeminiLiveSession.State.ManualOnly -> "Offline"
-        else -> "Ready"
-    }
+    val statusPill = stringResource(when {
+        session == null -> R.string.speak_unavailable
+        permissionsDenied -> R.string.speak_mic
+        requesting -> R.string.voice_starting
+        signInBlocked -> R.string.auth_login
+        state == GeminiLiveSession.State.QuotaReached -> R.string.speak_limit
+        state == GeminiLiveSession.State.ServiceDisabled -> R.string.speak_paused
+        listening -> R.string.voice_listening
+        connecting -> R.string.speak_connecting
+        state == GeminiLiveSession.State.ManualOnly -> R.string.speak_offline
+        else -> R.string.speak_ready
+    })
 
     val summary = when {
         session == null -> stringResource(R.string.voice_unavailable)
@@ -360,7 +360,6 @@ fun SpeakScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.Start,
     ) {
-        PingMeeBrandBar()
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -377,16 +376,11 @@ fun SpeakScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                Text(
-                    text = "Say what you want to remember.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
             }
             StatusBadge(
                 label = statusPill,
                 active = listening || connecting,
-                modifier = Modifier.testTag("speak_status_badge"),
+                modifier = Modifier.weight(1f, fill = false).testTag("speak_status_badge"),
             )
         }
 
@@ -405,7 +399,7 @@ fun SpeakScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 28.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
@@ -462,7 +456,7 @@ fun SpeakScreen(
                     }
                     if (!requesting) {
                         Text(
-                            text = if (shift != null || receipt != null || notice != null) "Review reminder" else action,
+                            text = if (shift != null) stringResource(R.string.voice_review) else action,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = colors.onSurface,
@@ -477,7 +471,7 @@ fun SpeakScreen(
                         connecting = connecting,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(88.dp)
+                            .height(48.dp)
                             .testTag("speak_waveform"),
                     )
                 }
@@ -505,7 +499,7 @@ fun SpeakScreen(
         if (receipt != null) {
             SpeakReceiptCard(
                 receipt = receipt,
-                onDismiss = if (session != null) ({ session.clearNotice() }) else null,
+                onDismiss = { session.clearNotice() },
                 onReport = {
                     reportSaved = false
                     reportingResponse = true
@@ -519,11 +513,11 @@ fun SpeakScreen(
             notice?.let { receiptText ->
                 SpeakReceiptCard(
                     receipt = GeminiLiveSession.SpeakReceipt(
-                        badge = "Saved",
+                        badge = stringResource(R.string.nav_speak),
                         headline = receiptText.lineSequence().firstOrNull().orEmpty(),
                         items = receiptText.lineSequence().drop(1).filter { it.isNotBlank() }.toList(),
                     ),
-                    onDismiss = if (session != null) ({ session.clearNotice() }) else null,
+                    onDismiss = { session.clearNotice() },
                     onReport = {
                         reportSaved = false
                         reportingResponse = true
@@ -536,7 +530,7 @@ fun SpeakScreen(
             }
         }
 
-        if (session != null && state == GeminiLiveSession.State.Idle && job == null && !permissionsDenied && notice == null) {
+        if (receipt == null && shift == null && session != null && state == GeminiLiveSession.State.Idle && job == null && !permissionsDenied && notice == null) {
             SpeakExamplePrompts()
         }
 
@@ -704,8 +698,8 @@ private fun GeminiVoiceOrb(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (active) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
+                    CatalogIcon(
+                        PingMeeIcons.Close,
                         contentDescription = null,
                         modifier = Modifier.size(40.dp),
                         tint = Color.White,
@@ -943,9 +937,9 @@ private fun SpeakReceiptCard(
                 }
                 Spacer(Modifier.weight(1f))
                 if (onDismiss != null) {
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                        CatalogIcon(
+                            PingMeeIcons.Close,
                             contentDescription = stringResource(R.string.voice_cancel),
                             modifier = Modifier.size(18.dp),
                         )
@@ -1098,13 +1092,11 @@ private fun ReportAiResponseDialog(
 
 @Composable
 private fun SpeakExamplePrompts() {
-    val examples = remember {
-        listOf(
-            "\"Remind me at 8 PM to take medicine\"",
-            "\"What's on my schedule tomorrow?\"",
-            "\"Move today's evening tasks to tomorrow\"",
-        )
-    }
+    val examples = listOf(
+        stringResource(R.string.speak_medicine),
+        stringResource(R.string.speak_schedule),
+        stringResource(R.string.speak_move),
+    )
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -1117,7 +1109,7 @@ private fun SpeakExamplePrompts() {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Try saying",
+                text = stringResource(R.string.speak_try),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,

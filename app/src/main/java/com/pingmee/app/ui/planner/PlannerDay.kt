@@ -1,5 +1,8 @@
 package com.pingmee.app.ui.planner
 
+import com.pingmee.app.ui.theme.PingMeeIcons
+import com.pingmee.app.ui.theme.CatalogIcon
+
 import android.app.DatePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -14,11 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -111,6 +110,9 @@ fun PlannerDay(
                             }
                         }
                     }
+                    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+                    val compactWeek = configuration.screenWidthDp / configuration.fontScale < 400f
+                    val weekday = DateTimeFormatter.ofPattern(if (compactWeek) "EEEEE" else "EEE", locale)
                     days.chunked(7).forEach { week ->
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             week.forEach { date ->
@@ -134,13 +136,13 @@ fun PlannerDay(
                                     },
                                 ) {
                                     Column(
-                                        Modifier.heightIn(min = if (view == "Week") 54.dp else 44.dp).padding(vertical = 4.dp),
+                                        Modifier.heightIn(min = if (view == "Week") 56.dp else 48.dp).padding(vertical = 4.dp),
                                         verticalArrangement = Arrangement.Center,
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
                                         if (view == "Week") {
                                             Text(
-                                                date.format(DateTimeFormatter.ofPattern("EEE", locale)),
+                                                date.format(weekday),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (isSelected) colors.onPrimary.copy(alpha = 0.88f) else colors.onSurfaceVariant,
                                                 maxLines = 1,
@@ -193,7 +195,7 @@ fun PlannerDay(
                 },
             )
             IconButton(onClick = { step(-1) }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, prevDesc)
+                CatalogIcon(PingMeeIcons.ArrowBack, prevDesc)
             }
             TextButton(
                 modifier = Modifier.weight(1f),
@@ -214,7 +216,7 @@ fun PlannerDay(
                 )
             }
             IconButton(onClick = { step(1) }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, nextDesc)
+                CatalogIcon(PingMeeIcons.ArrowForward, nextDesc)
             }
         }
 

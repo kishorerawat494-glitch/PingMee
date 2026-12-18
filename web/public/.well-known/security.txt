@@ -1,0 +1,4 @@
+Contact: mailto:support@pingmeeapp.in
+Expires: 2027-12-01T00:00:00Z
+Canonical: https://www.pingmeeapp.in/.well-known/security.txt
+Preferred-Languages: en

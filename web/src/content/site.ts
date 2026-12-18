@@ -1,4 +1,7 @@
 const supportEmail = 'support@pingmeeapp.in';
+type LaunchConfig = { mode:'waitlist'|'play'; label:string; href:string; actionLabel:string };
+// Only switch to Play after the public listing opens without signing in.
+export const launch:LaunchConfig = {mode:'waitlist',label:'Get Early Access',href:'/#early-access',actionLabel:'Notify me on launch'};
 export const brandTitle = 'PingMee - Your Personal Reminder';
 export const productSummary = 'Speak or type what you need to remember. Check each reminder’s time, plan ahead and share selected reminders with family using PingMee.';
 export const reminderExample = { request:'Remind me to call Alex tomorrow at 6 pm.', task:'Call Alex', when:'Tomorrow · 6:00 PM' } as const;

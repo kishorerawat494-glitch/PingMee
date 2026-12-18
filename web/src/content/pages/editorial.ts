@@ -9,9 +9,9 @@ const copy:Record<string,Copy>={
  features:{
   title:'Reminders that fit how you plan your day',
   section:{title:'Find the right feature for the job',paragraphs:[
-   'Start with Reminders if the phone needs to notify you at a specific time. Keep a task untimed if you only need to remember it the next time you look at your list.',
-   'If you’d rather see what tapping through the app looks like, open How it works. The feature pages above answer what each part of PingMee is for.'
-  ],links:[['Follow one reminder through the app','/how-it-works/']]}
+   'Keep “Pick up Dad’s prescription” for yourself and share only “Pick Dad up at 6” with the person handling the ride. Family sharing doesn’t give anyone access to your personal tasks.',
+   'If the pickup needs a little preparation, give the errand its own time in Planner without changing the pickup itself.'
+  ]}
  },
  'how-it-works':{title:'How PingMee reminders work'},
  guide:{

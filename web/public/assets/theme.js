@@ -83,3 +83,31 @@ function bindReminderExample() {
   });
 }
 document.addEventListener('DOMContentLoaded', bindReminderExample, {once:true});
+
+function bindFaqSearch() {
+  const search = document.querySelector('[data-faq-search]');
+  if (!search) return;
+  const input = search.querySelector('input');
+  const status = search.querySelector('[data-faq-status]');
+  const items = [...search.parentElement.querySelectorAll(':scope > details.faq')];
+  if (!input || !status || !items.length) return;
+  const normalize = value => value.normalize('NFKC').toLocaleLowerCase('en').trim();
+  const indexed = items.map(item => [item, normalize(item.textContent)]);
+  function filter() {
+    const words = normalize(input.value).split(/\s+/).filter(Boolean);
+    let count = 0;
+    for (const [item, text] of indexed) {
+      const matches = words.every(word => text.includes(word));
+      item.hidden = !matches;
+      if (matches) count++;
+    }
+    status.textContent = !words.length ? 'Showing all ' + count + ' questions.'
+      : count ? count + (count === 1 ? ' question found.' : ' questions found.')
+        : 'No matching questions. Try a different word or clear the search.';
+  }
+  input.addEventListener('input', filter);
+  window.addEventListener('pageshow', filter);
+  search.hidden = false;
+  filter();
+}
+document.addEventListener('DOMContentLoaded', bindFaqSearch, {once:true});

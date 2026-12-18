@@ -13,12 +13,6 @@ export const featureHelp:Record<string,Help> = {
    {title:'What if I denied notification or alarm access?',paragraphs:['Open PingMee’s Android settings and review notification access and exact-alarm access if shown. Save a short test reminder, then check its status. A task in your list is not proof that an alert can appear.']},
    {title:'What if I change a reminder after saving it?',paragraphs:['Edit the same task, then reopen it and verify the new date and time. For Family reminders, ask the recipient to check that the updated time appears on their phone before relying on it.']}
   ]},
- planner:{
-  checks:[['Start with','A day in Planner'],['Review','Task, time and whether an alert is scheduled'],['Keep separate','Prep tasks and the original appointment']],
-  questions:[
-   {title:'How do I plan a day without creating duplicate reminders?',paragraphs:['Open the day first and check what is already there. If the appointment exists, add only the prep step you still need, such as “Pack the forms” or “Leave by 9:45”.']},
-   {title:'I changed my time zone. What should I check?',paragraphs:['Open the reminders that matter most and confirm the displayed date and time. For anything time-sensitive, check it again after you arrive instead of assuming a saved time adjusted the way you intended.']}
-  ]},
  events:{
   checks:[['Use for','Birthdays, anniversaries and dated occasions'],['Choose','The occasion date and when to remind you'],['Before saving','Review repeat and next occurrence']],
   questions:[

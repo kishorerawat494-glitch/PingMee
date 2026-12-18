@@ -3,7 +3,7 @@ export type ReadingMode = 'explore' | 'feature' | 'guide' | 'support' | 'policy'
 export type NextStep = readonly [label:string,href:string,detail:string];
 export type PageFlow = {mode:ReadingMode; next:NextStep[]};
 export const pageFlow: Record<string,PageFlow>={
- features:{mode:'explore',next:[['Follow a real example','/how-it-works/','See how adding, checking and sharing a reminder fit together.'],['Set up your phone','/guide/','Check notifications and try one harmless reminder.']]},
+ features:{mode:'explore',next:[['Follow a real example','/how-it-works/','See how adding, checking and sharing a reminder fit together.'],['Set up your phone','/guide/','Start with one reminder you’d like to get out of your head.']]},
  'how-it-works':{mode:'explore',next:[['Set your first reminder','/guide/','Go from the example to a real alert on your own phone.'],['Explore features','/features/','Find the right tool for the next thing you need to remember.']]},
  guide:{mode:'guide',next:[['Test a lock-screen alert','/reminders/lock-screen-alerts/','Use a harmless test before relying on an important reminder.'],['Explore Planner','/planner/','Give preparation its own time without moving the appointment.']]},
  speak:{mode:'feature',next:[['Type instead of speaking','/reminders/','Add the same reminder without using the microphone.'],['Check how it alerts','/offline/','Know which parts need a connection and which already run on your phone.']]},

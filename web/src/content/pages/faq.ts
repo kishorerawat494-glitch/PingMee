@@ -1,5 +1,4 @@
 import type {Page} from '../schema';
-import {site} from '../site';
 
 export const faq:Page = {
  slug:'faq',type:'faq',eyebrow:'Common questions',title:'PingMee frequently asked questions',
@@ -11,6 +10,6 @@ export const faq:Page = {
   {title:'Does Family sharing give everyone my task list?',paragraphs:['No. You choose which reminder to share. A recipient needs to connect to receive a newly shared or updated assignment.'],links:[['Learn how Family reminders work','/family/']]},
   {title:'Can I request account deletion without the app?',paragraphs:['Yes. Write from the email address tied to your PingMee account and follow the ownership confirmation instructions. Do not send passwords or sign-in codes.'],links:[['Request account and cloud-data deletion','/delete-account/']]},
   {title:'Is PingMee available on iPhone?',paragraphs:['The current build is for Android. There is no iOS version available today.']},
-  {title:'How can I hear about the Android release?',paragraphs:['Write to '+site.email+' or use the contact page to ask about current Android availability. This website does not ask you to register for an account or pay for access.'],links:[['Contact support','/contact/']]}
+  {title:'How can I hear about the Android release?',paragraphs:['The homepage has the current way to get PingMee on Android or hear when it becomes available.'],links:[['Check Android availability','/#early-access']]}
  ]
 };

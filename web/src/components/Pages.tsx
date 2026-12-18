@@ -11,8 +11,8 @@ import {HeroLaunch,LaunchAction} from './Launch';
 import {FaqSearch} from './FaqSearch';
 export function FeatureGrid({full=false}:{full?:boolean}){return <div className={'feature-grid'+(full?' feature-grid-full':'')}>{(full?features:features.filter(f=>['/speak/','/planner/','/offline/','/family/'].includes(f.link[1]))).map(f=><article className="feature" key={f.title}><div className="feature-icon"><Icon name={f.icon}/></div><h3>{f.title}</h3><p>{f.description}</p><a href={f.link[1]}>{f.link[0]} <Icon name="arrow" size={16}/></a></article>)}</div>}
 function SplitReminderExample(){return <section className="split-example" data-split-example aria-labelledby="split-example-title">
- <div className="split-heading"><h2 id="split-example-title">Say it once</h2> <button type="button" className="split-language" data-split-language aria-pressed="false" hidden>Try Hinglish</button></div>
- <p className="split-quote"><q data-split-english>Tomorrow, send the invoice at 10:30 am and pay the Wi-Fi bill at 8 pm.</q><q lang="hi-Latn" data-split-hinglish hidden>Kal subah 10:30 baje invoice bhejna hai aur raat 8 baje Wi-Fi bill bharna hai.</q></p>
+ <div className="split-heading"><h2 id="split-example-title">Say it once</h2></div>
+ <p className="split-quote"><q>Tomorrow, send the invoice at 10:30 am and pay the Wi-Fi bill at 8 pm.</q></p>
  <ol className="split-list">
   <li><Icon name="bell" size={18}/> <div><strong>Send the invoice</strong> <small data-split-time>Tomorrow · 10:30 AM</small></div><label data-split-edit hidden><span className="sr-only">Invoice time</span><input type="time" defaultValue="10:30"/></label></li>
   <li><Icon name="bell" size={18}/> <div><strong>Pay the Wi-Fi bill</strong> <small data-split-time>Tomorrow · 8:00 PM</small></div><label data-split-edit hidden><span className="sr-only">Wi-Fi bill time</span><input type="time" defaultValue="20:00"/></label></li>

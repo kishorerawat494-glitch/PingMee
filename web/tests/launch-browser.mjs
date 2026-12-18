@@ -13,7 +13,7 @@ const write=async(kind,payload)=>{
 let available=false;
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox']});
 for(const width of [320,390,768,801,1440]){
- const page=await browser.newPage({viewport:{width,height:850},reducedMotion:'reduce'});
+ const page=await browser.newPage({viewport:{width,height:850},locale:width===390?'hi-IN':'en-GB',reducedMotion:'reduce'});
  page.setDefaultTimeout(5500);console.log("Checking",width);
  const errors=[]; page.on('pageerror',error=>errors.push(error.message));
  await page.route('**/functions/v1/pingmee-website-forms?*',async route=>{
@@ -42,8 +42,13 @@ for(const width of [320,390,768,801,1440]){
  await page.waitForURL('**/#early-access');
  assert.equal(await page.locator('main h1').innerText(),'One sentence. Two reminders.');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),width);
- await page.getByRole('button',{name:'Try Hinglish'}).click();
- assert.ok(await page.locator('[data-split-hinglish]').isVisible());
+ assert.equal(await page.locator('html').getAttribute('lang'),'en');
+ assert.equal(await page.locator('.split-quote q').innerText(),'Tomorrow, send the invoice at 10:30 am and pay the Wi-Fi bill at 8 pm.');
+ assert.equal(await page.getByRole('button',{name:'Try Hinglish'}).count(),0);
+ await page.getByLabel('Invoice time').fill('11:15');
+ await page.getByRole('button',{name:'Confirm example times'}).click();
+ assert.equal(await page.locator('[data-split-time]').first().innerText(),'Tomorrow · 11:15 AM');
+ assert.match(await page.locator('[data-split-status]').innerText(),/No alarms were set/);
  await page.locator('.hero-how').click();await page.waitForURL('**/#home-reminder-flow');
  assert.ok((await page.locator('#home-reminder-flow').boundingBox()).y>=60);
  await page.locator('.home-answers-list summary').last().click();

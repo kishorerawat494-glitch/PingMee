@@ -48,21 +48,12 @@
 function bindReminderExample() {
   const sample = document.querySelector('[data-split-example]');
   if (!sample) return;
-  const language = sample.querySelector('[data-split-language]');
-  const english = sample.querySelector('[data-split-english]');
-  const hinglish = sample.querySelector('[data-split-hinglish]');
   const review = sample.querySelector('[data-split-review]');
   const status = sample.querySelector('[data-split-status]');
   const edits = [...sample.querySelectorAll('[data-split-edit]')];
   const times = [...sample.querySelectorAll('[data-split-time]')];
-  language.hidden = review.hidden = false;
+  review.hidden = false;
   edits.forEach(el => { el.hidden = false; });
-  language.addEventListener('click', () => {
-    const isHinglish = language.getAttribute('aria-pressed') !== 'true';
-    english.hidden = isHinglish;
-    hinglish.hidden = !isHinglish;
-    language.setAttribute('aria-pressed', String(isHinglish));
-  });
   const format = value => {
     const [hour, minute] = value.split(':').map(Number);
     return (hour % 12 || 12) + ':' + String(minute).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');

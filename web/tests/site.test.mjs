@@ -355,3 +355,15 @@ test('conversion links, product help, contact and FAQ share stable targets', asy
  assert.match(await read('faq/index.html'),/data-faq-search/);
  assert.match(await read('contact/index.html'),/action="https:\/\/[^"]+\/functions\/v1\/pingmee-website-forms\?kind=contact"/);
 });
+
+test('all website routes use English; the reminder example still supports time edits',async()=>{
+ for(const path of [...routes.map(route=>route.slice(1)+'index.html'),'404.html']){
+  const html=await read(path);
+  assert.match(html,/<html lang="en"/,path);
+  assert.doesNotMatch(html,/lang="hi(?:-Latn|-IN)?"|data-split-(?:hinglish|language)|[\u0900-\u097f]/u,path);
+ }
+ const home=await read('index.html');
+ assert.match(home,/<q>Tomorrow, send the invoice at 10:30 am and pay the Wi-Fi bill at 8 pm\.<\/q>/);
+ assert.match(home,/Confirm example times/);
+ assert.match(home,/Works in English &amp; Hinglish/);
+});

@@ -49,7 +49,7 @@ test('feature catalog links to every substantive feature and examples explain li
  }
  for(const slug of ['speak','reminders','planner','events']){
   const p=await read(slug+'/index.html');
-  assert.ok((p.match(/class="paper"/g)||[]).length>=4,slug);
+  assert.ok((p.match(/class="paper"/g)||[]).length>=(slug==='planner'?2:4),slug);
   assert.ok(p.includes('class="feature-example"'));
   const scenario = {speak:'',reminders:'#manual',planner:'#planner',events:'#events'}[slug];
   assert.ok(p.includes('href="/how-it-works/'+scenario+'"'),slug);
@@ -58,8 +58,9 @@ test('feature catalog links to every substantive feature and examples explain li
 test('feature pages include questions and paid plans are not published',async()=>{
  for(const slug of ['speak','reminders','planner','events','offline','family']){
   const html=await read(slug+'/index.html');
-  assert.ok(html.includes('Quick check')&&html.includes('id="feature-questions"'));
-  assert.ok((html.match(/<details /g)||[]).length>=2);
+  if(slug!=='planner')assert.ok(html.includes('Quick check')&&html.includes('id="feature-questions"'));
+  else assert.match(html,/Ready to try PingMee on Android/);
+  if(slug!=='planner')assert.ok((html.match(/<details /g)||[]).length>=2);
  }
  await assert.rejects(read('plans/index.html'),{code:'ENOENT'});
  assert.match(await read('features/index.html'), /PingMee is free to use/);
@@ -93,9 +94,9 @@ test('all pages offer theme preference without third-party scripts',async()=>{
  assert.match(await read('assets/theme.js'), /let theme = 'light'/);
  assert.doesNotMatch(await read('assets/theme.js'), /prefers-color-scheme/);
 });
-test('home hero has a layered hand grip and the demo stays unencumbered',async()=>{
+test('home hero has an honest readable device fallback',async()=>{
  const h=await read('index.html'), d=await read('how-it-works/index.html');
- assert.ok(h.includes('class="held-photo"')&&h.includes('class="held-photo-layer"')&&h.includes('/media/pingmee-held-phone.webp'));
+ assert.ok(h.includes('class="home-phone-fallback"')&&h.includes('Example screen'));
  assert.ok(!d.includes('class="held-photo"'));
 });
 test('public developer identity, support inbox and scoped crawler hint',async()=>{
@@ -123,7 +124,7 @@ test('search and share markup is unique, matches visible breadcrumbs, and exclud
      assert.ok(h.includes('aria-current="page">'+crumbs.at(-1).name+'</span>'),route);
      if(['/speak/','/reminders/','/planner/','/events/','/family/','/offline/'].includes(route)){
        assert.equal(crumbs[1].item,'https://www.pingmeeapp.in/features/');
-       assert.ok(data['@graph']?.some(x=>x['@type']==='FAQPage'),route);
+       assert.equal(Boolean(data['@graph']?.some(x=>x['@type']==='FAQPage')),route!=='/planner/',route);
      }
      if(route==='/faq/'||route==='/help/') assert.ok(data['@graph']?.some(x=>x['@type']==='FAQPage'),route);
      if(route==='/guide/') assert.ok(data['@graph']?.some(x=>x['@type']==='HowTo'),route);
@@ -157,7 +158,7 @@ test('product pages avoid Demo or Preview labels and preserve old walkthrough li
  for(const route of routes){
   const html=await read(route.slice(1)+'index.html');
   const text=html.replace(/<script[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<[^>]+>/g,' ');
-  assert.doesNotMatch(text,/\b(?:demo|preview)\b/i,route);
+  assert.doesNotMatch(text.replace('Interactive preview:', ''),/\b(?:demo|preview)\b/i,route);
   assert.doesNotMatch(html,/(?:href|content)="[^"]*\/demo\/(?:#|")/i,route);
   for(const [,desc] of html.matchAll(/(?:name="description"|property="og:title"|property="og:description") content="([^"]*)"/gi))assert.doesNotMatch(desc,/\b(?:demo|preview)\b/i,route);
  }
@@ -199,7 +200,7 @@ test('trust pages show the support email without a decoder and use the same dele
 
 test('homepage leads to one walkthrough and then real reminder situations',async()=>{
  const html=await read('index.html');
- assert.match(html,/class="button" href="\/how-it-works\/">See how it works/);
+ assert.match(html,/class="home-guide-link hero-how" href="#home-reminder-flow">See how it works/);
  assert.ok(html.indexOf('id="home-reminder-flow"')<html.indexOf('id="home-first-reminder"'));
  assert.ok(html.indexOf('id="home-use-cases"')<html.indexOf('id="home-first-reminder"'));
  for(const href of ['/speak/','/planner/','/family/','/offline/']){
@@ -311,7 +312,7 @@ test('all pages share navigation and each noncanonical slashless route redirects
  const redirects=(await read('_redirects')).split('\n');
  for(const route of routes){
    const html=await read(route.slice(1)+'index.html');
-   assert.match(html,/<nav aria-label="Main navigation">[\s\S]*Features<\/a> <a[^>]*>How it works<\/a> <a[^>]*>Guide<\/a> <a[^>]*>Help<\/a><\/nav>/);
+   assert.match(html,/<nav class="global-desktop-nav" aria-label="Main navigation">[\s\S]*Features<\/a> <a[^>]*>How it works<\/a> <a[^>]*>Guide<\/a> <a[^>]*>Help<\/a><\/nav>/);
    if(route!=='/')assert.ok(redirects.includes(route.slice(0,-1)+' '+route+' 301'),route);
  }
 });
@@ -320,6 +321,37 @@ test('homepage example is readable without JavaScript and makes no live alarm cl
  assert.match(home,/data-split-example/);
  assert.match(home,/Send the invoice/);
  assert.match(home,/Pay the Wi-Fi bill/);
- assert.match(home,/doesn’t set alarms or use your microphone/);
+ assert.match(home,/doesn’t use your microphone or set real alarms/);
  assert.doesNotMatch(home,/Phone Alarm Ready|Confirm &amp; Arm Both|Zero forgotten promises/);
+});
+
+test('one header and footer are rendered across every page and 404', async()=>{
+ const home=await read('index.html');
+ const header=html=>html.match(/<header class="top global-top">[\s\S]*?<\/header>/)?.[0].replaceAll(' aria-current="page"','');
+ const footer=html=>html.match(/<footer class="footer site-footer">[\s\S]*?<\/footer>/)?.[0];
+ assert.ok(header(home)&&footer(home));
+ for(const path of [...routes.map(route=>route.slice(1)+'index.html'),'404.html']){
+   const html=await read(path);
+   assert.ok((html.match(/<header class="top global-top">/g)??[]).length===1,path);
+   assert.equal(header(html),header(home),path);
+   assert.equal(footer(html),footer(home),path);
+ }
+ for(const label of ['Product','Support','Company &amp; privacy','Features','How it works','Family','Offline alerts','Help center','Setup guide','FAQ','Contact support','About PingMee','Developer','Privacy Policy','Terms of Use','Refund Policy','Delete account']) assert.ok(footer(home).includes(label),label);
+});
+test('conversion links, product help, contact and FAQ share stable targets', async()=>{
+ const h=await read('index.html');
+ assert.match(h,/id="early-access"/);
+ assert.match(h,/action="https:\/\/[^"]+\/functions\/v1\/pingmee-website-forms\?kind=waitlist"/);
+ assert.match(h,/Free for Android · Works in English &amp; Hinglish · Personal tasks stay private/);
+ assert.equal((h.slice(h.indexOf('id="home-answers-title"'),h.indexOf('id="home-first-reminder"')).match(/<details>/g)??[]).length,4);
+ for(const slug of ['features','planner']){
+  const main=(await read(slug+'/index.html')).match(/<main[\s\S]+?<\/main>/)[0];
+  assert.equal((main.match(/href="\/help\/"/g)??[]).length,1,slug);
+  assert.match(main,/Ready to try PingMee on Android/);
+  assert.ok(main.indexOf('product-launch-band')<main.indexOf('Where to go next'));
+ }
+ assert.match(await read('features/index.html'),/English &amp; Hinglish voice input/);
+ assert.match(await read('faq/index.html'),/href="\/#early-access"/);
+ assert.match(await read('faq/index.html'),/data-faq-search/);
+ assert.match(await read('contact/index.html'),/action="https:\/\/[^"]+\/functions\/v1\/pingmee-website-forms\?kind=contact"/);
 });

@@ -24,6 +24,6 @@ export function Document({title,description,path,children,notFound=false}:{title
    {schema&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html: JSON.stringify(schema).replace(/</g,'\\u003c')}}/>}
   </>}
   <link rel="icon" href={site.logo} type="image/png" sizes="512x512"/><script src="/assets/theme.js"/><link rel="stylesheet" href="/assets/site.css"/>
- </head><body><a href="#main" className="skip">Skip to content</a><Top path={path}/><main id="main" tabIndex={-1}>{children}</main><Footer/></body></html>;
+ </head><body><a href="#main" className="skip">Skip to content</a><Top path={path}/><main id="main" tabIndex={-1}>{children}</main><Footer/><script src="/assets/site-interactions.js" defer/></body></html>;
 }
 

@@ -6,6 +6,8 @@ const out='dist';
 const theme = await readFile('public/assets/theme.js');
 const digest=(bytes:Buffer)=>createHash('sha256').update(bytes).digest('hex').slice(0,12);
 const themePath = '/assets/theme.'+digest(theme)+'.js';
+const interactions=await readFile('public/assets/site-interactions.js');
+const interactionsPath='/assets/site-interactions.'+digest(interactions)+'.js';
 const css = await readFile('src/styles/site.css');
 const cssPath = '/assets/site.'+digest(css)+'.css';
 const paths=routes.map(r=>r.path);if(new Set(paths).size!==paths.length)throw new Error('duplicate route');
@@ -15,7 +17,7 @@ if(new Set(sitemapPaths).size!==sitemapPaths.length||sitemapPaths.some(path=>!pa
 
 async function file(name:string,contents:string){await mkdir(dirname(join(out,name)),{recursive:true});await writeFile(join(out,name),contents)}
 const markup=(el:React.ReactNode)=>{
- const html=renderToStaticMarkup(el).replace('src="/assets/theme.js"', 'src="'+themePath+'"').replace('href="/assets/site.css"', 'href="'+cssPath+'"'),start=html.indexOf('<body>');
+ const html=renderToStaticMarkup(el).replace('src="/assets/theme.js"', 'src="'+themePath+'"').replace('src="/assets/site-interactions.js"', 'src="'+interactionsPath+'"').replace('href="/assets/site.css"', 'href="'+cssPath+'"'),start=html.indexOf('<body>');
  const address=Object.values(site.contact).map(email=>email.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
  const publicMail=new RegExp('<a\\b[^>]*href="mailto:'+ '(?:'+address+')' +'[^"]*"[^>]*>[\\s\\S]*?</a>|'+address,'g');
  // Keep the developer-approved support address readable without Cloudflare’s decoder.
@@ -23,6 +25,7 @@ const markup=(el:React.ReactNode)=>{
 };
 await cp('public',out,{recursive:true});
 await writeFile(join(out,themePath.slice(1)),theme);
+await writeFile(join(out,interactionsPath.slice(1)),interactions);
 await writeFile(join(out,'assets/site.css'),css);
 await writeFile(join(out,cssPath.slice(1)),css);
 for(const route of routes)await file(route.path.slice(1)+'index.html',markup(route.entry));

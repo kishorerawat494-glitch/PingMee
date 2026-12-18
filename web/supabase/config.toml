@@ -1,0 +1,4 @@
+project_id = "pingmee-website"
+
+[functions.pingmee-website-forms]
+verify_jwt = true

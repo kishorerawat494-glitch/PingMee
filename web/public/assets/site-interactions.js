@@ -1,0 +1,49 @@
+(() => {
+ const drawer=document.querySelector('[data-nav-drawer]');
+ if(drawer){
+  const trigger=drawer.querySelector('summary');
+  drawer.addEventListener('keydown',event=>{
+   if(event.key==='Escape' && drawer.open){ drawer.open=false; trigger.focus(); }
+  });
+  document.addEventListener('click',event=>{if(drawer.open&&!drawer.contains(event.target))drawer.open=false;});
+  drawer.addEventListener('click',event=>{if(event.target.closest('a')) drawer.open=false;});
+  matchMedia('(min-width: 801px)').addEventListener('change',event=>{if(event.matches)drawer.open=false;});
+ }
+ const form=document.querySelector('[data-waitlist]');
+ if(form){
+  const input=form.elements.email, button=form.querySelector('button'), message=form.querySelector('[role="status"]');
+  let submitted=false;
+  const show=(text,type='')=>{message.textContent=text;message.dataset.state=type;};
+  const warn=()=>{input.setAttribute('aria-invalid','true');show('Enter a valid email address.','error');};
+  button.disabled=false;
+  input.addEventListener('invalid',warn);
+  input.addEventListener('input',()=>{
+   if(input.value && !input.validity.valid)warn();
+   else {input.removeAttribute('aria-invalid');show('');}
+  });
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   if(submitted||!form.reportValidity())return;
+   submitted=true;button.disabled=true;form.setAttribute('aria-busy','true');
+   const label=button.textContent;button.textContent='Saving…';show('');
+   try{
+    const result=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+form.dataset.formKey,apikey:form.dataset.formKey},body:JSON.stringify({email:input.value.trim(),website:form.elements.website.value}),signal:AbortSignal.timeout(12000)});
+    const json=await result.json();
+    if(!result.ok||json.ok!==true)throw Error();
+    form.reset();input.removeAttribute('aria-invalid');show('You’re on the list. We’ll email you about the launch.','success');
+   }catch{show('Couldn’t save your email right now. Please try again.','error');}
+   finally{button.textContent=label;button.disabled=false;submitted=false;form.removeAttribute('aria-busy');}
+  });
+ }
+ document.querySelectorAll('[data-proof-slot]').forEach(slot=>{
+  const wrapper=slot.querySelector('[data-proof-media]'), fallback=slot.querySelector('[data-proof-fallback]'), media=wrapper.querySelector('video,img');
+  const fail=()=>{wrapper.hidden=true;fallback.hidden=false;};
+  media.addEventListener('error',fail);
+  if(media instanceof HTMLImageElement && media.complete && !media.naturalWidth)fail();
+  if(media instanceof HTMLVideoElement){
+   const motion=matchMedia('(prefers-reduced-motion: reduce)');
+   const update=()=>{if(motion.matches)media.pause();else media.play().catch(()=>{});};
+   update();motion.addEventListener('change',update);
+  }
+ });
+})();

@@ -29,9 +29,8 @@ export const capabilities: Page[] = [
   intro:'Open a day to see the reminders scheduled for it. Add prep tasks separately so the appointment itself stays at the right time.',
   example:{label:'Plan around one appointment',headline:'Appointment at 10:30 am Friday.',detail:'Add “Pack the documents” for Thursday evening and “Leave home” for Friday at 9:45 am. The appointment still stays at 10:30.'},
   sections:[
-   {title:'Look ahead, then open the item you need',steps:['Open Planner and select the day you want to check.','Open an item to review what it’s for and when it’s due.','If plans change, open the relevant reminder and check the updated time. Review any separate prep reminders too.']},
-   {title:'Choose the right place to add something',paragraphs:['Use a task for something you need to do, Planner to see what’s coming up, and Events for dated occasions such as birthdays or anniversaries.'],links:[['Tasks and alerts','/reminders/'],['Birthdays and other events','/events/']]},
-   {title:'When a task isn’t where you expected it',paragraphs:['Check the date and time on the original phone first. If you are looking on a different phone, check the account and whether the item has synced before clearing data on the first phone.'],links:[['Troubleshoot sync','/help/']]}
+   {title:'Make time for the work before the meeting',paragraphs:['Put “Review the sales numbers” at 9:45 AM ahead of your 10 AM client call. Both entries show up on the same day in Planner, so the preparation has a time of its own.']},
+   {title:'Give travel its own reminder',paragraphs:['For a 10:30 AM appointment, put the forms by the door the night before and set a separate reminder to leave at 9:45 AM. You can change the travel reminder without changing the appointment.']}
   ],actions:[['See Planner in action','/how-it-works/#planner'],['Read the setup guide','/guide/']]
  },
  {

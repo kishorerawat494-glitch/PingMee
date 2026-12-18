@@ -7,6 +7,8 @@ import {ReminderUseCases} from './ReminderUseCases';
 import {ContactChannels} from './ContactChannels';
 import {pageFlow} from '../content/flow-navigation';
 import {readerCopy} from '../content/reader-copy';
+import {HeroLaunch,LaunchAction} from './Launch';
+import {FaqSearch} from './FaqSearch';
 export function FeatureGrid({full=false}:{full?:boolean}){return <div className={'feature-grid'+(full?' feature-grid-full':'')}>{(full?features:features.filter(f=>['/speak/','/planner/','/offline/','/family/'].includes(f.link[1]))).map(f=><article className="feature" key={f.title}><div className="feature-icon"><Icon name={f.icon}/></div><h3>{f.title}</h3><p>{f.description}</p><a href={f.link[1]}>{f.link[0]} <Icon name="arrow" size={16}/></a></article>)}</div>}
 function SplitReminderExample(){return <section className="split-example" data-split-example aria-labelledby="split-example-title">
  <div className="split-heading"><h2 id="split-example-title">Say it once</h2> <button type="button" className="split-language" data-split-language aria-pressed="false" hidden>Try Hinglish</button></div>
@@ -16,7 +18,7 @@ function SplitReminderExample(){return <section className="split-example" data-s
   <li><Icon name="bell" size={18}/> <div><strong>Pay the Wi-Fi bill</strong> <small data-split-time>Tomorrow · 8:00 PM</small></div><label data-split-edit hidden><span className="sr-only">Wi-Fi bill time</span><input type="time" defaultValue="20:00"/></label></li>
  </ol>
  <button type="button" className="split-check" data-split-review hidden>Confirm example times</button>
- <p className="split-note" data-split-status role="status">An example only. It doesn’t set alarms or use your microphone.</p>
+ <p className="split-note" data-split-status role="status">Interactive preview: it doesn’t use your microphone or set real alarms.</p>
  </section>}
 export function Home(){return <div className="story-home">
  <section className="hero wrap home-hero story-hero" aria-labelledby="story-title">
@@ -24,8 +26,10 @@ export function Home(){return <div className="story-home">
    <p className="story-signature"><span>PingMee</span>{' '}<span>Your Personal Reminder</span></p>
    <h1 id="story-title">One sentence. <em>Two reminders.</em></h1>
    <p className="lead">Send the invoice in the morning. Pay the Wi-Fi bill after dinner. Say both together, then check the time for each reminder before you save.</p>
+   <HeroLaunch/>
+   <p className="launch-trust">Free for Android · Works in English &amp; Hinglish · Personal tasks stay private</p>
+   <a className="home-guide-link hero-how" href="#home-reminder-flow">See how it works <Icon name="arrow" size={15}/></a>
    <SplitReminderExample/>
-   <div className="actions"><Button link={['See how it works','/how-it-works/']}/><a className="home-guide-link" href="#home-use-cases">Find your situation <Icon name="arrow" size={15}/></a></div>
   </div>
   <figure className="story-hero-figure"><div className="hero-visual home-hero-visual"><Showcase/></div><figcaption><span>On the phone</span> Two reminders from one request</figcaption></figure>
  </section>
@@ -34,7 +38,7 @@ export function Home(){return <div className="story-home">
   <ol className="story-timeline">
    <li><span className="story-step-icon"><Icon name="mic" size={22}/></span><div><h3>Say it or type it</h3><p><q>{reminderExample.request}</q></p></div></li>
    <li><span className="story-step-icon"><Icon name="calendar" size={22}/></span><div><h3>Check what PingMee picked up</h3><p>Call Alex, tomorrow at 6 pm. Fix the wording or time if it isn’t right.</p></div></li>
-   <li><span className="story-step-icon"><Icon name="bell" size={22}/></span><div><h3>Save and check the alert</h3><p>If you want the phone to alert you, check that it’s scheduled. Saving a task alone doesn’t set an alarm.</p></div></li>
+   <li><span className="story-step-icon"><Icon name="bell" size={22}/></span><div><h3>Save and check the alert</h3><p>Save as a quiet task, or turn on an alert when timing matters.</p></div></li>
   </ol>
   <a className="home-guide-link story-journey-link" href="/how-it-works/#speak">Follow the steps in the app <Icon name="arrow" size={16}/></a>
  </section>
@@ -43,7 +47,18 @@ export function Home(){return <div className="story-home">
   <ReminderUseCases/>
   <div className="actions"><Button link={['Explore all features','/features/']} secondary/></div>
  </section>
- <section className="wrap section story-final" aria-labelledby="home-first-reminder"><div><h2 id="home-first-reminder">Start with something small.</h2><p>Pick one thing you’d rather not keep in your head. The setup guide walks you from the first task to your first alert.</p></div><Button link={['Set your first reminder','/guide/']}/></section>
+ <section className="wrap section home-quick-answers" aria-labelledby="home-answers-title">
+  <p className="story-kicker">A FEW THINGS TO KNOW</p>
+  <h2 id="home-answers-title">Quick answers</h2>
+  <div className="home-answers-list">
+   <details><summary>Is PingMee free to use?</summary><p>Yes. PingMee is free to use.</p></details>
+   <details><summary>Is PingMee available on Android and iPhone?</summary><p>PingMee is built for Android. There’s no iPhone version.</p></details>
+   <details><summary>Do reminders work without internet?</summary><p>Alerts already scheduled on your Android phone can work offline when the phone is on and alerts are enabled. Voice processing and Family sync need an internet connection.</p></details>
+   <details><summary>Can my family see my personal tasks?</summary><p>No. Family members see the reminders you choose to share, not your personal tasks.</p></details>
+  </div>
+  <a className="home-guide-link" href="/faq/">Read all FAQs <Icon name="arrow" size={15}/></a>
+ </section>
+ <section className="wrap section story-final" aria-labelledby="home-first-reminder"><div><h2 id="home-first-reminder">Start with something small.</h2><p>Pick one thing you’d rather not keep in your head. The setup guide walks you from the first task to your first alert.</p></div><div className="launch-final-actions"><LaunchAction/><a className="home-guide-link" href="/guide/">Read the setup guide</a></div></section>
  </div>}
 function FeatureRail({page}:{page:Page}){return <aside className="feature-rail" aria-label="Feature checklist"><h2>Quick check</h2><dl>{page.checks?.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><details className="feature-page-index"><summary>On this page</summary><nav aria-label="On this page"><ol>{page.sections?.map((section,i)=><li key={section.title}><a href={'#section-'+(i+1)}>{section.title}</a></li>)}<li><a href="#feature-questions">Common questions</a></li></ol></nav></details></aside>}
 function RelatedGuides({slug}:{slug:string}){
@@ -67,6 +82,10 @@ function NextPath({slug,exclude=[]}:{slug:string;exclude?:string[]}){
  if(!entries.length)return null;
  return <nav className="next-path" aria-labelledby="next-path-title"><h2 id="next-path-title">Where to go next</h2><div className="next-path-grid">{entries.map(([label,href,detail])=><a key={href} href={href}><strong>{label} <Icon name="arrow" size={16}/></strong><span>{detail}</span></a>)}</div></nav>;
 }
+function ProductLaunchBand(){return <>
+ <p className="fine product-help-link"><a href="/help/">Having trouble with alerts or sync? Visit the Help Center <span aria-hidden="true">→</span></a></p>
+ <section className="product-launch-band" aria-labelledby="product-launch-title"><h2 id="product-launch-title">Ready to try PingMee on Android?</h2><LaunchAction/></section>
+ </>}
 function ReaderQuick({slug}:{slug:string}){
  const items=readerCopy[slug]?.quick;if(!items?.length)return null;
  return <nav className="reader-shortcuts" aria-label="Start with what went wrong"><ul>{items.map(([label,[action,href]])=><li key={label}><a href={href}><strong>{label}</strong><span>{action}<Icon name="arrow" size={15}/></span></a></li>)}</ul></nav>;
@@ -76,7 +95,8 @@ export function PublicPage({page}:{page:Page}){const route=pageFlow[page.slug];c
  {page.highlights&&<section className="policy-summary" aria-labelledby="policy-summary-title"><h2 id="policy-summary-title">At a glance</h2><ul>{page.highlights.map(point=><li key={point}>{point}</li>)}</ul></section>}
  <div className={page.checks?'feature-reading':'page-layout'+(page.contents?' with-rail':'')}>
  {page.checks?<FeatureRail page={page}/>:page.contents&&page.sections&&<nav className="policy-contents" aria-label="On this page"><h2>On this page</h2><ol>{page.sections.map((s,i)=><li key={s.title}><a href={'#section-'+(i+1)}>{s.title}</a></li>)}</ol></nav>}
- <div className="prose"><Prose page={page.checks?{...page,contents:true}:page}/>{page.questions&&<section id="feature-questions" className="question-stack"><h2>Common questions</h2><Prose page={{...page,sections:page.questions,type:'faq'}}/></section>}</div></div>
+ <div className="prose">{page.slug==='faq'&&<FaqSearch/>}<Prose page={page.checks?{...page,contents:true}:page}/>{page.questions&&<section id="feature-questions" className="question-stack"><h2>Common questions</h2><Prose page={{...page,sections:page.questions,type:'faq'}}/></section>}</div></div>
  <RelatedGuides slug={page.slug}/>{page.note&&<p className="fine">{page.note}</p>}
  {!deletion&&page.actions&&<div className="actions">{page.actions.map((link,i)=><Button key={link[0]} link={link} secondary={i>0}/>)}</div>}
+ {['features','planner'].includes(page.slug)&&<ProductLaunchBand/>}
  <NextPath slug={page.slug} exclude={page.actions?.map(link=>link[1])}/></div>}

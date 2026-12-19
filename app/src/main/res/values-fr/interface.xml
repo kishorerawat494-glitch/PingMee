@@ -51,7 +51,7 @@
     <string name="ui_skip_alarm">Aucune alarme ne sera programmée à l’heure choisie.</string>
     <string name="ui_select_access">Tout sélectionner</string>
     <string name="ui_request_later">Android demandera les autorisations après cette étape.</string>
-    <string name="ui_adult">J’ai au moins 18 ans et j’accepte la politique de confidentialité</string>
+    <string name="ui_adult">J’ai au moins 18 ans</string>
     <string name="ui_privacy">Politique de confidentialité</string>
     <string name="ui_standard">Garder les alertes standard</string>
     <string name="ui_received">Reçus</string>

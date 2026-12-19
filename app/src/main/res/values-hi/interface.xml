@@ -51,7 +51,7 @@
     <string name="ui_skip_alarm">चुने गए समय के लिए अलार्म नहीं लगेगा।</string>
     <string name="ui_select_access">सभी अनुमतियाँ चुनें</string>
     <string name="ui_request_later">आगे बढ़ने पर Android अनुमति माँगेगा।</string>
-    <string name="ui_adult">मेरी उम्र कम से कम 18 वर्ष है और मैं गोपनीयता नीति स्वीकार करता हूँ</string>
+    <string name="ui_adult">मेरी उम्र कम से कम 18 वर्ष है</string>
     <string name="ui_privacy">गोपनीयता नीति</string>
     <string name="ui_standard">सामान्य अलर्ट रखें</string>
     <string name="ui_received">प्राप्त</string>

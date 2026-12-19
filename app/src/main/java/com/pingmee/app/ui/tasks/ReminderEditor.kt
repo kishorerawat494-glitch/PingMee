@@ -4,7 +4,6 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,13 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -67,7 +60,10 @@ import com.pingmee.app.R
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.ui.auth.ReminderLanguagePicker
 import com.pingmee.app.ui.reminderLabel
+import com.pingmee.app.ui.theme.CatalogIcon
+import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.data.EventRules
 import com.pingmee.app.ui.theme.PingMeeChevron
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
@@ -119,7 +115,9 @@ fun ReminderEditor(
     val revision = rememberSaveable { existing?.revision ?: 1L }
     var category by rememberSaveable { mutableStateOf(existing?.category ?: initialCategory) }
     var priority by rememberSaveable { mutableStateOf(existing?.priority ?: "Normal") }
-    var repeat by rememberSaveable { mutableStateOf(existing?.repeatRule ?: if (category in listOf("Birthday", "Anniversary")) "Yearly" else "Once") }
+    val fromEvents = EventRules.isEvent(existing?.category ?: initialCategory)
+    val storedCategory = EventRules.categoryForEditor(category, fromEvents)
+    var repeat by rememberSaveable { mutableStateOf(existing?.repeatRule ?: EventRules.defaultRepeat(category)) }
     var formError by rememberSaveable { mutableStateOf<String?>(null) }
     val stale = existing != null && existing.revision != revision
     var saving by remember { mutableStateOf(false) }
@@ -139,16 +137,30 @@ fun ReminderEditor(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                when {
-                    quickAdd -> stringResource(R.string.pm_quick_add)
-                    existing != null -> reminderLabel("Edit reminder")
-                    category in listOf("Birthday", "Anniversary", "Event") -> "+ ${reminderLabel(category)}"
-                    else -> reminderLabel("Add task")
-                },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (quickAdd) {
+                    Glyph("Quick add", Modifier.size(24.dp))
+                } else {
+                    CatalogIcon(
+                        if (existing != null) PingMeeIcons.Edit else PingMeeIcons.Add,
+                        contentDescription = null,
+                        tint = colors.primary,
+                    )
+                }
+                Text(
+                    when {
+                        quickAdd -> stringResource(R.string.pm_quick_add)
+                        existing != null -> reminderLabel("Edit reminder")
+                        category in listOf("Birthday", "Anniversary", "Event") -> reminderLabel(category)
+                        else -> reminderLabel("Add task")
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             val editable = !saving && !stale
             val locale = context.resources.configuration.locales[0]
             val dateText = due.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
@@ -159,12 +171,6 @@ fun ReminderEditor(
 
             if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
 
-            if (!quickAdd) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                ReminderEditorHeroIllustration(
-                    isEdit = existing != null,
-                    modifier = Modifier.size(width = 164.dp, height = 88.dp),
-                )
-            }
 
             OutlinedTextField(
                 value = title,
@@ -210,7 +216,7 @@ fun ReminderEditor(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$chooseDateLabel · $dateText" },
                 ) {
-                    Glyph("Events", Modifier.size(18.dp), color = colors.primary)
+                    Glyph("Date", Modifier.size(18.dp), color = colors.primary)
                     Spacer(Modifier.width(6.dp))
                     Text(dateText, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
@@ -302,12 +308,17 @@ fun ReminderEditor(
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Choice("Category", category, ALL_CATEGORIES, editable) { option ->
-                    category = option
-                    if (option == "Birthday" || option == "Anniversary") repeat = "Yearly"
-                    else if (existing == null) repeat = "Once"
+                    if (category != option) {
+                        category = option
+                        val next = EventRules.categoryForEditor(option, fromEvents)
+                        if (existing == null || EventRules.isEvent(next)) {
+                            repeat = existing?.takeIf { it.category == next }?.repeatRule ?: EventRules.defaultRepeat(next)
+                        }
+                    }
                 }
                 Choice("Priority", priority, listOf("Low", "Normal", "High", "Urgent", "Important"), editable) { priority = it }
-                if (expanded) Choice("Repeat", repeat, listOf("Once", "Daily", "Weekly", "Monthly", "Yearly"), editable) { repeat = it }
+                if (expanded) Choice("Repeat", repeat, EventRules.options(storedCategory, existing), editable,
+                    eventRepeat = EventRules.isEvent(storedCategory)) { repeat = it }
             }
 
             if (!expanded) {
@@ -361,7 +372,7 @@ fun ReminderEditor(
                 text = if (saving) reminderLabel("Saving…") else reminderLabel("Save"),
                 modifier = Modifier.testTag("reminder_save"),
                 enabled = !saving && !stale && title.isNotBlank(),
-                leadingContent = { Glyph("Check", Modifier.size(18.dp), color = Color.White) },
+                leadingContent = { CatalogIcon(PingMeeIcons.Check, null, Modifier.size(18.dp), Color.White) },
                 onClick = {
                     val unchangedTime = existing != null && due == initial
                     val offsets = zone.rules.getValidOffsets(due)
@@ -379,7 +390,8 @@ fun ReminderEditor(
                         dueAt = at,
                         anchorAt = if (existing != null && unchangedTime && existing.repeatRule == repeat) existing.anchorAt else at,
                         zone = zone.id,
-                        category = category,
+                        category = storedCategory,
+                        eventCategory = if (fromEvents && category == "Other") "Other" else existing?.eventCategory,
                         priority = priority,
                         repeatRule = repeat,
                         notes = notes.trim(),
@@ -414,8 +426,11 @@ fun ReminderEditor(
 }
 
 @Composable
-private fun Choice(label: String, selected: String, values: List<String>, enabled: Boolean = true, onSelect: (String) -> Unit) {
+private fun Choice(label: String, selected: String, values: List<String>, enabled: Boolean = true,
+                   eventRepeat: Boolean = false, onSelect: (String) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    @Composable fun optionLabel(value: String) =
+        if (eventRepeat && value == "Once") stringResource(R.string.event_one_time) else reminderLabel(value)
     Box {
         OutlinedButton(
             onClick = { expanded = true },
@@ -423,93 +438,20 @@ private fun Choice(label: String, selected: String, values: List<String>, enable
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            Text("${reminderLabel(label)} · ${reminderLabel(selected)}")
+            Text("${reminderLabel(label)} · ${optionLabel(selected)}")
             Spacer(Modifier.width(6.dp))
             PingMeeChevron()
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             values.forEach { value ->
                 DropdownMenuItem(
-                    text = { Text(reminderLabel(value)) },
+                    text = { Text(optionLabel(value)) },
                     onClick = {
                         expanded = false
                         onSelect(value)
                     },
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ReminderEditorHeroIllustration(
-    isEdit: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        drawOval(
-            color = colors.primaryContainer.copy(alpha = 0.7f),
-            topLeft = Offset(w * 0.16f, h * 0.76f),
-            size = Size(w * 0.68f, h * 0.18f),
-        )
-        if (!isEdit) {
-            // Ringing bell hero
-            drawArc(
-                brush = Brush.verticalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A))),
-                startAngle = 180f,
-                sweepAngle = 180f,
-                useCenter = true,
-                topLeft = Offset(w * 0.32f, h * 0.12f),
-                size = Size(w * 0.36f, h * 0.62f),
-            )
-            drawRoundRect(
-                color = colors.primary,
-                topLeft = Offset(w * 0.28f, h * 0.64f),
-                size = Size(w * 0.44f, h * 0.10f),
-                cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
-            )
-            drawCircle(colors.secondary, radius = w * 0.045f, center = Offset(w * 0.50f, h * 0.78f))
-            listOf(
-                Offset(w * 0.24f, h * 0.26f) to Offset(w * 0.16f, h * 0.18f),
-                Offset(w * 0.21f, h * 0.42f) to Offset(w * 0.12f, h * 0.42f),
-                Offset(w * 0.76f, h * 0.26f) to Offset(w * 0.84f, h * 0.18f),
-                Offset(w * 0.79f, h * 0.42f) to Offset(w * 0.88f, h * 0.42f),
-            ).forEach { (start, end) ->
-                drawLine(colors.secondary, start, end, 3.dp.toPx(), StrokeCap.Round)
-            }
-        } else {
-            // Briefcase + bell + calendar hero
-            drawRoundRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A))),
-                topLeft = Offset(w * 0.30f, h * 0.24f),
-                size = Size(w * 0.40f, h * 0.52f),
-                cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
-            )
-            drawRoundRect(
-                color = colors.primary,
-                topLeft = Offset(w * 0.42f, h * 0.10f),
-                size = Size(w * 0.16f, h * 0.18f),
-                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-                style = Stroke(width = 3.5.dp.toPx()),
-            )
-            // Mini calendar on right
-            drawRoundRect(
-                color = colors.surface,
-                topLeft = Offset(w * 0.60f, h * 0.42f),
-                size = Size(w * 0.24f, h * 0.36f),
-                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
-            )
-            drawRoundRect(
-                color = colors.secondary,
-                topLeft = Offset(w * 0.60f, h * 0.42f),
-                size = Size(w * 0.24f, h * 0.12f),
-                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
-            )
-            // Mini bell on left
-            drawCircle(colors.primaryContainer, radius = w * 0.11f, center = Offset(w * 0.26f, h * 0.62f))
         }
     }
 }

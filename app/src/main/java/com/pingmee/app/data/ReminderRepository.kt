@@ -12,6 +12,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -57,13 +59,34 @@ class ReminderRepository(
         current(id)?.let { it.revision == revision && it.notified && !it.done } == true
     }
 
-    override suspend fun create(reminder: Reminder, linkedNote: QuickNote?): AlarmScheduleReceipt = lock.withLock {
+    suspend fun create(reminder: Reminder): AlarmScheduleReceipt = lock.withLock {
+        createLocked(reminder, null, voice = false)
+    }
+
+    override suspend fun createVoice(reminder: Reminder, linkedNote: QuickNote?): AlarmScheduleReceipt = lock.withLock {
+        createLocked(reminder, linkedNote, voice = true)
+    }
+
+    private suspend fun resolvedLedger(): GuestVoiceLedger {
+        val ledger = prefs.guestLedger()
+        if (ledger.pending == null) return ledger
+        return ledger.reconcile { dao.find(it)?.owner == GUEST_OWNER }.also { prefs.writeGuestLedger(it) }
+    }
+
+    internal suspend fun guestVoiceFull(): Boolean = lock.withLock {
+        resolvedLedger().full(LocalDate.now())
+    }
+
+    private suspend fun createLocked(reminder: Reminder, linkedNote: QuickNote?, voice: Boolean): AlarmScheduleReceipt {
         UUID.fromString(reminder.id)
-        require(reminder.owner == activeOwner.first())
+        val settings = prefs.settings.first()
+        require(reminder.owner == (settings.activeAuthId ?: GUEST_OWNER))
+        check(GuestAccess.canCreate(reminder.owner, settings.guestTrialEndsAt, System.currentTimeMillis()))
         val current = dao.find(reminder.id)
         if (current != null) {
             require(current.owner == reminder.owner)
-            return@withLock if (current.done || current.notified || current.missed) {
+            if (voice) require(current.title == reminder.title && current.anchorAt == reminder.anchorAt)
+            return if (current.done || current.notified || current.missed) {
                 AlarmScheduleReceipt.BLOCKED
             } else schedule(current)
         }
@@ -71,8 +94,25 @@ class ReminderRepository(
         require(reminder.notes.codePointCount(0, reminder.notes.length) <= 1000)
         require(reminder.dueAt > System.currentTimeMillis())
         require(dao.sync(reminder.owner, reminder.id) == null)
+        require(EventRules.validNewRepeat(reminder.category, reminder.repeatRule))
+        if (voice && reminder.owner == GUEST_OWNER) {
+            val ledger = resolvedLedger()
+            prefs.writeGuestLedger(ledger.reserve(reminder.id, LocalDate.now()))
+            // A process death between Room and DataStore leaves a recoverable pending ID.
+            // Only a committed Room row (including any linked note) consumes a slot.
+            check(!GuestAccess.expired(settings.guestTrialEndsAt, System.currentTimeMillis()))
+            persist(reminder, insert = true, linkedNote = linkedNote)
+            return withContext(NonCancellable) {
+                try {
+                    resolvedLedger()
+                } catch (_: java.io.IOException) {
+                    // The durable pending ID is reconciled on the next entry.
+                }
+                runCatching { schedule(reminder) }.getOrDefault(AlarmScheduleReceipt.FAILED)
+            }
+        }
         persist(reminder, insert = true, linkedNote = linkedNote)
-        schedule(reminder)
+        return schedule(reminder)
     }
 
     override suspend fun edit(updated: Reminder): AlarmScheduleReceipt? = lock.withLock {
@@ -82,6 +122,7 @@ class ReminderRepository(
         require(updated.notes.codePointCount(0, updated.notes.length) <= 1000)
         require(updated.dueAt > System.currentTimeMillis())
         val sameCategory = current.category == updated.category
+        require(updated.repeatRule in EventRules.options(updated.category, current))
         val next = updated.copy(
             revision = current.revision + 1, notified = false, missed = false,
             eventCategory = current.eventCategory.takeIf { sameCategory },
@@ -174,6 +215,7 @@ class ReminderRepository(
 
     override suspend fun cancel(id: String, revision: Long): Boolean = lock.withLock {
         val reminder = current(id)?.takeIf { it.revision == revision } ?: return@withLock false
+        if (reminder.owner == GUEST_OWNER) resolvedLedger()
         persist(reminder, delete = true)
         clear(reminder)
         clearEventNotice(reminder)
@@ -228,7 +270,7 @@ class ReminderRepository(
             NotificationHelper.dismiss(context, "missed")
             prefs.setActiveProfile(null, null)
             restoreLocked(GUEST_OWNER)
-        }
+        } else prefs.eraseAudit(owner)
     }
 
     suspend fun restore(expectedOwner: String, additionalMissed: Int): Boolean = lock.withLock {

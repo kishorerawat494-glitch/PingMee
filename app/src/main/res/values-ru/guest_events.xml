@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">Годовщины</string>
+    <string name="event_none">Нет событий</string>
+    <string name="event_one_time">Один раз</string>
+    <string name="event_work_anniversary">Годовщина работы</string>
+    <string name="guest_voice_limit">Сегодня вы сохранили 5 голосовых напоминаний. Добавьте задачу вручную или войдите в аккаунт.</string>
+    <string name="guest_voice_unsaved">Не сохранено</string>
+</resources>

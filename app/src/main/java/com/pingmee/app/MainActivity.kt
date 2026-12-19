@@ -18,6 +18,9 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import com.pingmee.app.ui.navigation.FloatingSpeakButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -53,6 +56,7 @@ import com.pingmee.app.data.AuthManager
 import com.pingmee.app.data.FamilyPush
 import com.pingmee.app.data.FamilySyncWorker
 import com.pingmee.app.data.GUEST_OWNER
+import com.pingmee.app.data.GuestAccess
 import com.pingmee.app.data.PersonalSyncWorker
 import com.pingmee.app.data.ReminderRepository
 import com.pingmee.app.data.UserPrefs
@@ -171,8 +175,9 @@ class MainActivity : ComponentActivity() {
                         val trialEndsAt = preferences.guestTrialEndsAt
                         // Persist the Guest choice with its deadline, not in the onboarding page state.
                         val needsGuestChoice = guest && preferences.setupComplete && trialEndsAt == null && backend != null
-                        var now by remember(trialEndsAt) { mutableLongStateOf(System.currentTimeMillis()) }
-                        LaunchedEffect(guest, preferences.setupComplete, trialEndsAt, backend) {
+                        // permissionVersion advances synchronously on every resume, including offline returns.
+                        var now by remember(trialEndsAt, permissionVersion) { mutableLongStateOf(System.currentTimeMillis()) }
+                        LaunchedEffect(guest, preferences.setupComplete, trialEndsAt, backend, permissionVersion) {
                             if (!guest || !preferences.setupComplete) return@LaunchedEffect
                             if (trialEndsAt == null) {
                                 if (backend == null) app.prefs.startGuestTrialIfNeeded()
@@ -186,11 +191,35 @@ class MainActivity : ComponentActivity() {
                                 } while (true)
                             }
                         }
-                        val guestExpired = guest && trialEndsAt != null && now >= trialEndsAt
+                        val guestExpired = guest && GuestAccess.expired(trialEndsAt, now)
                         val destination = when {
                             requestedPage == Page.RECOVERY || requestedPage == Page.IMPORT -> requestedPage
                             guestExpired || needsGuestChoice -> Page.ACCOUNT
                             else -> requestedPage
+                        }
+                        LaunchedEffect(owner, backend, preferences.pendingWithdrawals) {
+                            if (owner == GUEST_OWNER || backend == null) return@LaunchedEffect
+                            val event = com.pingmee.app.data.VoiceWithdrawal.next(preferences.pendingWithdrawals, owner)
+                                ?: return@LaunchedEffect
+                            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                var retryMillis = 5_000L
+                                while (true) {
+                                    try {
+                                        val verified = backend.auth.verifiedSession()
+                                        if (verified?.authUserId == owner) {
+                                            backend.rpc.recordWithdrawal(verified, event)
+                                            app.prefs.acknowledgeWithdrawal(event)
+                                            return@repeatOnLifecycle
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        // Keep the same event ID when a response is lost.
+                                    }
+                                    delay(retryMillis)
+                                    retryMillis = (retryMillis * 2).coerceAtMost(300_000L)
+                                }
+                            }
                         }
                         val currentIdentity: suspend () -> LiveTokenClient.Identity? = {
                             backend?.auth?.let { auth ->
@@ -288,22 +317,21 @@ class MainActivity : ComponentActivity() {
                             )
                             runCatching {
                                 backend.rpc.recordUserConsents(verified, items)
-                                app.prefs.markConsentSynced()
+                                app.prefs.markConsentSynced(owner)
                             }
                         }
-                        LaunchedEffect(
-                            owner, preferences.languageTag, preferences.speakEnabled, preferences.voiceConsentGranted,
-                            preferences.setupComplete, backend, trialEndsAt, guestExpired, destination,
-                        ) {
-                            if (guestExpired) backend?.speak?.stop()
-                            else if (destination in setOf(Page.REMINDERS, Page.SPEAK) && backend != null && preferences.speakEnabled && preferences.voiceConsentGranted && preferences.setupComplete) {
-                                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                                    backend.speak.standby(owner, preferences.languageTag, currentIdentity)
-                                }
+                        LaunchedEffect(guestExpired, preferences.voiceConsentGranted, preferences.speakEnabled, backend) {
+                            if (guestExpired || !preferences.voiceConsentGranted || !preferences.speakEnabled) {
+                                speakTapOwner = null
+                                backend?.speak?.stop()
                             }
                         }
+                        val remindersState = androidx.compose.runtime.key(owner) {
+                            androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                        }
+                        var speakOrigin by rememberSaveable(owner) { mutableStateOf(Page.REMINDERS) }
                         BackHandler(!guestExpired && !needsGuestChoice && destination != Page.REMINDERS) {
-                            if (!working) page.value = Page.REMINDERS
+                            if (!working) page.value = if (destination == Page.SPEAK) speakOrigin else Page.REMINDERS
                         }
                         if (destination == Page.REMINDERS && !preferences.setupComplete && target == null) {
                             var language by rememberSaveable {
@@ -350,10 +378,10 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         } else if (destination == Page.REMINDERS) {
-                            key(owner) {
+                            remindersState.SaveableStateProvider(owner) {
                                 NavGraph(
                                     app.reminders, app.notes, owner, preferences.languageTag, target, { notesTarget.value = null },
-                                    add, { manualAdd.value = false }, { speakTapOwner = owner; page.value = Page.SPEAK },
+                                    add, { manualAdd.value = false }, { speakOrigin = Page.REMINDERS; speakTapOwner = owner; page.value = Page.SPEAK },
                                     { page.value = Page.SETTINGS }, ::enableAlerts, ::enableExactAlarms,
                                     preferences.displayName,
                                     {
@@ -371,7 +399,17 @@ class MainActivity : ComponentActivity() {
                         } else {
                             Scaffold(
                                 bottomBar = {
-                                    if (destination == Page.SETTINGS || destination == Page.PROFILE || destination == Page.SPEAK) {
+                                    if (destination in listOf(Page.SETTINGS, Page.PROFILE, Page.FAMILY, Page.SPEAK)) {
+                                        Column(Modifier.fillMaxWidth().imePadding(), horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                                            if (destination != Page.SPEAK) {
+                                                androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                                                    FloatingSpeakButton {
+                                                        speakOrigin = destination
+                                                        speakTapOwner = owner
+                                                        page.value = Page.SPEAK
+                                                    }
+                                                }
+                                            }
                                         com.pingmee.app.ui.theme.PingMeeBottomBar(
                                             activeTab = null,
                                             onSelectTab = { tab ->
@@ -379,6 +417,7 @@ class MainActivity : ComponentActivity() {
                                                 page.value = Page.REMINDERS
                                             },
                                         )
+                                        }
                                     }
                                 },
                             ) { padding ->
@@ -386,7 +425,7 @@ class MainActivity : ComponentActivity() {
                                     if (destination == Page.SPEAK) {
                                         com.pingmee.app.ui.theme.PingMeeBrandBar(
                                             modifier = Modifier.padding(horizontal = 16.dp),
-                                            onBack = { page.value = Page.REMINDERS },
+                                            onBack = { page.value = speakOrigin },
                                         )
                                     } else if (destination != Page.ACCOUNT && destination != Page.RECOVERY &&
                                         destination != Page.PROFILE && destination != Page.SETTINGS &&
@@ -441,8 +480,15 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             },
                                             onVoiceConsentChanged = { granted ->
-                                                accountAction(localized.getString(R.string.error_save_speak)) {
-                                                    app.prefs.setVoiceConsent(granted)
+                                                lifecycleScope.launch {
+                                                    if (!granted) backend?.speak?.stop()
+                                                    try {
+                                                        app.prefs.setVoiceConsent(granted)
+                                                    } catch (cancelled: CancellationException) {
+                                                        throw cancelled
+                                                    } catch (_: Exception) {
+                                                        status.value = localized.getString(R.string.error_save_speak)
+                                                    }
                                                 }
                                             },
                                             onTestReminder = {
@@ -495,7 +541,10 @@ class MainActivity : ComponentActivity() {
                                                 resetPassword = destination == Page.RECOVERY,
                                                 externalBusy = working,
                                             )
-                                        } else Text(stringResource(R.string.sign_in_unavailable))
+                                        } else {
+                                            if (guestExpired) Text(stringResource(R.string.guest_access_ended))
+                                            Text(stringResource(R.string.sign_in_unavailable))
+                                        }
                                         Page.PROFILE -> if (backend != null) accountProfile?.let { current ->
                                             ProfileScreen(
                                                 current,

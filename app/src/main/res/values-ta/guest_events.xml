@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">ஆண்டுவிழாக்கள்</string>
+    <string name="event_none">நிகழ்வுகள் இல்லை</string>
+    <string name="event_one_time">ஒருமுறை</string>
+    <string name="event_work_anniversary">பணி ஆண்டுவிழா</string>
+    <string name="guest_voice_limit">இன்று குரல் மூலம் 5 நினைவூட்டல்களைச் சேமித்துள்ளீர்கள். பணியைக் கைமுறையாகச் சேர்க்கவும் அல்லது உள்நுழையவும்.</string>
+    <string name="guest_voice_unsaved">சேமிக்கப்படவில்லை</string>
+</resources>

@@ -51,7 +51,7 @@
     <string name="ui_skip_alarm">Für die gewählte Zeit wird kein Wecker gestellt.</string>
     <string name="ui_select_access">Alle Berechtigungen auswählen</string>
     <string name="ui_request_later">Android fragt im nächsten Schritt nach Berechtigungen.</string>
-    <string name="ui_adult">Ich bin mindestens 18 und akzeptiere die Datenschutzerklärung</string>
+    <string name="ui_adult">Ich bin mindestens 18 Jahre alt</string>
     <string name="ui_privacy">Datenschutzerklärung</string>
     <string name="ui_standard">Normale Hinweise behalten</string>
     <string name="ui_received">Empfangen</string>

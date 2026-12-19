@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">वर्षगाँठें</string>
+    <string name="event_none">कोई इवेंट नहीं</string>
+    <string name="event_one_time">एक बार</string>
+    <string name="event_work_anniversary">कार्य वर्षगाँठ</string>
+    <string name="guest_voice_limit">आज आपने आवाज़ से 5 रिमाइंडर सहेजे हैं। कार्य खुद जोड़ें या साइन इन करें।</string>
+    <string name="guest_voice_unsaved">सहेजे नहीं गए</string>
+</resources>

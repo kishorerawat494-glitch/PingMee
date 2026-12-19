@@ -39,7 +39,7 @@ data class Reminder(
     val advanceDays: Int = 0,
     @Embedded(prefix = "alarm_") val cloudAlarm: PersonalTaskAlarm? = null,
 ) {
-    fun isOccasion(): Boolean = category in setOf("Birthday", "Anniversary", "Event")
+    fun isOccasion(): Boolean = EventRules.isEvent(category)
 
     fun daysUntilEvent(now: Long): Long? = if (isOccasion()) {
         WallClockCalculator.daysUntilEvent(anchorAt, repeatRule, zone, now)

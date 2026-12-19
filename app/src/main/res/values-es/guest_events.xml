@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">Aniversarios</string>
+    <string name="event_none">Sin eventos</string>
+    <string name="event_one_time">Una vez</string>
+    <string name="event_work_anniversary">Aniversario laboral</string>
+    <string name="guest_voice_limit">Hoy has guardado 5 recordatorios por voz. Añade una tarea manualmente o inicia sesión.</string>
+    <string name="guest_voice_unsaved">Sin guardar</string>
+</resources>

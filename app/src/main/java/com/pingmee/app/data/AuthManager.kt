@@ -250,13 +250,14 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
 
     // Anonymous credentials never enter verifiedSession or acquire a numeric Family profile.
     suspend fun guestSpeakIdentity(trialEndsAt: Long): com.pingmee.app.speak.LiveTokenClient.Identity? = locked {
-        if (signingOut || read(ACCOUNT) != null || System.currentTimeMillis() >= trialEndsAt) return@locked null
+        if (signingOut || read(ACCOUNT) != null || GuestAccess.expired(trialEndsAt, System.currentTimeMillis())) return@locked null
         val guest = session(anonymous = true) ?: saveSession(
             client.post("/auth/v1/signup", JSONObject().put("data", JSONObject())).asObject(), anonymous = true,
         )
         val id = guest.getString("id")
         val serverDeadline = guest.optLong("trialEndsAt", trialEndsAt)
-        prefs.applyGuestTrialDeadline(serverDeadline)
+        // The server can refuse voice access independently of the local manual trial.
+        if (!prefs.isActiveGuest(trialEndsAt)) return@locked null
         val expires = minOf(guest.getLong("expiresAt"), trialEndsAt, serverDeadline)
         if (System.currentTimeMillis() >= expires) return@locked null
         guestGate = id
@@ -402,7 +403,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         (user.opt("email") as? String)?.trim()?.takeIf { it.isNotEmpty() }?.let { session.put("email", it) }
         if (anonymous) {
             val createdAt = java.time.Instant.parse(user.getString("created_at")).toEpochMilli()
-            val serverDeadline = createdAt + UserPrefs.GUEST_TRIAL_MS
+            val serverDeadline = GuestAccess.deadline(createdAt)
             // Anchor server remaining window to device clock so device-vs-server date skew does not expire fresh installs.
             val deadline = if (serverNow > 0L) System.currentTimeMillis() + (serverDeadline - serverNow) else serverDeadline
             session.put("trialEndsAt", deadline)

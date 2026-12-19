@@ -51,7 +51,7 @@
     <string name="ui_skip_alarm">선택한 시간에 알람이 설정되지 않습니다.</string>
     <string name="ui_select_access">모든 권한 선택</string>
     <string name="ui_request_later">계속하면 Android가 권한을 요청합니다.</string>
-    <string name="ui_adult">만 18세 이상이며 개인정보 처리방침에 동의합니다</string>
+    <string name="ui_adult">만 18세 이상입니다</string>
     <string name="ui_privacy">개인정보 처리방침</string>
     <string name="ui_standard">일반 알림 유지</string>
     <string name="ui_received">받은 항목</string>

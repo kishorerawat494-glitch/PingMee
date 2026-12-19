@@ -1,6 +1,5 @@
 package com.pingmee.app.alarm
 
-import com.pingmee.app.ui.theme.PingMeeIcons
 
 import android.app.KeyguardManager
 import android.os.Build
@@ -10,9 +9,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +53,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -197,7 +193,7 @@ class AlarmAlertActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Image(painterResource(PingMeeIcons.pingmee_auth_mark), contentDescription = null, modifier = Modifier.size(32.dp))
+                                Glyph("Inbox", Modifier.size(26.dp))
                                 Text(
                                     strings.getString(R.string.app_name),
                                     style = MaterialTheme.typography.titleLarge,

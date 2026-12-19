@@ -51,7 +51,7 @@
     <string name="ui_skip_alarm">指定時刻にアラームは設定されません。</string>
     <string name="ui_select_access">すべての権限を選択</string>
     <string name="ui_request_later">続行後に Android が許可を求めます。</string>
-    <string name="ui_adult">18歳以上で、プライバシーポリシーに同意します</string>
+    <string name="ui_adult">18歳以上です</string>
     <string name="ui_privacy">プライバシーポリシー</string>
     <string name="ui_standard">通常の通知を使う</string>
     <string name="ui_received">受信</string>

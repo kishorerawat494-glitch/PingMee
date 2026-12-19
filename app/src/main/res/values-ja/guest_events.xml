@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">記念日</string>
+    <string name="event_none">イベントはありません</string>
+    <string name="event_one_time">1回のみ</string>
+    <string name="event_work_anniversary">入社記念日</string>
+    <string name="guest_voice_limit">本日は音声で5件のリマインダーを保存しました。手動でタスクを追加するか、ログインしてください。</string>
+    <string name="guest_voice_unsaved">未保存</string>
+</resources>

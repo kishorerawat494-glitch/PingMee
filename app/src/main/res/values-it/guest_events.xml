@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">Anniversari</string>
+    <string name="event_none">Nessun evento</string>
+    <string name="event_one_time">Una sola volta</string>
+    <string name="event_work_anniversary">Anniversario di lavoro</string>
+    <string name="guest_voice_limit">Oggi hai salvato 5 promemoria vocali. Aggiungi un’attività manualmente o accedi.</string>
+    <string name="guest_voice_unsaved">Non salvati</string>
+</resources>

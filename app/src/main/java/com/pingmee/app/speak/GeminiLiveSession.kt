@@ -18,6 +18,7 @@ import android.util.Base64
 import android.util.Log
 import com.pingmee.app.R
 import com.pingmee.app.data.ReminderRepository
+import com.pingmee.app.data.GUEST_OWNER
 import java.io.IOException
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -74,6 +75,7 @@ class GeminiLiveSession(
         TrialExpired,
         GuestSignInUnavailable,
         QuotaReached,
+        GuestDailyLimit,
         ServiceDisabled,
     }
     data class SpeakReceipt(
@@ -82,6 +84,7 @@ class GeminiLiveSession(
         val items: List<String>,
         val note: String? = null,
         val isFamily: Boolean = false,
+        val guestLimitReached: Boolean = false,
     )
     private class BufferFull : IOException()
     private class MicUnavailable : IOException()
@@ -105,7 +108,6 @@ class GeminiLiveSession(
     val shift = mutableShift.asStateFlow()
 
     // Ownership transfers on Main, so setup cannot race a tap or start a second socket.
-    private var pending: Connection? = null
     private var active: Job? = null
 
     private inner class Connection(
@@ -131,14 +133,6 @@ class GeminiLiveSession(
             return now.toLocalDate() == clock.toLocalDate() && now.offset == clock.offset && abs(drift) < 30_000
         }
 
-        fun reusable(): Boolean {
-            if (SystemClock.elapsedRealtime() - started >= 40_000L || !validContext()) return false
-            if (use24HourClock != android.text.format.DateFormat.is24HourFormat(app)) return false
-            if (!ready.isCompleted) return true
-            // Never accept pre-tap tool calls or reuse an already closed socket.
-            val event = incoming.tryReceive()
-            return socket != null && !event.isClosed && !event.isSuccess
-        }
 
         var failureState: State? = null
             private set
@@ -177,29 +171,8 @@ class GeminiLiveSession(
         }
     }
 
-    suspend fun standby(
-        owner: String,
-        languageTag: String,
-        currentIdentity: suspend () -> LiveTokenClient.Identity?,
-    ) = withContext(Dispatchers.Main.immediate) {
-        if (active != null || pending != null) return@withContext
-        val connection = Connection(this, owner, Locale.forLanguageTag(languageTag), currentIdentity)
-        pending = connection
-        try {
-            if (connection.ready.await() != null) {
-                while (pending === connection && connection.reusable()) delay(500L)
-            }
-        } finally {
-            if (pending === connection) {
-                pending = null
-                connection.close()
-            }
-        }
-    }
 
     suspend fun stop() = withContext(Dispatchers.Main.immediate) {
-        pending?.close()
-        pending = null
         active?.cancel()
         mutableNotice.value = null
         mutableReceipt.value = null
@@ -218,9 +191,13 @@ class GeminiLiveSession(
         if (active != null) return@withContext
         active = coroutineContext.job
         mutableState.value = State.Starting
-        mutableNotice.value = null
-        mutableReceipt.value = null
         try {
+            if (owner == GUEST_OWNER && repository.guestVoiceFull()) {
+                mutableState.value = State.GuestDailyLimit
+                return@withContext
+            }
+            mutableNotice.value = null
+            mutableReceipt.value = null
             if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 throw MicUnavailable()
             }
@@ -261,14 +238,7 @@ class GeminiLiveSession(
         val playback = Channel<PlaybackPacket>(32, onUndeliveredElement = { it.pcm.fill(0) })
         val playbackEpoch = AtomicInteger()
         val capture = launch(Dispatchers.IO) { record(mic) }
-        val waiting = pending
-        pending = null
-        val connection = if (waiting != null && waiting.owner == owner && waiting.locale == locale && waiting.reusable()) {
-            waiting
-        } else {
-            waiting?.close()
-            Connection(this, owner, locale, currentIdentity)
-        }
+        val connection = Connection(this, owner, locale, currentIdentity)
         try {
             val identity = connection.ready.await() ?: when (connection.failureState) {
                 State.GuestSignInUnavailable -> throw GuestSignInUnavailable()
@@ -371,11 +341,14 @@ class GeminiLiveSession(
                             val saved = response.optJSONArray("tasks")?.length() ?: 0
                             val unresolved = response.optJSONArray("unresolved_items")?.length() ?: 0
                             val failed = response.optJSONArray("failed_items")?.length() ?: 0
-                            if (status == "committed") {
+                            val limited = response.optJSONArray("guest_limit_items")
+                            val limitedCount = limited?.length() ?: 0
+                            if (limitedCount > 0) safeResponse = false
+                            if (status == "committed" || limitedCount > 0) {
                                 val alarms = response.optJSONArray("tasks")
                                 val signals = (0 until saved).map { alarms?.optJSONObject(it)?.optString("alarm_delivery") }
                                 val actionKind = response.optString("action")
-                                val headline = when (actionKind) {
+                                val headline = if (saved == 0) strings.getString(R.string.speak_limit) else when (actionKind) {
                                     "cancel" -> strings.getString(R.string.voice_receipt_cancelled)
                                     "complete" -> strings.getString(R.string.voice_receipt_completed)
                                     "assign_family" -> strings.getString(R.string.voice_receipt_family)
@@ -399,10 +372,20 @@ class GeminiLiveSession(
                                 }
                                 val extraNote = buildList {
                                     if (unresolved > 0) add(strings.getString(R.string.voice_receipt_more))
-                                    if (failed > 0) add(strings.getString(R.string.voice_receipt_failed))
-                                }.joinToString(" · ").ifBlank { null }
+                                    if (failed > limitedCount) add(strings.getString(R.string.voice_receipt_failed))
+                                    if (limited != null) {
+                                        add(strings.getString(R.string.guest_voice_limit))
+                                        add(strings.getString(R.string.guest_voice_unsaved))
+                                        for (i in 0 until limited.length()) {
+                                            val item = limited.getJSONObject(i)
+                                            add("#" + item.getInt("index") + " · " + item.getString("title"))
+                                        }
+                                    }
+                                }.joinToString("\n").ifBlank { null }
                                 mutableReceipt.value = SpeakReceipt(
-                                    badge = if (actionKind == "assign_family") "Family" else "Saved",
+                                    badge = if (saved == 0) strings.getString(R.string.speak_limit)
+                                        else if (actionKind == "assign_family") "Family" else "Saved",
+                                    guestLimitReached = limitedCount > 0,
                                     headline = headline,
                                     items = items,
                                     note = extraNote,

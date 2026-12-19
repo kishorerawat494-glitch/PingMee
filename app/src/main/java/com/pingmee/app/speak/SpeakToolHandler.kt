@@ -10,6 +10,7 @@ import com.pingmee.app.data.FamilyMember
 import com.pingmee.app.data.FamilyParticipantSpec
 import com.pingmee.app.data.FamilyRole
 import com.pingmee.app.data.GUEST_OWNER
+import com.pingmee.app.data.EventRules
 import com.pingmee.app.data.PersonalTaskAnnouncement
 import com.pingmee.app.data.QuickNote
 import com.pingmee.app.data.Reminder
@@ -35,7 +36,7 @@ import org.json.JSONObject
 internal interface SpeakReminderStore {
     val activeOwner: Flow<String>
     fun reminders(owner: String): Flow<List<Reminder>>
-    suspend fun create(reminder: Reminder, linkedNote: QuickNote? = null): AlarmScheduleReceipt
+    suspend fun createVoice(reminder: Reminder, linkedNote: QuickNote? = null): AlarmScheduleReceipt
     suspend fun edit(updated: Reminder): AlarmScheduleReceipt?
     suspend fun cancel(id: String, revision: Long): Boolean
     suspend fun finish(id: String, revision: Long, snooze: Boolean): Boolean
@@ -367,20 +368,25 @@ class SpeakToolHandler internal constructor(
         val saved = JSONArray()
         val unclear = JSONArray()
         val failed = JSONArray()
+        val limited = JSONArray()
         val reference = ZonedDateTime.ofInstant(clock(), zone)
         for (index in 0 until items.length()) {
             if (!isCurrentIdentity()) break
             val item = items.optJSONObject(index)
-            val task = parse(item, mutationId(callId, index), reference)
+            val id = if (owner == GUEST_OWNER) guestMutationId(callId, index) else mutationId(callId, index)
+            val task = parse(item, id, reference)
             val linkedNote = if (task == null) null else note(item?.optJSONObject("linked_note"), task)
             if (task == null || (item?.has("linked_note") == true && linkedNote == null)) {
                 unclear.put(index + 1)
                 continue
             }
             try {
-                val result = receipt(task, repository.create(task, linkedNote))
+                val result = receipt(task, repository.createVoice(task, linkedNote))
                 if (linkedNote != null) result.put("linked_note", if (linkedNote.checklist) "checklist" else "note")
                 saved.put(result)
+            } catch (_: com.pingmee.app.data.GuestVoiceLimit) {
+                limited.put(JSONObject().put("index", index + 1).put("title", task.title))
+                failed.put(index + 1)
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
@@ -393,6 +399,7 @@ class SpeakToolHandler internal constructor(
             else -> "rejected"
         }
         return status(outcome).put("tasks", saved).put("unresolved_items", unclear).put("failed_items", failed)
+            .apply { if (limited.length() > 0) put("guest_limit_items", limited) }
     }
 
     private fun note(data: JSONObject?, task: Reminder): QuickNote? {
@@ -481,11 +488,17 @@ class SpeakToolHandler internal constructor(
         if (task.text("timezone", 96) != zone.id) return null
         val title = task.text("title", 120) ?: return null
         val due = due(task.text("due_date", 24), task.text("due_time", 5), reference) ?: return null
-        val repeat = task.text("repeat_rule", 10)?.takeIf { it in repeats } ?: return null
         val category = task.text("category", 16)?.takeIf { it in categories } ?: return null
         val event = if (task.has("event_type")) {
-            task.text("event_type", 24)?.takeIf { it in setOf("Birthday", "Anniversary", "Event") } ?: return null
+            when (val type = task.text("event_type", 24)) {
+                "Other" -> "Event"
+                "Birthday", "Anniversary", "Event" -> type
+                else -> return null
+            }
         } else null
+        val repeat = if (event != null && !task.has("repeat_rule")) EventRules.defaultRepeat(event)
+            else task.text("repeat_rule", 10) ?: return null
+        if (!EventRules.validNewRepeat(event ?: category, repeat)) return null
         val priority = task.text("priority", 12)?.takeIf { it in priorities } ?: return null
         val rawNotes = task.opt("notes")
         val notes = when {
@@ -583,6 +596,9 @@ class SpeakToolHandler internal constructor(
     private fun mutationId(callId: String, index: Int) =
         UUID.nameUUIDFromBytes("$conversation:$callId:$index".toByteArray(Charsets.UTF_8)).toString()
 
+    private fun guestMutationId(callId: String, index: Int) =
+        UUID.nameUUIDFromBytes("guest:create_tasks:$callId:$index".toByteArray(Charsets.UTF_8)).toString()
+
     private fun status(value: String) = JSONObject().put("status", value)
 
     private fun receipt(task: Reminder, alarm: AlarmScheduleReceipt) = JSONObject()
@@ -601,7 +617,6 @@ class SpeakToolHandler internal constructor(
 
     private companion object {
         const val MAX_CHECKLIST_ITEMS = 100
-        val repeats = setOf("Once", "Daily", "Weekly", "Monthly", "Yearly")
         val categories = setOf("Personal", "Work", "Health", "Fitness", "Study", "Bills", "Other")
         val priorities = setOf("Low", "Normal", "Important", "High", "Urgent")
     }

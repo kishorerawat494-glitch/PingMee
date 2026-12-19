@@ -763,6 +763,16 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         }
     }
 
+    internal suspend fun recordWithdrawal(session: VerifiedSession, event: VoiceWithdrawal) {
+        require(session.authUserId == event.owner)
+        val result = call(session, "pingmee_record_voice_withdrawal", JSONObject()
+            .put("p_event_id", event.id.toString())
+            .put("p_recorded_at", java.time.Instant.ofEpochMilli(event.atMillis).toString())
+            .put("p_notice", event.notice)
+            .put("p_build", event.build))
+        check(result is JSONObject && result.optString("event_id") == event.id.toString())
+    }
+
     data class ConsentSyncItem(
         val key: String,
         val granted: Boolean,

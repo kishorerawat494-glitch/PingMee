@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">الذكريات السنوية</string>
+    <string name="event_none">لا توجد أحداث</string>
+    <string name="event_one_time">مرة واحدة</string>
+    <string name="event_work_anniversary">ذكرى بدء العمل</string>
+    <string name="guest_voice_limit">حفظت 5 تذكيرات صوتية اليوم. أضف مهمة يدويًا أو سجّل الدخول.</string>
+    <string name="guest_voice_unsaved">لم يتم الحفظ</string>
+</resources>

@@ -51,7 +51,7 @@
     <string name="ui_skip_alarm">தேர்ந்த நேரத்திற்கு அலாரம் அமைக்கப்படாது.</string>
     <string name="ui_select_access">அனைத்து அனுமதிகளையும் தேர்ந்தெடு</string>
     <string name="ui_request_later">தொடர்ந்ததும் Android அனுமதி கேட்கும்.</string>
-    <string name="ui_adult">எனக்கு 18 வயது அல்லது அதற்கு மேல். தனியுரிமைக் கொள்கையை ஏற்கிறேன்</string>
+    <string name="ui_adult">எனக்கு 18 வயது அல்லது அதற்கு மேல்</string>
     <string name="ui_privacy">தனியுரிமைக் கொள்கை</string>
     <string name="ui_standard">வழக்கமான அறிவிப்புகளை வைத்திரு</string>
     <string name="ui_received">பெறப்பட்டவை</string>

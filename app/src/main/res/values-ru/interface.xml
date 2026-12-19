@@ -51,7 +51,7 @@
     <string name="ui_skip_alarm">На выбранное время будильник не будет установлен.</string>
     <string name="ui_select_access">Выбрать все разрешения</string>
     <string name="ui_request_later">Android запросит разрешения после продолжения.</string>
-    <string name="ui_adult">Мне исполнилось 18 лет, и я принимаю политику конфиденциальности</string>
+    <string name="ui_adult">Мне исполнилось 18 лет</string>
     <string name="ui_privacy">Политика конфиденциальности</string>
     <string name="ui_standard">Оставить обычные оповещения</string>
     <string name="ui_received">Полученные</string>

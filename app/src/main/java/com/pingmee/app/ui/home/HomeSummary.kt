@@ -3,9 +3,7 @@ package com.pingmee.app.ui.home
 import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.CatalogIcon
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,10 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
@@ -206,14 +202,12 @@ fun HomeSummary(reminders: List<Reminder>, onSelect: (String) -> Unit) {
             }
             HomeInlineAction(
                 key = "Quick add",
-                iconRes = PingMeeIcons.home_action_quick_add,
                 tag = "home_quick_add",
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect("Quick add") },
             )
             HomeInlineAction(
                 key = "Utilities",
-                iconRes = PingMeeIcons.home_action_utilities,
                 tag = "home_tile_utilities",
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect("Utilities") },
@@ -234,12 +228,6 @@ private fun StatColumn(
     val ink = if (highlight) colors.onTertiaryContainer else colors.onSurface
     val tag = "home_tile_${key.lowercase().replace(' ', '_')}"
 
-    val iconRes = when (key) {
-        "Tasks" -> PingMeeIcons.home_stat_tasks
-        "Events" -> PingMeeIcons.home_stat_events
-        "Birthdays" -> PingMeeIcons.home_stat_birthdays
-        else -> PingMeeIcons.home_stat_important
-    }
 
     Surface(
         onClick = onClick,
@@ -258,12 +246,7 @@ private fun StatColumn(
                 fontWeight = FontWeight.Bold,
                 color = ink,
             )
-            Image(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(if (key == "Birthdays") 42.dp else 38.dp),
-            )
+            Glyph(key, Modifier.size(24.dp), colors.primary)
             Text(
                 reminderLabel(key),
                 style = MaterialTheme.typography.labelMedium,
@@ -280,7 +263,6 @@ private fun StatColumn(
 @Composable
 private fun HomeInlineAction(
     key: String,
-    @DrawableRes iconRes: Int,
     tag: String,
     modifier: Modifier,
     onClick: () -> Unit,
@@ -290,22 +272,17 @@ private fun HomeInlineAction(
         onClick = onClick,
         modifier = modifier.heightIn(min = 56.dp).testTag(tag),
         shape = RoundedCornerShape(18.dp),
-        color = colors.secondaryContainer.copy(alpha = 0.9f),
+        color = colors.surface,
         contentColor = colors.onSurface,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f)),
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Image(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(22.dp),
-            )
+            Glyph(key, Modifier.size(24.dp), colors.primary)
             Text(
                 if (key == "Quick add") stringResource(R.string.pm_quick_add) else reminderLabel(key),
                 textAlign = TextAlign.Center,

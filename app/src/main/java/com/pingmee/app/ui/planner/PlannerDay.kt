@@ -195,7 +195,7 @@ fun PlannerDay(
                 },
             )
             IconButton(onClick = { step(-1) }) {
-                CatalogIcon(PingMeeIcons.ArrowBack, prevDesc)
+                CatalogIcon(PingMeeIcons.KeyboardArrowLeft, prevDesc)
             }
             TextButton(
                 modifier = Modifier.weight(1f),
@@ -216,7 +216,7 @@ fun PlannerDay(
                 )
             }
             IconButton(onClick = { step(1) }) {
-                CatalogIcon(PingMeeIcons.ArrowForward, nextDesc)
+                CatalogIcon(PingMeeIcons.KeyboardArrowRight, nextDesc)
             }
         }
 

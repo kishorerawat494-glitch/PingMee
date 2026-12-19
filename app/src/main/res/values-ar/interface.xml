@@ -51,7 +51,7 @@
     <string name="ui_skip_alarm">لن يتم ضبط منبّه للوقت المحدد.</string>
     <string name="ui_select_access">تحديد كل الأذونات</string>
     <string name="ui_request_later">سيطلب Android الإذن بعد المتابعة.</string>
-    <string name="ui_adult">عمري ١٨ سنة أو أكثر وأوافق على سياسة الخصوصية</string>
+    <string name="ui_adult">عمري ١٨ سنة أو أكثر</string>
     <string name="ui_privacy">سياسة الخصوصية</string>
     <string name="ui_standard">إبقاء التنبيهات العادية</string>
     <string name="ui_received">الواردة</string>

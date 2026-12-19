@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">기념일</string>
+    <string name="event_none">이벤트 없음</string>
+    <string name="event_one_time">한 번만</string>
+    <string name="event_work_anniversary">입사 기념일</string>
+    <string name="guest_voice_limit">오늘 음성으로 알림 5개를 저장했습니다. 직접 할 일을 추가하거나 로그인하세요.</string>
+    <string name="guest_voice_unsaved">저장되지 않음</string>
+</resources>

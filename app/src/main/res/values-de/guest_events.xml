@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">Jahrestage</string>
+    <string name="event_none">Keine Ereignisse</string>
+    <string name="event_one_time">Einmalig</string>
+    <string name="event_work_anniversary">Dienstjubiläum</string>
+    <string name="guest_voice_limit">Du hast heute 5 Erinnerungen per Sprache gespeichert. Füge eine Aufgabe manuell hinzu oder melde dich an.</string>
+    <string name="guest_voice_unsaved">Nicht gespeichert</string>
+</resources>

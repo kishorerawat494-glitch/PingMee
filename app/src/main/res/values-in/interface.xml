@@ -51,7 +51,7 @@
     <string name="ui_skip_alarm">Alarm tidak akan disetel pada waktu yang dipilih.</string>
     <string name="ui_select_access">Pilih semua izin</string>
     <string name="ui_request_later">Android akan meminta izin setelah Anda melanjutkan.</string>
-    <string name="ui_adult">Saya berusia 18 tahun atau lebih dan menerima kebijakan privasi</string>
+    <string name="ui_adult">Saya berusia 18 tahun atau lebih</string>
     <string name="ui_privacy">Kebijakan privasi</string>
     <string name="ui_standard">Gunakan peringatan biasa</string>
     <string name="ui_received">Diterima</string>

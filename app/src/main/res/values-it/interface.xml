@@ -51,7 +51,7 @@
     <string name="ui_skip_alarm">Nessuna sveglia verrà impostata all’ora scelta.</string>
     <string name="ui_select_access">Seleziona tutti i permessi</string>
     <string name="ui_request_later">Android chiederà i permessi dopo questo passaggio.</string>
-    <string name="ui_adult">Ho almeno 18 anni e accetto l’informativa sulla privacy</string>
+    <string name="ui_adult">Ho almeno 18 anni</string>
     <string name="ui_privacy">Informativa sulla privacy</string>
     <string name="ui_standard">Mantieni avvisi standard</string>
     <string name="ui_received">Ricevuti</string>

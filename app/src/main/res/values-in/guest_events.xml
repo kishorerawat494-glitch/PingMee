@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">Hari jadi</string>
+    <string name="event_none">Tidak ada acara</string>
+    <string name="event_one_time">Satu kali</string>
+    <string name="event_work_anniversary">Hari jadi kerja</string>
+    <string name="guest_voice_limit">Hari ini Anda telah menyimpan 5 pengingat lewat suara. Tambahkan tugas secara manual atau masuk.</string>
+    <string name="guest_voice_unsaved">Tidak tersimpan</string>
+</resources>

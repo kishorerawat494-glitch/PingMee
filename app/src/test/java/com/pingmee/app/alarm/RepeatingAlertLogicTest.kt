@@ -1,5 +1,8 @@
 package com.pingmee.app.alarm
 
+import com.pingmee.app.data.GUEST_OWNER
+import com.pingmee.app.data.GuestAccess
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -117,6 +120,25 @@ class RepeatingAlertLogicTest {
                 scheduledFires.add(Triple(it.id, it.revision, it.dueAt))
             }
         }
+    }
+
+    @Test fun guestExpiryBlocksCreationWhileExistingAlertSurvivesReboot() {
+        val end = GuestAccess.deadline(1_000L)
+        val h = FakeHarness(now = end - 1)
+        val item = ReminderState("guest", 1L, dueAt = end + 60_000L)
+        h.store[item.id] = item
+        h.rebootRestore()
+        val scheduled = h.scheduledFires.toList()
+        h.now = end
+        assertFalse(GuestAccess.canCreate(GUEST_OWNER, end, h.now))
+        assertEquals(item, h.store[item.id])
+        assertEquals(listOf(Triple(item.id, item.revision, item.dueAt)), scheduled)
+        assertEquals(scheduled, h.scheduledFires)
+        h.rebootRestore()
+        assertEquals(scheduled, h.scheduledFires)
+        h.now = item.dueAt
+        h.fire(item.id, item.revision)
+        assertEquals(listOf(item.id to item.revision), h.shownNotifications)
     }
 
     @Test fun initialDelivery() {

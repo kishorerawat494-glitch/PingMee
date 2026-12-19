@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">Anniversaries</string>
+    <string name="event_none">No events</string>
+    <string name="event_one_time">One-time</string>
+    <string name="event_work_anniversary">Work anniversary</string>
+    <string name="guest_voice_limit">You’ve saved 5 voice reminders today. Add a task manually or sign in.</string>
+    <string name="guest_voice_unsaved">Not saved</string>
+</resources>

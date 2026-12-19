@@ -9,11 +9,9 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,7 +129,7 @@ fun OnboardingScreen(
     var wantNotifications by rememberSaveable { mutableStateOf(true) }
     var wantExactAlarms by rememberSaveable { mutableStateOf(true) }
     var wantFullScreen by rememberSaveable { mutableStateOf(false) }
-    var wantVoice by rememberSaveable { mutableStateOf(initialVoiceConsent) }
+    var termsConfirmed by rememberSaveable { mutableStateOf(initialTermsAccepted) }
     var age18Confirmed by rememberSaveable { mutableStateOf(initialAgeConfirmed) }
     var showSkipSheet by rememberSaveable { mutableStateOf(false) }
     var completed by remember { mutableStateOf(false) }
@@ -170,7 +168,7 @@ fun OnboardingScreen(
     fun finishOnboarding() {
         if (completed) return
         completed = true
-        onTermsAccepted()
+        if (termsConfirmed && !initialTermsAccepted) onTermsAccepted()
         onContinue()
     }
 
@@ -222,12 +220,7 @@ fun OnboardingScreen(
                                     color = colors.primaryContainer,
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Image(
-                                            painter = painterResource(PingMeeIcons.onboarding_perm_notifications),
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.size(32.dp),
-                                        )
+                                        Glyph("Inbox", Modifier.size(26.dp))
                                     }
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -247,17 +240,12 @@ fun OnboardingScreen(
                                     color = colors.primaryContainer,
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Image(
-                                            painter = painterResource(PingMeeIcons.onboarding_perm_alarms),
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.size(32.dp),
-                                        )
+                                        Glyph("Clock", Modifier.size(26.dp))
                                     }
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(stringResource(R.string.tour_exact), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(stringResource(R.string.ui_skip_alarm), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    Text(stringResource(R.string.setup_approx_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                 }
                             }
                         }
@@ -279,7 +267,7 @@ fun OnboardingScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(stringResource(R.string.ui_skip_alerts))
+                    Text(stringResource(R.string.tour_later))
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -303,11 +291,7 @@ fun OnboardingScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Image(
-                            painterResource(PingMeeIcons.pingmee_auth_mark),
-                            contentDescription = null,
-                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)),
-                        )
+                        Glyph("Inbox", Modifier.size(26.dp))
                         Text(
                             stringResource(R.string.app_name),
                             style = MaterialTheme.typography.titleLarge,
@@ -389,16 +373,14 @@ fun OnboardingScreen(
                                 textAlign = TextAlign.Center,
                                 color = colors.onSurfaceVariant,
                             )
-                            val allSelected = wantNotifications && wantExactAlarms && wantFullScreen && wantVoice
-                            val anySelected = wantNotifications || wantExactAlarms || wantFullScreen || wantVoice
+                            val allSelected = wantNotifications && wantExactAlarms && wantFullScreen
+                            val anySelected = wantNotifications || wantExactAlarms || wantFullScreen
                             Surface(
                                 onClick = {
                                     val target = !allSelected
                                     wantNotifications = target
                                     wantExactAlarms = target
                                     wantFullScreen = target
-                                    wantVoice = target
-                                    if (!target) onVoiceConsent(false)
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
@@ -444,14 +426,14 @@ fun OnboardingScreen(
                                 }
                             }
                             PermissionToggleRow(
-                                iconRes = PingMeeIcons.onboarding_perm_notifications,
+                                iconName = "Inbox",
                                 title = stringResource(R.string.tour_notifications),
                                 subtitle = stringResource(R.string.tour_notifications_hint),
                                 checked = wantNotifications,
                                 onCheckedChange = { wantNotifications = it },
                             )
                             PermissionToggleRow(
-                                iconRes = PingMeeIcons.onboarding_perm_alarms,
+                                iconName = "Clock",
                                 title = stringResource(R.string.tour_exact),
                                 subtitle = stringResource(R.string.tour_exact_hint),
                                 checked = wantExactAlarms,
@@ -467,91 +449,39 @@ fun OnboardingScreen(
                             Surface(
                                 Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
-                                color = if (wantVoice) colors.primaryContainer.copy(alpha = 0.55f) else colors.surface,
-                                border = BorderStroke(1.dp, if (wantVoice) colors.primary.copy(alpha = 0.25f) else colors.outlineVariant),
+                                border = BorderStroke(1.dp, colors.outlineVariant),
                             ) {
                                 Column(
-                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Surface(
-                                            Modifier.size(48.dp),
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = colors.primaryContainer,
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Image(
-                                                    painter = painterResource(PingMeeIcons.onboarding_perm_microphone),
-                                                    contentDescription = null,
-                                                    contentScale = ContentScale.Fit,
-                                                    modifier = Modifier.size(36.dp),
-                                                )
-                                            }
+                                    Text(
+                                        stringResource(R.string.setup_speak_title),
+                                        Modifier.semantics { heading() },
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Text(stringResource(R.string.setup_speak_subtitle), style = MaterialTheme.typography.bodySmall)
+                                    Text(stringResource(R.string.setup_cloud_ai_hint), style = MaterialTheme.typography.bodyMedium)
+                                    Text(stringResource(R.string.setup_choice_hint), style = MaterialTheme.typography.bodySmall)
+                                    if (!initialVoiceConsent || micAccess != SetupAccess.AVAILABLE) {
+                                        val action = when {
+                                            !initialVoiceConsent -> R.string.setup_speak_agree_cta
+                                            micAccess == SetupAccess.SETTINGS -> R.string.tour_settings
+                                            else -> R.string.setup_mic_title
                                         }
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                stringResource(R.string.setup_speak_title),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = colors.onSurface,
-                                            )
-                                            if (!wantVoice) {
-                                                Text(
-                                                    stringResource(R.string.setup_speak_subtitle),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = colors.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                        Switch(
-                                            checked = wantVoice,
-                                            onCheckedChange = { enabled ->
-                                                wantVoice = enabled
-                                                if (!enabled) onVoiceConsent(false)
+                                        Button(
+                                            onClick = {
+                                                if (!initialVoiceConsent) onVoiceConsent(true)
+                                                if (micAccess != SetupAccess.AVAILABLE) onRequestMic()
                                             },
-                                        )
-                                    }
-                                    if (wantVoice) {
-                                        Text(
-                                            stringResource(R.string.setup_cloud_ai_hint),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = colors.onSurfaceVariant,
-                                        )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            Button(
-                                                onClick = {
-                                                    onVoiceConsent(true)
-                                                    if (micAccess != SetupAccess.AVAILABLE) onRequestMic()
-                                                },
-                                                shape = RoundedCornerShape(999.dp),
-                                            ) {
-                                                Text(
-                                                    if (micAccess == SetupAccess.AVAILABLE) stringResource(R.string.setup_status_enabled)
-                                                    else stringResource(R.string.setup_speak_agree_cta),
-                                                )
-                                            }
-                                            TextButton(
-                                                onClick = {
-                                                    wantVoice = false
-                                                    onVoiceConsent(false)
-                                                },
-                                            ) {
-                                                Text(stringResource(R.string.voice_type))
-                                            }
+                                            Text(stringResource(action))
                                         }
-                                        Text(
-                                            stringResource(R.string.setup_mic_hint),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.onSurfaceVariant,
-                                        )
+                                    }
+                                    if (initialVoiceConsent) {
+                                        TextButton(onClick = { onVoiceConsent(false) }) {
+                                            Text(stringResource(R.string.voice_type))
+                                        }
                                     }
                                 }
                             }
@@ -566,7 +496,7 @@ fun OnboardingScreen(
                                             onAgeConfirmed(it)
                                         },
                                     )
-                                    .padding(vertical = 4.dp),
+                                    .heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -578,20 +508,27 @@ fun OnboardingScreen(
                                     color = colors.onSurface,
                                 )
                             }
-                            Text(
-                                stringResource(R.string.ui_request_later),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                            )
-                            Text(
-                                stringResource(R.string.ui_privacy),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.primary,
-                                modifier = Modifier.clickable {
-                                    uriHandler.openUri("https://www.pingmeeapp.in/privacy/")
-                                },
-                            )
+                            Text(stringResource(R.string.setup_privacy_subtitle), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/privacy/") }) {
+                                Text(stringResource(R.string.ui_privacy))
+                            }
+                            TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/terms/") }) {
+                                Text(stringResource(R.string.setup_terms_open))
+                            }
+                            if (!initialTermsAccepted) {
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                                        value = termsConfirmed,
+                                        role = Role.Checkbox,
+                                        onValueChange = { termsConfirmed = it },
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Checkbox(checked = termsConfirmed, onCheckedChange = null)
+                                    Text(stringResource(R.string.setup_terms_accept))
+                                }
+                            }
                         }
                         SetupStep.NOTIFICATIONS -> {
                             Text(
@@ -634,11 +571,7 @@ fun OnboardingScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 ) {
-                                                    Image(
-                                                        painterResource(PingMeeIcons.pingmee_auth_mark),
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(26.dp).clip(RoundedCornerShape(4.dp)),
-                                                    )
+                                                    Glyph("Inbox", Modifier.size(26.dp))
                                                     Text(
                                                         stringResource(R.string.app_name),
                                                         style = MaterialTheme.typography.labelLarge,
@@ -730,12 +663,7 @@ fun OnboardingScreen(
                                                     color = colors.primaryContainer,
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
-                                                        Image(
-                                                            painter = painterResource(PingMeeIcons.onboarding_perm_alarms),
-                                                            contentDescription = null,
-                                                            contentScale = ContentScale.Fit,
-                                                            modifier = Modifier.size(38.dp),
-                                                        )
+                                                        Glyph("Clock", Modifier.size(26.dp))
                                                     }
                                                 }
                                                 Column {
@@ -766,7 +694,7 @@ fun OnboardingScreen(
                                 }
                             }
                             IfYouSkipCallout(
-                                text = stringResource(R.string.ui_skip_alarm),
+                                text = stringResource(R.string.setup_approx_hint),
                             )
                         }
                         SetupStep.FULL_SCREEN -> {
@@ -884,6 +812,8 @@ fun OnboardingScreen(
                         SetupStep.COMMON_SETUP -> stringResource(R.string.tour_continue)
                         SetupStep.NOTIFICATIONS -> if (notificationAccess == SetupAccess.AVAILABLE) {
                             stringResource(R.string.tour_continue)
+                        } else if (notificationAccess == SetupAccess.SETTINGS) {
+                            stringResource(R.string.tour_settings)
                         } else {
                             stringResource(R.string.setup_notifications_cta)
                         }
@@ -928,10 +858,6 @@ fun OnboardingScreen(
                             onClick = {
                                 when (currentStep) {
                                     SetupStep.COMMON_SETUP -> {
-                                        onVoiceConsent(wantVoice)
-                                        if (wantVoice && micAccess != SetupAccess.AVAILABLE) {
-                                            onRequestMic()
-                                        }
                                         goTo(nextStepAfter(SetupStep.COMMON_SETUP))
                                     }
                                     SetupStep.NOTIFICATIONS -> {
@@ -1009,7 +935,6 @@ fun OnboardingScreen(
 @Composable
 private fun PermissionToggleRow(
     iconName: String = "",
-    @DrawableRes iconRes: Int? = null,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -1017,8 +942,11 @@ private fun PermissionToggleRow(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        onClick = { onCheckedChange(!checked) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().toggleable(
+            value = checked,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+        ),
         shape = RoundedCornerShape(16.dp),
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outlineVariant),
@@ -1034,23 +962,14 @@ private fun PermissionToggleRow(
                 color = colors.primaryContainer,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (iconRes != null) {
-                        Image(
-                            painter = painterResource(iconRes),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    } else {
-                        Glyph(iconName, modifier = Modifier.size(24.dp), color = colors.primary)
-                    }
+                    Glyph(iconName, modifier = Modifier.size(24.dp), color = colors.primary)
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            Switch(checked = checked, onCheckedChange = null)
         }
     }
 }

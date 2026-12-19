@@ -215,6 +215,10 @@ fun SettingsScreen(
                         onAlertsChanged(settings.spokenAlertsEnabled, it)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    Text(
+                        stringResource(R.string.setup_cloud_ai_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     SettingToggle(
                         label = stringResource(R.string.setup_cloud_ai_title),
                         checked = settings.voiceConsentGranted,
@@ -459,7 +463,7 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_privacy_voice_lock),
                     description = stringResource(R.string.settings_privacy_voice_hint),
                     actionLabel = stringResource(R.string.tour_configure),
-                    onClick = { onVoiceConsentChanged(!settings.voiceConsentGranted) },
+                    onClick = { showRemindersDialog = true },
                 )
                 PrivacySummaryCard(
                     title = stringResource(R.string.settings_privacy_data_support),

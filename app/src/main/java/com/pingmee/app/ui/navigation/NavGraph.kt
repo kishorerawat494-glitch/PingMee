@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import com.pingmee.app.ui.theme.ActionGradient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,7 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -86,15 +84,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -107,6 +105,7 @@ import com.pingmee.app.R
 import com.pingmee.app.alarm.AlarmScheduleReceipt
 import com.pingmee.app.data.QuickNoteDao
 import com.pingmee.app.data.Reminder
+import com.pingmee.app.data.EventRules
 import com.pingmee.app.data.ReminderRepository
 import com.pingmee.app.ui.home.HomeHeader
 import com.pingmee.app.ui.home.HomeSummary
@@ -247,23 +246,12 @@ fun NavGraph(
     val selectedDay = LocalDate.parse(plannerDay)
     val open = reminders.filterNot(Reminder::done)
     val allOccasions = reminders.filter { it.isOccasion() }
-    val openOccasions = allOccasions.filterNot(Reminder::done)
-        .sortedBy { it.daysUntilEvent(now) ?: Long.MAX_VALUE }
     val inbox = open.filter { it.notified || it.missed }
     val tasks = reminders.filter {
         !it.isOccasion() && (it.title.contains(search.trim(), true) || it.notes.contains(search.trim(), true))
     }
     val occQuery = occasionSearch.trim()
-    val filteredOccasions = if (occasionCategory == "Completed") {
-        allOccasions.filter {
-            it.done && (occQuery.isEmpty() || it.title.contains(occQuery, true) || it.notes.contains(occQuery, true))
-        }
-    } else {
-        openOccasions.filter {
-            (occasionCategory == "All" || it.category == occasionCategory) &&
-                (occQuery.isEmpty() || it.title.contains(occQuery, true) || it.notes.contains(occQuery, true))
-        }
-    }
+    val eventRows = if (screen == "Occasions") EventRules.rows(allOccasions, occasionCategory, occQuery, now) else emptyList()
     val visible = when (screen) {
         "Planner" -> open.filter { date(it) == selectedDay }
         "Tasks" -> tasks.filter {
@@ -275,7 +263,7 @@ fun NavGraph(
                 else -> !it.done && date(it) <= today
             }
         }
-        "Occasions" -> filteredOccasions
+        "Occasions" -> eventRows.map { it.reminder }
         "Inbox" -> inbox
         else -> open.filter { !it.isOccasion() && date(it) == today }
     }
@@ -322,27 +310,6 @@ fun NavGraph(
                     Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
-                    val speakDesc = stringResource(R.string.nav_speak)
-                    val speakFab: @Composable () -> Unit = {
-                        FloatingActionButton(
-                            onClick = onOpenSpeak,
-                            shape = CircleShape,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
-                            modifier = Modifier
-                                .size(56.dp)
-                                .testTag("nav_tab_speak")
-                                .semantics { contentDescription = speakDesc },
-                        ) {
-                            Image(
-                                painter = painterResource(PingMeeIcons.speak_floating_mic),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape),
-                            )
-                        }
-                    }
                     if (screen in listOf("Notes", "Tasks", "Planner")) {
                         // Reserve the trailing edge for Speak even with long translated labels.
                         Row(
@@ -363,9 +330,9 @@ fun NavGraph(
                                     onClick = { if (notesMode) editingNote = "" else addTask() },
                                 )
                             }
-                            speakFab()
+                            FloatingSpeakButton(onOpenSpeak)
                         }
-                    } else speakFab()
+                    } else FloatingSpeakButton(onOpenSpeak)
                 }
                 PingMeeBottomBar(
                     activeTab = screen,
@@ -429,12 +396,7 @@ fun NavGraph(
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
                             TextButton(onClick = onFamily, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                                Image(
-                                    painter = painterResource(PingMeeIcons.home_family_members),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(26.dp),
-                                )
+                                Glyph("Family", Modifier.size(22.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     reminderLabel("Family"),
@@ -502,7 +464,7 @@ fun NavGraph(
                             )
                             if (screen == "Occasions") {
                                 Button(
-                                    onClick = { addTask("Event") },
+                                    onClick = { addTask(occasionCategory.takeIf(EventRules::isEvent) ?: "Event") },
                                     modifier = Modifier.testTag("add_event"),
                                     shape = RoundedCornerShape(999.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -522,65 +484,23 @@ fun NavGraph(
 
                 if (screen == "Occasions") {
                     item {
-                        val filterTabs = listOf(
-                            "All" to reminderLabel("Upcoming"),
-                            "Birthday" to reminderLabel("Birthdays"),
-                            "Completed" to reminderLabel("Completed"),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            filterTabs.forEach { (key, label) ->
-                                val selected = occasionCategory == key
-                                Surface(
-                                    onClick = { occasionCategory = key },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            label,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item {
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            listOf("Birthday", "Anniversary", "Event").forEach { category ->
-                                OutlinedButton(
-                                    onClick = { addTask(category) },
-                                    shape = RoundedCornerShape(999.dp),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                ) {
-                                    Text("+ ${reminderLabel(category)}")
+                            EventRules.filters.forEach { key ->
+                                val label = when (key) {
+                                    "Birthday" -> reminderLabel("Birthdays")
+                                    "Anniversary" -> stringResource(R.string.event_anniversaries)
+                                    "Event" -> reminderLabel("Events")
+                                    else -> reminderLabel("All")
                                 }
+                                FilterChip(
+                                    selected = occasionCategory == key,
+                                    onClick = { occasionCategory = key },
+                                    label = { Text(label) },
+                                )
                             }
-                        }
-                    }
-                    val nextOccasion = openOccasions.firstOrNull()
-                    if (nextOccasion != null && occQuery.isEmpty() && occasionCategory == "All") {
-                        item {
-                            NextOccasionSpotlight(
-                                reminder = nextOccasion,
-                                now = now,
-                                onEdit = { editingId = nextOccasion.id },
-                            )
                         }
                     }
                     if (allOccasions.isNotEmpty()) {
@@ -698,53 +618,25 @@ fun NavGraph(
                     EmptyState(
                         icon = screen,
                         message = when {
+                            screen == "Occasions" -> stringResource(R.string.event_none)
                             searching -> stringResource(R.string.util_none)
                             screen == "Home" -> reminderLabel("You’re all caught up")
                             else -> reminderLabel("No reminders here yet")
                         },
                     )
                 } else if (screen == "Occasions") {
-                    if (occasionCategory == "Completed") {
-                        items(visible, key = Reminder::id) { reminder ->
-                            OccasionRow(
-                                reminder = reminder,
-                                onEdit = { editingId = reminder.id },
-                                onDelete = { deletingId = reminder.id },
-                                onNotes = {
-                                    showNotes(false)
-                                    linkedReminderId = reminder.id
-                                },
-                            )
-                        }
-                    } else {
-                        val buckets = listOf(
-                            "Next 7 days" to visible.filter { (it.daysUntilEvent(now) ?: Long.MAX_VALUE) <= 7L },
-                            "This month" to visible.filter { val d = it.daysUntilEvent(now) ?: Long.MAX_VALUE; d in 8L..30L },
-                            "Later" to visible.filter { (it.daysUntilEvent(now) ?: Long.MAX_VALUE) > 30L },
-                        ).filter { it.second.isNotEmpty() }
-
-                        buckets.forEach { (bucketTitle, bucketItems) ->
-                            item(key = "occ_header_$bucketTitle") {
-                                Text(
-                                    bucketTitle,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 4.dp).semantics { heading() },
-                                )
-                            }
-                            items(bucketItems, key = Reminder::id) { reminder ->
-                                OccasionRow(
-                                    reminder = reminder,
-                                    onEdit = { editingId = reminder.id },
-                                    onDelete = { deletingId = reminder.id },
-                                    onNotes = {
-                                        showNotes(false)
-                                        linkedReminderId = reminder.id
-                                    },
-                                )
-                            }
-                        }
+                    items(eventRows, key = { it.reminder.id }) { row ->
+                        OccasionRow(
+                            reminder = row.reminder,
+                            occurrence = row.occurrence,
+                            now = now,
+                            onEdit = { editingId = row.reminder.id },
+                            onDelete = { deletingId = row.reminder.id },
+                            onNotes = {
+                                showNotes(false)
+                                linkedReminderId = row.reminder.id
+                            },
+                        )
                     }
                 } else if (screen == "Home") {
                     itemsIndexed(visible, key = { _, r -> r.id }) { index, reminder ->
@@ -878,6 +770,7 @@ fun NavGraph(
                         screen == "Planner" -> plannerDay = date(reminder).toString()
                         reminder.isOccasion() -> {
                             occasionCategory = reminder.category
+                            occasionSearch = ""
                             screen = "Occasions"
                         }
                         screen == "Tasks" || screen == "Occasions" -> {
@@ -953,6 +846,22 @@ fun NavGraph(
             },
             dismissButton = { TextButton(onClick = { deletingId = null }) { Text(reminderLabel("Cancel")) } },
         )
+    }
+}
+
+@Composable
+internal fun FloatingSpeakButton(onClick: () -> Unit) {
+    val label = stringResource(R.string.nav_speak)
+    FloatingActionButton(
+        onClick = onClick,
+        shape = CircleShape,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),
+        modifier = Modifier.size(56.dp).testTag("nav_tab_speak")
+            .semantics { contentDescription = label },
+    ) {
+        Glyph("Speak", Modifier.size(28.dp), MaterialTheme.colorScheme.onPrimary)
     }
 }
 
@@ -1048,22 +957,11 @@ private fun NextReminder(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(80.dp)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.34f),
-                                        Color.White.copy(alpha = 0.16f),
-                                    ),
-                                ),
-                                CircleShape,
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                            .size(56.dp)
+                            .background(Color.White.copy(alpha = 0.14f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val category = reminder.category
-                        val size = if (category in PingMeeIcons.artwork) 58.dp else 44.dp
-                        Glyph(category, Modifier.size(size), Color.White)
+                        Glyph(reminder.category, Modifier.size(28.dp), Color.White)
                     }
                     CatalogIcon(
                         PingMeeIcons.KeyboardArrowRight,
@@ -1077,103 +975,16 @@ private fun NextReminder(
     }
 }
 
-@Composable
-private fun NextOccasionSpotlight(
-    reminder: Reminder,
-    now: Long,
-    onEdit: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val locale = LocalConfiguration.current.locales[0]
-    val days = reminder.daysUntilEvent(now)
-    val badge = when (days) {
-        null -> reminderLabel("Upcoming")
-        0L -> reminderLabel("Today")
-        1L -> reminderLabel("Tomorrow")
-        else -> "${reminderLabel("Days left")} · $days"
-    }
-    val datePattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd")
-    val headerDate = Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault())
-        .format(DateTimeFormatter.ofPattern(datePattern, locale))
-        .uppercase(locale)
-
-    val heroBrush = ActionGradient
-    Surface(
-        onClick = onEdit,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent,
-        contentColor = Color.White,
-    ) {
-        Column(
-            Modifier.background(heroBrush, RoundedCornerShape(22.dp)).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    headerDate,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onPrimary.copy(alpha = 0.8f),
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colors.onPrimary.copy(alpha = 0.16f),
-                    contentColor = colors.onPrimary,
-                ) {
-                    Text(
-                        badge,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        reminder.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Glyph("Events", Modifier.size(16.dp), colors.onPrimary.copy(alpha = 0.85f))
-                        Text(
-                            formattedTimeOnly(reminder),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onPrimary.copy(alpha = 0.9f),
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .background(Color.White.copy(alpha = 0.22f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Glyph(reminder.category, Modifier.size(26.dp), Color.White)
-                }
-            }
-        }
-    }
+private fun Modifier.disclosure(expanded: Boolean, setExpanded: (Boolean) -> Unit) = semantics {
+    if (expanded) collapse { setExpanded(false); true }
+    else expand { setExpanded(true); true }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OccasionRow(
     reminder: Reminder,
+    occurrence: Long,
+    now: Long,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onNotes: () -> Unit,
@@ -1182,15 +993,26 @@ private fun OccasionRow(
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
     val datePattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd")
-    val formattedDate = Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault())
-        .format(DateTimeFormatter.ofPattern(datePattern, locale))
+    val zone = runCatching { ZoneId.of(reminder.zone) }.getOrDefault(ZoneId.systemDefault())
+    val date = Instant.ofEpochMilli(occurrence).atZone(zone).toLocalDate()
+    val days = date.toEpochDay() - Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toEpochDay()
+    val formattedDate = date.format(DateTimeFormatter.ofPattern(datePattern, locale))
+    val type = if (reminder.category == "Anniversary" && reminder.eventCategory == "Work") {
+        stringResource(R.string.event_work_anniversary)
+    } else reminderLabel(reminder.category)
+    val countdown = when {
+        days == 0L -> reminderLabel("Today")
+        days == 1L -> reminderLabel("Tomorrow")
+        days > 1 -> "${reminderLabel("Days left")} · $days"
+        else -> null
+    }
 
     Surface(
         onClick = { expanded = !expanded },
         shape = RoundedCornerShape(18.dp),
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().disclosure(expanded) { expanded = it },
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(
@@ -1216,15 +1038,13 @@ private fun OccasionRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        formattedDate,
+                        listOfNotNull(type, formattedDate, countdown).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 CatalogIcon(
-                    PingMeeIcons.KeyboardArrowRight,
+                    if (expanded) PingMeeIcons.Collapse else PingMeeIcons.Expand,
                     contentDescription = reminderLabel("View reminder"),
                     tint = colors.onSurfaceVariant,
                 )
@@ -1401,7 +1221,7 @@ private fun ReminderRow(
                 if (!reminder.done) CircularTaskCheck(
                     checked = false,
                     onClick = { finish(false) },
-                    borderColor = if (highlighted) colors.onPrimary else colors.outline,
+                    borderColor = if (highlighted) cardFg else colors.outline,
                     contentDesc = "$doneLabel · ${reminder.title}",
                 ) else Art(reminder.category)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1427,7 +1247,7 @@ private fun ReminderRow(
                                 1L -> reminderLabel("Tomorrow")
                                 else -> "${reminderLabel("Days left")} · $days"
                             },
-                            color = if (highlighted) colors.onPrimary else colors.primary,
+                            color = if (highlighted) cardFg else colors.primary,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -1439,8 +1259,8 @@ private fun ReminderRow(
                         if (isUrgent) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (highlighted) colors.onPrimary.copy(alpha = 0.18f) else colors.errorContainer,
-                                contentColor = if (highlighted) colors.onPrimary else colors.onErrorContainer,
+                                color = if (highlighted) cardFg.copy(alpha = 0.18f) else colors.errorContainer,
+                                contentColor = if (highlighted) cardFg else colors.onErrorContainer,
                             ) {
                                 Text(
                                     reminderLabel(if (reminder.missed) "Missed" else reminder.priority),
@@ -1457,8 +1277,8 @@ private fun ReminderRow(
                             }
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (highlighted) colors.onPrimary.copy(alpha = 0.18f) else colors.secondaryContainer,
-                                contentColor = if (highlighted) colors.onPrimary else colors.onSecondaryContainer,
+                                color = if (highlighted) cardFg.copy(alpha = 0.18f) else colors.secondaryContainer,
+                                contentColor = if (highlighted) cardFg else colors.onSecondaryContainer,
                             ) {
                                 Text(
                                     parts.joinToString(" · "),
@@ -1480,9 +1300,9 @@ private fun ReminderRow(
                         Glyph(reminder.category, Modifier.size(18.dp), Color.White)
                     }
                 }
-                IconButton(onClick = { expanded = !expanded }) {
+                IconButton(onClick = { expanded = !expanded }, modifier = Modifier.disclosure(expanded) { expanded = it }) {
                     CatalogIcon(
-                        PingMeeIcons.MoreVert,
+                        if (expanded) PingMeeIcons.Collapse else PingMeeIcons.Expand,
                         contentDescription = reminderLabel("View reminder"),
                         tint = cardMuted,
                     )
@@ -1507,13 +1327,13 @@ private fun ReminderRow(
                     Text(reminder.notes, color = cardFg, modifier = Modifier.padding(top = 4.dp))
                 }
                 val btnColors = ButtonDefaults.textButtonColors(
-                    contentColor = if (highlighted) colors.onPrimary else colors.primary,
+                    contentColor = if (highlighted) cardFg else colors.primary,
                 )
                 FlowRow(modifier = Modifier.padding(top = 4.dp)) {
                     if (!reminder.done) TextButton(onClick = onEdit, colors = btnColors) { Text(reminderLabel("Edit")) }
                     if (reminder.notified && !reminder.done) TextButton(onClick = { finish(true) }, colors = btnColors) { Text(reminderLabel("Snooze 10 min")) }
                     TextButton(onClick = onNotes, colors = btnColors) { Text(reminderLabel("View notes")) }
-                    TextButton(onClick = onDelete) { Text(reminderLabel("Delete"), color = if (highlighted) colors.onPrimary.copy(alpha = 0.9f) else colors.error) }
+                    TextButton(onClick = onDelete) { Text(reminderLabel("Delete"), color = if (highlighted) cardFg.copy(alpha = 0.9f) else colors.error) }
                 }
             }
         }
@@ -1542,7 +1362,7 @@ private fun CircularTaskCheck(
                 .background(if (checked) borderColor else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) Glyph("Check", Modifier.size(12.dp), MaterialTheme.colorScheme.surface)
+            if (checked) CatalogIcon(PingMeeIcons.Check, null, Modifier.size(16.dp), MaterialTheme.colorScheme.surface)
         }
     }
 }

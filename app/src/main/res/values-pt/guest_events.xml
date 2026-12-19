@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">Aniversários de datas</string>
+    <string name="event_none">Nenhum evento</string>
+    <string name="event_one_time">Uma vez</string>
+    <string name="event_work_anniversary">Aniversário de trabalho</string>
+    <string name="guest_voice_limit">Você salvou 5 lembretes por voz hoje. Adicione uma tarefa manualmente ou entre na sua conta.</string>
+    <string name="guest_voice_unsaved">Não salvos</string>
+</resources>

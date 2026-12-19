@@ -2,6 +2,8 @@ package com.pingmee.app.speak
 
 import com.pingmee.app.alarm.AlarmScheduleReceipt
 import com.pingmee.app.data.AuthManager
+import com.pingmee.app.data.GUEST_OWNER
+import com.pingmee.app.data.GuestVoiceLedger
 import com.pingmee.app.data.FamilyCompletionMode
 import com.pingmee.app.data.FamilyGroup
 import com.pingmee.app.data.FamilyParticipantSpec
@@ -34,11 +36,18 @@ class GeminiLiveVoiceDatasetTest {
         private val ownerFlow = MutableStateFlow(ownerId)
         private val listFlow = MutableStateFlow<List<Reminder>>(emptyList())
         val created = mutableListOf<Pair<Reminder, QuickNote?>>()
+        var usage = GuestVoiceLedger(emptySet())
 
         override val activeOwner: Flow<String> = ownerFlow
         override fun reminders(owner: String): Flow<List<Reminder>> = listFlow
 
-        override suspend fun create(reminder: Reminder, linkedNote: QuickNote?): AlarmScheduleReceipt {
+        override suspend fun createVoice(reminder: Reminder, linkedNote: QuickNote?): AlarmScheduleReceipt {
+            if (reminder.owner == GUEST_OWNER) {
+                if (created.any { it.first.id == reminder.id }) return AlarmScheduleReceipt.EXACT
+                val pending = usage.reserve(reminder.id, LocalDate.of(2026, 12, 14))
+                check(reminder.title != "Fail write")
+                usage = pending.reconcile { it == reminder.id }
+            }
             created += reminder to linkedNote
             listFlow.value = created.map { it.first }
             return AlarmScheduleReceipt.EXACT
@@ -128,6 +137,39 @@ class GeminiLiveVoiceDatasetTest {
             "Missing gemini_live_voice_dataset.json"
         }
         return JSONObject(stream.bufferedReader().use { it.readText() }).getJSONArray("scenarios")
+    }
+
+    @Test fun guestPartialBatchReportsTitlesAndReplaysStableIds() = runBlocking {
+        val sample = loadDataset().getJSONObject(0)
+        val template = sample.getJSONObject("args").getJSONArray("tasks").getJSONObject(0)
+        val store = FakeStore(GUEST_OWNER)
+        fun session() = SpeakToolHandler(
+            formatter, store, ZoneId.of(sample.getString("zone")), GUEST_OWNER, { true },
+            FakeFamilyGateway(), false, { OffsetDateTime.parse(sample.getString("now_iso")).toInstant() },
+        ) { true }
+        fun batch(vararg names: String) = JSONObject().put("tasks", JSONArray().also { items ->
+            names.forEach { name ->
+                val task = JSONObject(template.toString()).put("title", name)
+                if (name == "Draft") task.remove("due_time")
+                items.put(task)
+            }
+        })
+        val handler = session()
+        val first = batch("A", "B", "Fail write", "Draft", "C", "D")
+        handler.execute("create_tasks", "first", first)
+        assertEquals(4, store.usage.saved.size)
+        val args = batch("E", "F", "G")
+        val result = handler.execute("create_tasks", "second", args)
+        assertEquals("committed", result.getString("status"))
+        assertEquals("E", result.getJSONArray("tasks").getJSONObject(0).getString("title"))
+        val overflow = result.getJSONArray("guest_limit_items")
+        assertEquals(listOf("F","G"), (0..1).map { overflow.getJSONObject(it).getString("title") })
+        assertEquals("[2,3]", result.getJSONArray("failed_items").toString())
+        assertEquals(result.toString(), handler.execute("create_tasks", "second", args).toString())
+        assertEquals(result.toString(), session().execute("create_tasks", "second", args).toString())
+        assertEquals(5, store.created.size)
+        assertEquals(5, store.usage.saved.size)
+        assertEquals(0, handler.execute("create_tasks", "third", batch("H")).getJSONArray("tasks").length())
     }
 
     @Test

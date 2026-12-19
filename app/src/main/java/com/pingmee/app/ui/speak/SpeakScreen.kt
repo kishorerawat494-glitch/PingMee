@@ -314,7 +314,7 @@ fun SpeakScreen(
         permissionsDenied -> R.string.speak_mic
         requesting -> R.string.voice_starting
         signInBlocked -> R.string.auth_login
-        state == GeminiLiveSession.State.QuotaReached -> R.string.speak_limit
+        state == GeminiLiveSession.State.QuotaReached || state == GeminiLiveSession.State.GuestDailyLimit -> R.string.speak_limit
         state == GeminiLiveSession.State.ServiceDisabled -> R.string.speak_paused
         listening -> R.string.voice_listening
         connecting -> R.string.speak_connecting
@@ -328,6 +328,7 @@ fun SpeakScreen(
         requesting -> stringResource(R.string.voice_permission)
         state == GeminiLiveSession.State.BufferFull -> stringResource(R.string.voice_slow)
         state == GeminiLiveSession.State.MicUnavailable -> stringResource(R.string.voice_mic_error)
+        state == GeminiLiveSession.State.GuestDailyLimit -> stringResource(R.string.guest_voice_limit)
         state == GeminiLiveSession.State.GuestSignInUnavailable ->
             "Guest voice is unavailable right now. Sign in or type your reminder below."
         state == GeminiLiveSession.State.TrialExpired ->
@@ -534,16 +535,17 @@ fun SpeakScreen(
             SpeakExamplePrompts()
         }
 
-        if (signInBlocked) {
+        val guestLimit = state == GeminiLiveSession.State.GuestDailyLimit || receipt?.guestLimitReached == true
+        if (signInBlocked || guestLimit) {
             PingMeeGradientPillButton(
                 text = stringResource(R.string.auth_login),
-                onClick = onSignIn,
+                onClick = { job?.cancel(); onSignIn() },
                 modifier = Modifier.testTag("speak_sign_in_button"),
             )
         }
 
         PingMeeSoftPillButton(
-            text = stringResource(R.string.voice_type),
+            text = stringResource(if (guestLimit) R.string.pm_add_task else R.string.voice_type),
             onClick = {
                 job?.cancel()
                 onManualAdd()
@@ -680,19 +682,11 @@ private fun GeminiVoiceOrb(
             enabled = enabled,
             onClick = onClick,
             shape = CircleShape,
-            color = Color.Transparent,
+            color = colors.primary,
             contentColor = colors.onPrimary,
-            shadowElevation = if (active) 8.dp else 5.dp,
-            border = BorderStroke(
-                width = 4.dp,
-                color = if (active) colors.primaryContainer else colors.primary.copy(alpha = 0.22f),
-            ),
+            shadowElevation = 2.dp,
             modifier = Modifier
-                .size(108.dp)
-                .background(
-                    brush = Brush.linearGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A))),
-                    shape = CircleShape,
-                )
+                .size(104.dp)
                 .testTag("speak_mic_button")
                 .semantics { contentDescription = actionLabel },
         ) {
@@ -702,10 +696,10 @@ private fun GeminiVoiceOrb(
                         PingMeeIcons.Close,
                         contentDescription = null,
                         modifier = Modifier.size(40.dp),
-                        tint = Color.White,
+                        tint = colors.onPrimary,
                     )
                 } else {
-                    Glyph("Speak", modifier = Modifier.size(44.dp), color = Color.White)
+                    Glyph("Speak", modifier = Modifier.size(44.dp), color = colors.onPrimary)
                 }
             }
         }

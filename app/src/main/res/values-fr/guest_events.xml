@@ -1,0 +1,8 @@
+<resources>
+    <string name="event_anniversaries">Anniversaires de dates</string>
+    <string name="event_none">Aucun événement</string>
+    <string name="event_one_time">Une seule fois</string>
+    <string name="event_work_anniversary">Anniversaire professionnel</string>
+    <string name="guest_voice_limit">Vous avez enregistré 5 rappels vocaux aujourd’hui. Ajoutez une tâche manuellement ou connectez-vous.</string>
+    <string name="guest_voice_unsaved">Non enregistrés</string>
+</resources>

@@ -58,6 +58,7 @@
             </intent-filter>
         </activity-alias>
         <receiver android:name=".alarm.AlarmReceiver" android:exported="false" />
+        <receiver android:name=".alarm.FamilySenderCheckReceiver" android:exported="false" />
         <receiver android:name=".alarm.AlarmActionReceiver" android:exported="false" />
         <service android:name=".alarm.TtsEngine" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
@@ -66,6 +67,7 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <receiver android:name=".ui.utilities.FocusTimerReceiver" android:exported="false" />
         <receiver android:name=".alarm.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">يتم عرض أول 20 تذكيرًا.</string>
     <string name="voice_receipt_declined">لم يتم نقل أي تذكير.</string>
     <string name="voice_receipt_review">راجع المهام أو أضف التذكير يدويًا.</string>
+    <string name="speak_result_title">نتائج التحدث</string>
+    <string name="speak_result_no_alert">تم الحفظ دون تنبيه</string>
+    <string name="speak_result_alert_unverified">تم الحفظ ولم يتم التحقق من التنبيه</string>
+    <string name="speak_local_drafts">مسودات على الجهاز · تحتاج إلى مراجعة أو وقت</string>
+    <string name="speak_review_guest_drafts">مراجعة مسودات وضع الضيف</string>
+    <string name="speak_result_item_unverified">لم يتم التحقق من الحفظ. راجع المهام قبل إعادة المحاولة.</string>
+    <string name="speak_result_no_details">لا توجد تفاصيل مهمة قابلة للاستعادة</string>
+    <string name="speak_result_dismiss">إغلاق</string>
+    <string name="speak_review_drafts">مراجعة مسودات التحدث</string>
+    <string name="speak_guest_draft_import_hint">يؤدي الحفظ إلى نقل مسودة الضيف إلى حسابك كتذكير.</string>
+    <string name="speak_badge_saved">تم الحفظ</string>
+    <string name="speak_badge_schedule">الجدول</string>
+    <string name="speak_badge_cancelled">تم الإلغاء</string>
+    <string name="speak_badge_review">مراجعة</string>
 </resources>

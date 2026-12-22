@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">Menampilkan 20 pengingat pertama.</string>
     <string name="voice_receipt_declined">Tidak ada pengingat yang dipindah.</string>
     <string name="voice_receipt_review">Periksa tugas atau tambahkan pengingat secara manual.</string>
+    <string name="speak_result_title">Hasil suara</string>
+    <string name="speak_result_no_alert">Disimpan tanpa peringatan</string>
+    <string name="speak_result_alert_unverified">Disimpan; status peringatan belum terverifikasi</string>
+    <string name="speak_local_drafts">Draf lokal · Perlu ditinjau atau diberi waktu</string>
+    <string name="speak_review_guest_drafts">Tinjau draf dari mode tamu</string>
+    <string name="speak_result_item_unverified">Penyimpanan tidak dapat diverifikasi. Periksa tugas sebelum mencoba lagi.</string>
+    <string name="speak_result_no_details">Detail tugas tidak dapat dipulihkan</string>
+    <string name="speak_result_dismiss">Tutup</string>
+    <string name="speak_review_drafts">Tinjau draf suara</string>
+    <string name="speak_guest_draft_import_hint">Menyimpan akan memindahkan draf tamu ini ke akun Anda sebagai pengingat.</string>
+    <string name="speak_badge_saved">Tersimpan</string>
+    <string name="speak_badge_schedule">Jadwal</string>
+    <string name="speak_badge_cancelled">Dibatalkan</string>
+    <string name="speak_badge_review">Tinjau</string>
 </resources>

@@ -2,7 +2,8 @@ package com.pingmee.app.ui.tasks
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.text.format.DateFormat
+import com.pingmee.app.ui.navigation.reminderClockFormatter
+import com.pingmee.app.ui.navigation.resolveReminder24Hour
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
@@ -67,11 +67,13 @@ import com.pingmee.app.data.EventRules
 import com.pingmee.app.ui.theme.PingMeeChevron
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.UUID
@@ -90,9 +92,15 @@ fun ReminderEditor(
     owner: String,
     languageTag: String,
     initialCategory: String = "Personal",
+    initialTitle: String = "",
+    initialRepeat: String? = null,
+    linkedNoteCount: Int = 0,
+    linkedChecklistCount: Int = 0,
+    onOpenLinkedNotes: (() -> Unit)? = null,
     initialDay: LocalDate? = null,
     quickAdd: Boolean = false,
     onDismiss: () -> Unit,
+    timeFormatMode: String = "12h",
     onSave: suspend (Reminder) -> Unit,
 ) {
     val deviceZone = ZoneId.systemDefault()
@@ -106,18 +114,27 @@ fun ReminderEditor(
     val due = LocalDateTime.parse(dueValue)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var title by rememberSaveable { mutableStateOf(existing?.title.orEmpty()) }
+    var title by rememberSaveable { mutableStateOf(existing?.title ?: initialTitle) }
     var notes by rememberSaveable { mutableStateOf(existing?.notes.orEmpty()) }
     var announcement by rememberSaveable {
         mutableStateOf(existing?.takeIf { it.announcementText != it.title }?.announcementText.orEmpty())
     }
     var spokenLanguage by rememberSaveable { mutableStateOf(existing?.languageTag?.ifBlank { languageTag } ?: languageTag) }
     val revision = rememberSaveable { existing?.revision ?: 1L }
-    var category by rememberSaveable { mutableStateOf(existing?.category ?: initialCategory) }
+    var category by rememberSaveable {
+        mutableStateOf(if (existing?.category == "Event" && existing.eventCategory == "Other") "Other"
+            else existing?.category ?: initialCategory)
+    }
+    var workAnniversary by rememberSaveable {
+        mutableStateOf(existing?.category == "Anniversary" && existing.eventCategory == "Work")
+    }
     var priority by rememberSaveable { mutableStateOf(existing?.priority ?: "Normal") }
     val fromEvents = EventRules.isEvent(existing?.category ?: initialCategory)
     val storedCategory = EventRules.categoryForEditor(category, fromEvents)
-    var repeat by rememberSaveable { mutableStateOf(existing?.repeatRule ?: EventRules.defaultRepeat(category)) }
+    var repeat by rememberSaveable {
+        mutableStateOf(existing?.repeatRule ?: initialRepeat?.takeIf { EventRules.validNewRepeat(storedCategory, it) }
+            ?: EventRules.defaultRepeat(storedCategory))
+    }
     var formError by rememberSaveable { mutableStateOf<String?>(null) }
     val stale = existing != null && existing.revision != revision
     var saving by remember { mutableStateOf(false) }
@@ -154,7 +171,7 @@ fun ReminderEditor(
                     when {
                         quickAdd -> stringResource(R.string.pm_quick_add)
                         existing != null -> reminderLabel("Edit reminder")
-                        category in listOf("Birthday", "Anniversary", "Event") -> reminderLabel(category)
+                        EventRules.isEvent(storedCategory) -> reminderLabel(storedCategory)
                         else -> reminderLabel("Add task")
                     },
                     style = MaterialTheme.typography.headlineSmall,
@@ -163,8 +180,30 @@ fun ReminderEditor(
             }
             val editable = !saving && !stale
             val locale = context.resources.configuration.locales[0]
-            val dateText = due.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
-            val timeFormat = DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", locale)
+            if (onOpenLinkedNotes != null) {
+                val number = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+                val linkedParts = buildList {
+                    if (linkedNoteCount > 0) add("${number.format(linkedNoteCount)} ${reminderLabel("Notes")}")
+                    if (linkedChecklistCount > 0) add("${number.format(linkedChecklistCount)} ${reminderLabel("To-dos")}")
+                }
+                if (linkedParts.isNotEmpty()) {
+                    TextButton(onClick = onOpenLinkedNotes, enabled = !saving) {
+                        Text(linkedParts.joinToString(" · "))
+                    }
+                } else if (existing != null) {
+                    TextButton(onClick = onOpenLinkedNotes, enabled = !saving) {
+                        Text(reminderLabel("View notes"))
+                    }
+                }
+            }
+            val dateFormat = remember(locale) {
+                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                    .withLocale(locale)
+                    .withDecimalStyle(DecimalStyle.of(locale))
+            }
+            val dateText = due.format(dateFormat)
+            val use24Hour = resolveReminder24Hour(context, timeFormatMode)
+            val timeFormat = remember(locale, use24Hour) { reminderClockFormatter(locale, use24Hour) }
             val timeText = due.format(timeFormat)
             val chooseDateLabel = stringResource(R.string.fam_date)
             val chooseTimeLabel = stringResource(R.string.fam_time)
@@ -229,7 +268,7 @@ fun ReminderEditor(
                             },
                             due.hour,
                             due.minute,
-                            DateFormat.is24HourFormat(context),
+                            use24Hour,
                         ).show()
                     },
                     enabled = editable,
@@ -256,7 +295,7 @@ fun ReminderEditor(
                     shape = RoundedCornerShape(999.dp),
                     colors = quickChipColors,
                     border = null,
-                    label = { Text("+15 min") },
+                    label = { Text(stringResource(R.string.quick_plus_15m)) },
                 )
                 AssistChip(
                     onClick = { dueValue = LocalDateTime.now(zone).plusHours(1).withSecond(0).withNano(0).toString() },
@@ -264,7 +303,7 @@ fun ReminderEditor(
                     shape = RoundedCornerShape(999.dp),
                     colors = quickChipColors,
                     border = null,
-                    label = { Text("+1 hr") },
+                    label = { Text(stringResource(R.string.quick_plus_1h)) },
                 )
                 AssistChip(
                     onClick = {
@@ -307,14 +346,19 @@ fun ReminderEditor(
             }
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Choice("Category", category, ALL_CATEGORIES, editable) { option ->
+                val categories = if (fromEvents && existing == null) EventRules.editorCategories else ALL_CATEGORIES
+                Choice("Category", category, categories, editable) { option ->
                     if (category != option) {
-                        category = option
                         val next = EventRules.categoryForEditor(option, fromEvents)
-                        if (existing == null || EventRules.isEvent(next)) {
+                        if (next != storedCategory && (EventRules.isEvent(next) || EventRules.isEvent(storedCategory))) {
                             repeat = existing?.takeIf { it.category == next }?.repeatRule ?: EventRules.defaultRepeat(next)
                         }
+                        category = option
                     }
+                }
+                if (storedCategory == "Anniversary") {
+                    Choice("Anniversary", if (workAnniversary) "Work" else "Personal",
+                        listOf("Personal", "Work"), editable) { workAnniversary = it == "Work" }
                 }
                 Choice("Priority", priority, listOf("Low", "Normal", "High", "Urgent", "Important"), editable) { priority = it }
                 if (expanded) Choice("Repeat", repeat, EventRules.options(storedCategory, existing), editable,
@@ -391,7 +435,14 @@ fun ReminderEditor(
                         anchorAt = if (existing != null && unchangedTime && existing.repeatRule == repeat) existing.anchorAt else at,
                         zone = zone.id,
                         category = storedCategory,
-                        eventCategory = if (fromEvents && category == "Other") "Other" else existing?.eventCategory,
+                        eventCategory = when {
+                            storedCategory == "Anniversary" && workAnniversary -> "Work"
+                            storedCategory == "Anniversary" && existing?.eventCategory == "Work" -> "Personal"
+                            fromEvents && category == "Other" -> "Other"
+                            storedCategory == "Event" && existing?.eventCategory == "Other" -> null
+                            existing?.category == storedCategory -> existing.eventCategory
+                            else -> null
+                        },
                         priority = priority,
                         repeatRule = repeat,
                         notes = notes.trim(),

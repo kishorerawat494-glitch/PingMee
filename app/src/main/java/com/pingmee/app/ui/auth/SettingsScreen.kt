@@ -3,7 +3,8 @@ package com.pingmee.app.ui.auth
 import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.CatalogIcon
 
-import android.text.format.DateFormat
+import com.pingmee.app.ui.navigation.reminderClockFormatter
+import com.pingmee.app.ui.navigation.resolveReminder24Hour
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -30,7 +31,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,15 +56,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,6 +80,7 @@ import com.pingmee.app.ui.theme.PingMeeBrandBar
 import com.pingmee.app.ui.theme.PingMeeChevron
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -116,21 +116,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var confirmingSignOut by rememberSaveable(settings.activeAuthId) { mutableStateOf(false) }
-    var showDataRights by rememberSaveable { mutableStateOf(false) }
     var showModeDialog by rememberSaveable { mutableStateOf(false) }
     var showAlarmsDialog by rememberSaveable { mutableStateOf(false) }
-    var showRemindersDialog by rememberSaveable { mutableStateOf(false) }
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     var showTimeFormatDialog by rememberSaveable { mutableStateOf(false) }
 
-    val resolved24Hour = when (settings.timeFormatMode) {
-        "24h" -> true
-        "12h" -> false
-        else -> DateFormat.is24HourFormat(context)
-    }
-    val timeFormatDisplay = stringResource(
-        if (resolved24Hour) R.string.settings_time_24h else R.string.settings_time_12h,
-    )
+    val resolved24Hour = resolveReminder24Hour(context, settings.timeFormatMode)
+    val timeFormatDisplay = stringResource(timeFormatDisplayRes(settings.timeFormatMode))
     val modeDisplay = stringResource(
         if (settings.darkMode) R.string.pm_appearance_dark else R.string.pm_appearance_light,
     )
@@ -189,53 +181,6 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showAlarmsDialog = false }) { Text(stringResource(R.string.ok)) }
-            },
-        )
-    }
-
-    if (showRemindersDialog) {
-        AlertDialog(
-            onDismissRequest = { showRemindersDialog = false },
-            title = { Text(stringResource(R.string.settings_reminders_group)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingToggle(
-                        label = stringResource(R.string.account_ui_read),
-                        checked = settings.spokenAlertsEnabled,
-                        iconName = "Speak",
-                    ) {
-                        onAlertsChanged(it, settings.privateOnLockScreen)
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    SettingToggle(
-                        label = stringResource(R.string.account_ui_private),
-                        checked = settings.privateOnLockScreen,
-                        iconName = "Important",
-                    ) {
-                        onAlertsChanged(settings.spokenAlertsEnabled, it)
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    Text(
-                        stringResource(R.string.setup_cloud_ai_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    SettingToggle(
-                        label = stringResource(R.string.setup_cloud_ai_title),
-                        checked = settings.voiceConsentGranted,
-                        iconName = "Microphone",
-                        onChecked = onVoiceConsentChanged,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    SettingToggle(
-                        label = stringResource(R.string.account_ui_enable),
-                        checked = settings.speakEnabled && settings.voiceConsentGranted,
-                        iconName = "Speak",
-                        onChecked = onSpeakChanged,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showRemindersDialog = false }) { Text(stringResource(R.string.ok)) }
             },
         )
     }
@@ -305,44 +250,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showDataRights) {
-        AlertDialog(
-            onDismissRequest = { showDataRights = false },
-            title = { Text(stringResource(R.string.settings_privacy_data_support)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.settings_privacy_data_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        stringResource(R.string.settings_privacy_grievance_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/privacy/") }) {
-                        Text(stringResource(R.string.setup_notice_open))
-                    }
-                    TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/terms/") }) {
-                        Text(stringResource(R.string.setup_terms_open))
-                    }
-                    TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/refund/") }) {
-                        Text(stringResource(R.string.settings_privacy_refund_open))
-                    }
-                    TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/contact/") }) {
-                        Text(stringResource(R.string.settings_privacy_grievance_open))
-                    }
-                    TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/delete-account/") }) {
-                        Text(stringResource(R.string.settings_privacy_delete_account))
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDataRights = false }) { Text(stringResource(R.string.pm_cancel)) }
-            },
-        )
-    }
     if (confirmingSignOut) {
         AlertDialog(
             onDismissRequest = { confirmingSignOut = false },
@@ -377,7 +284,19 @@ fun SettingsScreen(
                 )
             }
 
-            // Card 2: Notifications + Alarms
+            SettingsGroupCard {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    SettingToggle(
+                        label = stringResource(R.string.setup_a_enable_voice),
+                        checked = settings.voiceConsentGranted,
+                        iconName = "Microphone",
+                        onChecked = onVoiceConsentChanged,
+                    )
+                    Text(stringResource(R.string.setup_a_voice), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            // Notifications and a single alarm-readiness entry.
             SettingsGroupCard {
                 SettingsMenuRow(
                     title = stringResource(R.string.tour_notifications),
@@ -399,13 +318,22 @@ fun SettingsScreen(
                 )
             }
 
-            // Card 3: Reminders (voice readout, lock screen privacy, Voice AI & Speak)
-            SettingsGroupCard {
-                SettingsMenuRow(
-                    title = stringResource(R.string.settings_reminders_group),
-                    onClick = { showRemindersDialog = true },
-                    icon = { MegaphoneBadgeGlyph() },
-                )
+            SettingsSectionCard(stringResource(R.string.settings_reminders_group)) {
+                SettingToggle(
+                    label = stringResource(R.string.account_ui_read),
+                    checked = settings.spokenAlertsEnabled,
+                    iconName = "Speak",
+                ) {
+                    onAlertsChanged(it, settings.privateOnLockScreen)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingToggle(
+                    label = stringResource(R.string.account_ui_private),
+                    checked = settings.privateOnLockScreen,
+                    iconName = "Important",
+                ) {
+                    onAlertsChanged(settings.spokenAlertsEnabled, it)
+                }
             }
 
             // Card 4: Language + Time format
@@ -432,7 +360,7 @@ fun SettingsScreen(
                 )
             }
 
-            // Account, Sync & DPDP Privacy sections preserved cleanly below main cards
+            // Account actions, backup and support.
             if (accountAvailable) {
                 SettingsSectionCard(stringResource(R.string.account_ui_profile)) {
                     if (settings.activeAuthId == null) {
@@ -449,34 +377,60 @@ fun SettingsScreen(
             }
             if (accountAvailable && settings.activeAuthId != null) {
                 key(settings.activeAuthId) {
-                    PersonalBackup(settings.activeAuthId, repository, onSync, onResolve)
+                    PersonalBackup(settings.activeAuthId, repository, resolved24Hour, onSync, onResolve)
                 }
             }
-            SettingsSectionCard(stringResource(R.string.settings_privacy_section)) {
-                PrivacySummaryCard(
-                    title = stringResource(R.string.settings_privacy_reminder_access),
-                    description = stringResource(R.string.settings_privacy_reminder_hint),
-                    actionLabel = stringResource(R.string.voice_review),
-                    onClick = { showAlarmsDialog = true },
+            SettingsSectionCard(stringResource(R.string.settings_privacy_data_support)) {
+                val legalPairs = listOf(
+                    (R.string.ui_privacy to "privacy") to (R.string.setup_terms_title to "terms"),
+                    (R.string.settings_privacy_refund_open to "refund") to (R.string.settings_privacy_grievance_open to "contact"),
                 )
-                PrivacySummaryCard(
-                    title = stringResource(R.string.settings_privacy_voice_lock),
-                    description = stringResource(R.string.settings_privacy_voice_hint),
-                    actionLabel = stringResource(R.string.tour_configure),
-                    onClick = { showRemindersDialog = true },
-                )
-                PrivacySummaryCard(
-                    title = stringResource(R.string.settings_privacy_data_support),
-                    description = stringResource(R.string.settings_privacy_data_hint),
-                    actionLabel = stringResource(R.string.setup_notice_open),
-                    onClick = { showDataRights = true },
-                )
-                Button(
-                    onClick = onTestReminder,
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                legalPairs.forEachIndexed { rowIndex, (left, right) ->
+                    if (rowIndex > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(left, right).forEach { (title, path) ->
+                            Row(
+                                Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .clickable(role = Role.Button) {
+                                        runCatching { uriHandler.openUri("https://www.pingmeeapp.in/$path/") }
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    stringResource(title),
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                PingMeeChevron()
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) {
+                            runCatching { uriHandler.openUri("https://www.pingmeeapp.in/delete-account/") }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(stringResource(R.string.settings_privacy_check_readiness))
+                    Text(
+                        stringResource(R.string.settings_privacy_delete_account),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    PingMeeChevron()
                 }
             }
             if (accountAvailable && settings.activeAuthId != null) {
@@ -565,29 +519,6 @@ private fun AlarmBadgeGlyph() {
 }
 
 @Composable
-private fun MegaphoneBadgeGlyph() {
-    val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(20.dp)) {
-        val w = size.width
-        val h = size.height
-        val sw = 1.7.dp.toPx()
-        val cone = Path().apply {
-            moveTo(w * 0.14f, h * 0.42f)
-            lineTo(w * 0.62f, h * 0.20f)
-            lineTo(w * 0.62f, h * 0.80f)
-            lineTo(w * 0.14f, h * 0.58f)
-            close()
-        }
-        drawPath(cone, color, style = Stroke(sw))
-        drawArc(
-            color, -45f, 90f, false,
-            Offset(w * 0.64f, h * 0.28f), Size(w * 0.22f, h * 0.44f),
-            style = Stroke(sw, cap = StrokeCap.Round),
-        )
-    }
-}
-
-@Composable
 private fun TimeFormatBadgeGlyph() {
     val color = MaterialTheme.colorScheme.primary
     Canvas(Modifier.size(20.dp)) {
@@ -609,46 +540,15 @@ private fun TimeFormatBadgeGlyph() {
 }
 
 @Composable
-private fun PrivacySummaryCard(
-    title: String,
-    description: String,
-    actionLabel: String,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            Text(
-                actionLabel,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.primary,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-    }
-}
-
-@Composable
 private fun SettingsSectionCard(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val locale = LocalConfiguration.current.locales[0]
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            title.uppercase(Locale.getDefault()),
+            title.uppercase(locale),
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
@@ -668,16 +568,26 @@ private fun SettingsSectionCard(
     }
 }
 
+internal fun timeFormatDisplayRes(mode: String): Int = when (mode) {
+    "24h" -> R.string.settings_time_24h
+    "12h" -> R.string.settings_time_12h
+    else -> R.string.settings_time_system
+}
+
 @Composable
 private fun PersonalBackup(
     owner: String,
     repository: ReminderRepository,
+    use24Hour: Boolean,
     onSync: () -> Unit,
     onResolve: (PersonalSync, Reminder?, Boolean) -> Unit,
 ) {
     val changes by remember(owner) { repository.pendingSync(owner) }.collectAsStateWithLifecycle(null)
     val rows = changes ?: return
     val conflicts = rows.filter { it.conflictRevision != null }
+    // Reminders save locally and sync automatically in the background; only surface
+    // this section when a real two-device conflict needs user resolution.
+    if (conflicts.isEmpty()) return
     var syncing by remember { mutableStateOf(false) }
 
     LaunchedEffect(syncing) {
@@ -690,10 +600,7 @@ private fun PersonalBackup(
     SettingsSectionCard(stringResource(R.string.account_ui_backup)) {
         if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
         Text(
-            when {
-                rows.isEmpty() -> stringResource(R.string.account_ui_synced)
-                else -> stringResource(R.string.account_ui_changes, rows.size)
-            },
+            stringResource(R.string.account_ui_changes, rows.size),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TextButton(
@@ -715,8 +622,8 @@ private fun PersonalBackup(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.account_ui_choose), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.account_ui_conflict))
-                ReminderVersion(stringResource(R.string.account_ui_local), local)
-                ReminderVersion(stringResource(R.string.account_ui_cloud), conflict.remote)
+                ReminderVersion(stringResource(R.string.account_ui_local), local, use24Hour)
+                ReminderVersion(stringResource(R.string.account_ui_cloud), conflict.remote, use24Hour)
                 Button(onClick = { onResolve(conflict, local, false) }) {
                     Text(when {
                         local == null -> stringResource(R.string.account_ui_delete_cloud)
@@ -733,19 +640,24 @@ private fun PersonalBackup(
 }
 
 @Composable
-private fun ReminderVersion(label: String, item: Reminder?) {
+private fun ReminderVersion(label: String, item: Reminder?, use24Hour: Boolean) {
     Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     if (item == null) {
         Text(stringResource(R.string.util_deleted))
         return
     }
-    val formatter = remember { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM) }
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val date = remember(locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+            .withDecimalStyle(java.time.format.DecimalStyle.of(locale))
+    }
+    val clock = remember(locale, use24Hour) { reminderClockFormatter(locale, use24Hour) }
     val zone = remember(item.zone) {
         runCatching { ZoneId.of(item.zone) }.getOrElse { ZoneId.systemDefault() }
     }
     val whenDue = Instant.ofEpochMilli(item.dueAt).atZone(zone)
     Text(item.title, style = MaterialTheme.typography.titleMedium)
-    Text(whenDue.format(formatter))
+    Text("${whenDue.format(date)} · ${whenDue.format(clock)}")
     Text(
         listOf(
             reminderLabel(item.category),
@@ -762,17 +674,17 @@ private fun ReminderVersion(label: String, item: Reminder?) {
     )
     if (item.notes.isNotBlank()) Text(item.notes)
     if (item.announcementText.isNotBlank()) {
-        val spokenLanguage = remember(item.languageTag) { formatLanguageName(item.languageTag) }
+        val spokenLanguage = remember(item.languageTag, locale) { formatLanguageName(item.languageTag, locale) }
         val prefix = spokenLanguage?.let { "$it · " }.orEmpty()
         Text(prefix + item.announcementText)
     }
 }
 
-private fun formatLanguageName(languageTag: String): String? {
+private fun formatLanguageName(languageTag: String, locale: Locale): String? {
     val clean = languageTag.trim().takeIf { it.isNotEmpty() } ?: return null
-    val display = Locale.forLanguageTag(clean).getDisplayLanguage(Locale.getDefault())
+    val display = Locale.forLanguageTag(clean).getDisplayLanguage(locale)
     return display.takeIf { it.isNotBlank() && !it.equals("und", ignoreCase = true) }
-        ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+        ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
 }
 
 @Composable
@@ -828,8 +740,10 @@ fun GuestImportScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val locale = LocalConfiguration.current.locales[0]
+                    val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
                     Text(
-                        "${selected.size}/${items.size}",
+                        "${numbers.format(selected.size)}/${numbers.format(items.size)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.onSurfaceVariant,
                     )
@@ -839,7 +753,7 @@ fun GuestImportScreen(
                         },
                         enabled = !busy,
                     ) {
-                        Text(if (allSelected) "Clear all" else "Select all")
+                        Text(stringResource(if (allSelected) R.string.guest_import_clear_all else R.string.guest_import_select_all))
                     }
                 }
             }

@@ -6,6 +6,10 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -69,12 +73,41 @@ data class FamilyAssignment(
     val completionMode: FamilyCompletionMode = FamilyCompletionMode.ANY_ONE,
     val recipientName: String? = null,
     val completedByName: String? = null,
+    val recipientAcceptance: FamilyAcceptance? = null,
 ) {
     fun upcoming(now: Instant): Boolean =
         status == "active" && delivery != FamilyDelivery.OVERDUE && due > now
 }
 
 data class FamilyDeliveryReceipt(val applied: Boolean, val revision: Long?)
+
+enum class FamilyAcceptance(internal val wire: String?) {
+    PENDING("pending"), ACCEPTED("accepted"), REJECTED("rejected"),
+    UNVERIFIED(null),
+}
+
+internal enum class FamilyAcceptanceAction(val wire: String, val expected: FamilyAcceptance) {
+    ACCEPT("accept", FamilyAcceptance.ACCEPTED),
+    REJECT("reject", FamilyAcceptance.REJECTED),
+}
+
+internal fun FamilyAssignment.usesRecipientAcceptance(now: Instant): Boolean =
+    direction == FamilyDirection.RECEIVED && role == FamilyRole.ASSIGNEE &&
+        bundleId == null && status == "active" && due > now
+
+internal fun FamilyAcceptanceRead.forRecipient(task: FamilyAssignment): FamilyAcceptance? =
+    when (this) {
+        // 026 intentionally returns null for non-backfilled/legacy rows.
+        FamilyAcceptanceRead.MissingEndpoint, FamilyAcceptanceRead.NoCurrentAssignment -> null
+        is FamilyAcceptanceRead.Confirmed -> status.takeIf { due == task.due } ?: FamilyAcceptance.UNVERIFIED
+    }
+
+
+internal sealed interface FamilyAcceptanceRead {
+    data object MissingEndpoint : FamilyAcceptanceRead
+    data object NoCurrentAssignment : FamilyAcceptanceRead
+    data class Confirmed(val due: Instant, val status: FamilyAcceptance) : FamilyAcceptanceRead
+}
 
 enum class AccountDeletionState { PENDING, IN_REVIEW }
 
@@ -128,6 +161,89 @@ sealed interface PersonalTaskWriteResult {
 data class RemoteNote(val id: String, val stamp: String, val note: QuickNote?)
 
 class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthManager) {
+    internal var onSenderMutation: ((com.pingmee.app.alarm.FamilySenderCheck, Boolean) -> Unit)? = null
+
+    private suspend fun senderMutation(session: VerifiedSession, id: String, revision: Long, due: Instant, pending: Boolean) {
+        withContext(NonCancellable) {
+            withContext(Dispatchers.IO) writer@{
+                if (!auth.isCurrentVerifiedSession(session)) return@writer
+                try {
+                    onSenderMutation?.invoke(com.pingmee.app.alarm.FamilySenderCheck(session.authUserId, id, revision, due.toEpochMilli()), pending)
+                } catch (_: RuntimeException) {
+                    // The server mutation already committed. Normal Family refresh can reconcile the local ledger.
+                }
+            }
+        }
+    }
+
+    internal suspend fun familySenderAcceptance(
+        session: VerifiedSession,
+        id: String,
+        revision: Long,
+    ): FamilyAcceptanceRead = familyAcceptance(session, id, revision, "read")
+
+    internal suspend fun familyRecipientAcceptance(
+        session: VerifiedSession,
+        task: FamilyAssignment,
+    ): FamilyAcceptanceRead {
+        require(task.usesRecipientAcceptance(Instant.now()))
+        return familyAcceptance(session, task.id, task.revision, "read")
+    }
+
+    internal suspend fun respondToFamilyAssignment(
+        session: VerifiedSession,
+        task: FamilyAssignment,
+        action: FamilyAcceptanceAction,
+    ): FamilyAcceptance {
+        require(task.usesRecipientAcceptance(Instant.now()))
+        val result = familyAcceptance(session, task.id, task.revision, action.wire)
+        check(result is FamilyAcceptanceRead.Confirmed && result.due == task.due && result.status == action.expected) {
+            "Family acceptance changed"
+        }
+        return result.status
+    }
+
+    private suspend fun familyAcceptance(
+        session: VerifiedSession,
+        id: String,
+        revision: Long,
+        action: String,
+    ): FamilyAcceptanceRead {
+        val taskId = validUuid(id)
+        require(revision > 0)
+        val result = try {
+            call(session, "pingmee_family_acceptance_v1",
+                JSONObject().put("p_id", taskId).put("p_revision", revision).put("p_action", action))
+        } catch (error: SupabaseHttpException) {
+            if (error.status == 404 && error.code == "PGRST202") {
+                check(auth.isCurrentVerifiedSession(session)) { "Account session changed" }
+                return FamilyAcceptanceRead.MissingEndpoint
+            }
+            throw error
+        } ?: return FamilyAcceptanceRead.NoCurrentAssignment
+        val row = result as? JSONObject ?: error("Invalid Family acceptance response")
+        check(row.uuid("id") == taskId && row.opt("revision")?.toString()?.toLongOrNull() == revision)
+        val due = OffsetDateTime.parse(row.getString("due_at")).toInstant()
+        val status = FamilyAcceptance.entries.singleOrNull { it.wire == row.getString("acceptance_status") }
+            ?: error("Invalid Family acceptance status")
+        return FamilyAcceptanceRead.Confirmed(due, status)
+    }
+
+    internal suspend fun familySenderTask(session: VerifiedSession, id: String): FamilyAssignment? {
+        // The existing authorized RPC uses UUID keyset paging (id > p_after). The immediate
+        // predecessor makes the requested row first if visible without paging private tables.
+        val target = java.util.UUID.fromString(validUuid(id))
+        val lsb = target.leastSignificantBits
+        val msb = target.mostSignificantBits
+        if (lsb == 0L && msb == 0L) return null
+        val after = java.util.UUID(if (lsb == 0L) msb - 1L else msb, lsb - 1L).toString()
+        val args = JSONObject().put("p_after", after)
+        val page = call(session, "pingmee_family_task_page", args) as? JSONArray
+            ?: error("Invalid Family task page")
+        if (page.length() == 0) return null
+        val row = page.getJSONObject(0)
+        return if (row.uuid("id") == id) assignment(row) else null
+    }
     suspend fun syncNotes(session: VerifiedSession, dao: QuickNoteDao): Boolean {
         val owner = session.authUserId
         val conflicts = mutableSetOf<String>()
@@ -591,6 +707,7 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         val receipt = family(session, action, args).jsonObject()
         check(receipt.uuid("id") == reminderId && receipt.getString("status") == "active" && receipt.getLong("revision") > 0)
         if (announcement != null) verifyFamilyAnnouncement(receipt, announcement)
+        senderMutation(session, reminderId, receipt.getLong("revision"), due, pending = true)
     }
 
     suspend fun assignFamilyReminderMulti(
@@ -655,6 +772,7 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         val applied = result.getBoolean("applied")
         val expected = if (applied) assignment.revision + 1 else assignment.revision
         check(result.getLong("revision") == expected)
+        if (applied && assignment.bundleId == null) senderMutation(session, assignment.id, expected, due, pending = true)
         return if (!applied) assignment else assignment.copy(
             title = title.trim(), notes = notes, due = due, timeZone = zone,
             revision = expected, delivery = FamilyDelivery.SYNC_PENDING,
@@ -666,6 +784,9 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         require(assignment.direction == FamilyDirection.SENT && assignment.upcoming(Instant.now()))
         val result = family(session, "cancel", assignment.reference()).jsonObject()
         check(result.getBoolean("applied") && result.getLong("revision") == assignment.revision + 1)
+        if (assignment.bundleId == null) senderMutation(
+            session, assignment.id, result.getLong("revision"), assignment.due, pending = false,
+        )
     }
 
     suspend fun finishFamilyReminder(session: VerifiedSession, assignment: FamilyAssignment, decline: Boolean) {
@@ -734,10 +855,10 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         if (image != null) {
             require(group.owner)
             client.familyCover(group.id, session.accessToken, image)
-            family(session, "set_cover", JSONObject().put("group_id", validUuid(group.id))).jsonObject()
+            check(auth.isCurrentVerifiedSession(session))
             return image
         }
-        require(group.coverPath == "${group.id}/cover.webp")
+        require(group.coverPath == "family-covers/${group.id}/cover.webp" || group.coverPath == "${group.id}/cover.webp")
         return requireNotNull(client.familyCover(group.id, session.accessToken)).also {
             check(auth.isCurrentVerifiedSession(session))
         }
@@ -758,9 +879,7 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         check(auth.isCurrentVerifiedSession(session))
         require(group.owner)
         client.deleteFamilyCover(group.id, session.accessToken)
-        runCatching {
-            family(session, "clear_cover", JSONObject().put("group_id", validUuid(group.id))).jsonObject()
-        }
+        check(auth.isCurrentVerifiedSession(session))
     }
 
     internal suspend fun recordWithdrawal(session: VerifiedSession, event: VoiceWithdrawal) {
@@ -799,6 +918,110 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
             array.put(obj)
         }
         call(session, "pingmee_record_user_consent", JSONObject().put("p_items", array))
+    }
+
+    data class ExpenseCloudItem(
+        val id: String,
+        val amount: Double,
+        val note: String,
+        val category: String,
+        val currencyCode: String,
+        val dateIso: String,
+        val sourceReminderId: String?,
+    )
+
+    data class ExpenseCloudSnapshot(
+        val currencyCode: String?,
+        val monthlyBudget: Double?,
+        val items: List<ExpenseCloudItem>,
+    )
+
+    suspend fun readExpenses(
+        session: VerifiedSession,
+        fromDateIso: String,
+        toDateIso: String,
+        limit: Int = 500,
+    ): ExpenseCloudSnapshot {
+        val result = call(
+            session,
+            "pingmee_expenses_read_v1",
+            JSONObject()
+                .put("p_from", fromDateIso)
+                .put("p_to", toDateIso)
+                .put("p_limit", limit.coerceIn(1, 500)),
+        ).jsonObject()
+        val array = result.optJSONArray("items") ?: JSONArray()
+        val items = buildList {
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                add(
+                    ExpenseCloudItem(
+                        id = obj.uuid("id"),
+                        amount = obj.getDouble("amount"),
+                        note = obj.getString("note"),
+                        category = obj.getString("category"),
+                        currencyCode = obj.optString("currency_code", "INR"),
+                        dateIso = obj.getString("date_iso"),
+                        sourceReminderId = obj.optionalString("source_reminder_id"),
+                    ),
+                )
+            }
+        }
+        val hasPrefs = if (result.has("has_prefs")) result.optBoolean("has_prefs", false) else true
+        val currencyCode = if (hasPrefs) {
+            result.optionalString("currency_code")?.uppercase(Locale.ROOT)
+        } else null
+        val monthlyBudget = if (hasPrefs && !result.isNull("monthly_budget")) {
+            result.optDouble("monthly_budget", Double.NaN)
+                .takeIf { it.isFinite() && it >= 0.01 && it <= 999_999_999_999.99 }
+        } else null
+        return ExpenseCloudSnapshot(
+            currencyCode = currencyCode,
+            monthlyBudget = monthlyBudget,
+            items = items,
+        )
+    }
+
+    suspend fun upsertExpense(
+        session: VerifiedSession,
+        item: ExpenseCloudItem,
+        mutationId: String,
+    ) {
+        require(item.amount.isFinite() && item.amount in 0.01..999_999_999_999.99)
+        call(
+            session,
+            "pingmee_expenses_upsert_v1",
+            JSONObject()
+                .put("p_id", validUuid(item.id))
+                .put("p_mutation_id", validUuid(mutationId))
+                .put("p_amount", item.amount)
+                .put("p_note", item.note.trim().take(120))
+                .put("p_category", item.category.trim().take(32))
+                .put("p_currency_code", item.currencyCode.uppercase(Locale.ROOT))
+                .put("p_spent_on", item.dateIso)
+                .put("p_source_reminder_id", item.sourceReminderId?.take(128) ?: JSONObject.NULL),
+        ).jsonObject()
+    }
+
+    suspend fun deleteExpense(session: VerifiedSession, id: String, mutationId: String) {
+        call(
+            session,
+            "pingmee_expenses_delete_v1",
+            JSONObject()
+                .put("p_id", validUuid(id))
+                .put("p_mutation_id", validUuid(mutationId)),
+        ).jsonObject()
+    }
+
+    suspend fun saveExpensePrefs(session: VerifiedSession, currencyCode: String, monthlyBudget: Double) {
+        require(monthlyBudget.isFinite() && monthlyBudget in 0.01..999_999_999_999.99)
+        call(
+            session,
+            "pingmee_expenses_save_prefs_v1",
+            JSONObject()
+                .put("p_currency_code", currencyCode.uppercase(Locale.ROOT))
+                .put("p_monthly_budget", monthlyBudget),
+        ).jsonObject()
     }
 
     suspend fun deleteProfilePhoto(session: VerifiedSession) {
@@ -855,6 +1078,13 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         val result = client.post("/rest/v1/rpc/$name", body, session.accessToken)
         check(auth.isCurrentVerifiedSession(session)) { "Account session changed" }
         return result
+    }
+
+    internal suspend fun recordAndroidSignIn(session: VerifiedSession, languageTag: String) {
+        call(session, "pingmee_record_sign_in_v1", JSONObject()
+            .put("p_platform", "android")
+            .put("p_locale", languageTag)
+            .put("p_client_version", com.pingmee.app.BuildConfig.VERSION_NAME))
     }
 
     private fun assignment(row: JSONObject): FamilyAssignment {
@@ -942,5 +1172,20 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         const val LAST_SUPPORTED_EPOCH_MS = 253402300799999L
         val PERSONAL_LANGUAGE_TAG = Regex("[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,7}")
         val PERSONAL_SNAPSHOT_TOKEN = Regex("[0-9a-f]{64}")
+    }
+}
+
+
+// Verification and successful login do not depend on telemetry or RPC availability.
+internal fun launchSilentSignInLog(
+    scope: kotlinx.coroutines.CoroutineScope,
+    write: suspend () -> Unit,
+): kotlinx.coroutines.Job = scope.launch(Dispatchers.IO) {
+    try {
+        write()
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // Best effort: no retry, logging, or UI changes for offline/older backends.
     }
 }

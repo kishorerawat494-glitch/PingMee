@@ -250,7 +250,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
 
     // Anonymous credentials never enter verifiedSession or acquire a numeric Family profile.
     suspend fun guestSpeakIdentity(trialEndsAt: Long): com.pingmee.app.speak.LiveTokenClient.Identity? = locked {
-        if (signingOut || read(ACCOUNT) != null || GuestAccess.expired(trialEndsAt, System.currentTimeMillis())) return@locked null
+        if (signingOut || read(ACCOUNT) != null || !prefs.isActiveGuest(trialEndsAt)) return@locked null
         val guest = session(anonymous = true) ?: saveSession(
             client.post("/auth/v1/signup", JSONObject().put("data", JSONObject())).asObject(), anonymous = true,
         )
@@ -280,7 +280,9 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
 
     suspend fun hasStoredAccount(): Boolean = locked { read(ACCOUNT) != null }
 
-    fun accountEmail(): String? = read(ACCOUNT)?.optString("email")?.takeIf { it.isNotBlank() }
+    suspend fun accountEmail(): String? = locked {
+        read(ACCOUNT)?.optString("email")?.takeIf { it.isNotBlank() }
+    }
 
     fun isCurrentVerifiedSession(session: VerifiedSession): Boolean {
         val gate = verifiedGate ?: return false
@@ -315,6 +317,8 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
     suspend fun clearDeletedAccount(receipt: DeletionReceipt) = locked {
         val requests = read(DELETION_RECEIPTS) ?: return@locked
         if (requests.optString(receipt.owner) != receipt.requestId) return@locked
+        // A receipt can complete after a different account has signed in.
+        prefs.eraseAudit(receipt.owner)
         if (read(ACCOUNT)?.getString("id") == receipt.owner) {
             verifiedGate = null
             generation++
@@ -326,21 +330,24 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
     }
 
     // Cleanup runs after credential admission closes and before the verified session is discarded.
-    suspend fun signOut(cleanup: suspend (VerifiedSession) -> Unit): Boolean {
+    suspend fun signOut(owner: String, cleanup: suspend (VerifiedSession?) -> Unit): Boolean {
+        require(UUID.fromString(owner).toString() == owner)
         val account = withContext(NonCancellable) {
             locked {
                 check(!signingOut)
-                val stored = read(ACCOUNT)?.verified() ?: return@locked null
+                val stored = read(ACCOUNT)?.verified()
+                check(stored == null || stored.authUserId == owner)
                 signingOut = true
                 verifiedGate = null
                 generation++
                 stored
             }
-        } ?: return true
+        }
         try {
             cleanup(account)
             return withContext(NonCancellable) {
                 locked { write(ACCOUNT, null); write(PKCE, null) }
+                if (account == null) return@withContext false
                 try {
                     client.post("/auth/v1/logout?scope=local", JSONObject(), account.accessToken)
                     true

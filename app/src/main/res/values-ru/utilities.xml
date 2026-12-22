@@ -62,4 +62,23 @@
     <string name="util_cached">Сохранено офлайн</string>
     <string name="util_rate_stale">Курс от %1$s может быть устаревшим. Обновите при подключении к сети.</string>
     <string name="util_overflow_error">Число слишком велико для преобразования.</string>
+    <string name="util_search_lists">Поиск по спискам…</string>
+    <string name="util_search_reminders">Поиск по напоминаниям…</string>
+    <string name="util_create_link_reminder">Создать и привязать напоминание</string>
+    <string name="util_split_checklist">Разделить на пункты чек-листа</string>
+    <string name="ui_expenses_from_tasks">Из задач</string>
+    <string name="util_pomodoro">Помодоро</string>
+    <string name="habit_create_daily_reminder">Создать ежедневное напоминание</string>
+    <string name="util_last_30_days">За 30 дней</string>
+    <string name="quick_plus_15m">+15 мин</string>
+    <string name="quick_plus_1h">+1 ч</string>
+    <string name="util_load_older_cloud">Загрузить старые из облака</string>
+    <string name="util_cloud_unavailable">Облачная копия сейчас недоступна.</string>
+    <string name="util_cloud_none">В облаке нет более старых расходов.</string>
+    <string name="util_expand">Развернуть</string>
+    <string name="util_collapse">Свернуть</string>
+    <string name="util_clear">Очистить</string>
+    <string name="util_toggle_sign">Сменить знак</string>
+    <string name="util_duration_sec">%1$s с</string>
+    <string name="util_duration_min_sec">%1$s мин %2$s с</string>
 </resources>

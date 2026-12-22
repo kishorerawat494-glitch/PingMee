@@ -62,4 +62,23 @@
     <string name="util_cached">Salvato offline</string>
     <string name="util_rate_stale">Il tasso del %1$s potrebbe non essere aggiornato. Aggiorna online quando sei connesso.</string>
     <string name="util_overflow_error">Numero troppo grande per essere convertito.</string>
+    <string name="util_search_lists">Cerca nelle liste…</string>
+    <string name="util_search_reminders">Cerca promemoria…</string>
+    <string name="util_create_link_reminder">Crea e collega un promemoria</string>
+    <string name="util_split_checklist">Dividi in voci della lista di controllo</string>
+    <string name="ui_expenses_from_tasks">Dalle attività</string>
+    <string name="util_pomodoro">Pomodoro</string>
+    <string name="habit_create_daily_reminder">Crea un promemoria giornaliero</string>
+    <string name="util_last_30_days">Ultimi 30 giorni</string>
+    <string name="quick_plus_15m">+15 min</string>
+    <string name="quick_plus_1h">+1 h</string>
+    <string name="util_load_older_cloud">Carica precedenti dal cloud</string>
+    <string name="util_cloud_unavailable">Backup cloud non disponibile al momento.</string>
+    <string name="util_cloud_none">Nessuna spesa precedente trovata nel cloud.</string>
+    <string name="util_expand">Espandi</string>
+    <string name="util_collapse">Comprimi</string>
+    <string name="util_clear">Cancella</string>
+    <string name="util_toggle_sign">Cambia segno</string>
+    <string name="util_duration_sec">%1$s s</string>
+    <string name="util_duration_min_sec">%1$s min %2$s s</string>
 </resources>

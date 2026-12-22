@@ -25,6 +25,7 @@ import com.pingmee.app.data.FamilyAlarm
 import com.pingmee.app.data.GUEST_OWNER
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.ui.localizedFamilyRelation
+import com.pingmee.app.util.AppLog
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -74,7 +75,8 @@ class TtsEngine : Service() {
                     else main.postDelayed(guard, 500L)
                 } catch (failure: CancellationException) {
                     throw failure
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
+                    AppLog.w("TtsEngine", "playbackGuard", failure)
                     if (current === item) stopCurrent()
                 }
             }
@@ -114,9 +116,13 @@ class TtsEngine : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val foregroundNotice = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(getString(R.string.reminder_alerts))
+        val localized = alarmLanguage(intent?.getStringExtra("app_language").orEmpty())
+        notifications.createNotificationChannel(
+            NotificationChannel(CHANNEL, localized.getString(R.string.spoken_reminders), NotificationManager.IMPORTANCE_LOW),
+        )
+        val foregroundNotice = Notification.Builder(localized, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_pingmee)
+            .setContentTitle(localized.getString(R.string.reminder_alerts))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOngoing(true)
             .build()
@@ -167,7 +173,8 @@ class TtsEngine : Service() {
                 }
             } catch (failure: CancellationException) {
                 throw failure
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                AppLog.w("TtsEngine", "checkSpeak", failure)
                 if (checking === item) {
                     checking = null
                     playNext()
@@ -282,7 +289,7 @@ class TtsEngine : Service() {
                 ?: strings.getString(R.string.personal_speech, reminder.title)
             val text = if (name == null || sentence.startsWith(name, ignoreCase = true)) sentence
             else strings.getString(R.string.personal_speech_named, name, sentence)
-            enqueue(context, reminder.id, reminder.revision, language, text)
+            enqueue(context, reminder.id, reminder.revision, language, text, appLanguage = settings.languageTag)
         }
 
         fun enqueueFamily(context: Context, reminder: FamilyAlarm, language: String) {
@@ -296,11 +303,11 @@ class TtsEngine : Service() {
                 relation == null -> strings.getString(R.string.family_speech_sender, sender, sentence)
                 else -> strings.getString(R.string.family_speech_relation, sender, relation, sentence)
             }
-            enqueue(context, reminder.id, reminder.revision, spokenLanguage, text, FamilyOccurrence.of(reminder).uri())
+            enqueue(context, reminder.id, reminder.revision, spokenLanguage, text, FamilyOccurrence.of(reminder).uri(), appLanguage = language)
         }
 
         private fun enqueue(
-            context: Context, id: String, revision: Long, language: String, text: String, target: Uri? = null,
+            context: Context, id: String, revision: Long, language: String, text: String, target: Uri? = null, appLanguage: String = "",
         ) {
             try {
                 context.startForegroundService(
@@ -309,6 +316,7 @@ class TtsEngine : Service() {
                         .putExtra("id", id)
                         .putExtra("revision", revision)
                         .putExtra("language", language)
+                        .putExtra("app_language", appLanguage)
                         .putExtra("text", text),
                 )
             } catch (_: IllegalStateException) {

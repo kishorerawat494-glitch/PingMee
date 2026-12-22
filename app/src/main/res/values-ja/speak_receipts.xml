@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">最初の20件を表示しています。</string>
     <string name="voice_receipt_declined">移動したリマインダーはありません。</string>
     <string name="voice_receipt_review">タスクを確認するか、手動でリマインダーを追加してください。</string>
+    <string name="speak_result_title">音声入力の結果</string>
+    <string name="speak_result_no_alert">通知なしで保存しました</string>
+    <string name="speak_result_alert_unverified">保存済み・通知設定は未確認</string>
+    <string name="speak_local_drafts">端末上の下書き・要確認または日時未設定</string>
+    <string name="speak_review_guest_drafts">ゲストモードの下書きを確認</string>
+    <string name="speak_result_item_unverified">保存を確認できませんでした。再試行前にタスクを確認してください。</string>
+    <string name="speak_result_no_details">復元できるタスクの詳細がありません</string>
+    <string name="speak_result_dismiss">閉じる</string>
+    <string name="speak_review_drafts">音声入力の下書きを確認</string>
+    <string name="speak_guest_draft_import_hint">保存すると、このゲストの下書きがアカウントのリマインダーになります。</string>
+    <string name="speak_badge_saved">保存済み</string>
+    <string name="speak_badge_schedule">予定</string>
+    <string name="speak_badge_cancelled">キャンセル</string>
+    <string name="speak_badge_review">確認</string>
 </resources>

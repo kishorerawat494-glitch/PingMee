@@ -1,0 +1,14 @@
+<resources>
+    <string name="speak_guest_voice_unavailable">விருந்தினருக்குக் குரல் வசதி இப்போது இல்லை. உள்நுழையவும் அல்லது நினைவூட்டலைத் தட்டச்சு செய்யவும்.</string>
+    <string name="speak_guest_trial_expired">விருந்தினர் சோதனைக் காலம் முடிந்தது. நினைவூட்டல்களை உருவாக்க உள்நுழையவும்.</string>
+    <string name="speak_sign_in_for_voice">குரல் மூலம் நினைவூட்டல்களை உருவாக்க உள்நுழையவும்.</string>
+    <string name="speak_voice_quota_reached">இன்றைய குரல் வரம்பை அடைந்துவிட்டீர்கள். நினைவூட்டலைத் தட்டச்சு செய்யலாம்.</string>
+    <string name="speak_voice_service_disabled">குரல் வசதி தற்காலிகமாக இல்லை. நினைவூட்டலைத் தட்டச்சு செய்யவும்.</string>
+    <string name="profile_photo_load_failed">சுயவிவரப் படத்தை ஏற்ற முடியவில்லை.</string>
+    <string name="profile_photo_too_large">சிறிய படத்தைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="profile_photo_upload_failed">சுயவிவரப் படத்தைப் பதிவேற்ற முடியவில்லை.</string>
+    <string name="profile_photo_delete_failed">சுயவிவரப் படத்தை அகற்ற முடியவில்லை.</string>
+    <string name="focus_completion_title">கவன அமர்வு முடிந்தது</string>
+    <string name="focus_completion_body">இடைவேளை எடுக்கும் நேரம்.</string>
+    <string name="focus_away_summary">%1$s× வெளியே · %2$s விலகி</string>
+</resources>

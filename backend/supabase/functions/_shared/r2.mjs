@@ -134,7 +134,7 @@ export async function fetchR2Json({ config, key, request = fetch, now = new Date
 }
 
 /** Delete one or more keys from Cloudflare R2 (404 treated as already deleted). */
-export async function deleteR2Objects({ config, keys, request = fetch, now = new Date() }) {
+export async function deleteR2Objects({ config, keys, request = fetch, now = new Date(), strict = false }) {
   for (const key of keys) {
     const url = await presignR2({ config, method: "DELETE", key, expiresSeconds: 30, now });
     const res = await request(url, {
@@ -142,6 +142,11 @@ export async function deleteR2Objects({ config, keys, request = fetch, now = new
       redirect: "error",
       signal: AbortSignal.timeout(6000),
     });
+    // An unknown bucket or endpoint must never authorize permanent account deletion.
+    if (strict && res.status === 404) {
+      if (!/<Code>\s*NoSuchKey\s*<\/Code>/.test(await res.text())) throw Error("R2 absence unconfirmed");
+      continue;
+    }
     void res.body?.cancel().catch(() => {});
     if (!res.ok && res.status !== 404) {
       throw new Error(`R2 DELETE failed for ${key} (${res.status})`);

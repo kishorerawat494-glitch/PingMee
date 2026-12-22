@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">Sono mostrati i primi 20 promemoria.</string>
     <string name="voice_receipt_declined">Nessun promemoria spostato.</string>
     <string name="voice_receipt_review">Controlla le attività o aggiungi il promemoria manualmente.</string>
+    <string name="speak_result_title">Risultati vocali</string>
+    <string name="speak_result_no_alert">Salvato senza avviso</string>
+    <string name="speak_result_alert_unverified">Salvato; avviso non verificato</string>
+    <string name="speak_local_drafts">Bozze locali · Da rivedere o con orario mancante</string>
+    <string name="speak_review_guest_drafts">Rivedi le bozze della modalità ospite</string>
+    <string name="speak_result_item_unverified">Salvataggio non verificato. Controlla le attività prima di riprovare.</string>
+    <string name="speak_result_no_details">Nessun dettaglio recuperabile</string>
+    <string name="speak_result_dismiss">Chiudi</string>
+    <string name="speak_review_drafts">Rivedi le bozze vocali</string>
+    <string name="speak_guest_draft_import_hint">Il salvataggio trasferisce nel tuo account la bozza ospite come promemoria.</string>
+    <string name="speak_badge_saved">Salvato</string>
+    <string name="speak_badge_schedule">Programma</string>
+    <string name="speak_badge_cancelled">Annullato</string>
+    <string name="speak_badge_review">Rivedi</string>
 </resources>

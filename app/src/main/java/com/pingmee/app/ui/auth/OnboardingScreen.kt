@@ -1,7 +1,6 @@
 package com.pingmee.app.ui.auth
 
 import com.pingmee.app.ui.theme.PingMeeIcons
-import com.pingmee.app.ui.theme.CatalogIcon
 
 import android.app.AlarmManager
 import android.app.NotificationManager
@@ -15,9 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,30 +22,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -67,18 +57,15 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeBrandBar
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
-import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -92,839 +79,200 @@ val OnboardingLanguageTags: List<String> = listOf(
     "en", "hi-IN", "ta-IN", "es", "fr", "ar", "ja", "ko", "ru", "de", "it", "pt", "id",
 )
 
-private enum class SetupStep {
-    COMMON_SETUP,
-    NOTIFICATIONS,
-    EXACT_ALARMS,
-    FULL_SCREEN,
-    TOUR,
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(
     languageTag: String,
     notificationAccess: SetupAccess,
-    micAccess: SetupAccess = SetupAccess.REQUEST,
-    initialTermsAccepted: Boolean = false,
-    initialAgeConfirmed: Boolean = false,
-    initialVoiceConsent: Boolean = false,
+    micAccess: SetupAccess,
     onLanguageChange: (String) -> Unit,
-    onTermsAccepted: () -> Unit = {},
-    onAgeConfirmed: (Boolean) -> Unit = {},
+    onConsent: suspend (Boolean) -> Boolean,
     onEnableNotifications: () -> Unit,
-    onNotificationsReviewed: () -> Unit = {},
     onExactAlarms: () -> Unit,
-    onExactAlarmsReviewed: () -> Unit = {},
     onFullScreen: () -> Unit,
-    onVoiceConsent: (Boolean) -> Unit = {},
-    onRequestMic: () -> Unit = {},
-    onTestReminder: () -> Boolean = { false },
-    onCancelTestReminder: () -> Unit = {},
+    onRequestMic: () -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val health = rememberAlarmHealth()
-    var stepOrdinal by rememberSaveable { mutableIntStateOf(SetupStep.COMMON_SETUP.ordinal) }
-    var wantNotifications by rememberSaveable { mutableStateOf(true) }
-    var wantExactAlarms by rememberSaveable { mutableStateOf(true) }
-    var wantFullScreen by rememberSaveable { mutableStateOf(false) }
-    var termsConfirmed by rememberSaveable { mutableStateOf(initialTermsAccepted) }
-    var age18Confirmed by rememberSaveable { mutableStateOf(initialAgeConfirmed) }
-    var showSkipSheet by rememberSaveable { mutableStateOf(false) }
-    var completed by remember { mutableStateOf(false) }
-
-    val currentStep = SetupStep.entries[stepOrdinal.coerceIn(0, SetupStep.entries.lastIndex)]
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    var step by rememberSaveable { mutableIntStateOf(1) }
+    var agreed by rememberSaveable { mutableStateOf(false) }
+    var voice by rememberSaveable { mutableStateOf(false) }
+    var committing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val uriHandler = LocalUriHandler.current
-    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val deviceConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
+    val localized = remember(context, deviceConfiguration, languageTag) {
+        context.createConfigurationContext(android.content.res.Configuration(deviceConfiguration).apply {
+            setLocale(Locale.forLanguageTag(languageTag))
+        })
+    }
+    val configuration = localized.resources.configuration
 
-    fun nextStepAfter(from: SetupStep): SetupStep {
-        val candidates = when (from) {
-            SetupStep.COMMON_SETUP -> listOf(SetupStep.NOTIFICATIONS, SetupStep.EXACT_ALARMS, SetupStep.FULL_SCREEN, SetupStep.TOUR)
-            SetupStep.NOTIFICATIONS -> listOf(SetupStep.EXACT_ALARMS, SetupStep.FULL_SCREEN, SetupStep.TOUR)
-            SetupStep.EXACT_ALARMS -> listOf(SetupStep.FULL_SCREEN, SetupStep.TOUR)
-            SetupStep.FULL_SCREEN, SetupStep.TOUR -> listOf(SetupStep.TOUR)
-        }
-        return candidates.first { candidate ->
-            when (candidate) {
-                SetupStep.NOTIFICATIONS -> wantNotifications && notificationAccess != SetupAccess.AVAILABLE
-                SetupStep.EXACT_ALARMS -> wantExactAlarms && !health.exact
-                SetupStep.FULL_SCREEN -> wantFullScreen && !health.fullScreen
-                SetupStep.TOUR -> true
-                SetupStep.COMMON_SETUP -> false
+    fun finish(enableVoice: Boolean) {
+        if (committing || !agreed) return
+        committing = true
+        scope.launch {
+            try {
+                if (onConsent(enableVoice)) onContinue()
+            } finally {
+                committing = false
             }
         }
     }
 
-    fun goTo(next: SetupStep) {
-        stepOrdinal = next.ordinal
-        if (next == SetupStep.TOUR) {
-            scope.launch { pagerState.scrollToPage(0) }
-        }
-    }
-
-    fun finishOnboarding() {
-        if (completed) return
-        completed = true
-        if (termsConfirmed && !initialTermsAccepted) onTermsAccepted()
-        onContinue()
-    }
-
-    BackHandler(enabled = currentStep != SetupStep.COMMON_SETUP && !completed) {
-        if (currentStep == SetupStep.TOUR) {
-            if (pagerState.currentPage > 0) {
-                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-            } else {
-                goTo(SetupStep.COMMON_SETUP)
-            }
-        } else {
-            goTo(SetupStep.COMMON_SETUP)
-        }
-    }
-
-    if (showSkipSheet) {
-        val missingNotifications = notificationAccess != SetupAccess.AVAILABLE
-        val missingExact = !health.exact
-        ModalBottomSheet(
-            onDismissRequest = { showSkipSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = colors.surface,
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text(
-                    stringResource(R.string.setup_notifications_decline_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onSurface,
-                )
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.outlineVariant),
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (missingNotifications) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    Modifier.size(44.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = colors.primaryContainer,
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Glyph("Inbox", Modifier.size(26.dp))
-                                    }
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(stringResource(R.string.tour_notifications), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(stringResource(R.string.setup_notifications_decline_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                }
-                            }
-                        }
-                        if (missingNotifications && missingExact) {
-                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-                        }
-                        if (missingExact) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    Modifier.size(44.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = colors.primaryContainer,
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Glyph("Clock", Modifier.size(26.dp))
-                                    }
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(stringResource(R.string.tour_exact), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(stringResource(R.string.setup_approx_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                }
-                Button(
-                    onClick = { showSkipSheet = false },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                ) {
-                    Text(stringResource(R.string.ui_review))
-                }
-                TextButton(
-                    onClick = {
-                        showSkipSheet = false
-                        onNotificationsReviewed()
-                        onExactAlarmsReviewed()
-                        goTo(SetupStep.TOUR)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.tour_later))
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-        }
-    }
-
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
-            if (currentStep == SetupStep.TOUR) {
+    BackHandler(step == 2 && !committing) { step = 1 }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalContext provides localized,
+        androidx.compose.ui.platform.LocalConfiguration provides configuration,
+        androidx.compose.ui.platform.LocalLayoutDirection provides if (
+            configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+        ) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+    ) {
+        val health = rememberAlarmHealth()
+        val links = LocalUriHandler.current
+        val colors = MaterialTheme.colorScheme
+        val scroll = androidx.compose.runtime.key(step) { rememberScrollState() }
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = 20.dp)) {
                 PingMeeBrandBar(
-                    centered = true,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    onBack = if (step == 2 && !committing) ({ step = 1 }) else null,
+                    trailing = {
+                        OnboardingLanguageMenu(languageTag, onLanguageChange, enabled = !committing)
+                    },
                 )
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (step == 1) 12.dp else 7.dp),
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Glyph("Inbox", Modifier.size(26.dp))
+                    if (step == 1) {
+                        SetupHeroIllustration(Modifier.fillMaxWidth().height(176.dp))
                         Text(
-                            stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                            color = colors.onSurface,
+                            stringResource(R.string.setup_welcome_title),
+                            Modifier.fillMaxWidth().semantics { heading() },
+                            style = MaterialTheme.typography.headlineMedium,
+                            textAlign = TextAlign.Center,
                         )
-                    }
-                    val stepBadge = when (currentStep) {
-                        SetupStep.COMMON_SETUP -> stringResource(R.string.tour_configure)
-                        SetupStep.NOTIFICATIONS -> "1 / 3"
-                        SetupStep.EXACT_ALARMS -> "2 / 3"
-                        SetupStep.FULL_SCREEN -> stringResource(R.string.tour_fullscreen)
-                        SetupStep.TOUR -> ""
-                    }
-                    if (stepBadge.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (currentStep == SetupStep.NOTIFICATIONS || currentStep == SetupStep.EXACT_ALARMS) {
-                                colors.secondaryContainer
-                            } else {
-                                colors.surfaceContainer
-                            },
-                        ) {
-                            Text(
-                                stepBadge,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (currentStep == SetupStep.NOTIFICATIONS || currentStep == SetupStep.EXACT_ALARMS) {
-                                    colors.onSecondaryContainer
-                                } else {
-                                    colors.secondary
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (currentStep == SetupStep.TOUR) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    beyondViewportPageCount = 1,
-                ) { page ->
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 24.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        TourSlide(page)
-                    }
-                }
-            } else {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    when (currentStep) {
-                        SetupStep.COMMON_SETUP -> {
-                            SetupHeroIllustration(
-                                modifier = Modifier.fillMaxWidth().height(160.dp),
-                            )
-                            Text(
-                                stringResource(R.string.tour_setup),
-                                Modifier.fillMaxWidth().semantics { heading() },
-                                style = MaterialTheme.typography.headlineLarge,
-                                                    fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                color = colors.onSurface,
-                            )
-                            Text(
-                                stringResource(R.string.tour_setup_hint),
-                                Modifier.fillMaxWidth(),
-                                style = MaterialTheme.typography.bodyLarge,
-                                textAlign = TextAlign.Center,
-                                color = colors.onSurfaceVariant,
-                            )
-                            val allSelected = wantNotifications && wantExactAlarms && wantFullScreen
-                            val anySelected = wantNotifications || wantExactAlarms || wantFullScreen
-                            Surface(
-                                onClick = {
-                                    val target = !allSelected
-                                    wantNotifications = target
-                                    wantExactAlarms = target
-                                    wantFullScreen = target
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                color = colors.primaryContainer.copy(alpha = 0.7f),
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            stringResource(R.string.ui_select_access),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colors.onSurface,
-                                        )
-                                        Text(
-                                            stringResource(R.string.settings_privacy_reminder_hint),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.onSurfaceVariant,
-                                        )
-                                    }
-                                    Surface(
-                                        Modifier.size(26.dp),
-                                        shape = CircleShape,
-                                        color = if (anySelected) colors.primary else colors.surface,
-                                        border = if (anySelected) null else BorderStroke(1.5.dp, colors.outline),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                when {
-                                                    allSelected -> "✓"
-                                                    anySelected -> "−"
-                                                    else -> ""
-                                                },
-                                                color = colors.onPrimary,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            PermissionToggleRow(
-                                iconName = "Inbox",
-                                title = stringResource(R.string.tour_notifications),
-                                subtitle = stringResource(R.string.tour_notifications_hint),
-                                checked = wantNotifications,
-                                onCheckedChange = { wantNotifications = it },
-                            )
-                            PermissionToggleRow(
-                                iconName = "Clock",
-                                title = stringResource(R.string.tour_exact),
-                                subtitle = stringResource(R.string.tour_exact_hint),
-                                checked = wantExactAlarms,
-                                onCheckedChange = { wantExactAlarms = it },
-                            )
-                            PermissionToggleRow(
-                                iconName = "Important",
-                                title = stringResource(R.string.tour_fullscreen),
-                                subtitle = stringResource(R.string.tour_fullscreen_hint),
-                                checked = wantFullScreen,
-                                onCheckedChange = { wantFullScreen = it },
-                            )
-                            Surface(
-                                Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, colors.outlineVariant),
-                            ) {
-                                Column(
-                                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        stringResource(R.string.setup_speak_title),
-                                        Modifier.semantics { heading() },
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    Text(stringResource(R.string.setup_speak_subtitle), style = MaterialTheme.typography.bodySmall)
-                                    Text(stringResource(R.string.setup_cloud_ai_hint), style = MaterialTheme.typography.bodyMedium)
-                                    Text(stringResource(R.string.setup_choice_hint), style = MaterialTheme.typography.bodySmall)
-                                    if (!initialVoiceConsent || micAccess != SetupAccess.AVAILABLE) {
-                                        val action = when {
-                                            !initialVoiceConsent -> R.string.setup_speak_agree_cta
-                                            micAccess == SetupAccess.SETTINGS -> R.string.tour_settings
-                                            else -> R.string.setup_mic_title
-                                        }
-                                        Button(
-                                            onClick = {
-                                                if (!initialVoiceConsent) onVoiceConsent(true)
-                                                if (micAccess != SetupAccess.AVAILABLE) onRequestMic()
-                                            },
-                                        ) {
-                                            Text(stringResource(action))
-                                        }
-                                    }
-                                    if (initialVoiceConsent) {
-                                        TextButton(onClick = { onVoiceConsent(false) }) {
-                                            Text(stringResource(R.string.voice_type))
-                                        }
-                                    }
-                                }
-                            }
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .toggleable(
-                                        value = age18Confirmed,
-                                        role = Role.Checkbox,
-                                        onValueChange = {
-                                            age18Confirmed = it
-                                            onAgeConfirmed(it)
-                                        },
-                                    )
-                                    .heightIn(min = 48.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Checkbox(checked = age18Confirmed, onCheckedChange = null, modifier = Modifier.size(20.dp))
-                                Text(
-                                    stringResource(R.string.ui_adult),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = colors.onSurface,
-                                )
-                            }
-                            Text(stringResource(R.string.setup_privacy_subtitle), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/privacy/") }) {
-                                Text(stringResource(R.string.ui_privacy))
-                            }
-                            TextButton(onClick = { uriHandler.openUri("https://www.pingmeeapp.in/terms/") }) {
-                                Text(stringResource(R.string.setup_terms_open))
-                            }
-                            if (!initialTermsAccepted) {
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
-                                        value = termsConfirmed,
-                                        role = Role.Checkbox,
-                                        onValueChange = { termsConfirmed = it },
-                                    ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Checkbox(checked = termsConfirmed, onCheckedChange = null)
-                                    Text(stringResource(R.string.setup_terms_accept))
-                                }
-                            }
-                        }
-                        SetupStep.NOTIFICATIONS -> {
-                            Text(
-                                stringResource(R.string.setup_notifications_title),
-                                Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onSurface,
-                            )
-                            Text(
-                                stringResource(R.string.setup_notifications_subtitle),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.onSurfaceVariant,
-                            )
-                            Surface(
-                                Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                color = colors.primaryContainer.copy(alpha = 0.55f),
-                            ) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(
-                                        stringResource(R.string.tour_example),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.7.sp,
-                                        color = colors.primary,
-                                    )
-                                    Surface(
-                                        Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = colors.surface,
-                                    ) {
-                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Row(
-                                                Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    Glyph("Inbox", Modifier.size(26.dp))
-                                                    Text(
-                                                        stringResource(R.string.app_name),
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        color = colors.primary,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    )
-                                                }
-                                                Text(
-                                                    stringResource(R.string.pm_today),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = colors.onSurfaceVariant,
-                                                )
-                                            }
-                                            Text(stringResource(R.string.tour_vitamins), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                            Text("${stringResource(R.string.pm_today)} · 09:00", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(999.dp),
-                                                    color = colors.primaryContainer,
-                                                ) {
-                                                    Text(
-                                                        stringResource(R.string.done),
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = colors.onPrimaryContainer,
-                                                    )
-                                                }
-                                                Surface(
-                                                    shape = RoundedCornerShape(999.dp),
-                                                    color = colors.surfaceContainer,
-                                                ) {
-                                                    Text(
-                                                        stringResource(R.string.snooze),
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = colors.onSurfaceVariant,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            IfYouSkipCallout(
-                                text = stringResource(R.string.setup_notifications_decline_hint),
-                            )
-                        }
-                        SetupStep.EXACT_ALARMS -> {
-                            Text(
-                                stringResource(R.string.setup_exact_title),
-                                Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onSurface,
-                            )
-                            Text(
-                                stringResource(R.string.setup_exact_subtitle),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.onSurfaceVariant,
-                            )
-                            Surface(
-                                Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                color = colors.primaryContainer.copy(alpha = 0.55f),
-                            ) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(
-                                        stringResource(R.string.tour_example),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.7.sp,
-                                        color = colors.primary,
-                                    )
-                                    Surface(
-                                        Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = colors.surface,
-                                    ) {
-                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                            ) {
-                                                Surface(
-                                                    Modifier.size(52.dp),
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    color = colors.primaryContainer,
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Glyph("Clock", Modifier.size(26.dp))
-                                                    }
-                                                }
-                                                Column {
-                                                    Text("9:00 AM", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                                    Text(stringResource(R.string.tour_vitamins), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                                }
-                                            }
-                                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                CatalogIcon(
-                                                    PingMeeIcons.Settings,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp),
-                                                    tint = colors.primary,
-                                                )
-                                                Text(
-                                                    if (health.exact) stringResource(R.string.tour_exact_on) else stringResource(R.string.setup_exact_card_hint),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = colors.primary,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            IfYouSkipCallout(
-                                text = stringResource(R.string.setup_approx_hint),
-                            )
-                        }
-                        SetupStep.FULL_SCREEN -> {
-                            Text(
-                                stringResource(R.string.tour_fullscreen),
-                                Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onSurface,
-                            )
-                            Text(
-                                stringResource(R.string.tour_fullscreen_hint),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.onSurfaceVariant,
-                            )
-                            Surface(
-                                Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(24.dp),
-                                color = colors.primary,
-                                contentColor = colors.onPrimary,
-                            ) {
-                                Column(
-                                    Modifier.padding(20.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.tour_example),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.7.sp,
-                                            color = colors.onPrimary.copy(alpha = 0.85f),
-                                        )
-                                        CatalogIcon(
-                                            PingMeeIcons.Notifications,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                            tint = colors.onPrimary.copy(alpha = 0.85f),
-                                        )
-                                    }
-                                    Text("7:30", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                                    Text(stringResource(R.string.tour_vitamins), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Surface(
-                                            Modifier.weight(1f),
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = colors.secondaryContainer,
-                                            contentColor = colors.onSecondaryContainer,
-                                        ) {
-                                            Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                                Text(stringResource(R.string.snooze), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                        Surface(
-                                            Modifier.weight(1f),
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = colors.surface,
-                                            contentColor = colors.primary,
-                                        ) {
-                                            Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                                Text(stringResource(R.string.done), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            IfYouSkipCallout(
-                                text = stringResource(R.string.tour_full_off),
-                            )
-                        }
-                        SetupStep.TOUR -> Unit
-                    }
-                }
-            }
-
-            Surface(color = colors.background) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (currentStep == SetupStep.TOUR) {
-                        val activePage = pagerState.currentPage.coerceIn(0, 2)
-                        val stepDesc = stringResource(R.string.tour_step, activePage + 1)
-                        Row(
-                            Modifier.fillMaxWidth().padding(bottom = 6.dp).semantics(mergeDescendants = true) { contentDescription = stepDesc },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            repeat(3) { dotIndex ->
-                                Box(
-                                    Modifier
-                                        .padding(horizontal = 5.dp)
-                                        .size(9.dp)
-                                        .background(
-                                            if (dotIndex == activePage) colors.primary
-                                            else colors.primary.copy(alpha = 0.25f),
-                                            CircleShape,
-                                        ),
-                                )
-                            }
-                        }
-                    }
-
-                    val isLastTourSlide = currentStep == SetupStep.TOUR && pagerState.currentPage >= 2
-                    val primaryText = when (currentStep) {
-                        SetupStep.COMMON_SETUP -> stringResource(R.string.tour_continue)
-                        SetupStep.NOTIFICATIONS -> if (notificationAccess == SetupAccess.AVAILABLE) {
-                            stringResource(R.string.tour_continue)
-                        } else if (notificationAccess == SetupAccess.SETTINGS) {
-                            stringResource(R.string.tour_settings)
-                        } else {
-                            stringResource(R.string.setup_notifications_cta)
-                        }
-                        SetupStep.EXACT_ALARMS -> if (health.exact) {
-                            stringResource(R.string.tour_continue)
-                        } else {
-                            stringResource(R.string.setup_open_android_settings)
-                        }
-                        SetupStep.FULL_SCREEN -> if (health.fullScreen) {
-                            stringResource(R.string.tour_continue)
-                        } else {
-                            stringResource(R.string.setup_open_android_settings)
-                        }
-                        SetupStep.TOUR -> if (isLastTourSlide) stringResource(R.string.tour_start) else stringResource(R.string.tour_continue)
-                    }
-
-                    if (currentStep == SetupStep.TOUR && !isLastTourSlide) {
-                        Row(
+                        Text(
+                            stringResource(R.string.tour_setup_hint),
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            PingMeeSoftPillButton(
-                                text = stringResource(R.string.tour_skip),
-                                onClick = ::finishOnboarding,
-                                enabled = !completed,
-                                modifier = Modifier.weight(1f),
-                            )
-                            PingMeeGradientPillButton(
-                                text = primaryText,
-                                onClick = {
-                                    scope.launch {
-                                        pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(2))
-                                    }
-                                },
-                                enabled = !completed,
-                                modifier = Modifier.weight(1f),
-                            )
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            color = colors.onSurfaceVariant,
+                        )
+                        listOf(
+                            Triple("Speak", R.string.tour_say, R.string.tour_say_hint),
+                            Triple("Clock", R.string.tour_exact, R.string.tour_exact_hint),
+                            Triple("Family", R.string.tour_share, R.string.tour_share_hint),
+                        ).forEach { (icon, title, detail) ->
+                            Row(
+                                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Glyph(icon, Modifier.size(28.dp))
+                                Column {
+                                    Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+                                    Text(stringResource(detail), style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant)
+                                }
+                            }
                         }
                     } else {
-                        PingMeeGradientPillButton(
-                            text = primaryText,
-                            onClick = {
-                                when (currentStep) {
-                                    SetupStep.COMMON_SETUP -> {
-                                        goTo(nextStepAfter(SetupStep.COMMON_SETUP))
-                                    }
-                                    SetupStep.NOTIFICATIONS -> {
-                                        onNotificationsReviewed()
-                                        if (notificationAccess == SetupAccess.AVAILABLE) {
-                                            goTo(nextStepAfter(SetupStep.NOTIFICATIONS))
-                                        } else {
-                                            onEnableNotifications()
-                                        }
-                                    }
-                                    SetupStep.EXACT_ALARMS -> {
-                                        onExactAlarmsReviewed()
-                                        if (health.exact) {
-                                            goTo(nextStepAfter(SetupStep.EXACT_ALARMS))
-                                        } else {
-                                            onExactAlarms()
-                                        }
-                                    }
-                                    SetupStep.FULL_SCREEN -> {
-                                        if (health.fullScreen) {
-                                            goTo(SetupStep.TOUR)
-                                        } else {
-                                            onFullScreen()
-                                        }
-                                    }
-                                    SetupStep.TOUR -> finishOnboarding()
+                        Text(stringResource(R.string.setup_second_step), style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary)
+                        Text(stringResource(R.string.setup_quick_title), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineMedium)
+                        val settings = stringResource(R.string.setup_a_settings)
+                        val allow = stringResource(R.string.tour_allow)
+                        SetupChecklistRow("Inbox", stringResource(R.string.tour_notifications),
+                            stringResource(R.string.tour_notifications_hint),
+                            notificationAccess == SetupAccess.AVAILABLE,
+                            if (notificationAccess == SetupAccess.REQUEST) allow else settings,
+                            onEnableNotifications)
+                        HorizontalDivider()
+                        SetupChecklistRow("Clock", stringResource(R.string.tour_exact),
+                            stringResource(R.string.tour_exact_hint), health.exact, settings, onExactAlarms)
+                        HorizontalDivider()
+                        SetupChecklistRow("Important", stringResource(R.string.tour_fullscreen),
+                            stringResource(R.string.tour_fullscreen_hint), health.fullScreen, settings, onFullScreen)
+                        HorizontalDivider()
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.surface,
+                            border = BorderStroke(1.dp, colors.outlineVariant),
+                        ) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .toggleable(voice, enabled = !committing, role = Role.Switch,
+                                            onValueChange = { voice = it }),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Glyph("Speak", Modifier.size(24.dp))
+                                    Text(stringResource(R.string.setup_a_enable_voice), Modifier.weight(1f),
+                                        style = MaterialTheme.typography.titleSmall)
+                                    Switch(checked = voice, onCheckedChange = null, enabled = !committing)
                                 }
-                            },
-                            enabled = !completed && (currentStep != SetupStep.COMMON_SETUP || age18Confirmed),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                                Text(stringResource(R.string.setup_a_voice), style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant)
+                                if (voice) {
+                                    if (micAccess == SetupAccess.AVAILABLE) {
+                                        Text("✓ " + stringResource(R.string.setup_a_ready),
+                                            Modifier.padding(vertical = 8.dp).align(Alignment.End),
+                                            color = colors.primary)
+                                    } else {
+                                        val action = if (micAccess == SetupAccess.REQUEST) allow else settings
+                                        val micLabel = stringResource(R.string.setup_mic_title)
+                                        val description = stringResource(R.string.tour_action, action, micLabel)
+                                        TextButton(onClick = onRequestMic, enabled = !committing,
+                                            modifier = Modifier.align(Alignment.End)
+                                                .semantics { contentDescription = description }) {
+                                            Text(action)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(agreed, enabled = !committing, role = Role.Checkbox,
+                                    onValueChange = { agreed = it }),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = agreed, onCheckedChange = null, enabled = !committing)
+                            Text(stringResource(R.string.setup_a_adult), Modifier.padding(start = 8.dp),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            TextButton(onClick = { runCatching { links.openUri("https://www.pingmeeapp.in/terms/") } }) {
+                                Text(stringResource(R.string.setup_terms_open))
+                            }
+                            TextButton(onClick = { runCatching { links.openUri("https://www.pingmeeapp.in/privacy/") } }) {
+                                Text(stringResource(R.string.setup_notice_open))
+                            }
+                        }
                     }
-
-                    when (currentStep) {
-                        SetupStep.COMMON_SETUP -> TextButton(
-                            onClick = {
-                                if (notificationAccess != SetupAccess.AVAILABLE || !health.exact) {
-                                    showSkipSheet = true
-                                } else {
-                                    goTo(SetupStep.TOUR)
-                                }
-                            },
-                            enabled = !completed,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.tour_later)) }
-                        SetupStep.NOTIFICATIONS -> TextButton(
-                            onClick = {
-                                onNotificationsReviewed()
-                                goTo(nextStepAfter(SetupStep.NOTIFICATIONS))
-                            },
-                            enabled = !completed,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.setup_not_now)) }
-                        SetupStep.EXACT_ALARMS -> TextButton(
-                            onClick = {
-                                onExactAlarmsReviewed()
-                                goTo(nextStepAfter(SetupStep.EXACT_ALARMS))
-                            },
-                            enabled = !completed,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.setup_not_now)) }
-                        SetupStep.FULL_SCREEN -> TextButton(
-                            onClick = { goTo(SetupStep.TOUR) },
-                            enabled = !completed,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.ui_standard)) }
-                        SetupStep.TOUR -> Unit
+                }
+                if (step == 1) {
+                    PingMeeGradientPillButton(stringResource(R.string.setup_a_get_started), { step = 2 },
+                        modifier = Modifier.fillMaxWidth())
+                } else {
+                    PingMeeGradientPillButton(stringResource(R.string.setup_a_continue), { finish(voice) },
+                        modifier = Modifier.fillMaxWidth(), enabled = agreed && !committing)
+                    TextButton(onClick = { finish(false) }, modifier = Modifier.fillMaxWidth(),
+                        enabled = agreed && !committing) { Text(stringResource(R.string.setup_a_skip)) }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                ) {
+                    (1..2).forEach { index ->
+                        Box(Modifier.size(8.dp).clip(CircleShape)
+                            .background(if (index == step) colors.primary else colors.outlineVariant))
                     }
                 }
             }
@@ -933,114 +281,50 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun PermissionToggleRow(
-    iconName: String = "",
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth().toggleable(
-            value = checked,
-            role = Role.Switch,
-            onValueChange = onCheckedChange,
-        ),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+private fun OnboardingLanguageMenu(languageTag: String, onLanguageChange: (String) -> Unit, enabled: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.tour_language)
+    val selected = languageName(languageTag)
+    Box {
+        OutlinedButton(
+            onClick = { open = true },
+            enabled = enabled,
+            modifier = Modifier.widthIn(max = 132.dp).semantics { contentDescription = "$label · $selected" },
         ) {
-            Surface(
-                Modifier.size(48.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = colors.primaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Glyph(iconName, modifier = Modifier.size(24.dp), color = colors.primary)
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
-            Switch(checked = checked, onCheckedChange = null)
+            Text("$selected ▾", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-    }
-}
-
-@Composable
-private fun IfYouSkipCallout(text: String) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            CatalogIcon(
-                PingMeeIcons.Info,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp).padding(top = 2.dp),
-                tint = colors.secondary,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(stringResource(R.string.setup_notifications_decline_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            OnboardingLanguageTags.forEach { tag ->
+                DropdownMenuItem(text = {
+                    Text(if (tag == languageTag) "✓ " + languageName(tag) else languageName(tag))
+                }, onClick = {
+                    open = false
+                    onLanguageChange(tag)
+                })
             }
         }
     }
 }
 
 @Composable
-private fun TourSlide(index: Int) {
-    val safeIndex = index.coerceIn(0, 2)
-    val title = when (safeIndex) {
-        0 -> stringResource(R.string.tour_say)
-        1 -> stringResource(R.string.tour_plan)
-        else -> stringResource(R.string.tour_share)
-    }
-    val description = when (safeIndex) {
-        0 -> stringResource(R.string.tour_say_hint)
-        1 -> stringResource(R.string.tour_plan_hint)
-        else -> stringResource(R.string.tour_share_hint)
-    }
-    val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        TourSlideHeroIllustration(
-            slideIndex = safeIndex,
-            modifier = Modifier.fillMaxWidth().height((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.27f).dp.coerceIn(120.dp, 220.dp)),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            title,
-            Modifier.fillMaxWidth().semantics { heading() },
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            color = colors.onSurface,
-        )
-        Text(
-            description,
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-            color = colors.onSurfaceVariant,
-        )
+private fun SetupChecklistRow(icon: String, label: String, detail: String, ready: Boolean,
+    action: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Glyph(icon, Modifier.size(24.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall)
+        }
+        if (ready) Text("✓ " + stringResource(R.string.setup_a_ready))
+        else {
+            val description = stringResource(R.string.tour_action, action, label)
+            TextButton(
+                onClick = onClick,
+                modifier = Modifier.widthIn(max = 148.dp).heightIn(min = 48.dp)
+                    .semantics { contentDescription = description },
+            ) { Text(action) }
+        }
     }
 }
 
@@ -1049,23 +333,6 @@ private fun SetupHeroIllustration(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Image(
             painter = painterResource(PingMeeIcons.onboarding_hero_setup),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxHeight(),
-        )
-    }
-}
-
-@Composable
-private fun TourSlideHeroIllustration(slideIndex: Int, modifier: Modifier = Modifier) {
-    val drawableRes = when (slideIndex) {
-        0 -> PingMeeIcons.onboarding_hero_speak
-        1 -> PingMeeIcons.onboarding_hero_planner
-        else -> PingMeeIcons.onboarding_hero_family
-    }
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Image(
-            painter = painterResource(drawableRes),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxHeight(),

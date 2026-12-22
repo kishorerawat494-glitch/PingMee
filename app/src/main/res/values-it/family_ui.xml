@@ -47,4 +47,27 @@
     <string name="fam_allow">Consenti assegnazioni</string>
     <string name="fam_stop">Blocca assegnazioni</string>
     <string name="fam_photo">Foto famiglia</string>
+    <string name="fam_ui_needs_reply">In attesa della tua risposta</string>
+    <string name="fam_ui_accept">Accetta</string>
+    <string name="fam_ui_reject">Rifiuta</string>
+    <string name="fam_ui_rejected">Rifiutato</string>
+    <string name="fam_ui_notify">Notifica</string>
+    <string name="fam_ui_doer">Responsabile</string>
+    <string name="fam_ui_got_it">Ho capito</string>
+    <string name="fam_ui_copy_link">Copia link</string>
+    <string name="fam_ui_link_copied">Link copiato</string>
+    <string name="fam_ui_share_invite">Unisciti alla mia famiglia su PingMee: %1$s\nCodice di invito: %2$s</string>
+    <string name="fam_ui_share_family">Unisciti alla mia famiglia su PingMee: %1$s\nCodice famiglia: %2$s</string>
+    <string name="fam_ui_suggest_assign">+ Assegna a %1$s</string>
+    <string name="fam_ui_suggest_notify">+ Avvisa anche %1$s</string>
+    <string name="fam_ui_rate_limited">Troppi tentativi di inserimento del codice. Riprova tra qualche minuto.</string>
+    <string name="fam_ui_invite_invalid">Il codice o l’invito non è più valido. Controlla e riprova.</string>
+    <string name="fam_ui_offline">Connessione di rete assente. Controlla la connessione e riprova.</string>
+    <string name="fam_ui_request_invalid">Il codice o la richiesta non è più valido. Controlla e riprova.</string>
+    <string name="fam_ui_reminder_changed">Questo promemoria è stato modificato altrove. Aggiorna e riprova.</string>
+    <string name="fam_ui_photo_load">Impossibile caricare la foto di famiglia.</string>
+    <string name="fam_ui_photo_upload">Impossibile inviare la foto di famiglia. Riprova.</string>
+    <string name="fam_ui_photo_delete">Impossibile eliminare la foto di famiglia. Riprova.</string>
+    <string name="fam_ui_photo_large">La foto è troppo grande. Scegli un’immagine più piccola.</string>
+    <string name="fam_ui_reply_unverified">Stato della risposta non disponibile</string>
 </resources>

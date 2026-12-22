@@ -1,5 +1,7 @@
 package com.pingmee.app.data
 
+import com.pingmee.app.util.AppLog
+
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Entity
@@ -19,12 +21,22 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.alarm.AlarmScheduleReceipt
+import com.pingmee.app.alarm.FamilySenderCheck
+import com.pingmee.app.alarm.FamilySenderChecks
+import com.pingmee.app.alarm.FamilySenderStatus
+import com.pingmee.app.alarm.needsSenderAcceptanceCheck
 import com.pingmee.app.data.AuthManager.VerifiedSession
+import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -43,7 +55,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -53,6 +64,9 @@ interface FamilyAlarmStore {
 
     /** Only invalidate occurrences positively identified by an authorized response. */
     suspend fun discardObsolete(owner: String, assignments: List<FamilyAssignment>)
+
+    /** Commit one server-confirmed reply without removing unrelated alarms. */
+    suspend fun applyRecipientReply(owner: String, assignment: FamilyAssignment)
 
     /** Completed occurrences awaiting an authorized cloud acknowledgment. */
     suspend fun pendingCompletions(authUserId: String): List<FamilyAlarm>
@@ -81,7 +95,7 @@ class SyncManager(
         val request = Request.Builder().url(url).build()
         var backoff = 2_000L
         while (true) {
-            coroutineContext.ensureActive()
+            currentCoroutineContext().ensureActive()
             try {
                 val session = auth.verifiedSession()?.takeIf { it.authUserId == owner } ?: return
                 val signals = Channel<Unit>(Channel.CONFLATED)
@@ -137,7 +151,8 @@ class SyncManager(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                AppLog.w("SyncManager", "observeChanges", failure)
                 // WorkManager and offline alarms remain available during an outage.
             }
             delay(backoff)
@@ -147,15 +162,69 @@ class SyncManager(
 
     suspend fun familyTasks(session: VerifiedSession) = familyLock.withLock {
         check(auth.isCurrentVerifiedSession(session))
-        val tasks = rpc.familyTasks(session)
+        val tasks = readRecipientAcceptance(session, rpc.familyTasks(session))
         check(auth.isCurrentVerifiedSession(session))
         alarms.discardObsolete(session.authUserId, tasks)
+        reconcileSenderChecks(session, tasks)
         tasks
+    }
+
+    internal suspend fun respondToFamilyAssignment(
+        session: VerifiedSession,
+        task: FamilyAssignment,
+        action: FamilyAcceptanceAction,
+    ): FamilyAcceptance = familyLock.withLock {
+        check(auth.isCurrentVerifiedSession(session))
+        check(task.recipientAcceptance == FamilyAcceptance.PENDING)
+        val state = rpc.respondToFamilyAssignment(session, task, action)
+        withContext(NonCancellable) {
+            if (auth.isCurrentVerifiedSession(session)) {
+                // Reject cancels immediately. Accept schedules only this occurrence.
+                alarms.applyRecipientReply(session.authUserId, task.copy(recipientAcceptance = state))
+                refreshed.tryEmit(Unit)
+            }
+        }
+        state
+    }
+
+    // A transient failure is not proof of a legacy row. Do not create a new alarm
+    // until the gate is known, while preserving an already stored exact occurrence.
+    private suspend fun readRecipientAcceptance(
+        session: VerifiedSession,
+        tasks: List<FamilyAssignment>,
+    ): List<FamilyAssignment> = coroutineScope {
+        val eligible = tasks.indices.filter { tasks[it].usesRecipientAcceptance(Instant.now()) }
+        if (eligible.isEmpty()) return@coroutineScope tasks
+        suspend fun read(task: FamilyAssignment): FamilyAcceptanceRead? = try {
+            rpc.familyRecipientAcceptance(session, task)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            AppLog.w("SyncManager", "readRecipientAcceptance", failure)
+            null
+        }
+        val first = eligible.first()
+        val firstRead = read(tasks[first])
+        // The whole batch uses the same backend; avoid a 404 request per task.
+        if (firstRead == FamilyAcceptanceRead.MissingEndpoint) return@coroutineScope tasks
+        val resolved = tasks.toMutableList()
+        resolved[first] = tasks[first].copy(recipientAcceptance =
+            if (firstRead == null) FamilyAcceptance.UNVERIFIED else firstRead.forRecipient(tasks[first]))
+        for (batch in eligible.drop(1).chunked(6)) {
+            val replies = batch.map { index -> async { read(tasks[index]) } }.awaitAll()
+            batch.zip(replies).forEach { (index, reply) ->
+                val task = tasks[index]
+                resolved[index] = task.copy(recipientAcceptance =
+                    if (reply == null) FamilyAcceptance.UNVERIFIED else reply.forRecipient(task))
+            }
+        }
+        resolved
     }
 
     suspend fun finishFamilyReminder(session: VerifiedSession, task: FamilyAssignment, decline: Boolean) =
         familyLock.withLock {
             check(auth.isCurrentVerifiedSession(session))
+            require(task.recipientAcceptance == null || task.recipientAcceptance == FamilyAcceptance.ACCEPTED)
             rpc.finishFamilyReminder(session, task, decline)
             withContext(NonCancellable) {
                 val ended = task.copy(status = if (decline) "declined" else "done")
@@ -174,7 +243,7 @@ class SyncManager(
             }
             repeat(2) {
                 if (!auth.isCurrentVerifiedSession(session)) return@withLock false
-                val assignments = pullFamilyAlarms(session)
+                val assignments = readRecipientAcceptance(session, pullFamilyAlarms(session))
                 if (!auth.isCurrentVerifiedSession(session)) return@withLock false
 
                 val byId = assignments.associateBy(FamilyAssignment::id)
@@ -182,7 +251,7 @@ class SyncManager(
                 val results = alarms.reconcile(session.authUserId, assignments)
                 refreshed.tryEmit(Unit)
                 for (result in results) {
-                    coroutineContext.ensureActive()
+                    currentCoroutineContext().ensureActive()
                     if (!auth.isCurrentVerifiedSession(session)) return@withLock false
                     val assignment = byId[result.id] ?: error("Unexpected Family alarm result")
                     check(assignment.revision == result.revision) { "Family alarm revision changed" }
@@ -194,18 +263,68 @@ class SyncManager(
                     val next = assignments.asSequence().filter { it.repeatRule != "Once" }
                         .map { it.due.toEpochMilli() }.filter { it > now }.minOrNull()
                     if (next != null) FamilySyncWorker.scheduleNext(context, expectedOwner, next - now)
-                    return@withLock true
+                    // Recipient receipts are not delayed by fetching the independent sent-task snapshot.
+                    val senderTasks = rpc.familyTasks(session)
+                    if (!auth.isCurrentVerifiedSession(session)) return@withLock false
+                    reconcileSenderChecks(session, senderTasks)
+                    val nextSent = senderTasks.asSequence().filter {
+                        it.direction == FamilyDirection.SENT && it.bundleId == null && it.repeatRule != "Once" &&
+                            it.status == "active"
+                    }.map { it.due.toEpochMilli() }.filter { it > now }.minOrNull()
+                    if (nextSent != null && (next == null || nextSent < next)) {
+                        FamilySyncWorker.scheduleNext(context, expectedOwner, nextSent - now)
+                    }
+                    return@withLock assignments.none { it.recipientAcceptance == FamilyAcceptance.UNVERIFIED }
                 }
             }
             false
         }
     }
 
+    private suspend fun reconcileSenderChecks(session: VerifiedSession, tasks: List<FamilyAssignment>) =
+        withContext(Dispatchers.IO) {
+            val app = context.applicationContext as? PingMeeApp ?: return@withContext
+            if (auth.isCurrentVerifiedSession(session)) FamilySenderChecks.reconcile(app, session.authUserId, tasks)
+        }
+
+    internal suspend fun senderAcceptanceState(check: FamilySenderCheck): FamilySenderStatus = try {
+        val session = auth.verifiedSession()
+        when {
+            session == null -> FamilySenderStatus.UNAVAILABLE
+            session.authUserId != check.owner -> FamilySenderStatus.CLEAR
+            else -> when (val result = rpc.familySenderAcceptance(session, check.id, check.revision)) {
+                FamilyAcceptanceRead.NoCurrentAssignment -> FamilySenderStatus.CLEAR
+                is FamilyAcceptanceRead.Confirmed -> {
+                    if (!auth.isCurrentVerifiedSession(session) || result.due.toEpochMilli() != check.dueAt ||
+                        result.status != FamilyAcceptance.PENDING
+                    ) FamilySenderStatus.CLEAR else FamilySenderStatus.ACCEPTANCE_PENDING
+                }
+                FamilyAcceptanceRead.MissingEndpoint -> {
+                    // Older backends can confirm transport only, never recipient acceptance.
+                    val old = rpc.familySenderTask(session, check.id)
+                    if (!auth.isCurrentVerifiedSession(session) || old == null ||
+                        !old.needsSenderAcceptanceCheck() || FamilySenderCheck.from(check.owner, old) != check ||
+                        old.delivery != FamilyDelivery.SYNC_PENDING
+                    ) FamilySenderStatus.CLEAR else FamilySenderStatus.LEGACY_DELIVERY_PENDING
+                }
+            }
+        }
+    } catch (failure: CancellationException) {
+        throw failure
+    } catch (error: SupabaseHttpException) {
+        if (error.status in setOf(401, 403)) FamilySenderStatus.CLEAR else FamilySenderStatus.UNAVAILABLE
+    } catch (failure: Exception) {
+        AppLog.w("SyncManager", "fetchSenderStatus", failure)
+        FamilySenderStatus.UNAVAILABLE
+    }
+
     suspend fun clearForSignOut(authUserId: String) = familyLock.withLock {
+        (context.applicationContext as? PingMeeApp)?.let { FamilySenderChecks.clear(it, authUserId) }
         alarms.clear(authUserId)
     }
 
     suspend fun clearDeletedAccount(authUserId: String) = familyLock.withLock {
+        (context.applicationContext as? PingMeeApp)?.let { FamilySenderChecks.clear(it, authUserId) }
         alarms.clear(authUserId, keepPendingCompletions = false)
     }
 
@@ -252,6 +371,7 @@ class FamilySyncWorker(context: Context, parameters: WorkerParameters) : Corouti
                 val installation = FamilyPush.installationId(app, owner) ?: return Result.success()
                 val session = backend.auth.verifiedSession()?.takeIf { it.authUserId == owner } ?: return Result.success()
                 FamilyPush.rotateIfNeeded(app)
+                @Suppress("DEPRECATION") // Token string required by Supabase push registration API.
                 val token = suspendCancellableCoroutine<String> { continuation ->
                     FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                         if (task.isSuccessful) continuation.resume(task.result)
@@ -274,7 +394,8 @@ class FamilySyncWorker(context: Context, parameters: WorkerParameters) : Corouti
                     throw failure
                 } catch (failure: SupabaseHttpException) {
                     retryCleanup = retryCleanup || failure.status !in 400..499 || failure.status in setOf(408, 429)
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
+                    AppLog.w("SyncManager", "unbindPush", failure)
                     retryCleanup = true
                 }
             }
@@ -283,7 +404,8 @@ class FamilySyncWorker(context: Context, parameters: WorkerParameters) : Corouti
             throw failure
         } catch (failure: SupabaseHttpException) {
             if (failure.status in 400..499 && failure.status !in setOf(408, 429)) finishWithPendingSync() else retryLater()
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            AppLog.w("SyncManager", "syncFamily", failure)
             retryLater()
         }
     }
@@ -357,6 +479,7 @@ object FamilyPush {
         val prefs = preferences(context)
         val marker = prefs.getString("rotate", null) ?: return
         // Supabase forbids reassigning an FCM token, including after an offline sign-out.
+        @Suppress("DEPRECATION") // Required to force FCM registration token rotation until backend migrates off tokens.
         suspendCancellableCoroutine<Unit> { continuation ->
             FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { task ->
                 if (task.isSuccessful) continuation.resume(Unit)
@@ -402,6 +525,7 @@ class PingMeeMessagingService : FirebaseMessagingService() {
         FamilyPush.owner(this)?.let { FamilySyncWorker.enqueue(this, it) }
     }
 
+    @Deprecated("Deprecated in Firebase Messaging; required until backend migrates off FCM registration tokens.")
     override fun onNewToken(token: String) {
         FamilyPush.owner(this)?.let { FamilySyncWorker.enqueue(this, it, registerPush = true) }
     }
@@ -467,7 +591,9 @@ class RoomFamilyAlarmStore(
         val byId = assignments.filter { it.direction == FamilyDirection.RECEIVED }.associateBy { it.id }
         for (alarm in dao.read(owner)) {
             val task = byId[alarm.id] ?: continue
-            if (alarm.revision < task.revision || alarm.revision == task.revision && task.status != "active") {
+            if (alarm.revision < task.revision || alarm.revision == task.revision &&
+                (task.status != "active" || task.recipientAcceptance.withholdsAlarm())
+            ) {
                 dao.remove(owner, alarm.id)
                 callbacks.cancel(alarm)
             } else if (alarm.revision == task.revision && task.delivery == FamilyDelivery.OVERDUE &&
@@ -498,19 +624,51 @@ class RoomFamilyAlarmStore(
         }
         val results = mutableListOf<FamilyAlarmResult>()
         for (assignment in assignments) {
-            coroutineContext.ensureActive()
+            currentCoroutineContext().ensureActive()
             check(activeOwner() == owner) { "Family account changed" }
             val old = current[assignment.id]
             if (old != null && assignment.revision < old.revision) continue
-            val alarm = incomingAlarm(owner, assignment, old)
-            if (alarm != old) dao.save(alarm)
-            if (old != null && (old.revision != alarm.revision || !old.missed && alarm.missed)) callbacks.cancel(old)
-            val delivery = refreshSchedule(alarm) ?: continue
-            if (delivery == FamilyDelivery.OVERDUE && assignment.delivery == delivery) continue
-            results.add(FamilyAlarmResult(alarm.id, alarm.revision, delivery))
+            reconcileOccurrence(owner, assignment, old)?.let(results::add)
         }
         results
     }
+
+    override suspend fun applyRecipientReply(owner: String, assignment: FamilyAssignment) = lock.withLock {
+        requireAccount(owner)
+        if (activeOwner() != owner) return@withLock
+        check(assignment.direction == FamilyDirection.RECEIVED && assignment.status == "active")
+        check(assignment.recipientAcceptance in setOf(FamilyAcceptance.ACCEPTED, FamilyAcceptance.REJECTED))
+        val old = dao.find(owner, assignment.id)
+        if (old == null || old.revision <= assignment.revision) reconcileOccurrence(owner, assignment, old)
+        Unit
+        // The normal Family worker reports delivery after confirming the full snapshot.
+    }
+
+    private suspend fun reconcileOccurrence(
+        owner: String,
+        assignment: FamilyAssignment,
+        old: FamilyAlarm?,
+    ): FamilyAlarmResult? {
+        val state = assignment.recipientAcceptance
+        if (state.withholdsAlarm() || state == FamilyAcceptance.UNVERIFIED) {
+            val sameOccurrence = old != null && old.revision == assignment.revision &&
+                old.dueAt == assignment.due.toEpochMilli()
+            if (old != null && (state.withholdsAlarm() || !sameOccurrence)) {
+                dao.remove(owner, old.id)
+                callbacks.cancel(old)
+            }
+            return null
+        }
+        val alarm = incomingAlarm(owner, assignment, old)
+        if (alarm != old) dao.save(alarm)
+        if (old != null && (old.revision != alarm.revision || !old.missed && alarm.missed)) callbacks.cancel(old)
+        val delivery = refreshSchedule(alarm) ?: return null
+        if (delivery == FamilyDelivery.OVERDUE && assignment.delivery == delivery) return null
+        return FamilyAlarmResult(alarm.id, alarm.revision, delivery)
+    }
+
+    private fun FamilyAcceptance?.withholdsAlarm() =
+        this == FamilyAcceptance.PENDING || this == FamilyAcceptance.REJECTED
 
     override suspend fun pendingCompletions(authUserId: String): List<FamilyAlarm> = lock.withLock {
         val owner = requireAccount(authUserId)
@@ -710,7 +868,7 @@ class PersonalSyncWorker(context: Context, parameters: WorkerParameters) : Corou
             while (true) {
                 val batch = repo.outbound(owner, after)
                 for (change in batch) {
-                    coroutineContext.ensureActive()
+                    currentCoroutineContext().ensureActive()
                     val mutation = change.mutationId ?: continue
                     val result = try {
                         if (change.sent == null) {
@@ -741,7 +899,7 @@ class PersonalSyncWorker(context: Context, parameters: WorkerParameters) : Corou
             var token: String? = null
             var cursor: String? = null
             do {
-                coroutineContext.ensureActive()
+                currentCoroutineContext().ensureActive()
                 val page = rpc.readPersonalTasks(session, cursor)
                 if (token != null && token != page.snapshotToken) return retryLater()
                 token = page.snapshotToken
@@ -758,7 +916,8 @@ class PersonalSyncWorker(context: Context, parameters: WorkerParameters) : Corou
         } catch (failure: SupabaseHttpException) {
             if (failure.status in 400..499 && failure.status !in setOf(408, 429)) finishWithPendingSync()
             else retryLater()
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            AppLog.w("SyncManager", "syncPersonal", failure)
             retryLater()
         }
     }

@@ -47,4 +47,27 @@
     <string name="fam_allow">Zuweisungen erlauben</string>
     <string name="fam_stop">Keine Zuweisungen mehr</string>
     <string name="fam_photo">Familienfoto</string>
+    <string name="fam_ui_needs_reply">Deine Antwort fehlt</string>
+    <string name="fam_ui_accept">Annehmen</string>
+    <string name="fam_ui_reject">Ablehnen</string>
+    <string name="fam_ui_rejected">Abgelehnt</string>
+    <string name="fam_ui_notify">Benachrichtigen</string>
+    <string name="fam_ui_doer">Zuständig</string>
+    <string name="fam_ui_got_it">Verstanden</string>
+    <string name="fam_ui_copy_link">Link kopieren</string>
+    <string name="fam_ui_link_copied">Link kopiert</string>
+    <string name="fam_ui_share_invite">Tritt meiner Familie auf PingMee bei: %1$s\nEinladungscode: %2$s</string>
+    <string name="fam_ui_share_family">Tritt meiner Familie auf PingMee bei: %1$s\nFamiliencode: %2$s</string>
+    <string name="fam_ui_suggest_assign">+ %1$s zuweisen</string>
+    <string name="fam_ui_suggest_notify">+ Auch %1$s benachrichtigen</string>
+    <string name="fam_ui_rate_limited">Zu viele Codeversuche. Versuche es in ein paar Minuten erneut.</string>
+    <string name="fam_ui_invite_invalid">Dieser Code oder diese Einladung ist nicht mehr gültig. Prüfe die Angaben und versuche es erneut.</string>
+    <string name="fam_ui_offline">Keine Netzwerkverbindung. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="fam_ui_request_invalid">Dieser Code oder diese Anfrage ist nicht mehr gültig. Prüfe die Angaben und versuche es erneut.</string>
+    <string name="fam_ui_reminder_changed">Diese Erinnerung wurde an anderer Stelle geändert. Aktualisiere die Ansicht und versuche es erneut.</string>
+    <string name="fam_ui_photo_load">Das Familienfoto konnte nicht geladen werden.</string>
+    <string name="fam_ui_photo_upload">Das Familienfoto konnte nicht hochgeladen werden. Versuche es erneut.</string>
+    <string name="fam_ui_photo_delete">Das Familienfoto konnte nicht gelöscht werden. Versuche es erneut.</string>
+    <string name="fam_ui_photo_large">Dieses Foto ist zu groß. Wähle ein kleineres Bild.</string>
+    <string name="fam_ui_reply_unverified">Antwortstatus nicht verfügbar</string>
 </resources>

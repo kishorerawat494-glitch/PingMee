@@ -47,4 +47,27 @@
     <string name="fam_allow">السماح بالإسناد</string>
     <string name="fam_stop">إيقاف استقبال المهام</string>
     <string name="fam_photo">صورة العائلة</string>
+    <string name="fam_ui_needs_reply">بحاجة إلى ردّك</string>
+    <string name="fam_ui_accept">قبول</string>
+    <string name="fam_ui_reject">رفض</string>
+    <string name="fam_ui_rejected">تم الرفض</string>
+    <string name="fam_ui_notify">إشعار</string>
+    <string name="fam_ui_doer">المكلّف</string>
+    <string name="fam_ui_got_it">فهمت</string>
+    <string name="fam_ui_copy_link">نسخ الرابط</string>
+    <string name="fam_ui_link_copied">تم نسخ الرابط</string>
+    <string name="fam_ui_share_invite">انضم إلى عائلتي على PingMee: %1$s\nرمز الدعوة: %2$s</string>
+    <string name="fam_ui_share_family">انضم إلى عائلتي على PingMee: %1$s\nرمز العائلة: %2$s</string>
+    <string name="fam_ui_suggest_assign">+ إسناد إلى %1$s</string>
+    <string name="fam_ui_suggest_notify">+ إشعار %1$s أيضًا</string>
+    <string name="fam_ui_rate_limited">محاولات كثيرة لإدخال الرمز. حاول مجددًا بعد بضع دقائق.</string>
+    <string name="fam_ui_invite_invalid">لم يعد هذا الرمز أو هذه الدعوة صالحًا. تحقّق وحاول مجددًا.</string>
+    <string name="fam_ui_offline">لا يوجد اتصال بالشبكة. تحقّق من اتصالك وحاول مجددًا.</string>
+    <string name="fam_ui_request_invalid">لم يعد هذا الرمز أو هذا الطلب صالحًا. تحقّق وحاول مجددًا.</string>
+    <string name="fam_ui_reminder_changed">تم تحديث هذا التذكير في مكان آخر. حدّث الصفحة وحاول مجددًا.</string>
+    <string name="fam_ui_photo_load">تعذّر تحميل صورة العائلة.</string>
+    <string name="fam_ui_photo_upload">تعذّر رفع صورة العائلة. حاول مجددًا.</string>
+    <string name="fam_ui_photo_delete">تعذّر حذف صورة العائلة. حاول مجددًا.</string>
+    <string name="fam_ui_photo_large">هذه الصورة كبيرة جدًا. اختر صورة أصغر.</string>
+    <string name="fam_ui_reply_unverified">حالة الرد غير متاحة</string>
 </resources>

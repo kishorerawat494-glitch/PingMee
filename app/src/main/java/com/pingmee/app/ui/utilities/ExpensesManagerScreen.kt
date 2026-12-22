@@ -8,6 +8,9 @@ import com.pingmee.app.ui.theme.ActionGradient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -30,24 +34,29 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -56,14 +65,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pingmee.app.ui.theme.CatalogIcon
 import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
+import com.pingmee.app.ui.theme.PingMeeIcons
+import com.pingmee.app.data.Reminder
+import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
+import java.time.format.FormatStyle
 import java.util.Currency
-import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -73,31 +89,16 @@ data class ExpenseRecord(
     val note: String,
     val category: String,
     val dateIso: String,
+    val sourceReminderId: String? = null,
 )
-
-private val EXPENSE_CATEGORIES = listOf(
-    "Food", "Groceries", "Transport", "Bills", "Health", "Shopping", "Family", "Other",
-)
-
-private fun autoDetectCategory(note: String): String {
-    val lower = note.lowercase(Locale.ROOT)
-    return when {
-        listOf("swiggy", "zomato", "coffee", "tea", "lunch", "dinner", "restaurant", "cafe", "pizza").any { it in lower } -> "Food"
-        listOf("milk", "blinkit", "zepto", "bigbasket", "grocery", "veggies", "fruit", "mart").any { it in lower } -> "Groceries"
-        listOf("uber", "ola", "metro", "petrol", "fuel", "auto", "cab", "bus", "train").any { it in lower } -> "Transport"
-        listOf("electricity", "wifi", "internet", "recharge", "rent", "water", "gas", "bill").any { it in lower } -> "Bills"
-        listOf("medicine", "pharmacy", "doctor", "clinic", "hospital", "lab", "health").any { it in lower } -> "Health"
-        listOf("amazon", "flipkart", "myntra", "clothes", "shoes", "shop").any { it in lower } -> "Shopping"
-        listOf("school", "fees", "gift", "parents", "family", "kids").any { it in lower } -> "Family"
-        else -> "Other"
-    }
-}
 
 private object ExpenseStore {
     private const val PREF_NAME = "pingmee_p2_utilities"
 
     private fun itemsKey(owner: String) = "expenses_${owner.ifBlank { "guest" }}"
     private fun budgetKey(owner: String) = "expense_budget_${owner.ifBlank { "guest" }}"
+    private fun currencyKey(owner: String) = "expense_currency_${owner.ifBlank { "guest" }}"
+    private fun pendingKey(owner: String) = "expense_sync_pending_${owner.ifBlank { "guest" }}"
 
     fun loadItems(context: Context, owner: String): List<ExpenseRecord> {
         val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -114,6 +115,9 @@ private object ExpenseStore {
                             note = o.optString("note"),
                             category = o.optString("category", "Other"),
                             dateIso = o.optString("dateIso", LocalDate.now().toString()),
+                            sourceReminderId = o.optString("sourceReminderId", "").takeIf {
+                                it.isNotBlank() && !o.isNull("sourceReminderId")
+                            },
                         ),
                     )
                 }
@@ -122,15 +126,17 @@ private object ExpenseStore {
     }
 
     fun saveItems(context: Context, owner: String, items: List<ExpenseRecord>) {
+        val bounded = boundStoredExpenses(items)
         val arr = JSONArray()
-        items.take(300).forEach { e ->
+        bounded.forEach { e ->
             arr.put(
                 JSONObject()
                     .put("id", e.id)
                     .put("amount", e.amount)
                     .put("note", e.note)
                     .put("category", e.category)
-                    .put("dateIso", e.dateIso),
+                    .put("dateIso", e.dateIso)
+                    .put("sourceReminderId", e.sourceReminderId),
             )
         }
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -149,6 +155,65 @@ private object ExpenseStore {
             .edit()
             .putString(budgetKey(owner), budget.toString())
             .apply()
+    }
+
+    fun loadCurrency(context: Context, owner: String): String =
+        normalizeExpenseCurrency(
+            context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getString(currencyKey(owner), "INR"),
+        )
+
+    fun saveCurrency(context: Context, owner: String, currencyCode: String) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(currencyKey(owner), normalizeExpenseCurrency(currencyCode))
+            .apply()
+    }
+
+    fun loadPending(context: Context, owner: String): PendingExpenseSync {
+        val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString(pendingKey(owner), null) ?: return PendingExpenseSync()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val upserts = buildMap<String, String> {
+                obj.optJSONObject("upserts")?.let { map ->
+                    map.keys().forEach { key ->
+                        val value = map.optString(key)
+                        if (key.isNotBlank() && value.isNotBlank()) put(key, value)
+                    }
+                }
+            }
+            val deletes = buildMap<String, String> {
+                obj.optJSONObject("deletes")?.let { map ->
+                    map.keys().forEach { key ->
+                        val value = map.optString(key)
+                        if (key.isNotBlank() && value.isNotBlank()) put(key, value)
+                    }
+                }
+            }
+            PendingExpenseSync(
+                upserts = upserts,
+                deletes = deletes,
+                prefsDirty = obj.optBoolean("prefsDirty", false),
+            )
+        }.getOrDefault(PendingExpenseSync())
+    }
+
+    fun savePending(context: Context, owner: String, pending: PendingExpenseSync) {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        if (pending.isEmpty) {
+            prefs.edit().remove(pendingKey(owner)).apply()
+            return
+        }
+        val upsertsObj = JSONObject()
+        pending.upserts.forEach { (k, v) -> upsertsObj.put(k, v) }
+        val deletesObj = JSONObject()
+        pending.deletes.forEach { (k, v) -> deletesObj.put(k, v) }
+        val payload = JSONObject()
+            .put("upserts", upsertsObj)
+            .put("deletes", deletesObj)
+            .put("prefsDirty", pending.prefsDirty)
+        prefs.edit().putString(pendingKey(owner), payload.toString()).apply()
     }
 }
 
@@ -195,41 +260,176 @@ private fun StackedCoinsArt(modifier: Modifier = Modifier.size(72.dp)) {
 @Composable
 fun ExpensesManagerScreen(
     owner: String,
+    reminders: List<Reminder> = emptyList(),
     modifier: Modifier = Modifier,
+    expenseCloud: ExpenseCloudGateway? = null,
 ) {
     val context = LocalContext.current
-    val currentMonthPrefix = remember { YearMonth.now().toString() } // yyyy-MM
-    val currencySymbol = remember {
-        runCatching { Currency.getInstance(Locale.getDefault()).symbol }.getOrDefault("₹")
-    }
-    val currencyFormatter = remember {
-        NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
-            maximumFractionDigits = 0
+    val scope = rememberCoroutineScope()
+    val locale = LocalConfiguration.current.locales[0]
+    val decimalSeparator = remember(locale) { DecimalFormatSymbols.getInstance(locale).decimalSeparator }
+    var currencyCode by remember(owner) { mutableStateOf(ExpenseStore.loadCurrency(context, owner)) }
+    var showCurrencyPicker by remember(owner) { mutableStateOf(false) }
+    val currencyFormatter = remember(locale, currencyCode) {
+        NumberFormat.getCurrencyInstance(locale).apply {
+            currency = Currency.getInstance(currencyCode)
+            minimumFractionDigits = 0
+            maximumFractionDigits = 2
         }
     }
+    val currencySymbol = remember(locale, currencyCode) { Currency.getInstance(currencyCode).getSymbol(locale) }
+    val monthFormatter = remember(locale) { DateTimeFormatter.ofPattern("LLLL yyyy", locale).withDecimalStyle(DecimalStyle.of(locale)) }
+    val dateFormatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withDecimalStyle(DecimalStyle.of(locale)) }
+    var last30DaysMode by remember(owner) { mutableStateOf(true) }
+    var selectedMonth by remember(owner) { mutableStateOf(YearMonth.now()) }
     var items by remember(owner) { mutableStateOf(ExpenseStore.loadItems(context, owner)) }
-    var monthlyBudget by remember(owner) { mutableStateOf(ExpenseStore.loadBudget(context, owner)) }
-    var budgetDraft by remember(owner) { mutableStateOf(monthlyBudget.toInt().toString()) }
-    var editingBudget by remember { mutableStateOf(false) }
-    var showAddForm by remember { mutableStateOf(false) }
+    var cloudArchiveItems by remember(owner, expenseCloud) { mutableStateOf<List<ExpenseRecord>>(emptyList()) }
+    var loadedCloudMonths by remember(owner, expenseCloud) { mutableStateOf<Set<YearMonth>>(emptySet()) }
+    var cloudUnavailable by remember(owner, expenseCloud) { mutableStateOf(false) }
+    var loadingOlderMonth by remember(owner, expenseCloud) { mutableStateOf(false) }
+    var olderMonthMessageRes by remember(owner, selectedMonth) { mutableStateOf<Int?>(null) }
+    var syncTrigger by remember(owner, expenseCloud) { mutableIntStateOf(0) }
+    fun formatBudgetDraft(value: Double): String =
+        java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
 
-    var amountText by remember { mutableStateOf("") }
-    var noteText by remember { mutableStateOf("") }
-    var manualCategory by remember { mutableStateOf<String?>(null) }
-    var filterCategory by remember { mutableStateOf("All") }
+    var monthlyBudget by remember(owner) { mutableStateOf(ExpenseStore.loadBudget(context, owner)) }
+    var budgetDraft by remember(owner) { mutableStateOf(formatBudgetDraft(monthlyBudget)) }
+    var editingBudget by remember(owner) { mutableStateOf(false) }
+    var showAddForm by remember(owner) { mutableStateOf(false) }
+    var editingRecord by remember(owner) { mutableStateOf<ExpenseRecord?>(null) }
+    var sourceReminderId by remember(owner) { mutableStateOf<String?>(null) }
+    var amountText by remember(owner) { mutableStateOf("") }
+    var noteText by remember(owner) { mutableStateOf("") }
+    var manualCategory by remember(owner) { mutableStateOf<String?>(null) }
+    var filterCategory by remember(owner) { mutableStateOf("All") }
+
+    val allKnownItems = remember(items, cloudArchiveItems) {
+        val merged = LinkedHashMap<String, ExpenseRecord>()
+        items.forEach { merged[it.id] = it }
+        cloudArchiveItems.forEach { if (it.id !in merged) merged[it.id] = it }
+        merged.values.sortedByDescending { it.dateIso }
+    }
+
+    LaunchedEffect(owner, expenseCloud, syncTrigger) {
+        val gateway = expenseCloud ?: return@LaunchedEffect
+        if (cloudUnavailable) return@LaunchedEffect
+        val today = LocalDate.now()
+        val pendingSnapshot = ExpenseStore.loadPending(context, owner)
+        val result = syncExpensesWindow(
+            gateway = gateway,
+            localItems = allKnownItems,
+            currencyCode = currencyCode,
+            monthlyBudget = monthlyBudget,
+            pending = pendingSnapshot,
+            fromDateIso = today.minusDays(29).toString(),
+            toDateIso = today.toString(),
+        )
+        if (result.cloudUnavailable) {
+            cloudUnavailable = true
+            return@LaunchedEffect
+        }
+        val currentPending = ExpenseStore.loadPending(context, owner)
+        val nextPending = PendingExpenseSync(
+            upserts = currentPending.upserts.filter { (id, mut) ->
+                pendingSnapshot.upserts[id] != mut || id in result.remainingPending.upserts
+            },
+            deletes = currentPending.deletes.filter { (id, mut) ->
+                pendingSnapshot.deletes[id] != mut || id in result.remainingPending.deletes
+            },
+            prefsDirty = if (pendingSnapshot.prefsDirty && !result.remainingPending.prefsDirty) {
+                false
+            } else {
+                currentPending.prefsDirty
+            },
+        )
+        ExpenseStore.savePending(context, owner, nextPending)
+        result.cloudItems?.let { cloudRows ->
+            val merged = mergeExpensesFromCloud(items, cloudRows, nextPending, boundToCacheLimit = true)
+            items = merged
+            ExpenseStore.saveItems(context, owner, merged)
+            if (cloudArchiveItems.isNotEmpty()) {
+                cloudArchiveItems = cloudArchiveItems.filterNot { it.id in nextPending.deletes }
+            }
+        }
+        if (!nextPending.prefsDirty) {
+            result.adoptedCurrency?.let {
+                currencyCode = it
+                ExpenseStore.saveCurrency(context, owner, it)
+            }
+            result.adoptedBudget?.let {
+                monthlyBudget = it
+                budgetDraft = formatBudgetDraft(it)
+                ExpenseStore.saveBudget(context, owner, it)
+            }
+        }
+    }
+
+    fun amountInput(value: Double?) = value?.let {
+        NumberFormat.getNumberInstance(locale).apply {
+            isGroupingUsed = false
+            maximumFractionDigits = 2
+        }.format(it)
+    }.orEmpty()
+
+    fun openForm(record: ExpenseRecord? = null, candidate: ExpenseCandidate? = null) {
+        editingRecord = record
+        sourceReminderId = record?.sourceReminderId ?: candidate?.sourceReminderId
+        amountText = amountInput(record?.amount ?: candidate?.amount)
+        noteText = record?.note ?: candidate?.note.orEmpty()
+        manualCategory = record?.category ?: candidate?.category
+        showAddForm = true
+    }
 
     val detectedCategory = manualCategory ?: autoDetectCategory(noteText)
-    val monthItems = items.filter { it.dateIso.startsWith(currentMonthPrefix) }
-    val monthTotal = monthItems.sumOf { it.amount }
-    val budgetRatio = if (monthlyBudget > 0) (monthTotal / monthlyBudget).toFloat().coerceIn(0f, 1f) else 0f
+    val periodItems = if (last30DaysMode) {
+        filterLast30Days(allKnownItems)
+    } else {
+        allKnownItems.filter { it.dateIso.startsWith(selectedMonth.toString()) }
+    }
+    val candidates = remember(reminders, owner, allKnownItems) { unloggedExpenseCandidates(reminders, owner, allKnownItems) }
+    val periodTotal = periodItems.sumOf { it.amount }
+    val budgetRatio = if (monthlyBudget > 0) (periodTotal / monthlyBudget).toFloat().coerceIn(0f, 1f) else 0f
 
     fun persist(next: List<ExpenseRecord>) {
-        items = next
-        ExpenseStore.saveItems(context, owner, next)
+        val bounded = boundStoredExpenses(next)
+        items = bounded
+        ExpenseStore.saveItems(context, owner, bounded)
+    }
+
+    fun markPrefsDirtyAndSync() {
+        if (expenseCloud == null) return
+        val nextPending = ExpenseStore.loadPending(context, owner).copy(prefsDirty = true)
+        ExpenseStore.savePending(context, owner, nextPending)
+        syncTrigger++
+    }
+
+    fun queueUpsertAndSync(record: ExpenseRecord) {
+        if (expenseCloud == null) return
+        val nextPending = queueExpenseUpsert(
+            ExpenseStore.loadPending(context, owner),
+            record.id,
+            UUID.randomUUID().toString(),
+        )
+        ExpenseStore.savePending(context, owner, nextPending)
+        syncTrigger++
+    }
+
+    fun queueDeleteAndSync(id: String) {
+        if (expenseCloud == null) return
+        val nextPending = queueExpenseDelete(
+            ExpenseStore.loadPending(context, owner),
+            id,
+            UUID.randomUUID().toString(),
+        )
+        ExpenseStore.savePending(context, owner, nextPending)
+        syncTrigger++
     }
 
     val colors = MaterialTheme.colorScheme
     val deleteLabel = stringResource(R.string.pm_delete)
+    val editLabel = stringResource(R.string.pm_edit)
+    val previousMonthLabel = stringResource(R.string.pm_prev_month)
+    val nextMonthLabel = stringResource(R.string.pm_next_month)
     val summaryGradient = ActionGradient
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -264,7 +464,7 @@ fun ExpensesManagerScreen(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                stringResource(R.string.ui_month),
+                                stringResource(if (last30DaysMode) R.string.util_last_30_days else R.string.ui_month),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,
@@ -273,21 +473,28 @@ fun ExpensesManagerScreen(
                             Surface(
                                 onClick = { editingBudget = !editingBudget },
                                 shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.18f),
-                                modifier = Modifier.heightIn(min = 28.dp),
+                                color = Color.Transparent,
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        if (editingBudget) stringResource(R.string.done) else stringResource(R.string.ui_budget),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Box(
+                                        Modifier
+                                            .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            if (editingBudget) stringResource(R.string.done) else stringResource(R.string.ui_budget),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
                                 }
                             }
                         }
                         Text(
-                            currencyFormatter.format(monthTotal),
+                            currencyFormatter.format(periodTotal),
                             style = MaterialTheme.typography.headlineLarge,
                             fontSize = 34.sp,
                             fontWeight = FontWeight.Bold,
@@ -304,7 +511,7 @@ fun ExpensesManagerScreen(
                 LinearProgressIndicator(
                     progress = { budgetRatio },
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
-                    color = if (monthTotal > monthlyBudget) colors.errorContainer else Color.White,
+                    color = if (periodTotal > monthlyBudget) colors.errorContainer else Color.White,
                     trackColor = Color.White.copy(alpha = 0.24f),
                 )
                 if (editingBudget) {
@@ -315,7 +522,7 @@ fun ExpensesManagerScreen(
                     ) {
                         OutlinedTextField(
                             value = budgetDraft,
-                            onValueChange = { budgetDraft = it.filter { ch -> ch.isDigit() }.take(9) },
+                            onValueChange = { budgetDraft = it.filter { ch -> ch.isDigit() || ch == decimalSeparator || ch == '.' }.take(15) },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
@@ -332,10 +539,12 @@ fun ExpensesManagerScreen(
                         )
                         Button(
                             onClick = {
-                                val parsed = budgetDraft.toDoubleOrNull()
-                                if (parsed != null && parsed > 0) {
+                                val parsed = parseExpenseAmount(budgetDraft, decimalSeparator)
+                                if (parsed != null) {
                                     monthlyBudget = parsed
+                                    budgetDraft = formatBudgetDraft(parsed)
                                     ExpenseStore.saveBudget(context, owner, parsed)
+                                    markPrefsDirtyAndSync()
                                     editingBudget = false
                                 }
                             },
@@ -351,105 +560,207 @@ fun ExpensesManagerScreen(
             }
         }
 
-        PingMeeGradientPillButton(
-            text = if (showAddForm) stringResource(R.string.pm_cancel) else stringResource(R.string.ui_add_expense),
-            onClick = { showAddForm = !showAddForm },
-            leadingContent = {
-                Glyph("Add", modifier = Modifier.size(18.dp), color = Color.White)
-            },
-        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FilterChip(
+                selected = last30DaysMode,
+                onClick = {
+                    last30DaysMode = true
+                    filterCategory = "All"
+                },
+                shape = RoundedCornerShape(999.dp),
+                label = { Text(stringResource(R.string.util_last_30_days)) },
+            )
+            FilterChip(
+                selected = !last30DaysMode,
+                onClick = {
+                    last30DaysMode = false
+                    filterCategory = "All"
+                },
+                shape = RoundedCornerShape(999.dp),
+                label = { Text(stringResource(R.string.ui_month)) },
+            )
+            FilterChip(
+                selected = false,
+                onClick = { showCurrencyPicker = true },
+                shape = RoundedCornerShape(999.dp),
+                label = { Text("$currencyCode · $currencySymbol") },
+            )
+        }
 
-        if (showAddForm) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outlineVariant),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(R.string.ui_add_expense), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { raw ->
-                            val cleaned = raw.filter { it.isDigit() || it == '.' }
-                            if (cleaned.count { it == '.' } <= 1) amountText = cleaned.take(12)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.surfaceContainerLow,
-                            unfocusedContainerColor = colors.surfaceContainerLow,
-                            focusedBorderColor = colors.primary,
-                            unfocusedBorderColor = colors.outlineVariant,
-                        ),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        label = { Text("${stringResource(R.string.util_amount)} ($currencySymbol)") },
-                    )
-                    OutlinedTextField(
-                        value = noteText,
-                        onValueChange = {
-                            noteText = it.take(100)
-                            if (manualCategory == null) manualCategory = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.surfaceContainerLow,
-                            unfocusedContainerColor = colors.surfaceContainerLow,
-                            focusedBorderColor = colors.primary,
-                            unfocusedBorderColor = colors.outlineVariant,
-                        ),
-                        label = { Text(stringResource(R.string.ui_merchant)) },
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        EXPENSE_CATEGORIES.forEach { cat ->
+        if (showCurrencyPicker) {
+            AlertDialog(
+                onDismissRequest = { showCurrencyPicker = false },
+                title = { Text(stringResource(R.string.util_currency)) },
+                text = {
+                    FlowRow(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SUPPORTED_EXPENSE_CURRENCIES.forEach { code ->
+                            val sym = remember(code, locale) { Currency.getInstance(code).getSymbol(locale) }
                             FilterChip(
-                                selected = detectedCategory == cat,
-                                onClick = { manualCategory = cat },
-                                shape = RoundedCornerShape(999.dp),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = colors.primary,
-                                    selectedLabelColor = colors.onPrimary,
-                                    containerColor = colors.surfaceContainerLow,
-                                    labelColor = colors.onSurfaceVariant,
-                                ),
-                                label = { Text(utilityLabel(cat)) },
+                                selected = currencyCode == code,
+                                onClick = {
+                                    currencyCode = code
+                                    ExpenseStore.saveCurrency(context, owner, code)
+                                    markPrefsDirtyAndSync()
+                                    showCurrencyPicker = false
+                                },
+                                label = { Text("$code · $sym") },
                             )
                         }
                     }
-                    val parsedAmount = amountText.toDoubleOrNull()
-                    PingMeeGradientPillButton(
-                        text = "${stringResource(R.string.pm_save)} (${utilityLabel(detectedCategory)})",
-                        enabled = parsedAmount != null && parsedAmount > 0.0,
-                        onClick = {
-                            if (parsedAmount != null && parsedAmount > 0.0) {
-                                val record = ExpenseRecord(
-                                    id = UUID.randomUUID().toString(),
-                                    amount = parsedAmount,
-                                    note = noteText.trim().ifEmpty { detectedCategory },
-                                    category = detectedCategory,
-                                    dateIso = LocalDate.now().toString(),
-                                )
-                                persist(listOf(record) + items)
-                                amountText = ""
-                                noteText = ""
-                                manualCategory = null
-                                showAddForm = false
-                            }
-                        },
-                        leadingContent = {
-                            Glyph("Add", modifier = Modifier.size(18.dp), color = Color.White)
-                        },
-                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showCurrencyPicker = false }) { Text(stringResource(R.string.pm_cancel)) }
+                },
+            )
+        }
+
+        if (!last30DaysMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = {
+                        selectedMonth = selectedMonth.minusMonths(1)
+                        filterCategory = "All"
+                    },
+                    modifier = Modifier.semantics { contentDescription = previousMonthLabel },
+                ) { CatalogIcon(PingMeeIcons.KeyboardArrowLeft, contentDescription = null) }
+                Text(
+                    selectedMonth.format(monthFormatter),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                IconButton(
+                    onClick = {
+                        selectedMonth = selectedMonth.plusMonths(1)
+                        filterCategory = "All"
+                    },
+                    modifier = Modifier.semantics { contentDescription = nextMonthLabel },
+                ) { CatalogIcon(PingMeeIcons.KeyboardArrowRight, contentDescription = null) }
+            }
+        }
+
+        if (candidates.isNotEmpty()) {
+            Text(
+                stringResource(R.string.ui_expenses_from_tasks),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                candidates.forEach { candidate ->
+                    Surface(
+                        onClick = { openForm(candidate = candidate) },
+                        modifier = Modifier.width(176.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer,
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(candidate.note.ifBlank { utilityLabel(candidate.category) }, maxLines = 2)
+                            Text(
+                                candidate.amount?.let { currencyFormatter.format(it) }
+                                    ?: utilityLabel(candidate.category),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
                 }
             }
         }
 
+        PingMeeGradientPillButton(
+            text = stringResource(R.string.ui_add_expense),
+            onClick = { openForm() },
+            leadingContent = { Glyph("Add", modifier = Modifier.size(18.dp), color = Color.White) },
+        )
+
+        if (showAddForm) {
+            val parsedAmount = parseExpenseAmount(amountText, decimalSeparator)
+            val fallbackNote = utilityLabel(detectedCategory)
+            AlertDialog(
+                onDismissRequest = { showAddForm = false },
+                title = { Text(if (editingRecord == null) stringResource(R.string.ui_add_expense) else editLabel) },
+                text = {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = amountText,
+                            onValueChange = { if (it.length <= 12) amountText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            label = { Text("${stringResource(R.string.util_amount)} ($currencySymbol)") },
+                        )
+                        OutlinedTextField(
+                            value = noteText,
+                            onValueChange = { noteText = it.take(100) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.ui_merchant)) },
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            EXPENSE_CATEGORIES.forEach { category ->
+                                FilterChip(
+                                    selected = detectedCategory == category,
+                                    onClick = { manualCategory = category },
+                                    label = { Text(utilityLabel(category)) },
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = parsedAmount != null,
+                        onClick = {
+                            if (!showAddForm || parsedAmount == null) return@TextButton
+                            val existing = editingRecord
+                            val newDate = LocalDate.now()
+                            val record = ExpenseRecord(
+                                id = existing?.id ?: UUID.randomUUID().toString(),
+                                amount = parsedAmount,
+                                note = noteText.trim().ifEmpty { fallbackNote },
+                                category = detectedCategory,
+                                dateIso = existing?.dateIso ?: newDate.toString(),
+                                sourceReminderId = sourceReminderId,
+                            )
+                            val next = upsertExpense(items, record)
+                            if (next !== items) persist(next)
+                            if (cloudArchiveItems.any { it.id == record.id }) {
+                                cloudArchiveItems = cloudArchiveItems.map { if (it.id == record.id) record else it }
+                            }
+                            queueUpsertAndSync(record)
+                            if (existing == null) selectedMonth = YearMonth.from(newDate)
+                            filterCategory = "All"
+                            showAddForm = false
+                        },
+                    ) { Text(stringResource(R.string.pm_save)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddForm = false }) { Text(stringResource(R.string.pm_cancel)) }
+                },
+            )
+        }
+
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             (listOf("All") + EXPENSE_CATEGORIES).forEach { cat ->
-                val sum = if (cat == "All") monthTotal else monthItems.filter { it.category == cat }.sumOf { it.amount }
+                val sum = if (cat == "All") periodTotal else periodItems.filter { it.category == cat }.sumOf { it.amount }
                 if (cat == "All" || sum > 0.0) {
                     FilterChip(
                         selected = filterCategory == cat,
@@ -468,7 +779,67 @@ fun ExpensesManagerScreen(
         }
 
         Text(stringResource(R.string.ui_recent), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        val visible = if (filterCategory == "All") monthItems else monthItems.filter { it.category == filterCategory }
+        val canLoadOlderFromCloud = expenseCloud != null &&
+            !cloudUnavailable &&
+            !last30DaysMode &&
+            selectedMonth.isBefore(YearMonth.now()) &&
+            selectedMonth !in loadedCloudMonths
+        if (canLoadOlderFromCloud) {
+            val targetMonth = selectedMonth
+            OutlinedButton(
+                onClick = {
+                    val gateway = expenseCloud ?: return@OutlinedButton
+                    if (loadingOlderMonth) return@OutlinedButton
+                    loadingOlderMonth = true
+                    olderMonthMessageRes = null
+                    scope.launch {
+                        val outcome = gateway.read(
+                            targetMonth.atDay(1).toString(),
+                            targetMonth.atEndOfMonth().toString(),
+                            MAX_STORED_EXPENSES,
+                        )
+                        loadingOlderMonth = false
+                        when (outcome) {
+                            ExpenseCloudOutcome.Unavailable -> {
+                                cloudUnavailable = true
+                                olderMonthMessageRes = R.string.util_cloud_unavailable
+                            }
+                            ExpenseCloudOutcome.Failed -> {
+                                olderMonthMessageRes = R.string.util_cloud_unavailable
+                            }
+                            is ExpenseCloudOutcome.Ok -> {
+                                val latestPending = ExpenseStore.loadPending(context, owner)
+                                val cloudRows = outcome.value.items
+                                if (cloudRows.isEmpty()) {
+                                    olderMonthMessageRes = R.string.util_cloud_none
+                                } else {
+                                    cloudArchiveItems = mergeExpensesFromCloud(
+                                        cloudArchiveItems,
+                                        cloudRows,
+                                        latestPending,
+                                        boundToCacheLimit = false,
+                                    )
+                                }
+                                loadedCloudMonths = loadedCloudMonths + targetMonth
+                            }
+                        }
+                    }
+                },
+                enabled = !loadingOlderMonth,
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.util_load_older_cloud))
+            }
+        }
+        olderMonthMessageRes?.let { msgRes ->
+            Text(
+                stringResource(msgRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        val visible = if (filterCategory == "All") periodItems else periodItems.filter { it.category == filterCategory }
         if (visible.isEmpty()) {
             EmptyState("Expenses", stringResource(R.string.ui_no_expenses))
         } else {
@@ -498,7 +869,7 @@ fun ExpensesManagerScreen(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(exp.note, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(
-                                "${utilityLabel(exp.category)} · ${exp.dateIso}",
+                                "${utilityLabel(exp.category)} · ${runCatching { LocalDate.parse(exp.dateIso).format(dateFormatter) }.getOrDefault(exp.dateIso)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
                             )
@@ -509,21 +880,33 @@ fun ExpensesManagerScreen(
                                 .height(28.dp)
                                 .background(colors.outlineVariant),
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 currencyFormatter.format(exp.amount),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.onSurface,
                             )
-                            IconButton(
-                                onClick = { persist(items.filterNot { it.id == exp.id }) },
-                                modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
-                            ) {
-                                Canvas(Modifier.size(14.dp)) {
-                                    val sw = size.width * 0.12f
-                                    drawLine(colors.error, Offset(size.width * 0.22f, size.height * 0.22f), Offset(size.width * 0.78f, size.height * 0.78f), sw, StrokeCap.Round)
-                                    drawLine(colors.error, Offset(size.width * 0.78f, size.height * 0.22f), Offset(size.width * 0.22f, size.height * 0.78f), sw, StrokeCap.Round)
+                            Row {
+                                IconButton(
+                                    onClick = { openForm(record = exp) },
+                                    modifier = Modifier.size(48.dp).semantics { contentDescription = editLabel },
+                                ) { CatalogIcon(PingMeeIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                IconButton(
+                                    onClick = {
+                                        persist(items.filterNot { it.id == exp.id })
+                                        if (cloudArchiveItems.any { it.id == exp.id }) {
+                                            cloudArchiveItems = cloudArchiveItems.filterNot { it.id == exp.id }
+                                        }
+                                        queueDeleteAndSync(exp.id)
+                                    },
+                                    modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
+                                ) {
+                                    Canvas(Modifier.size(14.dp)) {
+                                        val sw = size.width * 0.12f
+                                        drawLine(colors.error, Offset(size.width * 0.22f, size.height * 0.22f), Offset(size.width * 0.78f, size.height * 0.78f), sw, StrokeCap.Round)
+                                        drawLine(colors.error, Offset(size.width * 0.78f, size.height * 0.22f), Offset(size.width * 0.22f, size.height * 0.78f), sw, StrokeCap.Round)
+                                    }
                                 }
                             }
                         }

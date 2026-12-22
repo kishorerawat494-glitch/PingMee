@@ -6,7 +6,6 @@ import com.pingmee.app.ui.theme.CatalogIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +51,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -60,7 +60,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -76,6 +75,7 @@ import com.pingmee.app.ui.theme.PingMeeBrandBar
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import java.io.IOException
+import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -104,10 +104,11 @@ fun AuthScreen(
     resetPassword: Boolean = false,
     externalBusy: Boolean = false,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") showWelcome: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
+    val locale = LocalConfiguration.current.locales[0]
+    val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val validCountries = remember { Locale.getISOCountries().toSet() }
     var step by rememberSaveable(resetPassword) {
         mutableStateOf(if (resetPassword) AuthStep.SetPassword else AuthStep.SignIn)
@@ -308,9 +309,9 @@ fun AuthScreen(
                     checked = legalAccepted,
                     enabled = !disabled,
                     onCheckedChange = { legalAccepted = it },
-                    onOpenPrivacy = { uriHandler.openUri("https://www.pingmeeapp.in/privacy/") },
-                    onOpenTerms = { uriHandler.openUri("https://www.pingmeeapp.in/terms/") },
-                    onOpenRefund = { uriHandler.openUri("https://www.pingmeeapp.in/refund/") },
+                    onOpenPrivacy = { runCatching { uriHandler.openUri("https://www.pingmeeapp.in/privacy/") } },
+                    onOpenTerms = { runCatching { uriHandler.openUri("https://www.pingmeeapp.in/terms/") } },
+                    onOpenRefund = { runCatching { uriHandler.openUri("https://www.pingmeeapp.in/refund/") } },
                 )
                 PingMeeSoftPillButton(
                     text = stringResource(R.string.auth_google),
@@ -329,7 +330,7 @@ fun AuthScreen(
                     AuthStep.VerifyEmail -> AuthField(
                         stringResource(R.string.auth_code),
                         code,
-                        { code = it.filter { character -> character in '0'..'9' }.take(6) },
+                        { code = it.mapNotNull { ch -> ch.digitToIntOrNull()?.digitToChar() }.take(6).joinToString("") },
                         disabled,
                         KeyboardType.Number,
                         last = true,
@@ -404,22 +405,24 @@ fun AuthScreen(
                         )
                         if (step == AuthStep.SignIn) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                Text(
-                                    text = stringResource(R.string.auth_forgot),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .clickable(enabled = !disabled) { goTo(AuthStep.RecoverEmail) }
-                                        .padding(vertical = 4.dp),
-                                )
+                                TextButton(
+                                    onClick = { goTo(AuthStep.RecoverEmail) },
+                                    enabled = !disabled,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.auth_forgot),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
                         } else {
                             val mismatch = confirmation.isNotEmpty() && confirmation != password
                             val countryError = country.length == 2 && !countryValid
-                            val countryLabel = remember(country) {
+                            val countryLabel = remember(country, locale) {
                                 if (country.length == 2 && country in validCountries) {
-                                    Locale("", country).displayCountry.takeIf { it.isNotBlank() }
+                                    Locale.Builder().setRegion(country).build().getDisplayCountry(locale).takeIf { it.isNotBlank() }
                                 } else {
                                     null
                                 }
@@ -518,7 +521,12 @@ fun AuthScreen(
                     enabled = !disabled && resendCooldown == 0,
                 ) {
                     val label = stringResource(R.string.auth_resend)
-                    Text(if (resendCooldown > 0) "$label (${resendCooldown}s)" else label)
+                    Text(
+                        if (resendCooldown > 0) {
+                            val seconds = stringResource(R.string.util_duration_sec, numbers.format(resendCooldown))
+                            "$label ($seconds)"
+                        } else label,
+                    )
                 }
                 AuthStep.SetPassword -> Unit
             }
@@ -746,30 +754,38 @@ private fun SignupLegalConsentCard(
                 )
             }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.setup_notice_open),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.primary,
-                    modifier = Modifier.clickable(onClick = onOpenPrivacy),
-                )
-                Text(
-                    text = stringResource(R.string.setup_terms_open),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.primary,
-                    modifier = Modifier.clickable(onClick = onOpenTerms),
-                )
-                Text(
-                    text = stringResource(R.string.settings_privacy_refund_open),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.primary,
-                    modifier = Modifier.clickable(onClick = onOpenRefund),
-                )
+                TextButton(
+                    onClick = onOpenPrivacy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.setup_notice_open),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                TextButton(
+                    onClick = onOpenTerms,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.setup_terms_open),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                TextButton(
+                    onClick = onOpenRefund,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_privacy_refund_open),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }

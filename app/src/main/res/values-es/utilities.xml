@@ -62,4 +62,23 @@
     <string name="util_cached">En caché sin conexión</string>
     <string name="util_rate_stale">La tasa del %1$s puede estar desactualizada. Actualízala en línea al conectarte.</string>
     <string name="util_overflow_error">El número es demasiado grande para convertir.</string>
+    <string name="util_search_lists">Buscar en listas…</string>
+    <string name="util_search_reminders">Buscar recordatorios…</string>
+    <string name="util_create_link_reminder">Crear y vincular recordatorio</string>
+    <string name="util_split_checklist">Dividir en elementos de la lista de verificación</string>
+    <string name="ui_expenses_from_tasks">De las tareas</string>
+    <string name="util_pomodoro">Pomodoro</string>
+    <string name="habit_create_daily_reminder">Crear un recordatorio diario</string>
+    <string name="util_last_30_days">Últimos 30 días</string>
+    <string name="quick_plus_15m">+15 min</string>
+    <string name="quick_plus_1h">+1 h</string>
+    <string name="util_load_older_cloud">Cargar anteriores de la nube</string>
+    <string name="util_cloud_unavailable">La copia en la nube no está disponible ahora.</string>
+    <string name="util_cloud_none">No se encontraron gastos anteriores en la nube.</string>
+    <string name="util_expand">Expandir</string>
+    <string name="util_collapse">Contraer</string>
+    <string name="util_clear">Borrar</string>
+    <string name="util_toggle_sign">Cambiar signo</string>
+    <string name="util_duration_sec">%1$s s</string>
+    <string name="util_duration_min_sec">%1$s min %2$s s</string>
 </resources>

@@ -62,4 +62,23 @@
     <string name="util_cached">Cached offline</string>
     <string name="util_rate_stale">Rate from %1$s may be outdated. Refresh online when connected.</string>
     <string name="util_overflow_error">Number is too large to convert.</string>
+    <string name="util_search_lists">Search lists…</string>
+    <string name="util_search_reminders">Search reminders…</string>
+    <string name="util_create_link_reminder">Create and link reminder</string>
+    <string name="util_split_checklist">Split into checklist items</string>
+    <string name="ui_expenses_from_tasks">From tasks</string>
+    <string name="util_pomodoro">Pomodoro</string>
+    <string name="habit_create_daily_reminder">Create a daily reminder</string>
+    <string name="util_last_30_days">Last 30 days</string>
+    <string name="quick_plus_15m">+15 min</string>
+    <string name="quick_plus_1h">+1 hr</string>
+    <string name="util_load_older_cloud">Load older from cloud</string>
+    <string name="util_cloud_unavailable">Cloud backup unavailable right now.</string>
+    <string name="util_cloud_none">No older expenses found in cloud.</string>
+    <string name="util_expand">Expand</string>
+    <string name="util_collapse">Collapse</string>
+    <string name="util_clear">Clear</string>
+    <string name="util_toggle_sign">Toggle sign</string>
+    <string name="util_duration_sec">%1$ss</string>
+    <string name="util_duration_min_sec">%1$sm %2$ss</string>
 </resources>

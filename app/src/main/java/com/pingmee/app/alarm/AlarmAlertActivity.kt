@@ -4,11 +4,12 @@ package com.pingmee.app.alarm
 import android.app.KeyguardManager
 import android.os.Build
 import android.os.Bundle
-import android.text.format.DateFormat
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.pingmee.app.util.AppLog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -52,26 +54,27 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.pingmee.app.MainActivity
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
+import com.pingmee.app.ui.navigation.reminderClockFormatter
+import com.pingmee.app.ui.navigation.resolveReminder24Hour
 import com.pingmee.app.ui.theme.Glyph
-import com.pingmee.app.ui.theme.PingMeeGradientPillButton
-import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import com.pingmee.app.ui.theme.PingMeeTheme
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -79,6 +82,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+internal fun showAlarmEyebrow(alertTitle: String, genericDueLabel: String): Boolean =
+    alertTitle != genericDueLabel
 
 class AlarmAlertActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -158,7 +164,8 @@ class AlarmAlertActivity : ComponentActivity() {
                             finish()
                         } catch (failure: CancellationException) {
                             throw failure
-                        } catch (_: Exception) {
+                        } catch (failure: Exception) {
+                            AppLog.w("AlarmAlertActivity", "act", failure)
                             error = true
                             working = false
                         }
@@ -166,26 +173,39 @@ class AlarmAlertActivity : ComponentActivity() {
                 }
 
                 val locale = strings.resources.configuration.locales[0]
-                val clockFormatter = remember(locale) {
-                    DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(this@AlarmAlertActivity)) "HH:mm" else "h:mm a", locale)
+                val use24Hour = resolveReminder24Hour(this@AlarmAlertActivity, preferences.timeFormatMode)
+                val clockFormatter = remember(locale, use24Hour) {
+                    reminderClockFormatter(locale, use24Hour)
                 }
                 val liveClock = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).format(clockFormatter)
+                val genericDueLabel = strings.getString(R.string.reminder_due)
 
-                PingMeeTheme(dark = preferences.darkMode) {
-                    val colors = MaterialTheme.colorScheme
+                val layoutDirection = if (
+                    strings.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                ) LayoutDirection.Rtl else LayoutDirection.Ltr
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                PingMeeTheme(dark = true) {
+                    val alarmBgBrush = Brush.verticalGradient(
+                        listOf(Color(0xFF2B104B), Color(0xFF1F0A38), Color(0xFF18072C)),
+                    )
+                    val alarmClockTint = Color(0xFFFFF1D6)
+                    val alarmEyebrow = Color(0xFFDCC9FF)
+                    val alarmPrimaryBtn = Brush.horizontalGradient(
+                        listOf(Color(0xFF7D4AD6), Color(0xFF6233BA)),
+                    )
                     SideEffect {
                         WindowCompat.getInsetsController(window, window.decorView).apply {
-                            isAppearanceLightStatusBars = !preferences.darkMode
-                            isAppearanceLightNavigationBars = !preferences.darkMode
+                            isAppearanceLightStatusBars = false
+                            isAppearanceLightNavigationBars = false
                         }
                     }
-                    Surface(Modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
+                    Box(Modifier.fillMaxSize().background(alarmBgBrush)) {
                         Column(
                             Modifier
                                 .fillMaxSize()
                                 .safeDrawingPadding()
                                 .verticalScroll(rememberScrollState())
-                                .padding(24.dp),
+                                .padding(horizontal = 24.dp, vertical = 28.dp),
                             verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -193,80 +213,123 @@ class AlarmAlertActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Glyph("Inbox", Modifier.size(26.dp))
+                                Glyph("Inbox", Modifier.size(26.dp), Color(0xFFA97BFF))
                                 Text(
                                     strings.getString(R.string.app_name),
                                     style = MaterialTheme.typography.titleLarge,
-                                    color = colors.onBackground,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
                                 )
                             }
 
-                            if (alertTitle != strings.getString(R.string.reminder_due)) Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = colors.primaryContainer,
-                                contentColor = colors.onPrimaryContainer,
-                            ) {
+                            if (showAlarmEyebrow(alertTitle, genericDueLabel)) {
                                 Text(
-                                    text = strings.getString(R.string.reminder_due),
-                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                                    text = genericDueLabel.uppercase(locale),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.8.sp,
+                                    color = alarmEyebrow,
                                 )
                             }
-
-                            Text(
-                                text = liveClock,
-                                style = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp /
-                                    androidx.compose.ui.platform.LocalDensity.current.fontScale < 360f
-                                ) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge,
-                                textAlign = TextAlign.Center,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.primary,
-                            )
 
                             Text(
                                 text = alertTitle,
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = colors.onBackground,
+                                color = Color.White,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.semantics { heading() },
                             )
 
-                            AlarmClockHeroIllustration(
-                                nowMillis = nowMillis,
-                                modifier = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700 ||
-                                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
-                                ) Modifier.size(144.dp, 108.dp) else Modifier.size(230.dp, 180.dp),
+                            Text(
+                                text = liveClock,
+                                style = (if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp /
+                                    androidx.compose.ui.platform.LocalDensity.current.fontScale < 360f
+                                ) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge)
+                                    .copy(fontFeatureSettings = "tnum"),
+                                textAlign = TextAlign.Center,
+                                fontWeight = FontWeight.Bold,
+                                color = alarmClockTint,
                             )
+
+                            Box(
+                                modifier = Modifier
+                                    .size(
+                                        if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700 ||
+                                            androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
+                                        ) 168.dp else 236.dp,
+                                    )
+                                    .background(Color.White.copy(alpha = 0.08f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AlarmClockHeroIllustration(
+                                    nowMillis = nowMillis,
+                                    modifier = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700 ||
+                                        androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
+                                    ) Modifier.size(132.dp, 100.dp) else Modifier.size(190.dp, 148.dp),
+                                )
+                            }
 
                             if (working) {
                                 LinearProgressIndicator(
                                     Modifier.widthIn(max = 360.dp).fillMaxWidth(),
-                                    color = colors.primary,
-                                    trackColor = colors.primaryContainer,
+                                    color = alarmEyebrow,
+                                    trackColor = Color.White.copy(alpha = 0.14f),
                                 )
                             }
 
-                            val actionWidth = Modifier.widthIn(max = 360.dp)
-                            PingMeeGradientPillButton(
-                                text = strings.getString(R.string.done),
+                            val actionWidth = Modifier.widthIn(max = 360.dp).fillMaxWidth()
+                            Surface(
                                 onClick = { act(false) },
                                 enabled = !working,
-                                modifier = actionWidth,
-                                leadingContent = {
-                                    Glyph("Check", modifier = Modifier.size(20.dp), color = Color.White)
-                                },
-                            )
-                            PingMeeSoftPillButton(
-                                text = strings.getString(R.string.snooze_ten),
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.Transparent,
+                                modifier = actionWidth.heightIn(min = 56.dp),
+                            ) {
+                                Box(
+                                    Modifier.background(alarmPrimaryBtn, RoundedCornerShape(999.dp)).padding(horizontal = 24.dp, vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Glyph("Check", modifier = Modifier.size(20.dp), color = Color.White)
+                                        Text(
+                                            strings.getString(R.string.done),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
                                 onClick = { act(true) },
                                 enabled = !working,
-                                modifier = actionWidth,
-                                leadingContent = {
-                                    Glyph("Clock", modifier = Modifier.size(20.dp), color = colors.primary)
-                                },
-                            )
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color(0xFFF2EFF9),
+                                contentColor = Color(0xFF5630A8),
+                                modifier = actionWidth.heightIn(min = 56.dp),
+                            ) {
+                                Box(
+                                    Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Glyph("Clock", modifier = Modifier.size(20.dp), color = Color(0xFF5630A8))
+                                        Text(
+                                            strings.getString(R.string.snooze_ten),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF5630A8),
+                                        )
+                                    }
+                                }
+                            }
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -276,7 +339,7 @@ class AlarmAlertActivity : ComponentActivity() {
                                     TextButton(
                                         onClick = { silenceVoice() },
                                         enabled = !working,
-                                        colors = ButtonDefaults.textButtonColors(contentColor = colors.primary),
+                                        colors = ButtonDefaults.textButtonColors(contentColor = alarmEyebrow),
                                     ) {
                                         Text(strings.getString(R.string.alarm_mute_voice))
                                     }
@@ -286,16 +349,16 @@ class AlarmAlertActivity : ComponentActivity() {
                                         Modifier
                                             .width(1.dp)
                                             .height(18.dp)
-                                            .background(colors.outlineVariant),
+                                            .background(Color.White.copy(alpha = 0.25f)),
                                     )
                                 }
                                 if (hasNotes) {
                                     TextButton(
                                         onClick = { openNotes(id) },
                                         enabled = !working,
-                                        colors = ButtonDefaults.textButtonColors(contentColor = colors.primary),
+                                        colors = ButtonDefaults.textButtonColors(contentColor = alarmEyebrow),
                                     ) {
-                                        Glyph("Notes", modifier = Modifier.size(16.dp), color = colors.primary)
+                                        Glyph("Notes", modifier = Modifier.size(16.dp), color = alarmEyebrow)
                                         Spacer(Modifier.width(6.dp))
                                         Text(strings.getString(R.string.view_notes))
                                     }
@@ -317,6 +380,7 @@ class AlarmAlertActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
                 }
             }
         }

@@ -5,6 +5,34 @@ import { deleteR2Objects, fetchR2Json, presignR2, readR2Config } from "../_share
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const ICON_KEY = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const REVISION = /^[A-Za-z0-9._-]{1,64}$/;
+const MAX_COVER = 256 * 1024;
+
+// Validate the bounded WebP container and image chunk before replacing the live key.
+function coverBytes(encoded) {
+  if (typeof encoded !== "string" || encoded.length > 4 * Math.ceil(MAX_COVER / 3)) return null;
+  let raw;
+  try { raw = atob(encoded.replaceAll("-", "+").replaceAll("_", "/")); } catch { return null; }
+  if (raw.length < 25 || raw.length > MAX_COVER || raw.slice(0, 4) !== "RIFF" ||
+      raw.slice(8, 12) !== "WEBP") return null;
+  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+  const view = new DataView(bytes.buffer);
+  if (view.getUint32(4, true) !== bytes.length - 8) return null;
+  let offset = 12, image = false;
+  while (offset + 8 <= bytes.length) {
+    const type = raw.slice(offset, offset + 4);
+    const size = view.getUint32(offset + 4, true);
+    offset += 8;
+    if (offset + size > bytes.length) return null;
+    if (type === "VP8 " || type === "VP8L") {
+      if (image) return null;
+      image = type === "VP8L" ? size > 5 && bytes[offset] === 0x2f :
+        size > 10 && raw.slice(offset + 3, offset + 6) === "\x9d\x01\x2a";
+      if (!image) return null;
+    }
+    offset += size + (size & 1);
+  }
+  return image && offset === bytes.length ? bytes : null;
+}
 
 const reply = (status, body) =>
   Response.json(body, {
@@ -38,8 +66,9 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
     }
     if (!base || !anonKey || !r2) return reply(503, { error: "storage_unavailable" });
 
-    const body = await readJson(req, 8192, 4000, 400).catch(() => null);
-    if (!isPlainObject(body) || typeof body.action !== "string") {
+    const upload = new URL(req.url).searchParams.get("upload") === "family_cover";
+    const body = await readJson(req, upload ? 4 * Math.ceil(MAX_COVER / 3) + 512 : 8192, 4000, 400).catch(() => null);
+    if (!isPlainObject(body) || typeof body.action !== "string" || (upload && body.action !== "family_cover_upload")) {
       return reply(400, { error: "invalid_request" });
     }
 
@@ -52,6 +81,23 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
     if (!userId) return reply(401, { error: "sign_in_required" });
 
     const now = clock();
+
+    async function mediaWrite(group, action, bytes = null) {
+      const service = env("SUPABASE_SERVICE_ROLE_KEY");
+      if (!service || typeof userId !== "string" || !UUID.test(userId)) throw Error("Media unavailable");
+      const headers = { apikey: service, "Content-Type": "application/json" };
+      if (!service.startsWith("sb_secret_")) headers.authorization = `Bearer ${service}`;
+      const response = await request(`${base}/rest/v1/rpc/pingmee_r2_media_write`, {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
+        headers,
+        body: JSON.stringify({ p_actor: userId, p_group: group, p_action: action, p_bytes: bytes }),
+      });
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
+        throw Object.assign(Error("Media write failed"), { status: response.status });
+      }
+      if (await response.json() !== true) throw Error("Media write not confirmed");
+    }
 
     // Action 1: Task Icons Catalog (R2 manifest + short-lived presigned GET URLs per icon)
     if (body.action === "task_icons") {
@@ -116,23 +162,58 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
           return reply(403, { error: "owner_required" });
         }
 
-        const key = `family-covers/${groupId.toLowerCase()}/cover.webp`;
+        const id = groupId.toLowerCase();
+        const key = `family-covers/${id}/cover.webp`;
         if (body.action === "family_cover_delete") {
-          await deleteR2Objects({ config: r2, keys: [key], request, now });
+          await mediaWrite(id, "begin");
+          await deleteR2Objects({ config: r2, keys: [key], request, now, strict: true });
+          await mediaWrite(id, "clear_cover");
           return reply(200, { ok: true, key });
         }
-        const isUpload = body.action === "family_cover_upload";
+        if (body.action === "family_cover_upload") {
+          const hadCanonicalCover = match.cover_path === key;
+          const bytes = coverBytes(body.webp_base64);
+          if (!bytes) return reply(400, { error: "invalid_cover_webp" });
+          await mediaWrite(id, "begin");
+          const put = await presignR2({ config: r2, method: "PUT", key, contentType: "image/webp", now });
+          const result = await request(put, {
+            method: "PUT", redirect: "error", signal: AbortSignal.timeout(6000),
+            headers: { "Content-Type": "image/webp" }, body: bytes,
+          });
+          void result.body?.cancel().catch(() => {});
+          if (!result.ok) throw Error("Cover upload failed");
+          try {
+            try {
+              await mediaWrite(id, "set_cover", bytes.length);
+            } catch (error) {
+              const transient = error instanceof TypeError || error?.name === "TimeoutError" ||
+                error?.status === 408 || error?.status === 429 || error?.status >= 500;
+              if (!transient) throw error;
+              await new Promise(resolve => setTimeout(resolve, 120));
+              await mediaWrite(id, "set_cover", bytes.length);
+            }
+          } catch {
+            // The fixed key might already be the published cover. Never delete a replacement.
+            if (!hadCanonicalCover) {
+              await deleteR2Objects({ config: r2, keys: [key], request, now }).catch(() => {});
+            }
+            return reply(503, { error: "storage_unavailable" });
+          }
+          return reply(200, { ok: true, key });
+        }
+        const legacy = match.cover_path === `${id}/cover.webp`;
+        if (!legacy && match.cover_path !== key) return reply(404, { error: "cover_not_found" });
         const url = await presignR2({
           config: r2,
-          method: isUpload ? "PUT" : "GET",
+          method: "GET",
           key,
           expiresSeconds: 60,
-          contentType: isUpload ? "image/webp" : null,
           now,
         });
         return reply(200, {
           url,
-          method: isUpload ? "PUT" : "GET",
+          method: "GET",
+          legacy,
           key,
           expires_in: 60,
           content_type: "image/webp",
@@ -147,8 +228,10 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
       if (Object.keys(body).length !== 1) return reply(400, { error: "invalid_request" });
       if (typeof userId !== "string" || !UUID.test(userId)) return reply(401, { error: "sign_in_required" });
       try {
+        await mediaWrite(null, "begin");
         await deleteR2Objects({
           config: r2,
+          strict: true,
           keys: [`profile-photos/${userId.toLowerCase()}/avatar.webp`],
           request,
           now,
@@ -167,6 +250,7 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
       try {
         const key = `profile-photos/${userId.toLowerCase()}/avatar.webp`;
         const isUpload = body.action === "profile_photo_upload";
+        if (isUpload) await mediaWrite(null, "begin");
         const url = await presignR2({
           config: r2,
           method: isUpload ? "PUT" : "GET",

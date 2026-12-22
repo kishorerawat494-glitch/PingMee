@@ -174,7 +174,7 @@
     <string name="settings_privacy_reminder_hint">Notifications, exact alarms, full-screen alarms.</string>
     <string name="settings_privacy_voice_lock">Voice &amp; lock screen</string>
     <string name="settings_privacy_voice_hint">Microphone, AI consent and announcement privacy.</string>
-    <string name="settings_privacy_data_support">Data &amp; support</string>
+    <string name="settings_privacy_data_support">지원 및 법적 정보</string>
     <string name="settings_privacy_data_hint">Privacy notice, account deletion, data rights.</string>
     <string name="settings_privacy_check_readiness">Check reminder readiness</string>
     <string name="settings_privacy_delete_account">Account deletion</string>
@@ -199,8 +199,8 @@
     <string name="speak_report_email">Email support</string>
     <string name="speak_report_saved">Report noted. You can retry by voice or edit details manually.</string>
     <string name="settings_mode">Mode</string>
-    <string name="settings_alarms">Alarms</string>
-    <string name="settings_reminders_group">Reminders</string>
+    <string name="settings_alarms">알람 및 준비 상태</string>
+    <string name="settings_reminders_group">리마인더 및 알림</string>
     <string name="settings_language">Language</string>
     <string name="settings_time_format">Time format</string>
     <string name="settings_time_12h">12-hour</string>

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.pingmee.app.PingMeeApp
+import com.pingmee.app.util.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,8 @@ class AlarmActionReceiver : BroadcastReceiver() {
                 }
             } catch (failure: CancellationException) {
                 throw failure
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                AppLog.w("AlarmActionReceiver", "finish", failure)
                 // Prevent unhandled background broadcast crash.
             } finally {
                 pending.finish()

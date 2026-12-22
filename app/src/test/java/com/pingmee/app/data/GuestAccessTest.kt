@@ -23,6 +23,40 @@ class GuestAccessTest {
 
     private fun id() = UUID.randomUUID().toString()
 
+    @Test fun manualSetupWritesOneVersionedConsentWithoutEnablingMicOrFinishingSetup() = runBlocking {
+        val store = Store()
+        val prefs = UserPrefs(store)
+        val before = prefs.settings.first()
+        assertFalse(before.termsAccepted)
+        assertFalse(before.ageConfirmed18Plus)
+        assertFalse(before.voiceConsentGranted)
+        prefs.recordSetupConsent(enableVoice = false)
+        val after = prefs.settings.first()
+        assertTrue(after.termsAccepted)
+        assertTrue(after.ageConfirmed18Plus)
+        assertFalse(after.voiceConsentGranted)
+        assertFalse(after.speakEnabled)
+        assertFalse(after.setupComplete)
+        assertFalse(after.notificationsReviewed)
+        assertFalse(after.exactAlarmsReviewed)
+        assertNotNull(after.termsAcceptedAt)
+        assertEquals(after.termsAcceptedAt, after.voiceConsentAt)
+        assertEquals(UserPrefs.ITEMISED_NOTICE_VERSION, after.termsNoticeVersion)
+        assertEquals(UserPrefs.ITEMISED_NOTICE_VERSION, after.voiceNoticeVersion)
+        assertTrue(after.pendingWithdrawals.isEmpty())
+    }
+
+    @Test fun defaultTimeFormatIs12hAndVoiceOptInPersistsItemisedNoticeVersion() = runBlocking {
+        val prefs = UserPrefs(Store())
+        val initial = prefs.settings.first()
+        assertEquals("12h", initial.timeFormatMode)
+        prefs.setVoiceConsent(true, UserPrefs.ITEMISED_NOTICE_VERSION)
+        val updated = prefs.settings.first()
+        assertTrue(updated.voiceConsentGranted)
+        assertEquals(UserPrefs.ITEMISED_NOTICE_VERSION, updated.voiceNoticeVersion)
+    }
+
+
     @Test fun dailyCapAtLocalMidnightSurvivesReopeningPreferences() = runBlocking {
         val store = Store()
         val prefs = UserPrefs(store)

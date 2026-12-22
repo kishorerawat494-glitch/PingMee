@@ -35,7 +35,7 @@ class LiveTokenClientTest {
                 .code(code).body(payload.toResponseBody()).build()
         }.build()
         try {
-            val client = LiveTokenClient("https://example.invalid", "public", http)
+            val client = LiveTokenClient("https://example.invalid", "public", http) { true }
             val identity = LiveTokenClient.Identity(owner, "session") { active }
             return runBlocking { client.take(identity, zone, Locale.forLanguageTag("hi-IN"), false) }
         } finally {

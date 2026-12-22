@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">முதல் 20 நினைவூட்டல்கள் காட்டப்படுகின்றன.</string>
     <string name="voice_receipt_declined">நினைவூட்டல்கள் நகர்த்தப்படவில்லை.</string>
     <string name="voice_receipt_review">பணிகளைப் பார்க்கவும் அல்லது நீங்களே நினைவூட்டலைச் சேர்க்கவும்.</string>
+    <string name="speak_result_title">குரல் உள்ளீட்டு முடிவுகள்</string>
+    <string name="speak_result_no_alert">விழிப்பூட்டல் இல்லாமல் சேமிக்கப்பட்டது</string>
+    <string name="speak_result_alert_unverified">சேமிக்கப்பட்டது; விழிப்பூட்டல் உறுதிசெய்யப்படவில்லை</string>
+    <string name="speak_local_drafts">சாதன வரைவுகள் · சரிபார்ப்பு அல்லது நேரம் தேவை</string>
+    <string name="speak_review_guest_drafts">விருந்தினர் பயன்முறை வரைவுகளைப் பார்க்கவும்</string>
+    <string name="speak_result_item_unverified">சேமிப்பை உறுதிசெய்ய முடியவில்லை. மீண்டும் முயலும் முன் பணிகளைப் பார்க்கவும்.</string>
+    <string name="speak_result_no_details">மீட்டெடுக்கக்கூடிய பணி விவரங்கள் இல்லை</string>
+    <string name="speak_result_dismiss">மூடு</string>
+    <string name="speak_review_drafts">குரல் வரைவுகளைப் பார்க்கவும்</string>
+    <string name="speak_guest_draft_import_hint">சேமித்தால் இந்த விருந்தினர் வரைவு உங்கள் கணக்கில் நினைவூட்டலாக மாறும்.</string>
+    <string name="speak_badge_saved">சேமிக்கப்பட்டது</string>
+    <string name="speak_badge_schedule">அட்டவணை</string>
+    <string name="speak_badge_cancelled">ரத்து செய்யப்பட்டது</string>
+    <string name="speak_badge_review">சரிபார்</string>
 </resources>

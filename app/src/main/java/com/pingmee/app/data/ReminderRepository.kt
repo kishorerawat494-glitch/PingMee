@@ -1,5 +1,7 @@
 package com.pingmee.app.data
 
+import com.pingmee.app.util.AppLog
+
 import android.content.Context
 import androidx.room.withTransaction
 import com.pingmee.app.alarm.AlarmReceiver
@@ -8,10 +10,12 @@ import com.pingmee.app.alarm.AlarmScheduler
 import com.pingmee.app.alarm.NotificationHelper
 import com.pingmee.app.alarm.TtsEngine
 import com.pingmee.app.speak.SpeakReminderStore
+import com.pingmee.app.ui.utilities.markLinkedHabitsCompleted
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
@@ -19,6 +23,46 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+internal fun Reminder.nextAfter(now: Long) = if (advanceDays > 0 && repeatRule == "Yearly") {
+    WallClockCalculator.eventAlert(anchorAt, advanceDays, zone, now, annual = true)
+} else WallClockCalculator.next(anchorAt, repeatRule, zone, now)
+
+internal suspend fun finishReminderOccurrence(
+    reminder: Reminder,
+    now: Long,
+    snooze: Boolean,
+    persist: suspend (Reminder) -> Unit,
+    clear: (Reminder) -> Unit,
+    schedule: (Reminder) -> Unit,
+    scheduleEventNotice: (Reminder) -> Unit,
+    markLinkedHabits: (owner: String, reminderId: String) -> Unit,
+): Boolean {
+    val nextAt = when {
+        snooze -> now + 600_000L
+        else -> reminder.nextAfter(maxOf(reminder.dueAt, now))
+    }
+    val next = reminder.copy(
+        dueAt = if (nextAt > 0) nextAt else reminder.dueAt,
+        revision = reminder.revision + 1,
+        done = nextAt <= 0,
+        notified = false,
+        missed = false,
+    )
+    persist(next)
+    if (!snooze) {
+        try {
+            markLinkedHabits(reminder.owner, reminder.id)
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            AppLog.w("ReminderRepository", "markLinkedHabits", failure)
+        }
+    }
+    clear(reminder)
+    if (!next.done) schedule(next) else scheduleEventNotice(next)
+    return true
+}
 
 class ReminderRepository(
     private val context: Context,
@@ -29,13 +73,14 @@ class ReminderRepository(
     private val lock = Mutex()
     private val dao = database.reminders()
     private val notes = database.quickNotes()
+    private val speakDrafts = database.speakDrafts()
     private val eventNotices = context.getSharedPreferences("event_day_notices", Context.MODE_PRIVATE)
     override val activeOwner = prefs.settings.map { it.activeAuthId ?: GUEST_OWNER }.distinctUntilChanged()
     override fun reminders(owner: String) = dao.observeAll(owner)
     fun pendingSync(owner: String) = dao.pendingSync(owner)
 
     private suspend fun persist(item: Reminder, insert: Boolean = false, delete: Boolean = false,
-                                linkedNote: QuickNote? = null, enqueue: Boolean = true) {
+                                linkedNote: QuickNote? = null, enqueue: Boolean = true, guestVoice: Boolean = false) {
         database.withTransaction {
             when {
                 delete -> dao.delete(item.id)
@@ -47,12 +92,65 @@ class ReminderRepository(
                 require(linkedNote.content.codePointCount(0, linkedNote.content.length) in 1..500 && notes.find(linkedNote.id) == null)
                 notes.save(linkedNote)
             }
-            if (item.owner != GUEST_OWNER) {
+            if (insert && item.owner == GUEST_OWNER) {
+                // Sample the local date after Room and linked-note work. A full day or
+                // expired trial rolls the entire insert back before any alarm is scheduled.
+                if (guestVoice) prefs.reserveGuestVoice(item.id)
+                val deadline = prefs.settings.first().guestTrialEndsAt
+                check(GuestAccess.canCreate(GUEST_OWNER, deadline, System.currentTimeMillis()))
+            } else if (item.owner != GUEST_OWNER) {
                 val state = dao.sync(item.owner, item.id) ?: PersonalSync(item.owner, item.id)
                 dao.track(state.copy(pending = true))
             }
         }
         if (enqueue && item.owner != GUEST_OWNER) PersonalSyncWorker.enqueue(context, item.owner)
+    }
+
+    fun observeSpeakDrafts(owner: String) = speakDrafts.observe(owner)
+
+    // Used only after capturing bounded, structured task details; never persist raw speech.
+    internal suspend fun keepSpeakDraft(draft: SpeakDraft): Boolean = lock.withLock {
+        if (activeOwner.first() != draft.ownerId || dao.find(draft.id) != null) return@withLock false
+        require(UUID.fromString(draft.id).toString() == draft.id)
+        require(draft.title.isNotBlank() && draft.title.codePointCount(0, draft.title.length) <= 120)
+        require(draft.notes.codePointCount(0, draft.notes.length) <= 1000)
+        require(draft.languageTag.length <= 64)
+        if (speakDrafts.find(draft.ownerId, draft.id) == null) speakDrafts.insert(draft)
+        true
+    }
+
+    // If cancellation raced a write, record only the local result. No alarm receipt was obtained.
+    internal suspend fun hasCommittedSpeakReminder(owner: String, id: String): Boolean = lock.withLock {
+        activeOwner.first() == owner && dao.find(id)?.owner == owner
+    }
+
+    suspend fun completeSpeakDraft(active: String, draft: SpeakDraft, title: String,
+                                   notesText: String, time: java.time.LocalDateTime,
+                                   importGuest: Boolean): AlarmScheduleReceipt = lock.withLock {
+        val settings = prefs.settings.first()
+        require(active == (settings.activeAuthId ?: GUEST_OWNER))
+        require(draft.ownerId == active || (importGuest && active != GUEST_OWNER && draft.ownerId == GUEST_OWNER))
+        check(GuestAccess.canCreate(active, settings.guestTrialEndsAt, System.currentTimeMillis()))
+        require(title.isNotBlank() && title.codePointCount(0, title.length) <= 120)
+        require(notesText.codePointCount(0, notesText.length) <= 1000)
+        val zone = ZoneId.systemDefault()
+        val offset = requireNotNull(zone.rules.getValidOffsets(time).singleOrNull())
+        val due = time.toInstant(offset).toEpochMilli()
+        require(due > System.currentTimeMillis())
+        // Distinct, deterministic reminder identity makes completion replay-safe.
+        val id = UUID.nameUUIDFromBytes("speak-draft:$active:${draft.id}".toByteArray(Charsets.UTF_8)).toString()
+        val item = Reminder(id, title, due, due, zone.id, "Other", "Normal", "Once",
+            notesText, title, draft.languageTag, owner = active)
+        database.withTransaction {
+            check(speakDrafts.find(draft.ownerId, draft.id) == draft)
+            check(dao.find(id) == null && dao.sync(active, id) == null)
+            persist(item, insert = true, enqueue = false)
+            speakDrafts.delete(draft.ownerId, draft.id)
+        }
+        withContext(NonCancellable) {
+            if (active != GUEST_OWNER) runCatching { PersonalSyncWorker.enqueue(context, active) }
+            runCatching { schedule(item) }.getOrDefault(AlarmScheduleReceipt.FAILED)
+        }
     }
 
     suspend fun hasActiveAlert(id: String, revision: Long): Boolean = lock.withLock {
@@ -96,16 +194,13 @@ class ReminderRepository(
         require(dao.sync(reminder.owner, reminder.id) == null)
         require(EventRules.validNewRepeat(reminder.category, reminder.repeatRule))
         if (voice && reminder.owner == GUEST_OWNER) {
-            val ledger = resolvedLedger()
-            prefs.writeGuestLedger(ledger.reserve(reminder.id, LocalDate.now()))
-            // A process death between Room and DataStore leaves a recoverable pending ID.
-            // Only a committed Room row (including any linked note) consumes a slot.
-            check(!GuestAccess.expired(settings.guestTrialEndsAt, System.currentTimeMillis()))
-            persist(reminder, insert = true, linkedNote = linkedNote)
+            resolvedLedger()
+            persist(reminder, insert = true, linkedNote = linkedNote, guestVoice = true)
             return withContext(NonCancellable) {
                 try {
                     resolvedLedger()
-                } catch (_: java.io.IOException) {
+                } catch (failure: java.io.IOException) {
+                    AppLog.w("ReminderRepository", "reconcileGuestLedger", failure)
                     // The durable pending ID is reconciled on the next entry.
                 }
                 runCatching { schedule(reminder) }.getOrDefault(AlarmScheduleReceipt.FAILED)
@@ -125,7 +220,7 @@ class ReminderRepository(
         require(updated.repeatRule in EventRules.options(updated.category, current))
         val next = updated.copy(
             revision = current.revision + 1, notified = false, missed = false,
-            eventCategory = current.eventCategory.takeIf { sameCategory },
+            eventCategory = updated.eventCategory.takeIf { updated.isOccasion() },
             advanceDays = if (sameCategory && current.anchorAt == updated.anchorAt) current.advanceDays else 0,
             cloudAlarm = current.cloudAlarm?.copy(followupAt = 0, snoozedUntil = 0),
         )
@@ -195,22 +290,16 @@ class ReminderRepository(
 
     override suspend fun finish(id: String, revision: Long, snooze: Boolean) = lock.withLock {
         val reminder = current(id)?.takeIf { !it.done && it.revision == revision } ?: return@withLock false
-        val now = System.currentTimeMillis()
-        val nextAt = when {
-            snooze -> now + 600_000L
-            else -> reminder.nextAfter(maxOf(reminder.dueAt, now))
-        }
-        val next = reminder.copy(
-            dueAt = if (nextAt > 0) nextAt else reminder.dueAt,
-            revision = reminder.revision + 1,
-            done = nextAt <= 0,
-            notified = false,
-            missed = false,
+        finishReminderOccurrence(
+            reminder = reminder,
+            now = System.currentTimeMillis(),
+            snooze = snooze,
+            persist = { persist(it) },
+            clear = ::clear,
+            schedule = { schedule(it) },
+            scheduleEventNotice = ::scheduleEventNotice,
+            markLinkedHabits = { owner, reminderId -> markLinkedHabitsCompleted(context, owner, reminderId) },
         )
-        persist(next)
-        clear(reminder)
-        if (!next.done) schedule(next) else scheduleEventNotice(next)
-        true
     }
 
     override suspend fun cancel(id: String, revision: Long): Boolean = lock.withLock {
@@ -239,6 +328,7 @@ class ReminderRepository(
                     persist(guest.copy(id = target, owner = next, revision = 1, notified = false), insert = true, enqueue = false)
                 }
             }
+            if (previous != GUEST_OWNER) speakDrafts.deleteOwner(previous)
             for (id in noteIds) {
                 val guest = notes.find(id)?.takeIf { it.owner == GUEST_OWNER } ?: continue
                 val link = guest.reminderId?.takeIf { it in importIds }?.let { copyId(it) }
@@ -262,6 +352,7 @@ class ReminderRepository(
             eventNotices.edit().remove(it.id).apply()
         }
         database.withTransaction {
+            speakDrafts.deleteOwner(owner)
             notes.deleteOwner(owner)
             dao.deleteOwner(owner)
             dao.clearSync(owner)
@@ -270,7 +361,7 @@ class ReminderRepository(
             NotificationHelper.dismiss(context, "missed")
             prefs.setActiveProfile(null, null)
             restoreLocked(GUEST_OWNER)
-        } else prefs.eraseAudit(owner)
+        } // Inactive owner audit cleanup follows receipt validation in AuthManager.
     }
 
     suspend fun restore(expectedOwner: String, additionalMissed: Int): Boolean = lock.withLock {
@@ -433,10 +524,6 @@ class ReminderRepository(
         if (missed.isNotEmpty() && owner != GUEST_OWNER) PersonalSyncWorker.enqueue(context, owner)
         return shown
     }
-
-    private fun Reminder.nextAfter(now: Long) = if (advanceDays > 0 && repeatRule == "Yearly") {
-        WallClockCalculator.eventAlert(anchorAt, advanceDays, zone, now, annual = true)
-    } else WallClockCalculator.next(anchorAt, repeatRule, zone, now)
 
     private fun Reminder.rollTo(nextDue: Long) = copy(
         dueAt = nextDue, revision = revision + 1, notified = false,

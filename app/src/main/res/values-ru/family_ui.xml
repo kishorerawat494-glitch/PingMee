@@ -47,4 +47,27 @@
     <string name="fam_allow">Разрешить назначения</string>
     <string name="fam_stop">Отключить назначения</string>
     <string name="fam_photo">Семейное фото</string>
+    <string name="fam_ui_needs_reply">Требуется ваш ответ</string>
+    <string name="fam_ui_accept">Принять</string>
+    <string name="fam_ui_reject">Отклонить</string>
+    <string name="fam_ui_rejected">Отклонено</string>
+    <string name="fam_ui_notify">Уведомить</string>
+    <string name="fam_ui_doer">Исполнитель</string>
+    <string name="fam_ui_got_it">Понятно</string>
+    <string name="fam_ui_copy_link">Скопировать ссылку</string>
+    <string name="fam_ui_link_copied">Ссылка скопирована</string>
+    <string name="fam_ui_share_invite">Вступите в мою семейную группу в PingMee: %1$s\nКод приглашения: %2$s</string>
+    <string name="fam_ui_share_family">Вступите в мою семейную группу в PingMee: %1$s\nКод семьи: %2$s</string>
+    <string name="fam_ui_suggest_assign">+ Назначить: %1$s</string>
+    <string name="fam_ui_suggest_notify">+ Также уведомить: %1$s</string>
+    <string name="fam_ui_rate_limited">Слишком много попыток ввода кода. Повторите через несколько минут.</string>
+    <string name="fam_ui_invite_invalid">Этот код или приглашение больше не действуют. Проверьте данные и повторите попытку.</string>
+    <string name="fam_ui_offline">Нет подключения к сети. Проверьте соединение и повторите попытку.</string>
+    <string name="fam_ui_request_invalid">Этот код или запрос больше не действует. Проверьте данные и повторите попытку.</string>
+    <string name="fam_ui_reminder_changed">Напоминание было изменено в другом месте. Обновите экран и повторите попытку.</string>
+    <string name="fam_ui_photo_load">Не удалось загрузить семейное фото.</string>
+    <string name="fam_ui_photo_upload">Не удалось отправить семейное фото. Повторите попытку.</string>
+    <string name="fam_ui_photo_delete">Не удалось удалить семейное фото. Повторите попытку.</string>
+    <string name="fam_ui_photo_large">Это фото слишком большое. Выберите изображение меньшего размера.</string>
+    <string name="fam_ui_reply_unverified">Статус ответа недоступен</string>
 </resources>

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -36,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -46,15 +45,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -75,13 +76,17 @@ import com.pingmee.app.data.NoteSync
 import com.pingmee.app.data.QuickNote
 import com.pingmee.app.data.QuickNoteDao
 import com.pingmee.app.data.Reminder
+import com.pingmee.app.ui.navigation.reminderClockFormatter
+import com.pingmee.app.ui.navigation.resolveReminder24Hour
 import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeChevron
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -96,10 +101,9 @@ private enum class UtilityEntry(
     NOTES("util_menu_notes", R.string.pm_notes, R.string.util_notes_hint, "Notes"),
     TODO("util_menu_todo", R.string.pm_to_do_lists, R.string.util_lists_hint, "Tasks"),
     CALCULATOR("util_menu_calculator", R.string.util_tools, R.string.util_tools_hint, "Calculator"),
-    FAMILY_TRANSFER("util_menu_family_transfer", R.string.ui_transfer, R.string.transfer_local_hint, "Family"),
+    EXPENSES("util_menu_expenses", R.string.ui_expenses, R.string.ui_budget, "Expenses"),
     HABITS("util_menu_habits", R.string.ui_habits, R.string.ui_streak, "Habit"),
     FOCUS("util_menu_focus", R.string.ui_focus, R.string.ui_recent_sessions, "Focus"),
-    EXPENSES("util_menu_expenses", R.string.ui_expenses, R.string.ui_budget, "Expenses"),
 }
 
 @Composable
@@ -198,67 +202,100 @@ private fun String.takeCodePoints(maxCodePoints: Int): String {
 fun UtilitiesMenu(
     onNotes: (Boolean) -> Unit,
     onCalculator: () -> Unit,
-    onFamilyTransfer: () -> Unit = {},
     onHabits: () -> Unit = {},
     onFocus: () -> Unit = {},
     onExpenses: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.background.luminance() < 0.5f
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(24.dp),
             color = colors.surface,
             border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
-            Column(Modifier.fillMaxWidth()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(colors.primary)
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(bottom = 4.dp),
                 ) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .background(colors.primaryContainer, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Glyph("Utilities", modifier = Modifier.size(20.dp), color = colors.primary)
+                    }
                     Text(
                         stringResource(R.string.pm_utilities),
                         Modifier.semantics { heading() },
                         style = MaterialTheme.typography.headlineSmall,
-                        color = colors.onPrimary,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface,
                     )
                 }
-                UtilityEntry.entries.forEachIndexed { index, entry ->
-                    if (index > 0) HorizontalDivider(color = colors.outlineVariant)
+                UtilityEntry.entries.forEach { entry ->
+                    val (rowBg, badgeBg, iconInk) = when (entry) {
+                        UtilityEntry.NOTES -> if (isDark) Triple(Color(0xFF231B35), Color(0xFF332550), Color(0xFFD7C2FF))
+                        else Triple(Color(0xFFF6F1FE), Color(0xFFECE2FD), Color(0xFF5A33A8))
+                        UtilityEntry.TODO -> if (isDark) Triple(Color(0xFF182A23), Color(0xFF223D32), Color(0xFF90DFB9))
+                        else Triple(Color(0xFFEFFAF3), Color(0xFFDFF4E7), Color(0xFF1D6F4E))
+                        UtilityEntry.CALCULATOR -> if (isDark) Triple(Color(0xFF1A2533), Color(0xFF24364B), Color(0xFFB4D4FF))
+                        else Triple(Color(0xFFEEF5FD), Color(0xFFDCEBFA), Color(0xFF28578A))
+                        UtilityEntry.EXPENSES -> if (isDark) Triple(Color(0xFF2D2316), Color(0xFF42321E), Color(0xFFFFD090))
+                        else Triple(Color(0xFFFFF7E9), Color(0xFFFFEBD0), Color(0xFF8C5319))
+                        UtilityEntry.HABITS -> if (isDark) Triple(Color(0xFF1E2B1A), Color(0xFF2A3E24), Color(0xFFB9DF9E))
+                        else Triple(Color(0xFFF2F8EC), Color(0xFFE1F0D6), Color(0xFF3D6A2F))
+                        UtilityEntry.FOCUS -> if (isDark) Triple(Color(0xFF2E1A22), Color(0xFF432531), Color(0xFFFFB4C5))
+                        else Triple(Color(0xFFFDF0F3), Color(0xFFF9DFE6), Color(0xFF993A52))
+                    }
                     Surface(
                         onClick = {
                             when (entry) {
                                 UtilityEntry.NOTES -> onNotes(false)
                                 UtilityEntry.TODO -> onNotes(true)
                                 UtilityEntry.CALCULATOR -> onCalculator()
-                                UtilityEntry.FAMILY_TRANSFER -> onFamilyTransfer()
                                 UtilityEntry.HABITS -> onHabits()
                                 UtilityEntry.FOCUS -> onFocus()
                                 UtilityEntry.EXPENSES -> onExpenses()
                             }
                         },
-                        modifier = Modifier.testTag(entry.tag),
-                        color = colors.surface,
+                        modifier = Modifier.fillMaxWidth().testTag(entry.tag),
+                        shape = RoundedCornerShape(16.dp),
+                        color = rowBg,
+                        border = BorderStroke(1.dp, iconInk.copy(alpha = if (isDark) 0.2f else 0.16f)),
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Glyph(
-                                entry.glyphName,
-                                modifier = Modifier.size(24.dp),
-                                color = colors.primary,
-                            )
+                            Box(
+                                Modifier
+                                    .size(44.dp)
+                                    .background(badgeBg, RoundedCornerShape(13.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Glyph(
+                                    entry.glyphName,
+                                    modifier = Modifier.size(22.dp),
+                                    color = iconInk,
+                                )
+                            }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     stringResource(entry.titleRes),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.onSurface,
                                 )
                                 Text(
                                     stringResource(entry.hintRes),
@@ -292,6 +329,8 @@ fun NotesScreen(
     val scope = rememberCoroutineScope()
     var query by rememberSaveable(owner, checklistOnly, linkedReminderId) { mutableStateOf("") }
     var error by remember(owner) { mutableStateOf<String?>(null) }
+    val locale = LocalConfiguration.current.locales[0]
+    val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val staleMessage = stringResource(R.string.util_stale)
     val failedMessage = stringResource(R.string.util_failed)
 
@@ -364,7 +403,7 @@ fun NotesScreen(
                     )
                     if (checklistOnly) {
                         Text(
-                            "${stringResource(R.string.pm_completed)} · $totalChecked",
+                            "${stringResource(R.string.pm_completed)} · ${numbers.format(totalChecked)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary,
                         )
@@ -378,7 +417,7 @@ fun NotesScreen(
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
                         Text(
-                            "${notes.size}",
+                            numbers.format(notes.size),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
@@ -402,13 +441,14 @@ fun NotesScreen(
             leadingIcon = { SearchGlyph(color = MaterialTheme.colorScheme.secondary) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
-                    IconButton(onClick = { query = "" }) {
+                    val clearLabel = stringResource(R.string.util_clear)
+                    IconButton(onClick = { query = "" }, modifier = Modifier.semantics { contentDescription = clearLabel }) {
                         CloseGlyph(color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            placeholder = { Text(if (checklistOnly) "Search lists..." else stringResource(R.string.util_search)) },
+            placeholder = { Text(stringResource(if (checklistOnly) R.string.util_search_lists else R.string.util_search)) },
         )
         error?.let {
             Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
@@ -477,7 +517,11 @@ private fun ConflictCard(change: NoteSync, local: QuickNote?, choose: (Boolean) 
 private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: () -> Unit, onToggle: (Int) -> Unit) {
     val displayTitle = note.title.ifBlank { stringResource(R.string.util_untitled) }
     val editLabel = stringResource(R.string.pm_edit)
-    val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+    val locale = LocalConfiguration.current.locales[0]
+    val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val dateFormatter = remember(locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withDecimalStyle(DecimalStyle.of(locale))
+    }
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(note.id) { mutableStateOf(true) }
     Surface(
@@ -520,7 +564,7 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
                         val lines = checklistLines(note)
                         val checked = checkedItems(note).count { it in lines.indices }
                         Text(
-                            "${stringResource(R.string.pm_completed)} · $checked/${lines.size}",
+                            "${stringResource(R.string.pm_completed)} · ${numbers.format(checked)}/${numbers.format(lines.size)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.secondary,
                         )
@@ -535,7 +579,11 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
                     }
                 }
                 if (note.checklist) {
-                    IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(36.dp)) {
+                    val toggleLabel = stringResource(if (expanded) R.string.util_collapse else R.string.util_expand)
+                    IconButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = toggleLabel },
+                    ) {
                         Glyph(
                             "Back",
                             modifier = Modifier
@@ -576,7 +624,7 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("util_checklist_item_${note.id}_$index")
                                 .toggleable(done, role = Role.Checkbox) { onToggle(index) },
                             verticalAlignment = Alignment.CenterVertically,
@@ -623,6 +671,12 @@ fun NoteEditor(
     owner: String,
     dao: QuickNoteDao,
     startChecklist: Boolean = false,
+    timeFormatMode: String = "12h",
+    onCreateReminder: ((String) -> Unit)? = null,
+    reminderEditorOpen: Boolean = false,
+    createdReminderId: String? = null,
+    onCreatedReminderConsumed: () -> Unit = {},
+    onSaved: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val untitled = stringResource(R.string.util_untitled)
@@ -639,20 +693,74 @@ fun NoteEditor(
     var confirmDelete by rememberSaveable(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val availableReminders = remember(reminders, link) {
-        reminders.filter { !it.done || it.id == link }
+    var newlyCreatedLink by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    var chooseLink by rememberSaveable(id) { mutableStateOf(false) }
+    var linkQuery by rememberSaveable(id) { mutableStateOf("") }
+    var splitTooLong by rememberSaveable(id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val dateFormatter = remember(locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withDecimalStyle(DecimalStyle.of(locale))
     }
-    val activeLink = remember(reminders, link) {
-        link?.takeIf { targetId -> reminders.any { it.id == targetId } }
+    val use24Hour = resolveReminder24Hour(context, timeFormatMode)
+    val clock = remember(locale, use24Hour) { reminderClockFormatter(locale, use24Hour) }
+    val availableReminders = remember(reminders, owner, link) {
+        reminders.filter { it.owner == owner && (!it.done || it.id == link) }.sortedBy { it.dueAt }
+    }
+    val activeLink = link?.takeIf { targetId ->
+        targetId == newlyCreatedLink || availableReminders.any { it.id == targetId }
+    }
+    val filteredReminders = remember(availableReminders, linkQuery, dateFormatter, clock) {
+        val query = linkQuery.trim()
+        availableReminders.map { reminder ->
+            val due = Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault())
+            reminder to "${due.format(dateFormatter)} · ${due.format(clock)}"
+        }.filter { (reminder, due) ->
+            query.isEmpty() || reminder.title.contains(query, ignoreCase = true) || due.contains(query, ignoreCase = true)
+        }
     }
 
-    fun change(operation: suspend () -> Unit) {
+    val nonBlankLineCount = remember(content, checklist) {
+        if (checklist) content.lineSequence().count { it.isNotBlank() } else 0
+    }
+    val canSave = !saving && !stale && content.isNotBlank() &&
+        (!checklist || (title.isNotBlank() && nonBlankLineCount in 1..100))
+
+    fun saveNote(reminderId: String?): QuickNote {
+        val cleanContent = if (checklist) {
+            content.lineSequence().map(String::trim).filter(String::isNotEmpty).joinToString("\n")
+        } else content.trim()
+        val checked = if (checklist && original?.checklist == true) {
+            reorderedChecks(original.content, checkedItems(original), cleanContent)
+        } else ""
+        return QuickNote(
+            id = id,
+            title = title.trim().ifBlank { untitled },
+            content = cleanContent,
+            checklist = checklist,
+            checkedItems = checked,
+            reminderId = reminderId,
+            updatedAt = System.currentTimeMillis(),
+            owner = owner,
+        )
+    }
+
+    fun splitToChecklist() {
+        val lines = splitChecklistItems(content)
+        splitTooLong = lines.size > 100
+        if (!splitTooLong) {
+            content = lines.joinToString("\n")
+            checklist = true
+        }
+    }
+
+    fun change(noteSaved: Boolean = false, operation: suspend () -> Unit) {
         saving = true
         error = false
         scope.launch {
             try {
                 operation()
-                onDismiss()
+                if (noteSaved && onSaved != null) onSaved(id) else onDismiss()
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
@@ -662,6 +770,20 @@ fun NoteEditor(
             }
         }
     }
+
+    LaunchedEffect(id, createdReminderId, reminderEditorOpen) {
+        if (!reminderEditorOpen && createdReminderId != null) {
+            newlyCreatedLink = createdReminderId
+            link = createdReminderId
+            chooseLink = false
+            onCreatedReminderConsumed()
+            if (canSave) {
+                val note = saveNote(createdReminderId)
+                change(noteSaved = true) { dao.saveDisplayed(note, original) }
+            }
+        }
+    }
+    if (reminderEditorOpen) return
 
     if (confirmDelete) {
         AlertDialog(
@@ -682,9 +804,6 @@ fun NoteEditor(
         return
     }
 
-    val nonBlankLineCount = remember(content, checklist) {
-        if (checklist) content.lineSequence().count { it.isNotBlank() } else 0
-    }
     val contentCharCount = content.codePointLength()
 
     val colors = MaterialTheme.colorScheme
@@ -717,14 +836,18 @@ fun NoteEditor(
                             val selected = checklist == isList
                             Surface(
                                 selected = selected,
-                                onClick = { if (editable) checklist = isList },
+                                onClick = {
+                                    if (editable && isList != checklist) {
+                                        if (isList) splitToChecklist() else checklist = false
+                                    }
+                                },
                                 enabled = editable,
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (selected) colors.primary else Color.Transparent,
                                 contentColor = if (selected) colors.onPrimary else colors.onPrimaryContainer,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 42.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag(if (isList) "util_editor_mode_checklist" else "util_editor_mode_note"),
                             ) {
                                 Row(
@@ -779,7 +902,10 @@ fun NoteEditor(
                 )
                 OutlinedTextField(
                     content,
-                    { content = it.takeCodePoints(500) },
+                    {
+                        content = it.takeCodePoints(500)
+                        splitTooLong = false
+                    },
                     label = { Text(if (checklist) stringResource(R.string.util_line) else stringResource(R.string.util_note)) },
                     supportingText = { Text(stringResource(R.string.util_char_count, contentCharCount)) },
                     enabled = editable,
@@ -793,34 +919,61 @@ fun NoteEditor(
                     minLines = 4,
                     modifier = Modifier.fillMaxWidth().imePadding().testTag("util_note_editor_content"),
                 )
-                if (availableReminders.isNotEmpty()) {
-                    var chooseLink by rememberSaveable(id) { mutableStateOf(false) }
-                    val linked = availableReminders.firstOrNull { it.id == activeLink }
-                    TextButton(onClick = { chooseLink = !chooseLink }, enabled = editable) {
-                        Text(linked?.let { stringResource(R.string.util_linked) + " · ${it.title}" } ?: stringResource(R.string.util_link))
+                if (checklist && content.isNotBlank() && splitChecklistItems(content).size > nonBlankLineCount) {
+                    TextButton(enabled = editable, onClick = ::splitToChecklist) {
+                        Text(stringResource(R.string.util_split_checklist))
                     }
-                    if (chooseLink) {
+                }
+                val linked = availableReminders.firstOrNull { it.id == activeLink }
+                TextButton(onClick = { chooseLink = !chooseLink }, enabled = editable) {
+                    Text(linked?.let { stringResource(R.string.util_linked) + " · ${it.title}" }
+                        ?: stringResource(R.string.util_link))
+                }
+                if (chooseLink) {
+                    if (onCreateReminder != null) {
+                        OutlinedButton(
+                            enabled = canSave,
+                            onClick = { onCreateReminder(title.trim().ifBlank { untitled }) },
+                        ) { Text(stringResource(R.string.util_create_link_reminder)) }
+                    }
+                    if (link != null) {
                         TextButton(
                             onClick = {
                                 link = null
+                                newlyCreatedLink = null
                                 chooseLink = false
                             },
                             enabled = editable,
                         ) { Text(stringResource(R.string.util_unlink)) }
-                        availableReminders.forEach { reminder ->
-                            TextButton(
-                                onClick = {
-                                    link = reminder.id
-                                    chooseLink = false
-                                },
-                                enabled = editable,
-                            ) { Text(reminder.title) }
+                    }
+                    OutlinedTextField(
+                        value = linkQuery,
+                        onValueChange = { linkQuery = it },
+                        enabled = editable,
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.util_search_reminders)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (filteredReminders.isEmpty()) Text(stringResource(R.string.util_none))
+                    filteredReminders.forEach { (reminder, due) ->
+                        TextButton(
+                            onClick = {
+                                link = reminder.id
+                                chooseLink = false
+                            },
+                            enabled = editable,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(reminder.title, style = MaterialTheme.typography.bodyLarge)
+                                Text(due, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
                         }
                     }
                 }
                 if (stale) Text(stringResource(R.string.util_stale), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
                 if (error) Text(stringResource(R.string.util_failed), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
-                if (checklist && nonBlankLineCount > 100) Text(stringResource(R.string.util_limit), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                if (splitTooLong || (checklist && nonBlankLineCount > 100)) Text(stringResource(R.string.util_limit), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (existing != null) {
                     TextButton(
                         modifier = Modifier.testTag("util_note_editor_delete"),
@@ -834,29 +987,10 @@ fun NoteEditor(
             PingMeeGradientPillButton(
                 text = stringResource(R.string.pm_save),
                 modifier = Modifier.testTag("util_note_editor_save"),
-                enabled = !saving && !stale && content.isNotBlank() &&
-                    (!checklist || (title.isNotBlank() && nonBlankLineCount in 1..100)),
+                enabled = canSave,
                 onClick = {
-                    val cleanContent = if (checklist) {
-                        content.lineSequence()
-                            .map { it.replace("\r", "").trim() }
-                            .filter(String::isNotEmpty)
-                            .joinToString("\n")
-                    } else content.trim()
-                    val checked = if (checklist && original?.checklist == true) {
-                        reorderedChecks(original.content, checkedItems(original), cleanContent)
-                    } else ""
-                    val note = QuickNote(
-                        id = id,
-                        title = title.trim().ifBlank { untitled },
-                        content = cleanContent,
-                        checklist = checklist,
-                        checkedItems = checked,
-                        reminderId = activeLink,
-                        updatedAt = System.currentTimeMillis(),
-                        owner = owner,
-                    )
-                    change { dao.saveDisplayed(note, original) }
+                    val note = saveNote(activeLink)
+                    change(noteSaved = true) { dao.saveDisplayed(note, original) }
                 },
             )
         },

@@ -47,4 +47,27 @@
     <string name="fam_allow">ஒதுக்க அனுமதி</string>
     <string name="fam_stop">ஒதுக்கீடுகளை நிறுத்து</string>
     <string name="fam_photo">குடும்பப் படம்</string>
+    <string name="fam_ui_needs_reply">உங்கள் பதில் தேவை</string>
+    <string name="fam_ui_accept">ஏற்கவும்</string>
+    <string name="fam_ui_reject">நிராகரிக்கவும்</string>
+    <string name="fam_ui_rejected">நிராகரிக்கப்பட்டது</string>
+    <string name="fam_ui_notify">தெரிவிக்கவும்</string>
+    <string name="fam_ui_doer">பொறுப்பாளர்</string>
+    <string name="fam_ui_got_it">புரிந்தது</string>
+    <string name="fam_ui_copy_link">இணைப்பை நகலெடு</string>
+    <string name="fam_ui_link_copied">இணைப்பு நகலெடுக்கப்பட்டது</string>
+    <string name="fam_ui_share_invite">PingMee இல் என் குடும்பக் குழுவில் சேருங்கள்: %1$s\nஅழைப்புக் குறியீடு: %2$s</string>
+    <string name="fam_ui_share_family">PingMee இல் என் குடும்பக் குழுவில் சேருங்கள்: %1$s\nகுடும்பக் குறியீடு: %2$s</string>
+    <string name="fam_ui_suggest_assign">+ %1$s இடம் ஒப்படைக்கவும்</string>
+    <string name="fam_ui_suggest_notify">+ %1$s க்கும் தெரிவிக்கவும்</string>
+    <string name="fam_ui_rate_limited">குறியீட்டை உள்ளிட அதிக முறை முயன்றுள்ளீர்கள். சில நிமிடங்களுக்குப் பிறகு மீண்டும் முயலுங்கள்.</string>
+    <string name="fam_ui_invite_invalid">இந்தக் குறியீடு அல்லது அழைப்பு இனி செல்லாது. சரிபார்த்து மீண்டும் முயலுங்கள்.</string>
+    <string name="fam_ui_offline">பிணைய இணைப்பு இல்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயலுங்கள்.</string>
+    <string name="fam_ui_request_invalid">இந்தக் குறியீடு அல்லது கோரிக்கை இனி செல்லாது. சரிபார்த்து மீண்டும் முயலுங்கள்.</string>
+    <string name="fam_ui_reminder_changed">இந்த நினைவூட்டல் வேறிடத்தில் புதுப்பிக்கப்பட்டது. திரையைப் புதுப்பித்து மீண்டும் முயலுங்கள்.</string>
+    <string name="fam_ui_photo_load">குடும்பப் படத்தைத் திறக்க முடியவில்லை.</string>
+    <string name="fam_ui_photo_upload">குடும்பப் படத்தைப் பதிவேற்ற முடியவில்லை. மீண்டும் முயலுங்கள்.</string>
+    <string name="fam_ui_photo_delete">குடும்பப் படத்தை நீக்க முடியவில்லை. மீண்டும் முயலுங்கள்.</string>
+    <string name="fam_ui_photo_large">இந்தப் படம் மிகப் பெரியது. சிறிய படத்தைத் தேர்வுசெய்யுங்கள்.</string>
+    <string name="fam_ui_reply_unverified">பதிலின் நிலை கிடைக்கவில்லை</string>
 </resources>

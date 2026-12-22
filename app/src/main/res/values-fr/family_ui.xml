@@ -47,4 +47,27 @@
     <string name="fam_allow">Autoriser les attributions</string>
     <string name="fam_stop">Ne plus recevoir de tâches</string>
     <string name="fam_photo">Photo de famille</string>
+    <string name="fam_ui_needs_reply">En attente de votre réponse</string>
+    <string name="fam_ui_accept">Accepter</string>
+    <string name="fam_ui_reject">Refuser</string>
+    <string name="fam_ui_rejected">Refusé</string>
+    <string name="fam_ui_notify">Notifier</string>
+    <string name="fam_ui_doer">Responsable</string>
+    <string name="fam_ui_got_it">Compris</string>
+    <string name="fam_ui_copy_link">Copier le lien</string>
+    <string name="fam_ui_link_copied">Lien copié</string>
+    <string name="fam_ui_share_invite">Rejoignez ma famille sur PingMee : %1$s\nCode d’invitation : %2$s</string>
+    <string name="fam_ui_share_family">Rejoignez ma famille sur PingMee : %1$s\nCode familial : %2$s</string>
+    <string name="fam_ui_suggest_assign">+ Assigner à %1$s</string>
+    <string name="fam_ui_suggest_notify">+ Notifier aussi %1$s</string>
+    <string name="fam_ui_rate_limited">Trop de tentatives de saisie du code. Réessayez dans quelques minutes.</string>
+    <string name="fam_ui_invite_invalid">Ce code ou cette invitation n’est plus valide. Vérifiez et réessayez.</string>
+    <string name="fam_ui_offline">Aucune connexion réseau. Vérifiez votre connexion et réessayez.</string>
+    <string name="fam_ui_request_invalid">Ce code ou cette demande n’est plus valide. Vérifiez et réessayez.</string>
+    <string name="fam_ui_reminder_changed">Ce rappel a été modifié ailleurs. Actualisez et réessayez.</string>
+    <string name="fam_ui_photo_load">Impossible de charger la photo de famille.</string>
+    <string name="fam_ui_photo_upload">Impossible de téléverser la photo de famille. Réessayez.</string>
+    <string name="fam_ui_photo_delete">Impossible de supprimer la photo de famille. Réessayez.</string>
+    <string name="fam_ui_photo_large">Cette photo est trop volumineuse. Choisissez une image plus petite.</string>
+    <string name="fam_ui_reply_unverified">État de la réponse indisponible</string>
 </resources>

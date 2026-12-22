@@ -56,7 +56,7 @@ jobs:
           node --test backend/supabase/functions/pingmee-gemini-live-v2/*.test.mjs \
             backend/supabase/functions/pingmee-family-push/*.test.mjs \
             backend/supabase/functions/pingmee-account-purge/*.test.mjs \
-            backend/supabase/functions/pingmee-guest-speak/*.test.mjs \
+            backend/supabase/functions/_shared/*.test.mjs \
             backend/supabase/functions/pingmee-media-url/*.test.mjs
 
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165

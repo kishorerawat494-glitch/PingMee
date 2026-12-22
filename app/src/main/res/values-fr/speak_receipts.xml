@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">Affichage des 20 premiers rappels.</string>
     <string name="voice_receipt_declined">Aucun rappel déplacé.</string>
     <string name="voice_receipt_review">Vérifiez les tâches ou ajoutez le rappel manuellement.</string>
+    <string name="speak_result_title">Résultats de la saisie vocale</string>
+    <string name="speak_result_no_alert">Enregistré sans alerte</string>
+    <string name="speak_result_alert_unverified">Enregistré ; alerte non vérifiée</string>
+    <string name="speak_local_drafts">Brouillons locaux · À vérifier ou à dater</string>
+    <string name="speak_review_guest_drafts">Vérifier les brouillons du mode invité</string>
+    <string name="speak_result_item_unverified">Enregistrement non vérifié. Consultez les tâches avant de réessayer.</string>
+    <string name="speak_result_no_details">Aucun détail de tâche récupérable</string>
+    <string name="speak_result_dismiss">Fermer</string>
+    <string name="speak_review_drafts">Vérifier les brouillons vocaux</string>
+    <string name="speak_guest_draft_import_hint">Enregistrer transfère le brouillon invité dans votre compte comme rappel.</string>
+    <string name="speak_badge_saved">Enregistré</string>
+    <string name="speak_badge_schedule">Programme</string>
+    <string name="speak_badge_cancelled">Annulé</string>
+    <string name="speak_badge_review">Vérifier</string>
 </resources>

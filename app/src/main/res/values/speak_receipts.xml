@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">Showing the first 20 reminders.</string>
     <string name="voice_receipt_declined">No reminders moved.</string>
     <string name="voice_receipt_review">Check Tasks or add the reminder manually.</string>
+    <string name="speak_result_title">Speak results</string>
+    <string name="speak_result_no_alert">Saved without alert</string>
+    <string name="speak_result_alert_unverified">Saved; alert status not verified</string>
+    <string name="speak_local_drafts">On-device drafts · Need review or a time</string>
+    <string name="speak_review_guest_drafts">Review drafts from Guest mode</string>
+    <string name="speak_result_item_unverified">A save could not be verified. Check Tasks before retrying.</string>
+    <string name="speak_result_no_details">No recoverable task details</string>
+    <string name="speak_result_dismiss">Dismiss</string>
+    <string name="speak_review_drafts">Review Speak drafts</string>
+    <string name="speak_guest_draft_import_hint">Saving moves this guest draft to your account as a reminder.</string>
+    <string name="speak_badge_saved">Saved</string>
+    <string name="speak_badge_schedule">Schedule</string>
+    <string name="speak_badge_cancelled">Cancelled</string>
+    <string name="speak_badge_review">Review</string>
 </resources>

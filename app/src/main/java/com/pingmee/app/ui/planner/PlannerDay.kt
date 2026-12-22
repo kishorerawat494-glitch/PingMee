@@ -6,6 +6,7 @@ import com.pingmee.app.ui.theme.CatalogIcon
 import android.app.DatePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
@@ -26,10 +28,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -40,8 +44,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.R
 import com.pingmee.app.ui.reminderLabel
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.time.temporal.WeekFields
 
@@ -62,9 +68,24 @@ fun PlannerDay(
             else -> day.plusDays(by)
         },
     )
-    val locale = context.resources.configuration.locales[0]
-    val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
-    val counts = dates.groupingBy { it }.eachCount()
+    val configuration = LocalConfiguration.current
+    val locale = configuration.locales[0]
+    val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val decimalStyle = remember(locale) { DecimalStyle.of(locale) }
+    val format = remember(locale, decimalStyle) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withDecimalStyle(decimalStyle)
+    }
+    val fullDateFormat = remember(locale, decimalStyle) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).withDecimalStyle(decimalStyle)
+    }
+    val monthHeaderFormatter = remember(locale, decimalStyle) {
+        DateTimeFormatter.ofPattern("EEEEE", locale).withDecimalStyle(decimalStyle)
+    }
+    val compactWeek = configuration.screenWidthDp / configuration.fontScale < 400f
+    val weekday = remember(locale, decimalStyle, compactWeek) {
+        DateTimeFormatter.ofPattern(if (compactWeek) "EEEEE" else "EEE", locale).withDecimalStyle(decimalStyle)
+    }
+    val counts = remember(dates) { dates.groupingBy { it }.eachCount() }
     val remindersLabel = reminderLabel("Reminders")
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -73,7 +94,10 @@ fun PlannerDay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 for (label in listOf("Day", "Week", "Month")) {
                     FilterChip(
                         selected = view == label,
@@ -102,7 +126,7 @@ fun PlannerDay(
                             days.take(7).forEach {
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                     Text(
-                                        it.format(DateTimeFormatter.ofPattern("EEEEE", locale)),
+                                        it.format(monthHeaderFormatter),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.onSurfaceVariant,
                                     )
@@ -110,9 +134,6 @@ fun PlannerDay(
                             }
                         }
                     }
-                    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-                    val compactWeek = configuration.screenWidthDp / configuration.fontScale < 400f
-                    val weekday = DateTimeFormatter.ofPattern(if (compactWeek) "EEEEE" else "EEE", locale)
                     days.chunked(7).forEach { week ->
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             week.forEach { date ->
@@ -149,7 +170,7 @@ fun PlannerDay(
                                             )
                                         }
                                         Text(
-                                            date.dayOfMonth.toString(),
+                                            numberFormat.format(date.dayOfMonth),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
                                             color = when {
@@ -210,7 +231,7 @@ fun PlannerDay(
                 },
             ) {
                 Text(
-                    day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)),
+                    day.format(fullDateFormat),
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.onSurface,
                 )
@@ -223,7 +244,7 @@ fun PlannerDay(
         Row(verticalAlignment = Alignment.CenterVertically) {
             val count = counts[day] ?: 0
             Text(
-                "$remindersLabel · $count",
+                "$remindersLabel · ${numberFormat.format(count)}",
                 Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,

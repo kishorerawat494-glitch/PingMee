@@ -32,28 +32,31 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
 
     suspend fun familyCover(groupId: String, accessToken: String, image: ByteArray? = null): ByteArray? {
         val id = java.util.UUID.fromString(groupId).toString()
-        val action = if (image == null) "family_cover_download" else "family_cover_upload"
+        if (image != null) {
+            require(image.size in 1..262_144)
+            val result = post(
+                "/functions/v1/pingmee-media-url?upload=family_cover",
+                JSONObject().put("action", "family_cover_upload").put("group_id", id)
+                    .put("webp_base64", android.util.Base64.encodeToString(image, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE)),
+                accessToken,
+            ) as? JSONObject ?: throw IOException("Invalid cover response")
+            if (!result.optBoolean("ok") || result.optString("key") != "family-covers/$id/cover.webp") {
+                throw IOException("Cover upload was not confirmed")
+            }
+            return null
+        }
         val presigned = post(
             "/functions/v1/pingmee-media-url",
-            JSONObject().put("action", action).put("group_id", id),
+            JSONObject().put("action", "family_cover_download").put("group_id", id),
             accessToken,
         ) as? JSONObject ?: throw IOException("Invalid media URL response")
         val url = presigned.optString("url").takeIf { it.isNotBlank() } ?: throw IOException("Missing media URL")
-        if (image == null) {
-            return try {
-                r2Request("GET", url, null, maxBytes = 262_144)
-            } catch (e: SupabaseHttpException) {
-                if (e.status == 404) {
-                    // Backward-compatible fallback for family covers uploaded to Supabase Storage before R2 migration.
-                    request("GET", "/storage/v1/object/authenticated/pingmee-family-photos/$id/cover.webp", null, accessToken) as ByteArray
-                } else {
-                    throw e
-                }
-            }
+        return try {
+            r2Request("GET", url, null, maxBytes = 262_144)
+        } catch (e: SupabaseHttpException) {
+            if (e.status != 404 || !presigned.optBoolean("legacy")) throw e
+            request("GET", "/storage/v1/object/authenticated/pingmee-family-photos/$id/cover.webp", null, accessToken) as ByteArray
         }
-        require(image.size in 1..262_144)
-        r2Request("PUT", url, image, maxBytes = 262_144)
-        return null
     }
 
     suspend fun profilePhoto(accessToken: String, image: ByteArray? = null): ByteArray? {
@@ -95,37 +98,10 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
         if (!response.optBoolean("ok")) throw IOException("Family cover deletion was not confirmed")
     }
 
-    suspend fun fetchR2MediaBytes(presignedUrl: String, maxBytes: Int = 131_072): ByteArray =
-        withContext(Dispatchers.IO) {
-            val uri = URI(presignedUrl)
-            require(uri.scheme == "https" && uri.userInfo == null && uri.rawFragment == null &&
-                uri.port in listOf(-1, 443) &&
-                uri.host?.matches(Regex("[a-f0-9]{32}\\.r2\\.cloudflarestorage\\.com")) == true)
-            require(maxBytes in 1..131_072)
-            val connection = uri.toURL().openConnection() as HttpsURLConnection
-            try {
-                connection.requestMethod = "GET"
-                connection.instanceFollowRedirects = false
-                connection.connectTimeout = 10_000
-                connection.readTimeout = 15_000
-                connection.setRequestProperty("Accept", "image/webp")
-                val status = connection.responseCode
-                if (status !in 200..299) throw SupabaseHttpException(status)
-                connection.inputStream.use { stream ->
-                    val output = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val length = stream.read(buffer)
-                        if (length < 0) break
-                        if (output.size() + length > maxBytes) throw IOException("R2 icon exceeds local limit")
-                        output.write(buffer, 0, length)
-                    }
-                    output.toByteArray()
-                }
-            } finally {
-                connection.disconnect()
-            }
-        }
+    suspend fun fetchR2MediaBytes(presignedUrl: String, maxBytes: Int = 131_072): ByteArray {
+        require(maxBytes in 1..131_072)
+        return requireNotNull(r2Request("GET", presignedUrl, null, maxBytes))
+    }
 
     private suspend fun r2Request(method: String, presignedUrl: String, payload: ByteArray?, maxBytes: Int): ByteArray? =
         withContext(Dispatchers.IO) {
@@ -226,7 +202,30 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
                     }.getOrNull()
                     if (disabled == true) throw GuestSignInDisabled()
                 }
-                if (status !in 200..299) throw SupabaseHttpException(status)
+                if (status !in 200..299) {
+                    // Only known optional rollout RPCs need to distinguish a schema miss.
+                    // Read a bounded code, not the error message or other private response details.
+                    val code = if (status == 404 && (
+                            path == "/rest/v1/rpc/pingmee_family_acceptance_v1" ||
+                            path.startsWith("/rest/v1/rpc/pingmee_expenses_")
+                        )
+                    ) {
+                        runCatching {
+                            connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                                val buffer = CharArray(2048)
+                                var count = 0
+                                while (count < buffer.size) {
+                                    val read = reader.read(buffer, count, buffer.size - count)
+                                    if (read <= 0) break
+                                    count += read
+                                }
+                                if (count == 0 || count == buffer.size) null
+                                else JSONObject(String(buffer, 0, count)).optString("code").takeIf { it == "PGRST202" }
+                            }
+                        }.getOrNull()
+                    } else null
+                    throw SupabaseHttpException(status, code)
+                }
                 connection.getHeaderFieldDate("Date", 0L).takeIf { it > 0L }?.let { onServerTime?.invoke(it) }
                 if (status == 204 || status == 205) return@withContext null
                 val payload = connection.inputStream.use { stream ->
@@ -249,4 +248,4 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
 }
 
 class GuestSignInDisabled : IOException("Anonymous sign-in disabled")
-class SupabaseHttpException(val status: Int) : IOException("Supabase request failed (HTTP $status)")
+class SupabaseHttpException(val status: Int, val code: String? = null) : IOException("Supabase request failed (HTTP $status)")

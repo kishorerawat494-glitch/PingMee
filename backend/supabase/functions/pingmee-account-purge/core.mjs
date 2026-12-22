@@ -2,13 +2,21 @@ import { readJson } from "../pingmee-gemini-live-v2/core.mjs";
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const reply=(status,body)=>new Response(JSON.stringify(body), {status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+export function stripSecretBearer(headers, serviceKey) {
+  if (typeof serviceKey !== "string" || !serviceKey.startsWith("sb_secret_")) return headers;
+  const next = new Headers(headers);
+  if (next.get("authorization") === `Bearer ${serviceKey}`) {
+    next.delete("authorization");
+  }
+  return next;
+}
 async function constantMatch(expected,input) {
   if (typeof expected!=="string" || expected.length<32 || typeof input!=="string" || input.length>512) return false;
   const enc=new TextEncoder();
   const [a,b]=await Promise.all([expected,input].map(async v=>new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(v)))));
   let d=0; for(let i=0;i<a.length;i++) d|=a[i]^b[i]; return d===0;
 }
-export function purgeHandler({secret,prepare,remove,deleteAuth}) {
+export function purgeHandler({secret,prepare,remove,removeR2,deleteAuth}) {
   return async req=>{
     if(req.method!=="POST")return reply(405,{error:"method_not_allowed"});
     if(!await constantMatch(secret,req.headers.get("x-pingmee-purge-secret")))return reply(403,{error:"forbidden"});
@@ -32,6 +40,14 @@ export function purgeHandler({secret,prepare,remove,deleteAuth}) {
            !Array.isArray(plan.media) || plan.media.length>100)
           throw Error();
         if(!plan.media.length){
+          // prepare verified the exact owner's choices and membership snapshot under this lease.
+          const dissolved=Object.keys(family_transfers).filter(id=>family_transfers[id]==="dissolve");
+          ensureBudget();
+          await removeR2(plan.actor,dissolved);
+          ensureBudget();
+          const refreshed=await prepare(request_id,family_transfers,lease);
+          if(refreshed?.status!=="in_review" || refreshed.actor!==plan.actor ||
+             !Array.isArray(refreshed.media) || refreshed.media.length) throw Error();
           ensureBudget(); await deleteAuth(plan.actor);
           const done=await prepare(request_id,family_transfers,lease);
           if(done?.status!=="completed") throw Error();

@@ -1,5 +1,6 @@
 package com.pingmee.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -369,9 +370,39 @@ abstract class QuickNoteDao {
     }
 }
 
-@Database(entities = [Reminder::class, QuickNote::class, FamilyAlarm::class, PersonalSync::class, NoteSync::class], version = 2, exportSchema = true)
+// Speak recovery data stays on this device and is never part of an alarm or sync query.
+@Entity(tableName = "speak_drafts", indices = [Index("owner_id")])
+data class SpeakDraft(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "owner_id") val ownerId: String,
+    val title: String,
+    val notes: String,
+    @ColumnInfo(name = "language_tag") val languageTag: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+@Dao
+interface SpeakDraftDao {
+    @Query("SELECT * FROM speak_drafts WHERE owner_id = :owner ORDER BY created_at DESC, id")
+    fun observe(owner: String): Flow<List<SpeakDraft>>
+
+    @Query("SELECT * FROM speak_drafts WHERE owner_id = :owner AND id = :id")
+    suspend fun find(owner: String, id: String): SpeakDraft?
+
+    @Insert
+    suspend fun insert(draft: SpeakDraft)
+
+    @Query("DELETE FROM speak_drafts WHERE owner_id = :owner AND id = :id")
+    suspend fun delete(owner: String, id: String)
+
+    @Query("DELETE FROM speak_drafts WHERE owner_id = :owner")
+    suspend fun deleteOwner(owner: String)
+}
+
+@Database(entities = [Reminder::class, QuickNote::class, FamilyAlarm::class, PersonalSync::class, NoteSync::class, SpeakDraft::class], version = 3, exportSchema = true)
 abstract class PingMeeDatabase : RoomDatabase() {
     abstract fun reminders(): ReminderDao
     abstract fun quickNotes(): QuickNoteDao
     abstract fun familyAlarms(): FamilyAlarmDao
+    abstract fun speakDrafts(): SpeakDraftDao
 }

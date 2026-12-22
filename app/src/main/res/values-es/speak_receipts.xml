@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">Se muestran los primeros 20 recordatorios.</string>
     <string name="voice_receipt_declined">No se reprogramó ningún recordatorio.</string>
     <string name="voice_receipt_review">Revisa Tareas o añade el recordatorio manualmente.</string>
+    <string name="speak_result_title">Resultados de voz</string>
+    <string name="speak_result_no_alert">Guardado sin alerta</string>
+    <string name="speak_result_alert_unverified">Guardado; alerta sin verificar</string>
+    <string name="speak_local_drafts">Borradores locales · Falta revisar o indicar la hora</string>
+    <string name="speak_review_guest_drafts">Revisar borradores del modo invitado</string>
+    <string name="speak_result_item_unverified">No se pudo verificar el guardado. Revisa Tareas antes de reintentar.</string>
+    <string name="speak_result_no_details">No hay detalles recuperables de la tarea</string>
+    <string name="speak_result_dismiss">Cerrar</string>
+    <string name="speak_review_drafts">Revisar borradores de voz</string>
+    <string name="speak_guest_draft_import_hint">Al guardar, este borrador de invitado pasa a tu cuenta como recordatorio.</string>
+    <string name="speak_badge_saved">Guardado</string>
+    <string name="speak_badge_schedule">Agenda</string>
+    <string name="speak_badge_cancelled">Cancelado</string>
+    <string name="speak_badge_review">Revisar</string>
 </resources>

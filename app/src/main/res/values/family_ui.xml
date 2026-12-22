@@ -47,4 +47,27 @@
     <string name="fam_allow">Allow assignments</string>
     <string name="fam_stop">Stop receiving assignments</string>
     <string name="fam_photo">Family photo</string>
+    <string name="fam_ui_needs_reply">Needs your reply</string>
+    <string name="fam_ui_accept">Accept</string>
+    <string name="fam_ui_reject">Reject</string>
+    <string name="fam_ui_rejected">Rejected</string>
+    <string name="fam_ui_notify">Notify</string>
+    <string name="fam_ui_doer">Assignee</string>
+    <string name="fam_ui_got_it">Got it</string>
+    <string name="fam_ui_copy_link">Copy link</string>
+    <string name="fam_ui_link_copied">Link copied</string>
+    <string name="fam_ui_share_invite">Join my family on PingMee: %1$s\nInvite code: %2$s</string>
+    <string name="fam_ui_share_family">Join my family on PingMee: %1$s\nFamily code: %2$s</string>
+    <string name="fam_ui_suggest_assign">+ Assign to %1$s</string>
+    <string name="fam_ui_suggest_notify">+ Also notify %1$s</string>
+    <string name="fam_ui_rate_limited">Too many code attempts. Try again in a few minutes.</string>
+    <string name="fam_ui_invite_invalid">This code or invitation is no longer valid. Check it and try again.</string>
+    <string name="fam_ui_offline">No network connection. Check your connection and try again.</string>
+    <string name="fam_ui_request_invalid">This code or request is no longer valid. Check it and try again.</string>
+    <string name="fam_ui_reminder_changed">This reminder was updated elsewhere. Refresh and try again.</string>
+    <string name="fam_ui_photo_load">Couldn’t load the family photo.</string>
+    <string name="fam_ui_photo_upload">Couldn’t upload the family photo. Try again.</string>
+    <string name="fam_ui_photo_delete">Couldn’t delete the family photo. Try again.</string>
+    <string name="fam_ui_photo_large">This photo is too large. Choose a smaller image.</string>
+    <string name="fam_ui_reply_unverified">Reply status unavailable</string>
 </resources>

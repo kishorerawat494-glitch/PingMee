@@ -33,12 +33,22 @@ object NotificationHelper {
     private const val CHANNEL = "reminder-alerts-v1"
     private const val QUIET = "reminder-visual-v2"
     private const val EVENT_DAY = "event-day-v1"
+    private const val FOCUS_COMPLETION = "focus-completion-v1"
+    private const val FAMILY_SENDER = "family-sender-status-v1"
     internal const val ALERT_TITLE = "com.pingmee.app.ALERT_TITLE"
     private val cancellations = MutableSharedFlow<String>(extraBufferCapacity = 64)
     internal val dismissed = cancellations.asSharedFlow()
 
     fun createChannel(context: Context) {
         val nm = manager(context)
+        nm.createNotificationChannel(
+            NotificationChannel(FAMILY_SENDER, context.getString(R.string.fam_sender_status), NotificationManager.IMPORTANCE_LOW)
+                .apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                },
+        )
         nm.createNotificationChannel(
             NotificationChannel(EVENT_DAY, context.getString(R.string.event_day_notifications), NotificationManager.IMPORTANCE_LOW)
                 .apply { setSound(null, null); enableVibration(false) },
@@ -94,9 +104,19 @@ object NotificationHelper {
         return post(context, reminder.id, alert.build())
     }
 
-    fun showFamily(context: Context, reminder: FamilyAlarm, privateOnLockScreen: Boolean): Boolean {
+    internal fun resolveFamilyNotificationLanguage(appLanguage: String, reminderLanguage: String?): String =
+        appLanguage.ifBlank { reminderLanguage.orEmpty() }
+
+    fun showFamily(
+        context: Context,
+        reminder: FamilyAlarm,
+        privateOnLockScreen: Boolean,
+        language: String = "",
+    ): Boolean {
+        val resolvedLanguage = resolveFamilyNotificationLanguage(language, reminder.announcementLanguage)
+        val localized = if (resolvedLanguage.isNotBlank()) context.alarmLanguage(resolvedLanguage) else context
         val target = FamilyOccurrence.of(reminder)
-        val alert = alarmNotification(context, reminder.title, privateOnLockScreen, target.uri()) { action ->
+        val alert = alarmNotification(localized, reminder.title, privateOnLockScreen, target.uri()) { action ->
             AlarmReceiver.familyIntent(context, reminder, action)
         }
         return post(context, target.tag, alert.build())
@@ -115,7 +135,7 @@ object NotificationHelper {
             actionIntent(AlarmActionReceiver.DONE),
         ).build()
         val snooze = Notification.Action.Builder(
-            Icon.createWithResource(context, android.R.drawable.ic_lock_idle_alarm),
+            Icon.createWithResource(context, R.drawable.ic_stat_pingmee),
             context.getString(R.string.snooze),
             actionIntent(AlarmActionReceiver.SNOOZE),
         ).build()
@@ -174,6 +194,46 @@ object NotificationHelper {
         return post(context, "event-day:${reminder.id}", notice)
     }
 
+    internal fun showFamilySenderStatus(
+        context: Context,
+        check: FamilySenderCheck,
+        language: String,
+        status: FamilySenderStatus,
+    ) {
+        val nm = manager(context)
+        if (!nm.areNotificationsEnabled() ||
+            (nm.getNotificationChannel(FAMILY_SENDER)?.importance ?: NotificationManager.IMPORTANCE_NONE) ==
+            NotificationManager.IMPORTANCE_NONE
+        ) return
+        val remaining = check.dueAt - System.currentTimeMillis()
+        if (remaining <= 0) return
+        val localized = context.alarmLanguage(language)
+        val message = when (status) {
+            FamilySenderStatus.ACCEPTANCE_PENDING -> R.string.fam_sender_acceptance_pending
+            FamilySenderStatus.LEGACY_DELIVERY_PENDING -> R.string.fam_sender_pending
+            FamilySenderStatus.UNAVAILABLE -> R.string.fam_sender_unavailable
+            FamilySenderStatus.CLEAR -> return
+        }
+        val notice = notification(localized, channel = FAMILY_SENDER)
+            .setSmallIcon(R.drawable.ic_stat_pingmee)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentTitle(localized.getString(R.string.fam_sender_status))
+            .setContentText(localized.getString(message))
+            .setTimeoutAfter(remaining)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .build()
+        try {
+            nm.notify(check.tag, 1, notice)
+        } catch (_: SecurityException) {
+            // Notification permission can change after the capability check.
+        }
+    }
+
+    internal fun dismissFamilySenderStatus(context: Context, check: FamilySenderCheck) {
+        manager(context).cancel(check.tag, 1)
+    }
+
     fun dismiss(context: Context, id: String) {
         manager(context).cancel(id, 1)
         cancellations.tryEmit(id)
@@ -185,7 +245,7 @@ object NotificationHelper {
         channel: String = if (quiet) QUIET else CHANNEL,
     ): Notification.Builder =
         Notification.Builder(context, channel)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_pingmee)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(
                 PendingIntent.getActivity(
@@ -209,12 +269,42 @@ object NotificationHelper {
         }
     }
 
-    fun showTestNotification(context: Context): Boolean {
+    internal fun showFocusCompletion(context: Context, owner: String, language: String): Boolean = runCatching {
+        val nm = manager(context)
+        val localized = context.alarmLanguage(language)
+        val channel = NotificationChannel(
+            FOCUS_COMPLETION, localized.getString(R.string.focus_completion_title), NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        nm.createNotificationChannel(channel)
+        if (!nm.areNotificationsEnabled() || nm.getNotificationChannel(FOCUS_COMPLETION)?.importance ==
+            NotificationManager.IMPORTANCE_NONE) return@runCatching false
+        val notification = Notification.Builder(localized, FOCUS_COMPLETION)
+            .setSmallIcon(R.drawable.ic_stat_pingmee)
+            .setContentTitle(localized.getString(R.string.focus_completion_title))
+            .setContentText(localized.getString(R.string.focus_completion_body))
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setTimeoutAfter(15 * 60_000L)
+            .build()
+        nm.notify("focus-completion:$owner", 1, notification)
+        true
+    }.getOrDefault(false)
+
+    internal fun cancelFocusCompletion(context: Context, owner: String) {
+        runCatching { manager(context).cancel("focus-completion:$owner", 1) }
+    }
+
+    fun showTestNotification(context: Context, language: String = ""): Boolean {
         createChannel(context)
-        val notification = Notification.Builder(context, QUIET)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(context.getString(R.string.app_name))
-            .setContentText(context.getString(R.string.setup_check_notif_ok))
+        val localized = context.alarmLanguage(language)
+        val notification = Notification.Builder(localized, QUIET)
+            .setSmallIcon(R.drawable.ic_stat_pingmee)
+            .setContentTitle(localized.getString(R.string.app_name))
+            .setContentText(localized.getString(R.string.setup_check_notif_ok))
             .setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .build()

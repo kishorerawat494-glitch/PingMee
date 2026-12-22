@@ -106,6 +106,9 @@ android {
         buildConfigField("String", "PINGMEE_SUPABASE_KEY", "\"$supabaseKey\"")
         manifestPlaceholders["pingmeeAuthScheme"] = if (stageRef.isEmpty()) "com.pingmee.app" else "com.pingmee.app.voiceqa"
     }
+    androidResources {
+        localeFilters += listOf("en", "ar", "de", "es", "fr", "hi", "in", "it", "ja", "ko", "pt", "ru", "ta")
+    }
     buildFeatures {
         buildConfig = true
         compose = true
@@ -164,13 +167,12 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.json:json:20250107")
     implementation(platform(composeBom))
+    // Retained: supplies modern transitive androidx.fragment for play-services-base/basement (avoids downgrade to 1.1.0).
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.navigation:navigation-compose:2.8.9")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-messaging")

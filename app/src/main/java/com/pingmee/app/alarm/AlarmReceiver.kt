@@ -8,6 +8,7 @@ import android.net.Uri
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.data.FamilyAlarm
 import com.pingmee.app.data.Reminder
+import com.pingmee.app.util.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +28,8 @@ class AlarmReceiver : BroadcastReceiver() {
                     (context.applicationContext as PingMeeApp).reminders.fireEventDay(id)
                 } catch (failure: CancellationException) {
                     throw failure
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
+                    AppLog.w("AlarmReceiver", "fireEventDay", failure)
                     // Prevent unhandled background broadcast crash.
                 } finally {
                     pending.finish()
@@ -48,10 +50,9 @@ class AlarmReceiver : BroadcastReceiver() {
                     else app.reminders.fire(personal[0], revision)
                 } else {
                     val settings = app.prefs.settings.first()
-                    val localized = context.alarmLanguage(settings.languageTag)
                     var delivered: FamilyAlarm? = null
                     app.familyAlarms.fire(family.owner, family.id, family.revision, family.fireAt, repeatAlert) { alarm ->
-                        NotificationHelper.showFamily(localized, alarm, settings.privateOnLockScreen).also {
+                        NotificationHelper.showFamily(context, alarm, settings.privateOnLockScreen, settings.languageTag).also {
                             if (it) {
                                 app.scheduler.repeatAlert(familyIntent(context, alarm, REPEAT_ALERT))
                                 delivered = alarm
@@ -64,7 +65,8 @@ class AlarmReceiver : BroadcastReceiver() {
                 }
             } catch (failure: CancellationException) {
                 throw failure
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                AppLog.w("AlarmReceiver", "fire", failure)
                 // Prevent unhandled background broadcast crash.
             } finally {
                 pending.finish()

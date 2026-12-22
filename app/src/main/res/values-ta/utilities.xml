@@ -62,4 +62,23 @@
     <string name="util_cached">ஆஃப்லைனில் சேமிக்கப்பட்டது</string>
     <string name="util_rate_stale">%1$s தேதியின் விகிதம் பழையதாக இருக்கலாம். இணையத்தில் இணைந்ததும் புதுப்பிக்கவும்.</string>
     <string name="util_overflow_error">மாற்ற முடியாத அளவுக்கு எண் பெரியது.</string>
+    <string name="util_search_lists">பட்டியல்களைத் தேடுங்கள்…</string>
+    <string name="util_search_reminders">நினைவூட்டல்களைத் தேடுங்கள்…</string>
+    <string name="util_create_link_reminder">நினைவூட்டலை உருவாக்கி இணைக்கவும்</string>
+    <string name="util_split_checklist">சரிபார்ப்புப் பட்டியல் உருப்படிகளாகப் பிரிக்கவும்</string>
+    <string name="ui_expenses_from_tasks">பணிகளிலிருந்து</string>
+    <string name="util_pomodoro">பொமொடோரோ</string>
+    <string name="habit_create_daily_reminder">தினசரி நினைவூட்டலை உருவாக்கவும்</string>
+    <string name="util_last_30_days">கடந்த 30 நாட்கள்</string>
+    <string name="quick_plus_15m">+15 நி.</string>
+    <string name="quick_plus_1h">+1 ம.</string>
+    <string name="util_load_older_cloud">கிளவுடிலிருந்து பழையவற்றை ஏற்று</string>
+    <string name="util_cloud_unavailable">கிளவுட் காப்பு தற்போது கிடைக்கவில்லை.</string>
+    <string name="util_cloud_none">கிளவுடில் பழைய செலவுகள் எதுவும் இல்லை.</string>
+    <string name="util_expand">விரிவாக்கு</string>
+    <string name="util_collapse">சுருக்கு</string>
+    <string name="util_clear">அழி</string>
+    <string name="util_toggle_sign">குறியை மாற்று</string>
+    <string name="util_duration_sec">%1$s வி.</string>
+    <string name="util_duration_min_sec">%1$s நி. %2$s வி.</string>
 </resources>

@@ -1,0 +1,142 @@
+package com.pingmee.app.ui.utilities
+
+import com.pingmee.app.data.Reminder
+import com.pingmee.app.data.finishReminderOccurrence
+import java.time.Instant
+import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HabitTrackerTest {
+    @Test fun linkedTaskTicksOnlyMatchingHabitsAndIsIdempotent() {
+        val first = HabitItem("a", "Walk", "Fitness", emptySet(), "reminder")
+        val second = HabitItem("b", "Read", "Study", emptySet(), "other")
+        val third = HabitItem("c", "Stretch", "Fitness", emptySet(), "reminder")
+        val fourth = HabitItem("d", "Cook", "Health", emptySet())
+        val date = LocalDate.of(2026, 12, 20)
+        val ticked = completeLinkedHabits(listOf(first, second, third, fourth), "reminder", date)
+        assertEquals(
+            listOf(first.copy(completedDays = setOf(date.toString())), second,
+                third.copy(completedDays = setOf(date.toString())), fourth),
+            ticked,
+        )
+        assertEquals(ticked, completeLinkedHabits(ticked, "reminder", date))
+        assertEquals(ticked, completeLinkedHabits(ticked, "", date.plusDays(1)))
+    }
+
+    @Test fun streakUsesCompletionDayAcrossMidnightAndBreaksAfterMissedDay() {
+        val date = LocalDate.of(2026, 12, 20)
+        val habit = HabitItem("a", "Walk", "Fitness", setOf(date.minusDays(1).toString()), "reminder")
+        val beforeMidnight = completeLinkedHabits(listOf(habit), "reminder", date).single()
+        val midnight = date.plusDays(1)
+        assertEquals(2, calculateStreak(beforeMidnight.completedDays, midnight))
+        val afterMidnight = completeLinkedHabits(listOf(beforeMidnight), "reminder", midnight).single()
+        assertEquals(3, calculateStreak(afterMidnight.completedDays, midnight))
+        assertEquals(0, calculateStreak(afterMidnight.completedDays, midnight.plusDays(2)))
+    }
+
+    @Test fun finishTicksLinkedHabitsForOneTimeAndDailyRecurringButNotSnooze() = runBlocking {
+        val baseDue = Instant.parse("2026-12-20T09:00:00Z").toEpochMilli()
+        fun sample(id: String, repeatRule: String) = Reminder(
+            id = id,
+            title = "Habit reminder",
+            dueAt = baseDue,
+            anchorAt = baseDue,
+            zone = "UTC",
+            category = "Fitness",
+            priority = "Normal",
+            repeatRule = repeatRule,
+            notes = "",
+            announcementText = "Habit reminder",
+            languageTag = "en",
+            owner = "owner-1",
+        )
+
+        val ticked = mutableListOf<Pair<String, String>>()
+        val persisted = mutableListOf<Reminder>()
+        val cleared = mutableListOf<String>()
+        val scheduled = mutableListOf<String>()
+        val notices = mutableListOf<String>()
+
+        assertTrue(
+            finishReminderOccurrence(
+                reminder = sample("once-1", "Once"),
+                now = baseDue,
+                snooze = false,
+                persist = { persisted += it },
+                clear = { cleared += it.id },
+                schedule = { scheduled += it.id },
+                scheduleEventNotice = { notices += it.id },
+                markLinkedHabits = { owner, id -> ticked += owner to id },
+            ),
+        )
+        assertTrue(persisted.last().done)
+        assertEquals(listOf("owner-1" to "once-1"), ticked)
+        assertEquals(listOf("once-1"), notices)
+
+        assertTrue(
+            finishReminderOccurrence(
+                reminder = sample("daily-1", "Daily"),
+                now = baseDue,
+                snooze = false,
+                persist = { persisted += it },
+                clear = { cleared += it.id },
+                schedule = { scheduled += it.id },
+                scheduleEventNotice = { notices += it.id },
+                markLinkedHabits = { owner, id -> ticked += owner to id },
+            ),
+        )
+        assertFalse(persisted.last().done)
+        assertEquals(listOf("owner-1" to "once-1", "owner-1" to "daily-1"), ticked)
+        assertEquals(listOf("daily-1"), scheduled)
+
+        assertTrue(
+            finishReminderOccurrence(
+                reminder = sample("snooze-1", "Daily"),
+                now = baseDue,
+                snooze = true,
+                persist = { persisted += it },
+                clear = { cleared += it.id },
+                schedule = { scheduled += it.id },
+                scheduleEventNotice = { notices += it.id },
+                markLinkedHabits = { owner, id -> ticked += owner to id },
+            ),
+        )
+        assertEquals(listOf("owner-1" to "once-1", "owner-1" to "daily-1"), ticked)
+
+        assertTrue(
+            finishReminderOccurrence(
+                reminder = sample("err-1", "Once"),
+                now = baseDue,
+                snooze = false,
+                persist = { persisted += it },
+                clear = { cleared += it.id },
+                schedule = { scheduled += it.id },
+                scheduleEventNotice = { notices += it.id },
+                markLinkedHabits = { _, _ -> throw IllegalStateException("storage failure") },
+            ),
+        )
+        assertEquals(listOf("once-1", "daily-1", "snooze-1", "err-1"), cleared)
+
+        var cancelled = false
+        try {
+            finishReminderOccurrence(
+                reminder = sample("cancel-1", "Once"),
+                now = baseDue,
+                snooze = false,
+                persist = { },
+                clear = { },
+                schedule = { },
+                scheduleEventNotice = { },
+                markLinkedHabits = { _, _ -> throw CancellationException("cancelled") },
+            )
+        } catch (_: CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+    }
+}

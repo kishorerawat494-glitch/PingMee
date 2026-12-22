@@ -16,6 +16,8 @@ import com.pingmee.app.data.QuickNote
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.data.ReminderRepository
 import com.pingmee.app.data.SupabaseRpc
+import com.pingmee.app.ui.navigation.reminderClockFormatter
+import com.pingmee.app.util.AppLog
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -23,11 +25,16 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -73,6 +80,28 @@ internal interface SpeakFamilyGateway {
     )
 }
 
+internal fun formatSpeakClockTime(
+    rawTime: String,
+    locale: Locale,
+    use24HourClock: Boolean,
+): String = runCatching {
+    LocalTime.parse(rawTime).format(reminderClockFormatter(locale, use24HourClock))
+}.getOrElse { rawTime }
+
+internal fun formatSpeakSendDateTime(
+    localDateTime: LocalDateTime,
+    locale: Locale,
+    use24HourClock: Boolean,
+): String {
+    val dateText = localDateTime.format(
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            .withLocale(locale)
+            .withDecimalStyle(DecimalStyle.of(locale)),
+    )
+    val timeText = localDateTime.format(reminderClockFormatter(locale, use24HourClock))
+    return "$dateText · $timeText"
+}
+
 internal interface SpeakPromptFormatter {
     fun formatSendPreview(
         recipientName: String,
@@ -87,6 +116,10 @@ internal interface SpeakPromptFormatter {
         targetDay: LocalDate,
         zoneId: String,
     ): String
+
+    fun formatNotifyLine(names: String): String
+
+    fun displayLocale(): Locale = Locale.getDefault()
 }
 
 class SpeakToolHandler internal constructor(
@@ -119,17 +152,23 @@ class SpeakToolHandler internal constructor(
                 localDateTime: LocalDateTime,
                 zoneId: String,
             ): String {
-                val locale = strings.resources.configuration.locales[0]
-                val local = localDateTime
-                    .format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale))
+                val locale = displayLocale()
+                val local = formatSpeakSendDateTime(localDateTime, locale, use24HourClock)
                 return strings.getString(R.string.voice_confirm_send, recipientName, groupLabel, title, local, zoneId)
             }
 
             override fun formatShiftPreview(fromDay: LocalDate, targetDay: LocalDate, zoneId: String): String {
-                val locale = strings.resources.configuration.locales[0]
-                val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+                val locale = displayLocale()
+                val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                    .withLocale(locale)
+                    .withDecimalStyle(DecimalStyle.of(locale))
                 return strings.getString(R.string.voice_confirm_shift, fromDay.format(dateFormat), targetDay.format(dateFormat), zoneId)
             }
+
+            override fun formatNotifyLine(names: String): String =
+                "\n${strings.getString(R.string.ui_notify)}: $names"
+
+            override fun displayLocale(): Locale = strings.resources.configuration.locales[0]
         },
         repository = repository,
         zone = zone,
@@ -172,6 +211,10 @@ class SpeakToolHandler internal constructor(
         clock = Instant::now,
         confirmShift = confirmShift,
     )
+    // Local UI callbacks are never serialized into Gemini tool responses.
+    internal var onBatchSaved: (Reminder, AlarmScheduleReceipt) -> Unit = { _, _ -> }
+    internal var onBatchUnresolved: suspend (String, String?, String, String?) -> Unit = { _, _, _, _ -> }
+
     private val conversation = UUID.randomUUID()
     private val receipts = mutableMapOf<String, Pair<String, JSONObject>>()
     private data class Recipient(val group: FamilyGroup, val member: FamilyMember)
@@ -303,12 +346,12 @@ class SpeakToolHandler internal constructor(
             val assigneeNames = allAssignees.joinToString(", ") { it.member.displayName }
             val notifyLine = notifyTargets.takeIf { it.isNotEmpty() }
                 ?.joinToString(", ") { it.member.displayName }
-                ?.let { "\nAlso notify: $it" }
+                ?.let { formatter.formatNotifyLine(it) }
                 .orEmpty()
             val zoneDisplay = if (recipientZone == zone) {
                 ""
             } else {
-                recipientZone.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                recipientZone.getDisplayName(TextStyle.SHORT, formatter.displayLocale())
             }
             val preview = formatter.formatSendPreview(
                 assigneeNames,
@@ -357,7 +400,8 @@ class SpeakToolHandler internal constructor(
                 .put("scheduled_local_datetime", instant.atZone(recipientZone).toOffsetDateTime().toString())
         } catch (failure: CancellationException) {
             throw failure
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            AppLog.w("SpeakToolHandler", "assignFamily", failure)
             return status("needs_review")
         }
     }
@@ -370,36 +414,69 @@ class SpeakToolHandler internal constructor(
         val failed = JSONArray()
         val limited = JSONArray()
         val reference = ZonedDateTime.ofInstant(clock(), zone)
-        for (index in 0 until items.length()) {
-            if (!isCurrentIdentity()) break
+        fun idFor(index: Int): String =
+            if (owner == GUEST_OWNER) guestMutationId(callId, index) else mutationId(callId, index)
+        suspend fun recover(index: Int) {
             val item = items.optJSONObject(index)
-            val id = if (owner == GUEST_OWNER) guestMutationId(callId, index) else mutationId(callId, index)
-            val task = parse(item, id, reference)
-            val linkedNote = if (task == null) null else note(item?.optJSONObject("linked_note"), task)
-            if (task == null || (item?.has("linked_note") == true && linkedNote == null)) {
-                unclear.put(index + 1)
-                continue
+            onBatchUnresolved(idFor(index), item?.text("title", 120), item?.text("notes", 1000).orEmpty(),
+                language(item?.text("language", 64)))
+        }
+        var processingAt = 0
+        try {
+            for (index in 0 until items.length()) {
+                processingAt = index
+                currentCoroutineContext().ensureActive()
+                if (!isCurrentIdentity()) break
+                val item = items.optJSONObject(index)
+                val task = parse(item, idFor(index), reference)
+                val linkedNote = if (task == null) null else note(item?.optJSONObject("linked_note"), task)
+                if (task == null || (item?.has("linked_note") == true && linkedNote == null)) {
+                    unclear.put(index + 1)
+                    recover(index)
+                    continue
+                }
+                try {
+                    val alarm = repository.createVoice(task, linkedNote)
+                    onBatchSaved(task, alarm)
+                    val result = receipt(task, alarm)
+                    if (linkedNote != null) result.put("linked_note", if (linkedNote.checklist) "checklist" else "note")
+                    saved.put(result)
+                } catch (_: com.pingmee.app.data.GuestVoiceLimit) {
+                    limited.put(JSONObject().put("index", index + 1).put("title", task.title))
+                    failed.put(index + 1)
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    AppLog.w("SpeakToolHandler", "createTasks", failure)
+                    failed.put(index + 1)
+                    recover(index)
+                }
             }
-            try {
-                val result = receipt(task, repository.createVoice(task, linkedNote))
-                if (linkedNote != null) result.put("linked_note", if (linkedNote.checklist) "checklist" else "note")
-                saved.put(result)
-            } catch (_: com.pingmee.app.data.GuestVoiceLimit) {
-                limited.put(JSONObject().put("index", index + 1).put("title", task.title))
-                failed.put(index + 1)
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (_: Exception) {
-                failed.put(index + 1)
+        } catch (failure: CancellationException) {
+            withContext(NonCancellable) {
+                for (remaining in processingAt until items.length()) recover(remaining)
             }
+            throw failure
         }
         val outcome = when {
             saved.length() > 0 -> "committed"
             unclear.length() > 0 -> "needs_review"
             else -> "rejected"
         }
-        return status(outcome).put("tasks", saved).put("unresolved_items", unclear).put("failed_items", failed)
-            .apply { if (limited.length() > 0) put("guest_limit_items", limited) }
+        val result = status(outcome).put("tasks", saved).put("unresolved_items", unclear).put("failed_items", failed)
+        if (limited.length() > 0) {
+            // Include failed writes and incomplete items in the visible list as well.
+            // Keep the quota subset separate so only those items are attributed to the cap.
+            val unsaved = JSONArray()
+            val positions = (0 until failed.length()).map { failed.getInt(it) } +
+                (0 until unclear.length()).map { unclear.getInt(it) }
+            for (position in positions.sorted()) {
+                val title = items.optJSONObject(position - 1)?.text("title", 120)
+                unsaved.put(JSONObject().put("index", position).put("title", title.orEmpty()))
+            }
+            result.put("guest_limit_items", limited).put("guest_unsaved_items", unsaved)
+        }
+        return result
     }
 
     private fun note(data: JSONObject?, task: Reminder): QuickNote? {
@@ -459,7 +536,9 @@ class SpeakToolHandler internal constructor(
             task.copy(dueAt = epoch, anchorAt = epoch)
         }
         val preview = formatter.formatShiftPreview(day, target, zone.id) +
-            "\n\n" + matches.joinToString("\n") { (task, at) -> "$at  ${task.title}" }
+            "\n\n" + matches.joinToString("\n") { (task, at) ->
+                "${formatSpeakClockTime(at, formatter.displayLocale(), use24HourClock)}  ${task.title}"
+            }
         if (!confirmShift(preview)) return status("declined")
         val saved = JSONArray()
         val failed = JSONArray()
@@ -475,7 +554,8 @@ class SpeakToolHandler internal constructor(
                 if (result == null) failed.put(index + 1) else saved.put(receipt(task, result))
             } catch (failure: CancellationException) {
                 throw failure
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                AppLog.w("SpeakToolHandler", "editTasks", failure)
                 failed.put(index + 1)
             }
         }
@@ -531,7 +611,8 @@ class SpeakToolHandler internal constructor(
                     .put("cloud_sync", if (owner == GUEST_OWNER) "not_requested" else "pending")
             } catch (failure: CancellationException) {
                 throw failure
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                AppLog.w("SpeakToolHandler", "completeOrCancelTask", failure)
                 status("rejected")
             }
         }
@@ -565,7 +646,8 @@ class SpeakToolHandler internal constructor(
             status("committed").put("action", "update").put("tasks", JSONArray().put(receipt(edited, alarm)))
         } catch (failure: CancellationException) {
             throw failure
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            AppLog.w("SpeakToolHandler", "updateTask", failure)
             status("rejected")
         }
     }

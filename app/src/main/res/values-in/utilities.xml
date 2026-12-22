@@ -62,4 +62,23 @@
     <string name="util_cached">Tersimpan luring</string>
     <string name="util_rate_stale">Kurs tanggal %1$s mungkin sudah usang. Perbarui saat terhubung daring.</string>
     <string name="util_overflow_error">Angka terlalu besar untuk dikonversi.</string>
+    <string name="util_search_lists">Cari daftar…</string>
+    <string name="util_search_reminders">Cari pengingat…</string>
+    <string name="util_create_link_reminder">Buat dan tautkan pengingat</string>
+    <string name="util_split_checklist">Pisahkan menjadi item daftar periksa</string>
+    <string name="ui_expenses_from_tasks">Dari tugas</string>
+    <string name="util_pomodoro">Pomodoro</string>
+    <string name="habit_create_daily_reminder">Buat pengingat harian</string>
+    <string name="util_last_30_days">30 hari terakhir</string>
+    <string name="quick_plus_15m">+15 mnt</string>
+    <string name="quick_plus_1h">+1 jam</string>
+    <string name="util_load_older_cloud">Muat yang lebih lama dari cloud</string>
+    <string name="util_cloud_unavailable">Cadangan cloud sedang tidak tersedia.</string>
+    <string name="util_cloud_none">Tidak ada pengeluaran lama di cloud.</string>
+    <string name="util_expand">Perluas</string>
+    <string name="util_collapse">Ciutkan</string>
+    <string name="util_clear">Hapus</string>
+    <string name="util_toggle_sign">Ubah tanda</string>
+    <string name="util_duration_sec">%1$s dtk</string>
+    <string name="util_duration_min_sec">%1$s mnt %2$s dtk</string>
 </resources>

@@ -4,6 +4,8 @@ import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.CatalogIcon
 
 import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -44,6 +46,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -55,6 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +78,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -82,7 +89,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -91,18 +97,33 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.R
+import com.pingmee.app.alarm.AlarmScheduleReceipt
+import com.pingmee.app.data.GUEST_OWNER
+import com.pingmee.app.data.ReminderRepository
+import com.pingmee.app.data.SpeakDraft
 import com.pingmee.app.speak.GeminiLiveSession
 import com.pingmee.app.speak.LiveTokenClient
+import com.pingmee.app.ui.navigation.reminderClockFormatter
+import com.pingmee.app.ui.navigation.resolveReminder24Hour
 import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
+import java.time.format.FormatStyle
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpeakScreen(
     session: GeminiLiveSession?,
@@ -112,9 +133,13 @@ fun SpeakScreen(
     onManualAdd: () -> Unit,
     onSignIn: () -> Unit,
     languageTag: String,
-    voiceConsentGranted: Boolean = true,
+    voiceConsentGranted: Boolean,
     onGrantVoiceConsent: () -> Unit = {},
     modifier: Modifier = Modifier,
+    draftRepository: ReminderRepository? = null,
+    micWasRequested: Boolean = false,
+    onMicRequested: () -> Unit = {},
+    timeFormatMode: String = "12h",
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -122,16 +147,37 @@ fun SpeakScreen(
     val scope = rememberCoroutineScope()
     var job by remember(session, owner) { mutableStateOf<Job?>(null) }
     val identity by rememberUpdatedState(currentIdentity)
-    var permissionsDenied by rememberSaveable(owner) { mutableStateOf(false) }
+    var permissionsDenied by rememberSaveable(owner) {
+        mutableStateOf(micWasRequested &&
+            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+    }
     var settingsUnavailable by rememberSaveable(owner) { mutableStateOf(false) }
-    var requesting by rememberSaveable(owner) { mutableStateOf(false) }
+    // Permission results must belong to this tap, screen instance and owner.
+    var requesting by remember(session, owner, languageTag, voiceConsentGranted, timeFormatMode) { mutableStateOf(false) }
     var reportingResponse by rememberSaveable { mutableStateOf(false) }
     var reportSaved by rememberSaveable { mutableStateOf(false) }
     val state = session?.state?.collectAsStateWithLifecycle()?.value ?: GeminiLiveSession.State.Idle
     val notice = session?.notice?.collectAsStateWithLifecycle()?.value
     val receipt = session?.receipt?.collectAsStateWithLifecycle()?.value
+    val unsaved = session?.guestUnsaved?.collectAsStateWithLifecycle()?.value.orEmpty()
     val shift = session?.shift?.collectAsStateWithLifecycle()?.value
     val rawLevel = session?.level?.collectAsStateWithLifecycle()?.value ?: 0f
+    val batch = session?.batchResult?.collectAsStateWithLifecycle()?.value?.takeIf { it.owner == owner }
+    val activeDraftOwner = draftRepository?.activeOwner?.collectAsStateWithLifecycle(initialValue = null)?.value
+    val draftFlow = remember(owner, draftRepository) { draftRepository?.observeSpeakDrafts(owner) }
+    val guestFlow = remember(owner, draftRepository) {
+        draftRepository?.takeIf { owner != GUEST_OWNER }?.observeSpeakDrafts(GUEST_OWNER)
+    }
+    val drafts = androidx.compose.runtime.key(owner) {
+        draftFlow?.collectAsStateWithLifecycle(initialValue = emptyList())?.value.orEmpty()
+    }.filter { it.ownerId == owner && activeDraftOwner == owner }
+    val guestDrafts = androidx.compose.runtime.key(owner) {
+        guestFlow?.collectAsStateWithLifecycle(initialValue = emptyList())?.value.orEmpty()
+    }.filter { it.ownerId == GUEST_OWNER && activeDraftOwner == owner }
+    var showDrafts by remember(owner) { mutableStateOf(false) }
+    var includeGuest by remember(owner) { mutableStateOf(false) }
+    var selectedDraft by remember(owner) { mutableStateOf<SpeakDraft?>(null) }
+    var completedDraft by remember(owner) { mutableStateOf<GeminiLiveSession.ResultRow?>(null) }
 
     val listening = state == GeminiLiveSession.State.Listening
     val connecting = !listening && (
@@ -150,10 +196,14 @@ fun SpeakScreen(
         state == GeminiLiveSession.State.ServiceDisabled
 
     fun start() {
-        if (job != null || session == null || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        completedDraft = null
+        if (job != null || session == null || !voiceConsentGranted ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) return
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                session.listen(owner, languageTag, identity)
+                session.listen(owner, languageTag, identity, timeFormatMode)
             } finally {
                 job = null
             }
@@ -169,24 +219,39 @@ fun SpeakScreen(
     }
 
     fun requestCapture() {
-        if (session == null || requesting || !voiceConsentGranted) return
+        if (session == null || requesting || !voiceConsentGranted ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             start()
-        } else {
+        } else if (!permissionsDenied) {
+            onMicRequested()
             requesting = true
             permission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
-    DisposableEffect(lifecycle, session, owner, languageTag) {
+    fun openMicSettings() {
+        try {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")))
+        } catch (_: ActivityNotFoundException) {
+            settingsUnavailable = true
+        } catch (_: SecurityException) {
+            settingsUnavailable = true
+        }
+    }
+
+    // Navigation carries a one-shot tap. A restored screen or a resume carries none.
+    LaunchedEffect(owner) {
+        if (consumeTap()) requestCapture()
+    }
+    DisposableEffect(lifecycle, session, owner, languageTag, voiceConsentGranted) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     permissionsDenied = false
                     settingsUnavailable = false
                 }
-                // Consume the navigation tap only once the screen can actually open the mic.
-                if (voiceConsentGranted && consumeTap()) requestCapture()
             } else if (event == Lifecycle.Event.ON_STOP) {
                 requesting = false
                 job?.cancel()
@@ -197,6 +262,95 @@ fun SpeakScreen(
             lifecycle.removeObserver(observer)
             job?.cancel()
         }
+    }
+
+    val showResult = job == null && !connecting && !capturing && shift == null &&
+        (showDrafts || batch != null || unsaved.isNotEmpty() || completedDraft != null) &&
+        (draftRepository == null || activeDraftOwner == owner)
+    fun dismissResult() {
+        showDrafts = false
+        includeGuest = false
+        completedDraft = null
+        session?.clearNotice()
+    }
+    if (showResult && selectedDraft == null) {
+        ModalBottomSheet(onDismissRequest = ::dismissResult) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState())
+                    .padding(20.dp).testTag("speak_result_sheet"),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(stringResource(R.string.speak_result_title), style = MaterialTheme.typography.titleLarge)
+                val saved = batch?.saved.orEmpty() + listOfNotNull(completedDraft)
+                if (saved.isNotEmpty()) {
+                    Text(stringResource(R.string.voice_receipt_saved, saved.size), style = MaterialTheme.typography.titleMedium)
+                    saved.forEach { row ->
+                        Text(row.title, style = MaterialTheme.typography.titleSmall)
+                        val alert = when (row.alert) {
+                            AlarmScheduleReceipt.EXACT, AlarmScheduleReceipt.ALARM_CLOCK ->
+                                stringResource(R.string.alarm_exact_saved)
+                            AlarmScheduleReceipt.INEXACT -> stringResource(R.string.alarm_inexact)
+                            AlarmScheduleReceipt.BLOCKED, AlarmScheduleReceipt.FAILED ->
+                                stringResource(R.string.speak_result_no_alert)
+                            null -> stringResource(R.string.speak_result_alert_unverified)
+                        }
+                        Text(alert, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (drafts.isNotEmpty() || (includeGuest && guestDrafts.isNotEmpty())) {
+                    Text(stringResource(R.string.speak_local_drafts), style = MaterialTheme.typography.titleMedium)
+                    (drafts + if (includeGuest) guestDrafts else emptyList()).forEach { draft ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(draft.title, Modifier.weight(1f))
+                            TextButton(onClick = { selectedDraft = draft }) {
+                                Text(stringResource(R.string.pm_edit))
+                            }
+                        }
+                    }
+                }
+                if (guestDrafts.isNotEmpty() && !includeGuest) {
+                    OutlinedButton(onClick = { includeGuest = true }) {
+                        Text(stringResource(R.string.speak_review_guest_drafts))
+                    }
+                }
+                val missing = batch?.unsaved.orEmpty().map { (_, title) ->
+                    title ?: stringResource(R.string.speak_result_no_details)
+                } + unsaved
+                if (missing.isNotEmpty()) {
+                    Text(stringResource(R.string.guest_voice_unsaved), style = MaterialTheme.typography.titleMedium)
+                    missing.distinct().forEach { Text(it) }
+                }
+                if (batch?.unverified == true) Text(stringResource(R.string.speak_result_item_unverified))
+                if (unsaved.isNotEmpty()) {
+                    Text(stringResource(R.string.guest_voice_limit), style = MaterialTheme.typography.bodySmall)
+                }
+                if (receipt != null && (batch == null || receipt.isFamily)) {
+                    SpeakReceiptCard(receipt = receipt, onDismiss = null, onReport = {
+                        dismissResult()
+                        reportSaved = false
+                        reportingResponse = true
+                    })
+                }
+                TextButton(onClick = ::dismissResult) {
+                    Text(stringResource(R.string.speak_result_dismiss))
+                }
+            }
+        }
+    }
+    val editing = selectedDraft
+    if (editing != null && draftRepository != null && activeDraftOwner == owner) {
+        SpeakDraftEditor(
+            draft = editing,
+            owner = owner,
+            repository = draftRepository,
+            timeFormatMode = timeFormatMode,
+            onDismiss = { selectedDraft = null },
+            onSaved = { title, alert ->
+                completedDraft = GeminiLiveSession.ResultRow(editing.id, title, alert)
+                selectedDraft = null
+                showDrafts = true
+            },
+        )
     }
 
     shift?.let { request ->
@@ -285,11 +439,7 @@ fun SpeakScreen(
                     }
                     PingMeeGradientPillButton(
                         text = stringResource(R.string.setup_speak_agree_cta),
-                        onClick = {
-                            onGrantVoiceConsent()
-                            requesting = true
-                            permission.launch(Manifest.permission.RECORD_AUDIO)
-                        },
+                        onClick = onGrantVoiceConsent,
                         enabled = consentChecked,
                     )
                     PingMeeSoftPillButton(
@@ -330,15 +480,15 @@ fun SpeakScreen(
         state == GeminiLiveSession.State.MicUnavailable -> stringResource(R.string.voice_mic_error)
         state == GeminiLiveSession.State.GuestDailyLimit -> stringResource(R.string.guest_voice_limit)
         state == GeminiLiveSession.State.GuestSignInUnavailable ->
-            "Guest voice is unavailable right now. Sign in or type your reminder below."
+            stringResource(R.string.speak_guest_voice_unavailable)
         state == GeminiLiveSession.State.TrialExpired ->
-            "Your 3-day guest voice trial has ended. Sign in to keep creating reminders by voice."
+            stringResource(R.string.speak_guest_trial_expired)
         state == GeminiLiveSession.State.SignInRequired ->
-            "Sign in to keep creating reminders by voice."
+            stringResource(R.string.speak_sign_in_for_voice)
         state == GeminiLiveSession.State.QuotaReached ->
-            "You've reached today's voice limit. You can still type your reminder below."
+            stringResource(R.string.speak_voice_quota_reached)
         state == GeminiLiveSession.State.ServiceDisabled ->
-            "Voice is temporarily paused for maintenance. Please type your reminder below."
+            stringResource(R.string.speak_voice_service_disabled)
         state == GeminiLiveSession.State.ManualOnly -> stringResource(R.string.voice_offline)
         listening -> stringResource(R.string.voice_listening)
         connecting -> stringResource(R.string.voice_connecting)
@@ -428,20 +578,7 @@ fun SpeakScreen(
                             onClick = {
                                 when {
                                     job != null -> job?.cancel()
-                                    permissionsDenied && !settingsUnavailable -> {
-                                        try {
-                                            context.startActivity(
-                                                Intent(
-                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                    Uri.parse("package:${context.packageName}"),
-                                                ),
-                                            )
-                                        } catch (_: ActivityNotFoundException) {
-                                            settingsUnavailable = true
-                                        } catch (_: SecurityException) {
-                                            settingsUnavailable = true
-                                        }
-                                    }
+                                    permissionsDenied -> openMicSettings()
                                     else -> requestCapture()
                                 }
                             },
@@ -494,10 +631,21 @@ fun SpeakScreen(
                         color = colors.onSurfaceVariant,
                     )
                 }
+                if (voiceConsentGranted && permissionsDenied && !settingsUnavailable) {
+                    TextButton(onClick = ::openMicSettings, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text(stringResource(R.string.open_settings))
+                    }
+                }
             }
         }
 
-        if (receipt != null) {
+        if (drafts.isNotEmpty() || guestDrafts.isNotEmpty()) {
+            OutlinedButton(onClick = { showDrafts = true }, enabled = job == null) {
+                Text(stringResource(R.string.speak_review_drafts))
+            }
+        }
+
+        if (receipt != null && batch == null && unsaved.isEmpty()) {
             SpeakReceiptCard(
                 receipt = receipt,
                 onDismiss = { session.clearNotice() },
@@ -510,7 +658,7 @@ fun SpeakScreen(
                     .fillMaxWidth()
                     .testTag("speak_receipt_card"),
             )
-        } else {
+        } else if (batch == null && unsaved.isEmpty()) {
             notice?.let { receiptText ->
                 SpeakReceiptCard(
                     receipt = GeminiLiveSession.SpeakReceipt(
@@ -535,7 +683,7 @@ fun SpeakScreen(
             SpeakExamplePrompts()
         }
 
-        val guestLimit = state == GeminiLiveSession.State.GuestDailyLimit || receipt?.guestLimitReached == true
+        val guestLimit = state == GeminiLiveSession.State.GuestDailyLimit || unsaved.isNotEmpty()
         if (signInBlocked || guestLimit) {
             PingMeeGradientPillButton(
                 text = stringResource(R.string.auth_login),
@@ -554,6 +702,94 @@ fun SpeakScreen(
             modifier = Modifier.testTag("speak_manual_button"),
         )
     }
+}
+
+@Composable
+private fun SpeakDraftEditor(
+    draft: SpeakDraft,
+    owner: String,
+    repository: ReminderRepository,
+    timeFormatMode: String,
+    onDismiss: () -> Unit,
+    onSaved: (String, AlarmScheduleReceipt) -> Unit,
+) {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val use24Hour = resolveReminder24Hour(context, timeFormatMode)
+    val clock = remember(locale, use24Hour) { reminderClockFormatter(locale, use24Hour) }
+    val dateFormat = remember(locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            .withLocale(locale)
+            .withDecimalStyle(DecimalStyle.of(locale))
+    }
+    val scope = rememberCoroutineScope()
+    var title by remember(draft.id) { mutableStateOf(draft.title) }
+    var notes by remember(draft.id) { mutableStateOf(draft.notes) }
+    var date by remember(draft.id) { mutableStateOf<LocalDate?>(null) }
+    var time by remember(draft.id) { mutableStateOf<LocalTime?>(null) }
+    var error by remember(draft.id) { mutableIntStateOf(0) }
+    var saving by remember(draft.id) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(stringResource(R.string.pm_edit_reminder)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title, onValueChange = { if (it.codePointCount(0, it.length) <= 120) title = it },
+                    enabled = !saving, singleLine = true, label = { Text(stringResource(R.string.pm_title)) },
+                )
+                OutlinedTextField(
+                    value = notes, onValueChange = { if (it.codePointCount(0, it.length) <= 1000) notes = it },
+                    enabled = !saving, label = { Text(stringResource(R.string.pm_notes_optional)) },
+                )
+                OutlinedButton(enabled = !saving, onClick = {
+                    val initial = date ?: LocalDate.now()
+                    DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day) },
+                        initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+                }) {
+                    Text(date?.format(dateFormat)
+                        ?: stringResource(R.string.fam_date))
+                }
+                OutlinedButton(enabled = !saving, onClick = {
+                    val initial = time ?: LocalTime.now()
+                    TimePickerDialog(context, { _, hour, minute -> time = LocalTime.of(hour, minute) },
+                        initial.hour, initial.minute, use24Hour).show()
+                }) {
+                    Text(time?.format(clock)
+                        ?: stringResource(R.string.fam_time))
+                }
+                if (draft.ownerId != owner) Text(stringResource(R.string.speak_guest_draft_import_hint))
+                if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            Button(enabled = !saving && title.isNotBlank() && date != null && time != null, onClick = {
+                val whenLocal = LocalDateTime.of(requireNotNull(date), requireNotNull(time))
+                val offset = ZoneId.systemDefault().rules.getValidOffsets(whenLocal).singleOrNull()
+                if (offset == null || whenLocal.toInstant(offset).toEpochMilli() <= System.currentTimeMillis()) {
+                    error = R.string.error_choose_future_time
+                    return@Button
+                }
+                val name = title.trim()
+                saving = true
+                error = 0
+                scope.launch {
+                    try {
+                        val alarm = repository.completeSpeakDraft(owner, draft, name, notes.trim(),
+                            whenLocal, importGuest = draft.ownerId != owner)
+                        onSaved(name, alarm)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        error = R.string.error_save_reminder
+                    } finally {
+                        saving = false
+                    }
+                }
+            }) { Text(stringResource(R.string.pm_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.pm_cancel)) } },
+    )
 }
 
 @Composable
@@ -872,12 +1108,15 @@ private fun SpeakReceiptCard(
     reportSaved: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.background.luminance() < 0.5f
+    val mintBg = if (isDark) Color(0xFF1F382E) else Color(0xFFE3F5ED)
+    val mintInk = if (isDark) Color(0xFF90DFB9) else Color(0xFF1D6F4E)
     Surface(
         modifier = modifier,
         color = colors.surface,
         contentColor = colors.onSurface,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.28f)),
+        border = BorderStroke(1.dp, colors.outlineVariant),
         shadowElevation = 2.dp,
     ) {
         Column(
@@ -893,28 +1132,28 @@ private fun SpeakReceiptCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
-                    modifier = Modifier.size(36.dp),
-                    shape = CircleShape,
-                    color = colors.primaryContainer,
+                    modifier = Modifier.size(38.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (receipt.isFamily) colors.primaryContainer else mintBg,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Glyph(
                             if (receipt.isFamily) "Family" else "Check",
                             modifier = Modifier.size(18.dp),
-                            color = colors.primary,
+                            color = if (receipt.isFamily) colors.primary else mintInk,
                         )
                     }
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = colors.primaryContainer,
+                    color = if (receipt.isFamily) colors.primaryContainer else mintBg,
                 ) {
                     Text(
                         receipt.badge,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = colors.onPrimaryContainer,
+                        color = if (receipt.isFamily) colors.onPrimaryContainer else mintInk,
                     )
                 }
                 Surface(
@@ -997,7 +1236,7 @@ private fun SpeakReceiptCard(
                 ) {
                     TextButton(
                         onClick = onReport,
-                        modifier = Modifier.heightIn(min = 40.dp).testTag("speak_report_button"),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("speak_report_button"),
                     ) {
                         Text(stringResource(R.string.speak_report_action))
                     }

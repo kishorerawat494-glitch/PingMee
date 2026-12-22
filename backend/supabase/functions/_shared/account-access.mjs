@@ -26,8 +26,10 @@ export function accountAccess(env, request=fetch){
   },
   async reserve(id){
    if(!base||!service||!uuid.test(id))throw Error("Usage unavailable");
+   const headers={apikey:service,"content-type":"application/json"};
+   if(!service.startsWith("sb_secret_"))headers.authorization="Bearer "+service;
    const response=await request(base+"/rest/v1/rpc/pingmee_reserve_gemini",{method:"POST",
-    headers:{apikey:service,authorization:"Bearer "+service,"content-type":"application/json"},
+    headers,
     body:JSON.stringify({account_id:id}),redirect:"error",signal:AbortSignal.timeout(4000)});
    if(!response.ok)throw Error("Usage unavailable");
    const allowed=await response.json();

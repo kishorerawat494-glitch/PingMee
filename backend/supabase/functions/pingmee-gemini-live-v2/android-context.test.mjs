@@ -88,3 +88,28 @@ test("Fresh anonymous guest with minor Auth clock skew gets an ephemeral token",
   const data = await res.json();
   assert.equal(data.token, "auth_tokens/test-guest-token");
 });
+
+for (const [name, body, expected] of [
+  ["a legacy field", { mode: "reminder", voiceStyle: "Male" }, "unknown_field"],
+  ["a missing protocol", { mode: "reminder", style: "Male" }, "invalid_protocol"],
+]) {
+  test(`Speak V2 rejects ${name} before quota or token mint`, async () => {
+    let downstream = 0;
+    const unused = async () => { downstream++; throw new Error("Unexpected downstream call"); };
+    const handler = createSessionHandler({
+      env: () => "test-only",
+      access: { async verifyAccount(_request, { onVerified }) { onVerified(); return android.owner; } },
+      quota: { begin: unused, settle: unused },
+      enabled: unused,
+      request: unused,
+    });
+    const response = await handler(new Request("https://example.invalid/functions/v1/pingmee-gemini-live-v2", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }));
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: expected });
+    assert.equal(downstream, 0);
+  });
+}

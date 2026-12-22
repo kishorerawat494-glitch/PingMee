@@ -3,9 +3,7 @@ package com.pingmee.app.ui.theme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -19,12 +17,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -337,4 +334,4 @@ when(key){
     "Work"->{box(.12f,.29f,.76f,.58f);box(.35f,.12f,.3f,.2f,.05f);line(.12f,.52f,.88f,.52f)}
     else->{drawArc(color,180f,180f,false,p(.23f,.12f),Size(w*.54f,h*.6f),style=Stroke(sw));line(.23f,.42f,.23f,.69f);line(.77f,.42f,.77f,.69f);line(.15f,.69f,.85f,.69f);line(.42f,.85f,.58f,.85f)}
 }}}
-@Composable internal fun Art(name:String){val dark=MaterialTheme.colorScheme.background==Color(0xFF16121F);val (bg,ink)=when(name){"Health"->if(dark)Color(0xFF233E35) to Color(0xFF90DFB9) else Color(0xFFE3F5ED) to Color(0xFF24705A);"Work"->if(dark)Color(0xFF27384C) to Color(0xFFB4D4FF) else Color(0xFFE5EDF9) to Color(0xFF355886);"Birthday","Anniversary"->if(dark)Color(0xFF4A2D42) to Color(0xFFFFB9DE) else Color(0xFFF7E5EF) to Color(0xFF923F68);"Fitness"->if(dark)Color(0xFF443323) to Color(0xFFFFD090) else Color(0xFFFFF2DC) to Color(0xFF925A21);else->MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer};Box(Modifier.size(44.dp).background(bg,RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center){Glyph(name,color=ink)}}
+@Composable internal fun Art(name:String){val dark=MaterialTheme.colorScheme.background.luminance()<0.5f;val (bg,ink)=when(name){"Health"->if(dark)Color(0xFF233E35) to Color(0xFF90DFB9) else Color(0xFFE3F5ED) to Color(0xFF24705A);"Work"->if(dark)Color(0xFF27384C) to Color(0xFFB4D4FF) else Color(0xFFE5EDF9) to Color(0xFF355886);"Birthday","Anniversary"->if(dark)Color(0xFF4A2D42) to Color(0xFFFFB9DE) else Color(0xFFF7E5EF) to Color(0xFF923F68);"Fitness"->if(dark)Color(0xFF443323) to Color(0xFFFFD090) else Color(0xFFFFF2DC) to Color(0xFF925A21);else->MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer};Box(Modifier.size(44.dp).background(bg,RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center){Glyph(name,color=ink)}}

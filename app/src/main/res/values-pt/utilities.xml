@@ -62,4 +62,23 @@
     <string name="util_cached">Salvo offline</string>
     <string name="util_rate_stale">A taxa de %1$s pode estar desatualizada. Atualize online quando estiver conectado.</string>
     <string name="util_overflow_error">Número grande demais para converter.</string>
+    <string name="util_search_lists">Buscar listas…</string>
+    <string name="util_search_reminders">Buscar lembretes…</string>
+    <string name="util_create_link_reminder">Criar e vincular lembrete</string>
+    <string name="util_split_checklist">Dividir em itens da lista de verificação</string>
+    <string name="ui_expenses_from_tasks">Das tarefas</string>
+    <string name="util_pomodoro">Pomodoro</string>
+    <string name="habit_create_daily_reminder">Criar um lembrete diário</string>
+    <string name="util_last_30_days">Últimos 30 dias</string>
+    <string name="quick_plus_15m">+15 min</string>
+    <string name="quick_plus_1h">+1 h</string>
+    <string name="util_load_older_cloud">Carregar anteriores da nuvem</string>
+    <string name="util_cloud_unavailable">Backup na nuvem indisponível no momento.</string>
+    <string name="util_cloud_none">Nenhuma despesa anterior encontrada na nuvem.</string>
+    <string name="util_expand">Expandir</string>
+    <string name="util_collapse">Recolher</string>
+    <string name="util_clear">Limpar</string>
+    <string name="util_toggle_sign">Alternar sinal</string>
+    <string name="util_duration_sec">%1$s s</string>
+    <string name="util_duration_min_sec">%1$s min %2$s s</string>
 </resources>

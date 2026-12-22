@@ -1,8 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2.109.0";
-import { purgeHandler } from "./core.mjs";
-import { deleteR2Objects, readR2Config, toR2Key } from "../_shared/r2.mjs";
+import { purgeHandler, stripSecretBearer } from "./core.mjs";
+import { deleteR2Objects, readR2Config } from "../_shared/r2.mjs";
 
 const env = (name: string) => Deno.env.get(name);
+const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const r2Config = (() => {
   try {
     return readR2Config(env);
@@ -11,14 +12,15 @@ const r2Config = (() => {
   }
 })();
 
-const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, serviceRoleKey, {
   auth: { persistSession: false, autoRefreshToken: false },
-  global: { fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(5000) }) },
+  global: {
+    fetch: (url, init) => {
+      const headers = stripSecretBearer(init?.headers, serviceRoleKey);
+      return fetch(url, { ...init, headers, signal: AbortSignal.timeout(5000) });
+    },
+  },
 });
-
-// Track family group IDs for each active actor during this purge request so R2-only
-// family covers (not tracked in Supabase storage.objects) are also deleted before Auth purge.
-const pendingFamilyIdsByActor = new Map<string, string[]>();
 
 Deno.serve(purgeHandler({
   secret: Deno.env.get("PINGMEE_ACCOUNT_PURGE_OPERATOR_SECRET"),
@@ -29,37 +31,27 @@ Deno.serve(purgeHandler({
       p_lease: lease,
     });
     if (error) throw error;
-    if (data && typeof data.actor === "string") {
-      pendingFamilyIdsByActor.set(data.actor.toLowerCase(), Object.keys(transfers || {}));
-    }
+    if (data?.status === "in_review" && !r2Config) throw Error("R2 unavailable");
     return data;
   },
   remove: async (bucket: string, paths: string[]) => {
-    // Delete R2 copies first (404 treated as already deleted).
-    if (r2Config) {
-      const keys = paths.map((path) => toR2Key(bucket, path));
-      await deleteR2Objects({ config: r2Config, keys });
-    }
-    // Strict legacy Supabase Storage cleanup (required for DB Auth delete trigger check).
+    // Legacy inventory can include transferred groups. Never derive R2 targets from it.
     const { error } = await admin.storage.from(bucket).remove(paths);
     if (error) throw error;
   },
+  removeR2: async (actor: string, dissolved: string[]) => {
+    if (!r2Config) throw Error("R2 unavailable");
+    await deleteR2Objects({
+      config: r2Config,
+      strict: true,
+      keys: [
+        `profile-photos/${actor.toLowerCase()}/avatar.webp`,
+        ...dissolved.map(id => `family-covers/${id.toLowerCase()}/cover.webp`),
+      ],
+    });
+  },
   deleteAuth: async (actor: string) => {
-    const actorId = actor.toLowerCase();
-    const familyIds = pendingFamilyIdsByActor.get(actorId) ?? [];
-    try {
-      // Proactively delete R2-only user profile photo & owned family covers (404 ignored).
-      if (r2Config) {
-        const keys = [
-          `profile-photos/${actorId}/avatar.webp`,
-          ...familyIds.map((gid) => `family-covers/${gid.toLowerCase()}/cover.webp`),
-        ];
-        await deleteR2Objects({ config: r2Config, keys });
-      }
-      const { error } = await admin.auth.admin.deleteUser(actor, false);
-      if (error) throw error;
-    } finally {
-      pendingFamilyIdsByActor.delete(actorId);
-    }
+    const { error } = await admin.auth.admin.deleteUser(actor, false);
+    if (error) throw error;
   },
 }));

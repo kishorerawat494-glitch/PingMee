@@ -62,4 +62,23 @@
     <string name="util_cached">オフライン保存</string>
     <string name="util_rate_stale">%1$s のレートは古い可能性があります。オンライン接続時に更新してください。</string>
     <string name="util_overflow_error">数値が大きすぎて変換できません。</string>
+    <string name="util_search_lists">リストを検索…</string>
+    <string name="util_search_reminders">リマインダーを検索…</string>
+    <string name="util_create_link_reminder">リマインダーを作成してリンク</string>
+    <string name="util_split_checklist">チェックリストの項目に分割</string>
+    <string name="ui_expenses_from_tasks">タスクから</string>
+    <string name="util_pomodoro">ポモドーロ</string>
+    <string name="habit_create_daily_reminder">毎日のリマインダーを作成</string>
+    <string name="util_last_30_days">過去30日間</string>
+    <string name="quick_plus_15m">+15分</string>
+    <string name="quick_plus_1h">+1時間</string>
+    <string name="util_load_older_cloud">クラウドから過去分を読み込む</string>
+    <string name="util_cloud_unavailable">現在クラウドバックアップを利用できません。</string>
+    <string name="util_cloud_none">クラウドに過去の支出はありません。</string>
+    <string name="util_expand">展開</string>
+    <string name="util_collapse">折りたたむ</string>
+    <string name="util_clear">クリア</string>
+    <string name="util_toggle_sign">符号を切り替え</string>
+    <string name="util_duration_sec">%1$s秒</string>
+    <string name="util_duration_min_sec">%1$s分%2$s秒</string>
 </resources>

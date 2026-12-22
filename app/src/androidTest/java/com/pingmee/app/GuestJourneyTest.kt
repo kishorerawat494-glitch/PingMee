@@ -3,10 +3,12 @@ package com.pingmee.app
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -56,9 +58,11 @@ class GuestJourneyTest {
     }
 
     @Test fun guestPlanningAndSpeakFallback() {
-        find(R.string.tour_later).performClick()
-        find(R.string.ui_skip_alerts).performScrollTo().performClick()
-        find(R.string.tour_skip).performClick()
+        find(R.string.setup_a_get_started).performClick()
+        val adultConfirmation = find(R.string.setup_a_adult).performScrollTo().assertIsOff()
+        adultConfirmation.performClick()
+        adultConfirmation.assertIsOn()
+        find(R.string.setup_a_skip).assertIsEnabled().performClick()
         if (BuildConfig.PINGMEE_SUPABASE_URL.isNotEmpty()) {
             findTag("auth_continue_guest").performScrollTo().assertIsDisplayed()
             assertNull(preferences().guestTrialEndsAt)
@@ -107,7 +111,7 @@ class GuestJourneyTest {
         rule.onNodeWithText("Guest Note").assertIsDisplayed()
         rule.onNodeWithText("Initial note body").assertIsDisplayed()
 
-        find(R.string.pm_edit).performClick()
+        rule.onNode(hasContentDescription(label(R.string.pm_edit), substring = true)).performClick()
         findTag("util_note_editor_content").performTextReplacement("Updated note body")
         findTag("util_note_editor_save").performClick()
         rule.waitUntil(10_000) {
@@ -115,7 +119,7 @@ class GuestJourneyTest {
         }
         rule.onNodeWithText("Updated note body").assertIsDisplayed()
 
-        find(R.string.pm_edit).performClick()
+        rule.onNode(hasContentDescription(label(R.string.pm_edit), substring = true)).performClick()
         findTag("util_note_editor_delete").performClick()
         findTag("util_note_editor_confirm_delete").performClick()
         rule.waitUntil(10_000) {

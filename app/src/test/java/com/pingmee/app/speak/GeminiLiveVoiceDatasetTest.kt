@@ -19,6 +19,10 @@ import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
+import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -119,6 +123,9 @@ class GeminiLiveVoiceDatasetTest {
         }
     }
 
+    private var lastNotifyNames: String? = null
+    private var lastPreviewText: String? = null
+
     private val formatter = object : SpeakPromptFormatter {
         override fun formatSendPreview(
             recipientName: String,
@@ -130,6 +137,13 @@ class GeminiLiveVoiceDatasetTest {
 
         override fun formatShiftPreview(fromDay: LocalDate, targetDay: LocalDate, zoneId: String) =
             "Shift $fromDay -> $targetDay [$zoneId]"
+
+        override fun formatNotifyLine(names: String): String {
+            lastNotifyNames = names
+            return "\n[NOTIFY]: $names"
+        }
+
+        override fun displayLocale(): Locale = Locale.FRANCE
     }
 
     private fun loadDataset(): JSONArray {
@@ -201,7 +215,10 @@ class GeminiLiveVoiceDatasetTest {
             familyGateway = gateway,
             use24HourClock = true,
             clock = { now },
-            confirmShift = { true },
+            confirmShift = { preview ->
+                lastPreviewText = preview
+                true
+            },
         )
         val lookup = handler.execute("get_family_members", "multi-lookup", JSONObject().put("query", "everyone"))
         assertEquals("matches", lookup.getString("status"))
@@ -234,8 +251,38 @@ class GeminiLiveVoiceDatasetTest {
             assignment.participants.associate { it.memberId to it.role },
         )
         assertEquals(3, assignment.participants.map { it.reminderId }.distinct().size)
+        assertEquals("Brother", lastNotifyNames)
+        assertTrue(lastPreviewText.orEmpty().contains("\n[NOTIFY]: Brother"))
+        assertTrue(!lastPreviewText.orEmpty().contains("Also notify:"))
         assertEquals(response.toString(), handler.execute("assign_family_reminder", "multi-assignment", args).toString())
         assertEquals(1, gateway.multiAssigned.size)
+    }
+
+    @Test fun sendDateTimeFormatterRespects24HourFlag() {
+        val sample = LocalDateTime.of(2026, 12, 20, 15, 5)
+        val text24 = formatSpeakSendDateTime(sample, Locale.US, use24HourClock = true)
+        val text12 = formatSpeakSendDateTime(sample, Locale.US, use24HourClock = false)
+        assertTrue(text24.contains("15:05"))
+        assertTrue(!text24.contains("PM"))
+        assertTrue(text12.contains("3:05"))
+        assertTrue(text12.contains("PM"))
+    }
+
+    @Test fun formatSpeakClockTimeFormats12hAnd24hAndFallsBackOnInvalidInput() {
+        assertEquals("2:30 PM", formatSpeakClockTime("14:30", Locale.US, use24HourClock = false))
+        assertEquals("14:30", formatSpeakClockTime("14:30", Locale.US, use24HourClock = true))
+        assertEquals("bad-time", formatSpeakClockTime("bad-time", Locale.US, use24HourClock = false))
+    }
+
+    @Test fun localizedMediumDateAppliesDecimalStyleForArabicDigits() {
+        val sample = LocalDate.of(2026, 12, 21)
+        val arLocale = Locale.forLanguageTag("ar-EG")
+        val formatted = sample.format(
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                .withLocale(arLocale)
+                .withDecimalStyle(DecimalStyle.of(arLocale)),
+        )
+        assertTrue(Regex("[\\u0660-\\u0669]").containsMatchIn(formatted))
     }
 
     @Test

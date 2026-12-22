@@ -5,6 +5,7 @@ import java.time.ZoneId
 
 internal object EventRules {
     val filters = listOf("All", "Birthday", "Anniversary", "Event")
+    val editorCategories = listOf("Birthday", "Anniversary", "Event", "Other")
     private val eventRepeats = listOf("Yearly", "Once")
     private val taskRepeats = listOf("Once", "Daily", "Weekly", "Monthly", "Yearly")
 
@@ -34,18 +35,23 @@ internal object EventRules {
         return reminders.asSequence()
             .filter { !it.done && it.isOccasion() && (tab == "All" || it.category == tab) }
             .filter { it.title.contains(query, true) || it.notes.contains(query, true) }
-            .map { Row(it, occurrence(it, now)) }
+            .mapNotNull { reminder -> occurrence(reminder, now)?.let { Row(reminder, it) } }
             .sortedWith(compareBy<Row> { it.occurrence }.thenBy { it.reminder.id })
             .toList()
     }
 
-    private fun occurrence(reminder: Reminder, now: Long): Long {
-        if (reminder.repeatRule == "Once") return reminder.anchorAt
+    private fun occurrence(reminder: Reminder, now: Long): Long? {
         val zone = runCatching { ZoneId.of(reminder.zone) }.getOrDefault(ZoneId.systemDefault())
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val earliest = today.atStartOfDay(zone).toInstant().toEpochMilli()
-        // A completed occurrence may already have advanced dueAt. Advance alerts can precede the event.
-        val cutoff = maxOf(earliest, reminder.dueAt) - 1
+        if (reminder.repeatRule == "Once") return reminder.anchorAt.takeIf { it >= earliest }
+        // Avoid guessing a recurrence for unsupported legacy rows.
+        if (reminder.repeatRule !in taskRepeats) return reminder.dueAt
+        // Dismissing an advance alert can move dueAt to next year while the event
+        // itself is still ahead. A snoozed alert must not move today's event either.
+        val alertDay = Instant.ofEpochMilli(reminder.dueAt).atZone(zone).toLocalDate()
+        val cutoff = if (reminder.advanceDays > 0 || alertDay <= today ||
+            reminder.cloudAlarm?.snoozedUntil == reminder.dueAt) earliest - 1 else reminder.dueAt - 1
         return WallClockCalculator.next(reminder.anchorAt, reminder.repeatRule, zone.id, cutoff)
     }
 }

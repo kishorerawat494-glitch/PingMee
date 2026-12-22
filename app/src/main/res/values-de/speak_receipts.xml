@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">Die ersten 20 Erinnerungen werden angezeigt.</string>
     <string name="voice_receipt_declined">Keine Erinnerungen verschoben.</string>
     <string name="voice_receipt_review">Prüfe die Aufgaben oder füge die Erinnerung manuell hinzu.</string>
+    <string name="speak_result_title">Spracheingabe: Ergebnisse</string>
+    <string name="speak_result_no_alert">Ohne Alarm gespeichert</string>
+    <string name="speak_result_alert_unverified">Gespeichert; Alarmstatus nicht bestätigt</string>
+    <string name="speak_local_drafts">Lokale Entwürfe · Zeit oder Prüfung nötig</string>
+    <string name="speak_review_guest_drafts">Entwürfe aus dem Gastmodus prüfen</string>
+    <string name="speak_result_item_unverified">Speichern nicht bestätigt. Prüfe die Aufgaben vor einem neuen Versuch.</string>
+    <string name="speak_result_no_details">Keine wiederherstellbaren Aufgabendetails</string>
+    <string name="speak_result_dismiss">Schließen</string>
+    <string name="speak_review_drafts">Sprachentwürfe prüfen</string>
+    <string name="speak_guest_draft_import_hint">Beim Speichern wird der Gastentwurf als Erinnerung in dein Konto übernommen.</string>
+    <string name="speak_badge_saved">Gespeichert</string>
+    <string name="speak_badge_schedule">Zeitplan</string>
+    <string name="speak_badge_cancelled">Abgebrochen</string>
+    <string name="speak_badge_review">Prüfen</string>
 </resources>

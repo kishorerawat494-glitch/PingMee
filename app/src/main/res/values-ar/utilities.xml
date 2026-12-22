@@ -62,4 +62,23 @@
     <string name="util_cached">محفوظ دون اتصال</string>
     <string name="util_rate_stale">قد يكون السعر بتاريخ %1$s قديمًا. حدّثه عند الاتصال بالإنترنت.</string>
     <string name="util_overflow_error">الرقم كبير جدًا للتحويل.</string>
+    <string name="util_search_lists">ابحث في القوائم…</string>
+    <string name="util_search_reminders">ابحث في التذكيرات…</string>
+    <string name="util_create_link_reminder">أنشئ تذكيرًا واربطه</string>
+    <string name="util_split_checklist">قسّم النص إلى عناصر قائمة تحقق</string>
+    <string name="ui_expenses_from_tasks">من المهام</string>
+    <string name="util_pomodoro">بومودورو</string>
+    <string name="habit_create_daily_reminder">أنشئ تذكيرًا يوميًا</string>
+    <string name="util_last_30_days">آخر 30 يومًا</string>
+    <string name="quick_plus_15m">+15 د</string>
+    <string name="quick_plus_1h">+1 س</string>
+    <string name="util_load_older_cloud">تحميل الأقدم من السحابة</string>
+    <string name="util_cloud_unavailable">النسخ الاحتياطي السحابي غير متاح الآن.</string>
+    <string name="util_cloud_none">لم يتم العثور على مصروفات أقدم في السحابة.</string>
+    <string name="util_expand">توسيع</string>
+    <string name="util_collapse">طي</string>
+    <string name="util_clear">مسح</string>
+    <string name="util_toggle_sign">تبديل الإشارة</string>
+    <string name="util_duration_sec">%1$s ث</string>
+    <string name="util_duration_min_sec">%1$s د %2$s ث</string>
 </resources>

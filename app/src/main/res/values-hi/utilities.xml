@@ -62,4 +62,23 @@
     <string name="util_cached">ऑफ़लाइन सहेजी गई दर</string>
     <string name="util_rate_stale">%1$s की दर पुरानी हो सकती है। इंटरनेट से जुड़ने पर अपडेट करें।</string>
     <string name="util_overflow_error">यह संख्या बदलने के लिए बहुत बड़ी है।</string>
+    <string name="util_search_lists">सूचियाँ खोजें…</string>
+    <string name="util_search_reminders">रिमाइंडर खोजें…</string>
+    <string name="util_create_link_reminder">रिमाइंडर बनाकर जोड़ें</string>
+    <string name="util_split_checklist">टेक्स्ट को चेकलिस्ट के आइटम में बाँटें</string>
+    <string name="ui_expenses_from_tasks">कार्यों से</string>
+    <string name="util_pomodoro">पोमोडोरो</string>
+    <string name="habit_create_daily_reminder">रोज़ का रिमाइंडर बनाएँ</string>
+    <string name="util_last_30_days">पिछले 30 दिन</string>
+    <string name="quick_plus_15m">+15 मि.</string>
+    <string name="quick_plus_1h">+1 घं.</string>
+    <string name="util_load_older_cloud">क्लाउड से पुराने लोड करें</string>
+    <string name="util_cloud_unavailable">क्लाउड बैकअप अभी उपलब्ध नहीं है।</string>
+    <string name="util_cloud_none">क्लाउड में कोई पुराने खर्च नहीं मिले।</string>
+    <string name="util_expand">खोलें</string>
+    <string name="util_collapse">समेटें</string>
+    <string name="util_clear">साफ़ करें</string>
+    <string name="util_toggle_sign">चिह्न बदलें</string>
+    <string name="util_duration_sec">%1$s से.</string>
+    <string name="util_duration_min_sec">%1$s मि. %2$s से.</string>
 </resources>

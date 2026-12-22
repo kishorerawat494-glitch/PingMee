@@ -1,10 +1,11 @@
 package com.pingmee.app.speak
 
-import android.util.Log
 import java.io.IOException
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -20,6 +21,7 @@ class LiveTokenClient(
     projectUrl: String,
     private val publicKey: String,
     private val http: OkHttpClient,
+    private val allowed: suspend (Identity) -> Boolean,
 ) {
     class Identity(
         val userId: String,
@@ -35,9 +37,16 @@ class LiveTokenClient(
             .query(null).fragment(null).build()
     }
 
-    // Each token is consumed once by its connection, including foreground standby.
+    private suspend fun requireAdmission(identity: Identity) {
+        currentCoroutineContext().ensureActive()
+        if (!allowed(identity) || !identity.isCurrent()) throw IOException("Speak admission changed")
+        currentCoroutineContext().ensureActive()
+    }
+
+    // Minting consumes a quota hold. Never cache, prefetch or retry a token.
     internal suspend fun take(identity: Identity, zone: ZoneId, locale: Locale, use24HourClock: Boolean): Token {
-        if (!identity.isCurrent()) throw IOException("Speak identity changed")
+        requireAdmission(identity)
+        val started = System.nanoTime()
         val body = JSONObject()
             .put("mode", "reminder")
             .put("owner", identity.userId)
@@ -49,7 +58,10 @@ class LiveTokenClient(
             .put("protocol", "structured-v2")
             .put("announcement_version", "native-v1")
             .put("calendar_version", "relative-v1")
-        return requestToken(identity, body)
+        val token = requestToken(identity, body)
+        requireAdmission(identity)
+        if (System.nanoTime() - started >= 12_000_000_000L) throw IOException("Stale Speak admission")
+        return token
     }
 
     internal class SignInRequired : IOException("Speak requires sign-in")
@@ -81,7 +93,6 @@ class LiveTokenClient(
                 }
             })
         }
-        if (!identity.isCurrent()) throw IOException("Speak identity changed")
         return token
     }
 
@@ -95,7 +106,6 @@ class LiveTokenClient(
                         JSONObject(snippet).optString("error").takeIf { it.isNotBlank() }
                     }.getOrNull()
                 }
-                runCatching { Log.w(TAG, "Speak token request failed: status=${response.code} error=${reason ?: "unknown"}") }
                 if (response.code == 401 && reason == "sign_in_required") throw SignInRequired()
                 if (response.code == 403 && reason == "guest_trial_expired") throw TrialExpired()
                 if (response.code == 429 || reason == "quota_exceeded" || reason == "gemini_busy") {
@@ -120,7 +130,6 @@ class LiveTokenClient(
         }
 
     private companion object {
-        const val TAG = "PingMeeSpeak"
         const val MAX_ERROR_BYTES = 4_096L
         val MODEL_PATTERN = java.util.regex.Pattern.compile("gemini-[A-Za-z0-9._-]{1,64}")
         val TOKEN = java.util.regex.Pattern.compile("auth_tokens/[A-Za-z0-9._~+%=-]{1,4070}")

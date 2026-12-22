@@ -1,9 +1,10 @@
 project_id = "pingmee-local"
 
-# This isolated endpoint uses application HMAC guest credentials, not Supabase
-# access JWTs. All other functions keep their gateway verification defaults.
-[functions.pingmee-guest-speak]
-verify_jwt = false
+# Default on. Check signed-in ES256 and anonymous Auth tokens before rollout.
+# Only for confirmed gateway incompatibility, follow BACKEND_DEPLOY_RUNBOOK.md
+# section 2. Internal /auth/v1/user verification is mandatory in either mode.
+[functions.pingmee-gemini-live-v2]
+verify_jwt = true
 
 # Worker authenticated by an independent operator secret. Never expose it to
 # mobile/web clients. Existing owner confirmation remains Supabase-authenticated.

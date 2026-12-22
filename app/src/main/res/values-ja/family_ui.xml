@@ -47,4 +47,27 @@
     <string name="fam_allow">割り当てを許可</string>
     <string name="fam_stop">割り当てを停止</string>
     <string name="fam_photo">家族写真</string>
+    <string name="fam_ui_needs_reply">返信が必要です</string>
+    <string name="fam_ui_accept">承諾</string>
+    <string name="fam_ui_reject">拒否</string>
+    <string name="fam_ui_rejected">拒否済み</string>
+    <string name="fam_ui_notify">通知</string>
+    <string name="fam_ui_doer">担当者</string>
+    <string name="fam_ui_got_it">了解</string>
+    <string name="fam_ui_copy_link">リンクをコピー</string>
+    <string name="fam_ui_link_copied">リンクをコピーしました</string>
+    <string name="fam_ui_share_invite">PingMee で私の家族グループに参加してください: %1$s\n招待コード: %2$s</string>
+    <string name="fam_ui_share_family">PingMee で私の家族グループに参加してください: %1$s\n家族コード: %2$s</string>
+    <string name="fam_ui_suggest_assign">+ %1$s に割り当てる</string>
+    <string name="fam_ui_suggest_notify">+ %1$s にも通知する</string>
+    <string name="fam_ui_rate_limited">コードの試行回数が多すぎます。数分後にもう一度お試しください。</string>
+    <string name="fam_ui_invite_invalid">このコードまたは招待は無効です。確認してもう一度お試しください。</string>
+    <string name="fam_ui_offline">ネットワークに接続されていません。接続を確認してもう一度お試しください。</string>
+    <string name="fam_ui_request_invalid">このコードまたはリクエストは無効です。確認してもう一度お試しください。</string>
+    <string name="fam_ui_reminder_changed">このリマインダーは別の場所で更新されました。再読み込みしてもう一度お試しください。</string>
+    <string name="fam_ui_photo_load">家族写真を読み込めませんでした。</string>
+    <string name="fam_ui_photo_upload">家族写真をアップロードできませんでした。もう一度お試しください。</string>
+    <string name="fam_ui_photo_delete">家族写真を削除できませんでした。もう一度お試しください。</string>
+    <string name="fam_ui_photo_large">写真が大きすぎます。もっと小さい画像を選んでください。</string>
+    <string name="fam_ui_reply_unverified">返信状況を確認できません</string>
 </resources>

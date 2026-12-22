@@ -47,4 +47,27 @@
     <string name="fam_allow">Izinkan penugasan</string>
     <string name="fam_stop">Hentikan penugasan</string>
     <string name="fam_photo">Foto keluarga</string>
+    <string name="fam_ui_needs_reply">Menunggu tanggapan Anda</string>
+    <string name="fam_ui_accept">Terima</string>
+    <string name="fam_ui_reject">Tolak</string>
+    <string name="fam_ui_rejected">Ditolak</string>
+    <string name="fam_ui_notify">Beri tahu</string>
+    <string name="fam_ui_doer">Penanggung jawab</string>
+    <string name="fam_ui_got_it">Mengerti</string>
+    <string name="fam_ui_copy_link">Salin tautan</string>
+    <string name="fam_ui_link_copied">Tautan disalin</string>
+    <string name="fam_ui_share_invite">Gabung dengan keluarga saya di PingMee: %1$s\nKode undangan: %2$s</string>
+    <string name="fam_ui_share_family">Gabung dengan keluarga saya di PingMee: %1$s\nKode keluarga: %2$s</string>
+    <string name="fam_ui_suggest_assign">+ Tugaskan ke %1$s</string>
+    <string name="fam_ui_suggest_notify">+ Beri tahu juga %1$s</string>
+    <string name="fam_ui_rate_limited">Terlalu banyak percobaan memasukkan kode. Coba lagi dalam beberapa menit.</string>
+    <string name="fam_ui_invite_invalid">Kode atau undangan ini tidak berlaku lagi. Periksa lalu coba lagi.</string>
+    <string name="fam_ui_offline">Tidak ada koneksi jaringan. Periksa koneksi dan coba lagi.</string>
+    <string name="fam_ui_request_invalid">Kode atau permintaan ini tidak berlaku lagi. Periksa lalu coba lagi.</string>
+    <string name="fam_ui_reminder_changed">Pengingat ini diubah di tempat lain. Muat ulang lalu coba lagi.</string>
+    <string name="fam_ui_photo_load">Foto keluarga tidak dapat dimuat.</string>
+    <string name="fam_ui_photo_upload">Foto keluarga tidak dapat diunggah. Coba lagi.</string>
+    <string name="fam_ui_photo_delete">Foto keluarga tidak dapat dihapus. Coba lagi.</string>
+    <string name="fam_ui_photo_large">Foto ini terlalu besar. Pilih gambar yang lebih kecil.</string>
+    <string name="fam_ui_reply_unverified">Status tanggapan tidak tersedia</string>
 </resources>

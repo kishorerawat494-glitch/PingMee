@@ -1,6 +1,8 @@
 package com.pingmee.app.ui.planner
 
 import com.pingmee.app.data.WallClockCalculator
+import com.pingmee.app.ui.navigation.reminder24HourForMode
+import com.pingmee.app.ui.navigation.reminderClockFormatter
 import java.time.DayOfWeek.*
 import java.time.LocalDate
 import java.time.Instant
@@ -8,6 +10,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CalendarDaysTest {
+
+    @Test fun explicitClockModesDoNotReadDeviceAndSystemFollowsDevice() {
+        assertTrue(reminder24HourForMode("24h") { error("Device clock must not override 24h") })
+        assertFalse(reminder24HourForMode("12h") { error("Device clock must not override 12h") })
+        assertTrue(reminder24HourForMode("system") { true })
+        assertFalse(reminder24HourForMode("system") { false })
+    }
+
+    @Test fun clockFormatsMidnightAndNoonInBothModes() {
+        val locale = java.util.Locale.US
+        val requests = mutableListOf<Pair<java.util.Locale, String>>()
+        val twentyFour = reminderClockFormatter(locale, true) { observedLocale, skeleton ->
+            requests += observedLocale to skeleton
+            "HH:mm"
+        }
+        val twelve = reminderClockFormatter(locale, false) { observedLocale, skeleton ->
+            requests += observedLocale to skeleton
+            "h:mm a"
+        }
+        assertEquals(listOf(locale to "Hm", locale to "hm"), requests)
+        assertEquals("00:00", java.time.LocalTime.MIDNIGHT.format(twentyFour))
+        assertEquals("12:00", java.time.LocalTime.NOON.format(twentyFour))
+        assertEquals("12:00 AM", java.time.LocalTime.MIDNIGHT.format(twelve))
+        assertEquals("12:00 PM", java.time.LocalTime.NOON.format(twelve))
+    }
+
     @Test fun weekCrossesYearBoundary() {
         val days = calendarDays(LocalDate.parse("2027-01-01"), MONDAY, false)
         assertEquals(7, days.size)

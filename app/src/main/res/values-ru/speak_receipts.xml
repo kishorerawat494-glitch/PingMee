@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">Показаны первые 20 напоминаний.</string>
     <string name="voice_receipt_declined">Напоминания не перенесены.</string>
     <string name="voice_receipt_review">Проверьте задачи или добавьте напоминание вручную.</string>
+    <string name="speak_result_title">Результаты голосового ввода</string>
+    <string name="speak_result_no_alert">Сохранено без сигнала</string>
+    <string name="speak_result_alert_unverified">Сохранено; сигнал не подтверждён</string>
+    <string name="speak_local_drafts">Черновики на устройстве · Нужна проверка или время</string>
+    <string name="speak_review_guest_drafts">Проверить черновики гостевого режима</string>
+    <string name="speak_result_item_unverified">Сохранение не подтверждено. Перед повтором проверьте задачи.</string>
+    <string name="speak_result_no_details">Нет данных задачи для восстановления</string>
+    <string name="speak_result_dismiss">Закрыть</string>
+    <string name="speak_review_drafts">Проверить голосовые черновики</string>
+    <string name="speak_guest_draft_import_hint">При сохранении гостевой черновик станет напоминанием в вашем аккаунте.</string>
+    <string name="speak_badge_saved">Сохранено</string>
+    <string name="speak_badge_schedule">Расписание</string>
+    <string name="speak_badge_cancelled">Отменено</string>
+    <string name="speak_badge_review">Проверить</string>
 </resources>

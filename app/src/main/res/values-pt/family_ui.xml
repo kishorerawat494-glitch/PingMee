@@ -47,4 +47,27 @@
     <string name="fam_allow">Permitir atribuições</string>
     <string name="fam_stop">Bloquear atribuições</string>
     <string name="fam_photo">Foto da família</string>
+    <string name="fam_ui_needs_reply">Aguardando sua resposta</string>
+    <string name="fam_ui_accept">Aceitar</string>
+    <string name="fam_ui_reject">Recusar</string>
+    <string name="fam_ui_rejected">Recusado</string>
+    <string name="fam_ui_notify">Notificar</string>
+    <string name="fam_ui_doer">Responsável</string>
+    <string name="fam_ui_got_it">Entendi</string>
+    <string name="fam_ui_copy_link">Copiar link</string>
+    <string name="fam_ui_link_copied">Link copiado</string>
+    <string name="fam_ui_share_invite">Entre na minha família no PingMee: %1$s\nCódigo de convite: %2$s</string>
+    <string name="fam_ui_share_family">Entre na minha família no PingMee: %1$s\nCódigo da família: %2$s</string>
+    <string name="fam_ui_suggest_assign">+ Atribuir a %1$s</string>
+    <string name="fam_ui_suggest_notify">+ Notificar também %1$s</string>
+    <string name="fam_ui_rate_limited">Muitas tentativas de inserir o código. Tente novamente em alguns minutos.</string>
+    <string name="fam_ui_invite_invalid">Este código ou convite não é mais válido. Confira e tente novamente.</string>
+    <string name="fam_ui_offline">Sem conexão de rede. Verifique a conexão e tente novamente.</string>
+    <string name="fam_ui_request_invalid">Este código ou pedido não é mais válido. Confira e tente novamente.</string>
+    <string name="fam_ui_reminder_changed">Este lembrete foi atualizado em outro lugar. Atualize a tela e tente novamente.</string>
+    <string name="fam_ui_photo_load">Não foi possível carregar a foto da família.</string>
+    <string name="fam_ui_photo_upload">Não foi possível enviar a foto da família. Tente novamente.</string>
+    <string name="fam_ui_photo_delete">Não foi possível excluir a foto da família. Tente novamente.</string>
+    <string name="fam_ui_photo_large">Esta foto é grande demais. Escolha uma imagem menor.</string>
+    <string name="fam_ui_reply_unverified">Status da resposta indisponível</string>
 </resources>

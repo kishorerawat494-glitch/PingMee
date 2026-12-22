@@ -44,7 +44,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -79,7 +79,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -87,7 +86,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.R
 import com.pingmee.app.data.AccountDeletionState
@@ -102,6 +100,7 @@ import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -133,6 +132,7 @@ fun ProfileScreen(
     onOpenSettings: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val locale = LocalConfiguration.current.locales[0]
     val validCountries = remember { Locale.getISOCountries().toSet() }
     var current by remember(profile) { mutableStateOf(profile) }
     var editing by rememberSaveable(profile.userId) { mutableStateOf(false) }
@@ -154,7 +154,7 @@ fun ProfileScreen(
     val resolver = LocalContext.current.contentResolver
     var profilePhoto by remember(profile.userId) { mutableStateOf<Bitmap?>(null) }
     var photoBusy by remember(profile.userId) { mutableStateOf(false) }
-    var photoError by remember(profile.userId) { mutableStateOf<String?>(null) }
+    var photoError by remember(profile.userId) { mutableStateOf<Int?>(null) }
     var photoRetry by remember(profile.userId) { mutableIntStateOf(0) }
     var confirmPhotoRemoval by remember(profile.userId) { mutableStateOf(false) }
 
@@ -177,7 +177,7 @@ fun ProfileScreen(
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: Exception) {
-            photoError = "Couldn't load your profile photo."
+            photoError = R.string.profile_photo_load_failed
         } finally {
             photoBusy = false
         }
@@ -218,10 +218,10 @@ fun ProfileScreen(
                 profilePhoto = bitmap
             } catch (failure: CancellationException) {
                 throw failure
-            } catch (failure: IllegalStateException) {
-                photoError = failure.message ?: "This photo is too large. Please pick a smaller image."
+            } catch (_: ProfilePhotoTooLarge) {
+                photoError = R.string.profile_photo_too_large
             } catch (_: Exception) {
-                photoError = "Couldn't upload your profile photo. Please try again."
+                photoError = R.string.profile_photo_upload_failed
             } finally {
                 photoBusy = false
             }
@@ -244,6 +244,7 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PingMeeBrandBar(
+                onBack = { if (!saving) back() },
                 trailing = {
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
@@ -289,30 +290,17 @@ fun ProfileScreen(
                     }
                 },
             )
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                IconButton(onClick = { if (!saving) back() }, enabled = !saving) {
-                    CatalogIcon(
-                        PingMeeIcons.ArrowBack,
-                        contentDescription = stringResource(R.string.auth_back),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-                Text(
-                    if (editing) stringResource(R.string.account_ui_edit) else stringResource(R.string.account_ui_profile),
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            Text(
+                if (editing) stringResource(R.string.account_ui_edit) else stringResource(R.string.account_ui_profile),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+            )
             if (editing) {
                 val countryValid = country.length == 2 && country in validCountries
                 val countryError = country.length == 2 && !countryValid
-                val countryName = remember(country) {
-                    if (countryValid) Locale("", country).displayCountry.takeIf { it.isNotBlank() } else null
+                val countryName = remember(country, locale) {
+                    if (countryValid) Locale.Builder().setRegion(country).build().getDisplayCountry(locale).takeIf { it.isNotBlank() } else null
                 }
                 val cleanedPhone = phone.replace(PROFILE_PHONE_STRIP_REGEX, "").trim()
                 val phoneValid = cleanedPhone.isEmpty() || PROFILE_E164_PHONE_REGEX.matches(cleanedPhone)
@@ -436,7 +424,7 @@ fun ProfileScreen(
                                     photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 },
                                 enabled = !photoBusy,
-                                modifier = Modifier.offset(y = 14.dp),
+                                modifier = Modifier.offset(y = 14.dp).heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(999.dp),
                                 color = colors.surface,
                                 border = BorderStroke(1.dp, colors.outlineVariant),
@@ -473,10 +461,10 @@ fun ProfileScreen(
                 }
 
                 if (photoBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                photoError?.let { msg ->
+                photoError?.let { errorId ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = msg,
+                            text = stringResource(errorId),
                             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                             color = colors.error,
                             style = MaterialTheme.typography.bodySmall,
@@ -505,7 +493,7 @@ fun ProfileScreen(
                                         } catch (failure: CancellationException) {
                                             throw failure
                                         } catch (_: Exception) {
-                                            photoError = "Couldn't delete your profile photo. Please try again."
+                                            photoError = R.string.profile_photo_delete_failed
                                         } finally {
                                             photoBusy = false
                                         }
@@ -551,7 +539,7 @@ fun ProfileScreen(
                         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
                         ProfileInfoRow(
                             label = stringResource(R.string.profile_country),
-                            value = formatCountryDisplay(current.countryCode) ?: stringResource(R.string.account_ui_unset),
+                            value = formatCountryDisplay(current.countryCode, locale) ?: stringResource(R.string.account_ui_unset),
                             muted = current.countryCode.isNullOrBlank(),
                             onClick = ::startEdit,
                             icon = {
@@ -605,7 +593,7 @@ fun ProfileScreen(
                                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                     color = colors.error,
                                 )
-                                else -> receipt?.let { DeletionReceipt(it) }
+                                else -> receipt?.let { DeletionReceipt(it, languageTag) }
                             }
                             if (!loading && (statusFailed || receipt != null)) {
                                 TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.account_ui_refresh)) }
@@ -752,9 +740,9 @@ private fun CameraGlyph(color: Color) {
     }
 }
 
-private fun formatCountryDisplay(code: String?): String? {
+private fun formatCountryDisplay(code: String?, locale: Locale): String? {
     val normalized = code?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
-    val displayName = Locale("", normalized).displayCountry.takeIf { it.isNotBlank() && !it.equals(normalized, ignoreCase = true) }
+    val displayName = Locale.Builder().setRegion(normalized).build().getDisplayCountry(locale).takeIf { it.isNotBlank() && !it.equals(normalized, ignoreCase = true) }
     return displayName ?: normalized
 }
 
@@ -788,7 +776,8 @@ internal fun AccountSummary(
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
-                        val initial = name.trim().firstOrNull()?.takeIf { it.isLetterOrDigit() }?.uppercase() ?: "P"
+                        val locale = LocalConfiguration.current.locales[0]
+                        val initial = name.trim().firstOrNull()?.takeIf { it.isLetterOrDigit() }?.uppercase(locale) ?: "P"
                         Text(
                             initial,
                             style = MaterialTheme.typography.headlineMedium,
@@ -828,34 +817,13 @@ internal fun AccountSummary(
 }
 
 @Composable
-private fun ProfileDetail(label: String, value: String?) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            label,
-            color = colors.onSurface,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Surface(
-            Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = colors.surface,
-            border = BorderStroke(1.dp, colors.outlineVariant),
-        ) {
-            Text(
-                value?.takeIf(String::isNotBlank) ?: stringResource(R.string.account_ui_unset),
-                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (value.isNullOrBlank()) colors.onSurfaceVariant else colors.onSurface,
-            )
-        }
+private fun DeletionReceipt(receipt: AccountDeletionStatus, languageTag: String) {
+    val formatter = remember(languageTag) {
+        val locale = Locale.forLanguageTag(languageTag)
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            .withLocale(locale)
+            .withDecimalStyle(DecimalStyle.of(locale))
     }
-}
-
-@Composable
-private fun DeletionReceipt(receipt: AccountDeletionStatus) {
-    val formatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
     val date = formatter.format(receipt.requestedAt.atZone(ZoneId.systemDefault()))
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
@@ -1003,6 +971,8 @@ private fun ConfirmDeletionDialog(
     )
 }
 
+private class ProfilePhotoTooLarge : Exception()
+
 @Suppress("DEPRECATION")
 private fun prepareProfilePhoto(resolver: ContentResolver, uri: Uri): Pair<Bitmap, ByteArray> {
     val bitmap = if (Build.VERSION.SDK_INT >= 28) {
@@ -1034,5 +1004,5 @@ private fun prepareProfilePhoto(resolver: ContentResolver, uri: Uri): Pair<Bitma
             return bitmap to output.toByteArray()
         }
     }
-    error("This photo is too large. Please pick a smaller image.")
+    throw ProfilePhotoTooLarge()
 }

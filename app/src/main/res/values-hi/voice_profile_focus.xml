@@ -1,0 +1,14 @@
+<resources>
+    <string name="speak_guest_voice_unavailable">अभी गेस्ट के लिए वॉइस उपलब्ध नहीं है। साइन इन करें या रिमाइंडर लिखें।</string>
+    <string name="speak_guest_trial_expired">गेस्ट ट्रायल समाप्त हो गया है। नए रिमाइंडर बनाने के लिए साइन इन करें।</string>
+    <string name="speak_sign_in_for_voice">बोलकर रिमाइंडर बनाने के लिए साइन इन करें।</string>
+    <string name="speak_voice_quota_reached">आज की वॉइस सीमा पूरी हो गई है। आप अब भी रिमाइंडर लिख सकते हैं।</string>
+    <string name="speak_voice_service_disabled">वॉइस अभी उपलब्ध नहीं है। अपना रिमाइंडर लिखें।</string>
+    <string name="profile_photo_load_failed">प्रोफ़ाइल फ़ोटो लोड नहीं हुई।</string>
+    <string name="profile_photo_too_large">छोटी फ़ोटो चुनें।</string>
+    <string name="profile_photo_upload_failed">प्रोफ़ाइल फ़ोटो अपलोड नहीं हुई।</string>
+    <string name="profile_photo_delete_failed">प्रोफ़ाइल फ़ोटो हटाई नहीं जा सकी।</string>
+    <string name="focus_completion_title">फ़ोकस सत्र पूरा हुआ</string>
+    <string name="focus_completion_body">अब थोड़ा आराम करें।</string>
+    <string name="focus_away_summary">%1$s× बाहर · %2$s दूर</string>
+</resources>

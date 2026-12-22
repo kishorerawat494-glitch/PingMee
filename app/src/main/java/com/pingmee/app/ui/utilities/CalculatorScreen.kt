@@ -1,5 +1,6 @@
 package com.pingmee.app.ui.utilities
 
+import android.content.ClipData
 import com.pingmee.app.ui.theme.ActionGradient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -44,11 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,7 +61,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,7 +74,9 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -251,7 +254,9 @@ private fun ResultDisplay(
     isCalculator: Boolean = false,
     onDelete: (() -> Unit)? = null,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val locale = LocalConfiguration.current.locales[0]
     val scrollState = rememberScrollState()
     var copied by remember(amount) { mutableStateOf(false) }
 
@@ -294,8 +299,10 @@ private fun ResultDisplay(
                         if (canCopy) {
                             Surface(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(amount))
-                                    copied = true
+                                    scope.launch {
+                                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("amount", amount)))
+                                        copied = true
+                                    }
                                 },
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("calc_copy_result"),
                                 shape = RoundedCornerShape(999.dp),
@@ -345,7 +352,7 @@ private fun ResultDisplay(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            label.uppercase(),
+                            label.uppercase(locale),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp,
@@ -354,10 +361,12 @@ private fun ResultDisplay(
                         if (canCopy) {
                             Surface(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(amount))
-                                    copied = true
+                                    scope.launch {
+                                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("amount", amount)))
+                                        copied = true
+                                    }
                                 },
-                                modifier = Modifier.heightIn(min = 28.dp).testTag("calc_copy_result"),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("calc_copy_result"),
                                 shape = RoundedCornerShape(999.dp),
                                 color = Color.White.copy(alpha = 0.18f),
                             ) {
@@ -465,12 +474,13 @@ private fun DecimalField(
         ),
         trailingIcon = if (!allowNegative) null else {
             {
+                val signLabel = stringResource(R.string.util_toggle_sign)
                 TextButton(
                     onClick = {
                         val toggled = if (value.startsWith("-")) value.drop(1) else "-$value"
                         onChange(toggled.take(24))
                     },
-                    modifier = Modifier.testTag("${testTag}_sign"),
+                    modifier = Modifier.testTag("${testTag}_sign").semantics { contentDescription = signLabel },
                 ) { Text("±") }
             }
         },
@@ -566,6 +576,18 @@ private fun PairSelector(
     }
 }
 
+private fun converterCategoryLabel(category: String): Int = when (category) {
+    "Length" -> R.string.util_length
+    "Area" -> R.string.util_area
+    "Volume" -> R.string.util_volume
+    "Mass" -> R.string.util_mass
+    "Temperature" -> R.string.util_temperature
+    "Speed" -> R.string.util_speed
+    "Time" -> R.string.util_time
+    "Data" -> R.string.util_data
+    else -> error("Unknown converter category: $category")
+}
+
 @Composable
 private fun UnitConverter() {
     var category by rememberSaveable { mutableStateOf("Length") }
@@ -595,18 +617,7 @@ private fun UnitConverter() {
                 ) {
                     RulerGlyph(color = colors.secondary)
                     Text(
-                        stringResource(
-                            when (category) {
-                                "Length" -> R.string.util_length
-                                "Area" -> R.string.util_area
-                                "Volume" -> R.string.util_volume
-                                "Mass" -> R.string.util_mass
-                                "Temperature" -> R.string.util_temperature
-                                "Speed" -> R.string.util_speed
-                                "Time" -> R.string.util_time
-                                else -> R.string.util_data
-                            },
-                        ),
+                        stringResource(converterCategoryLabel(category)),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
@@ -622,7 +633,7 @@ private fun UnitConverter() {
                 converterUnits.forEach { (name, units) ->
                     DropdownMenuItem(
                         modifier = Modifier.testTag("unit_category_$name"),
-                        text = { Text(name) },
+                        text = { Text(stringResource(converterCategoryLabel(name))) },
                         onClick = {
                             catOpen = false
                             if (category != name) {
@@ -682,13 +693,14 @@ private fun UnitConverter() {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+            val swapLabel = stringResource(R.string.util_swap)
             Surface(
                 onClick = {
                     val old = from
                     from = to
                     to = old
                 },
-                modifier = Modifier.size(44.dp).testTag("unit_swap_button"),
+                modifier = Modifier.size(48.dp).testTag("unit_swap_button").semantics { contentDescription = swapLabel },
                 shape = RoundedCornerShape(14.dp),
                 color = colors.primaryContainer,
                 contentColor = colors.primary,
@@ -917,7 +929,8 @@ private fun CurrencyConverter() {
             Text(if (loadingRates) stringResource(R.string.util_refresh_busy) else stringResource(R.string.util_refresh))
         }
     }
-    val prettyDate = remember(date) { formatQuoteDate(date) }
+    val locale = LocalConfiguration.current.locales[0]
+    val prettyDate = remember(date, locale) { formatQuoteDate(date, locale) }
     Text(
         when {
             from == to -> stringResource(R.string.util_same)
@@ -948,9 +961,12 @@ private fun CurrencyConverter() {
     )
 }
 
-private fun formatQuoteDate(rawIsoDate: String?): String? {
+private fun formatQuoteDate(rawIsoDate: String?, locale: Locale): String? {
     val clean = rawIsoDate?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     return runCatching {
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(LocalDate.parse(clean))
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            .withLocale(locale)
+            .withDecimalStyle(DecimalStyle.of(locale))
+            .format(LocalDate.parse(clean))
     }.getOrDefault(clean)
 }

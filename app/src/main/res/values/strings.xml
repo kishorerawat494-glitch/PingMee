@@ -91,6 +91,9 @@
     <string name="fam_member_default" translatable="false">Family member</string>
     <string name="fam_from_sender_relation" translatable="false">From %1$s (%2$s)</string>
     <string name="fam_from_sender" translatable="false">From %1$s</string>
+    <string name="fam_sender_status">Family reminder status</string>
+    <string name="fam_sender_pending">Delivery is not confirmed yet.</string>
+    <string name="fam_sender_unavailable">Confirmation unavailable.</string>
     <string name="fam_delivery_scheduled" translatable="false">Scheduled</string>
     <string name="fam_delivery_inexact" translatable="false">Approximate delivery</string>
     <string name="fam_delivery_alerts_off" translatable="false">Alerts off</string>
@@ -133,4 +136,45 @@
         <item quantity="one">%1$s: %2$d reminder</item>
         <item quantity="other">%1$s: %2$d reminders</item>
     </plurals>
+    <string name="fam_sender_acceptance_pending">The recipient hasn’t accepted yet.</string>
+    <string name="setup_a_consent_title">Consent &amp; Privacy</string>
+    <string name="setup_a_guarantee">Our Privacy Guarantee</string>
+    <string name="setup_a_local">Personal reminder titles, times, and notes stay on this device. Cloud sync is available only when you sign in.</string>
+    <string name="setup_a_voice">Only when you tap Speak, PingMee streams live microphone audio to Google Gemini to understand and create reminders. PingMee never saves raw audio.</string>
+    <string name="setup_a_family">Only the reminder details you choose to share sync with the family members you select.</string>
+    <string name="setup_a_grievance">Grievance Officer: Kishore Rawat (support@pingmeeapp.in). We acknowledge within 24 hours and resolve within 15 days.</string>
+    <string name="setup_a_adult">I confirm I’m 18 or older and agree to the Terms of Use and Privacy Policy.</string>
+    <string name="setup_a_enable_voice">Enable Voice AI (Speak)</string>
+    <string name="setup_a_manual">Use manual reminders only</string>
+    <string name="setup_a_progress">Step 2 of 2 · %1$d of %2$d ready</string>
+    <string name="setup_a_combined">Exact Alarms &amp; Lock-Screen Alert</string>
+    <string name="setup_a_alarm_hint">Ring on time and show eligible alerts on the lock screen.</string>
+    <string name="setup_a_partial">One of two ready</string>
+    <string name="setup_a_offline">Offline Voice Pack</string>
+    <string name="setup_a_chime">Hear reminders offline. If the voice pack is missing, PingMee plays a chime.</string>
+    <string name="setup_a_download">Download Offline Voice</string>
+    <string name="setup_a_test">Test Alert</string>
+    <string name="setup_a_finish">Finish Setup</string>
+    <string name="setup_a_skip">Skip for now</string>
+    <string name="setup_a_done">You’re All Set!</string>
+    <string name="setup_a_get_started">Get Started</string>
+    <string name="setup_a_withdraw">Turn off Voice AI anytime in one tap under Settings → Permissions &amp; Privacy.</string>
+    <string name="setup_a_not_ready">Not ready</string>
+    <string name="setup_a_ready">Ready</string>
+    <string name="setup_a_off">Off</string>
+    <string name="setup_a_mic_needed">Voice AI on · microphone not ready</string>
+    <string name="setup_a_permission_title">Permissions &amp; Privacy</string>
+    <string name="setup_a_local_title">Local reminders</string>
+    <string name="setup_a_installer_unavailable">No voice-pack installer available on this device</string>
+    <string name="setup_a_continue">Continue</string>
+    <string name="setup_a_settings">Set up</string>
+    <string name="setup_welcome_title">Welcome to PingMee</string>
+    <string name="setup_quick_title">Quick Setup</string>
+    <string name="setup_second_step">Step 2 of 2</string>
+    <string name="reminder_due_in_minutes">In %1$s min</string>
+    <string name="reminder_due_in_hours">In %1$s hr</string>
+    <string name="reminder_due_in_hours_minutes">In %1$s hr %2$s min</string>
+    <string name="reminder_due_in_days">In %1$s days</string>
+    <string name="guest_import_select_all">Select all</string>
+    <string name="guest_import_clear_all">Clear all</string>
 </resources>

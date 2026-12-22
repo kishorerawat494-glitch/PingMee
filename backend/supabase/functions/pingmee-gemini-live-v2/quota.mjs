@@ -6,9 +6,11 @@ export function liveQuota(env, request = fetch) {
   const service = env("SUPABASE_SERVICE_ROLE_KEY");
   async function rpc(name, owner, reservation, extra = {}) {
     if (!base || !service || !uuid.test(owner) || !uuid.test(reservation)) throw new Error("Usage unavailable");
+    const headers = { apikey: service, "content-type": "application/json" };
+    if (!service.startsWith("sb_secret_")) headers.authorization = "Bearer " + service;
     const response = await request(base + "/rest/v1/rpc/" + name, {
       method: "POST",
-      headers: { apikey: service, authorization: "Bearer " + service, "content-type": "application/json" },
+      headers,
       body: JSON.stringify({ p_account: owner, p_reservation: reservation, ...extra }),
       redirect: "error", signal: AbortSignal.timeout(4000),
     });

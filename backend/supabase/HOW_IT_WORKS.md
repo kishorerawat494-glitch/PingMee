@@ -35,8 +35,8 @@ Is folder mein PingMee ke **saare SQL schemas alag-alag files** mein organized h
 ### 4. `migrations/002_profiles_plans_quota.sql`
 - **Kya banata hai:**
   - `public.user_profiles` + trigger `handle_auth_user_profile()` (Google/Email signup par `auth.users.raw_user_meta_data` se automatic row banata/sync karta hai).
-  - `public.user_subscriptions` (`free` | `pro` | `family`, server-only write).
-  - `public.ai_usage_daily` + `public.increment_ai_usage()` RPC (paid plan ke hisaab se dynamic daily limit check).
+  - `public.user_subscriptions` (`free` | `pro` | `family`, server-only write) — **SUPERSEDED by `027` `pingmee_billing_private.user_subscriptions` and retired in `028_consolidate_user_subscriptions.sql`.**
+  - `public.ai_usage_daily` + `public.increment_ai_usage()` RPC (re-pointed in `028` to read canonical `pingmee_billing_private.user_subscriptions` / `subscription_seats`).
 - **Cascade Delete:** Sabhi tables `auth.users(id) ON DELETE CASCADE` se linked hain — Google Play Account Deletion par user ka poora data automatically clean ho jata hai.
 
 ### 5. `migrations/003_reminders_sync_and_sharing.sql`

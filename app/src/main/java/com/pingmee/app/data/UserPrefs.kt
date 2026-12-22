@@ -45,7 +45,9 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
         val onboardingVersion: Int = 0,
         val consentSyncPending: Boolean = false,
         val pendingWithdrawals: Set<String> = emptySet(),
-        val timeFormatMode: String = "system",
+        val timeFormatMode: String = "12h",
+        val termsNoticeVersion: Int = CURRENT_NOTICE_VERSION,
+        val voiceNoticeVersion: Int = CURRENT_NOTICE_VERSION,
     )
 
     private val languageTag = stringPreferencesKey("language_tag")
@@ -99,9 +101,15 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
                 notificationsReviewed = values[notificationsReviewed] ?: false,
                 exactAlarmsReviewed = values[exactAlarmsReviewed] ?: false,
                 onboardingVersion = values[onboardingVersion] ?: 0,
-                consentSyncPending = values[consentSyncPending] ?: false,
-                pendingWithdrawals = values[withdrawalQueue].orEmpty(),
-                timeFormatMode = values[timeFormatMode] ?: "system",
+                consentSyncPending = values[activeAuthId] != null && values[consentSyncPending] == true,
+                pendingWithdrawals = values[activeAuthId]?.let { owner ->
+                    values[withdrawalQueue].orEmpty().filterTo(mutableSetOf()) {
+                        it.split('|', limit = 4).getOrNull(2) == owner
+                    }
+                }.orEmpty(),
+                timeFormatMode = values[timeFormatMode] ?: "12h",
+                termsNoticeVersion = values[termsVersion] ?: CURRENT_NOTICE_VERSION,
+                voiceNoticeVersion = values[voiceConsentVersion] ?: CURRENT_NOTICE_VERSION,
             )
         }
 
@@ -115,63 +123,63 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
         store.edit { it[languageTag] = tag }
     }
 
+    private fun MutablePreferences.queueConsentSync() {
+        if (this[activeAuthId] != null) this[consentSyncPending] = true
+    }
+
     suspend fun completeSetup(tag: String, supportedTags: Collection<String>) {
         require(tag in supportedTags)
         store.edit {
             it[languageTag] = tag
             it[setupComplete] = true
             it[onboardingVersion] = CURRENT_ONBOARDING_VERSION
-            it[consentSyncPending] = true
-        }
-    }
-
-    suspend fun acceptTermsAndPrivacy(version: Int = CURRENT_NOTICE_VERSION) {
-        store.edit {
-            it[termsAccepted] = true
-            it[termsAcceptedAt] = System.currentTimeMillis()
-            it[termsVersion] = version
-            it[consentSyncPending] = true
-        }
-    }
-
-    suspend fun setAgeConfirmed18Plus(confirmed: Boolean) {
-        store.edit {
-            it[ageConfirmed18Plus] = confirmed
-            it[consentSyncPending] = true
+            it.queueConsentSync()
         }
     }
 
     suspend fun markNotificationsReviewed() {
         store.edit {
             it[notificationsReviewed] = true
-            it[consentSyncPending] = true
+            it.queueConsentSync()
         }
     }
 
     suspend fun markExactAlarmsReviewed() {
         store.edit {
             it[exactAlarmsReviewed] = true
-            it[consentSyncPending] = true
+            it.queueConsentSync()
+        }
+    }
+
+    suspend fun recordSetupConsent(enableVoice: Boolean, version: Int = ITEMISED_NOTICE_VERSION) {
+        store.edit {
+            val at = System.currentTimeMillis()
+            it[termsAccepted] = true
+            it[termsAcceptedAt] = at
+            it[termsVersion] = version
+            it[ageConfirmed18Plus] = true
+            updateVoiceConsent(it, enableVoice, version, at)
         }
     }
 
     suspend fun setVoiceConsent(granted: Boolean, version: Int = CURRENT_NOTICE_VERSION) {
-        store.edit {
-            val at = System.currentTimeMillis()
-            val event = VoiceWithdrawal.transition(
-                it[voiceConsentGranted] == true, granted, it[activeAuthId], at, version, BuildConfig.VERSION_CODE,
-            )
-            if (event != null) {
-                val record = event.encode()
-                it[withdrawalHistory] = it[withdrawalHistory].orEmpty() + record
-                if (event.owner != null) it[withdrawalQueue] = it[withdrawalQueue].orEmpty() + record
-            }
-            it[voiceConsentGranted] = granted
-            it[voiceConsentAt] = at
-            it[voiceConsentVersion] = version
-            it[speakEnabled] = granted
-            it[consentSyncPending] = true
+        store.edit { updateVoiceConsent(it, granted, version, System.currentTimeMillis()) }
+    }
+
+    private fun updateVoiceConsent(it: MutablePreferences, granted: Boolean, version: Int, at: Long) {
+        val event = VoiceWithdrawal.transition(
+            it[voiceConsentGranted] == true, granted, it[activeAuthId], at, version, BuildConfig.VERSION_CODE,
+        )
+        if (event != null) {
+            val record = event.encode()
+            it[withdrawalHistory] = it[withdrawalHistory].orEmpty() + record
+            if (event.owner != null) it[withdrawalQueue] = it[withdrawalQueue].orEmpty() + record
         }
+        it[voiceConsentGranted] = granted
+        it[voiceConsentAt] = at
+        it[voiceConsentVersion] = version
+        it[speakEnabled] = granted
+        it.queueConsentSync()
     }
 
     internal suspend fun acknowledgeWithdrawal(event: VoiceWithdrawal) {
@@ -194,12 +202,20 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
         store.edit { clearAudit(it, owner) }
     }
 
-    internal suspend fun guestLedger(): GuestVoiceLedger {
-        val values = store.data.first()
-        return GuestVoiceLedger(values[guestVoiceSaves].orEmpty(), values[guestVoicePending])
+    private fun Preferences.voiceLedger() = GuestVoiceLedger(this[guestVoiceSaves].orEmpty(), this[guestVoicePending])
+
+    internal suspend fun guestLedger(): GuestVoiceLedger = store.data.first().voiceLedger()
+
+    // The repository reconciles this journal against committed Room rows under its write lock.
+    internal suspend fun reserveGuestVoice(id: String) {
+        store.edit { values ->
+            check(values[activeAuthId] == null)
+            check(GuestAccess.canCreate(GUEST_OWNER, values[guestTrialEndsAt], System.currentTimeMillis()))
+            val ledger = values.voiceLedger()
+            values[guestVoicePending] = requireNotNull(ledger.reserve(id, java.time.LocalDate.now()).pending)
+        }
     }
 
-    // Serialized by ReminderRepository's owner/write lock.
     internal suspend fun writeGuestLedger(ledger: GuestVoiceLedger) {
         store.edit {
             it[guestVoiceSaves] = ledger.saved
@@ -225,6 +241,7 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
         const val GUEST_TRIAL_MS = GuestAccess.TRIAL_MS
         const val CURRENT_ONBOARDING_VERSION = 2
         const val CURRENT_NOTICE_VERSION = 1
+        const val ITEMISED_NOTICE_VERSION = 2
     }
 
     suspend fun setDarkMode(enabled: Boolean) {
@@ -256,7 +273,10 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
         if (authId != null) java.util.UUID.fromString(authId)
         store.edit {
             val previous = it[activeAuthId]
-            if (previous != null && previous != authId) clearAudit(it, previous)
+            if (previous != authId) {
+                if (previous != null) clearAudit(it, previous)
+                else it.remove(consentSyncPending) // Older builds also set it during Guest setup.
+            }
             if (authId == null || name.isNullOrBlank()) it.remove(displayName) else it[displayName] = name.trim()
             if (userId == null || authId == null) {
                 it.remove(activeUserId)

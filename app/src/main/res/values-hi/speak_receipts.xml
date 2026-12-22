@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">पहले 20 रिमाइंडर दिख रहे हैं।</string>
     <string name="voice_receipt_declined">कोई रिमाइंडर नहीं बदला।</string>
     <string name="voice_receipt_review">काम देखें या खुद रिमाइंडर जोड़ें।</string>
+    <string name="speak_result_title">Speak के नतीजे</string>
+    <string name="speak_result_no_alert">अलर्ट के बिना सेव हुआ</string>
+    <string name="speak_result_alert_unverified">सेव हुआ; अलर्ट की पुष्टि नहीं हुई</string>
+    <string name="speak_local_drafts">फ़ोन पर ड्राफ़्ट · जाँचें या समय चुनें</string>
+    <string name="speak_review_guest_drafts">Guest मोड के ड्राफ़्ट देखें</string>
+    <string name="speak_result_item_unverified">सेव होने की पुष्टि नहीं हुई। फिर कोशिश करने से पहले Tasks देखें।</string>
+    <string name="speak_result_no_details">काम की कोई जानकारी वापस नहीं मिली</string>
+    <string name="speak_result_dismiss">बंद करें</string>
+    <string name="speak_review_drafts">Speak ड्राफ़्ट देखें</string>
+    <string name="speak_guest_draft_import_hint">सेव करने पर यह Guest ड्राफ़्ट आपके खाते में रिमाइंडर बन जाएगा।</string>
+    <string name="speak_badge_saved">सेव किया गया</string>
+    <string name="speak_badge_schedule">शेड्यूल</string>
+    <string name="speak_badge_cancelled">रद्द</string>
+    <string name="speak_badge_review">समीक्षा</string>
 </resources>

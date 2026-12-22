@@ -1,0 +1,14 @@
+<resources>
+    <string name="speak_guest_voice_unavailable">Guest voice is unavailable right now. Sign in or type your reminder.</string>
+    <string name="speak_guest_trial_expired">Your guest trial has ended. Sign in to keep creating reminders.</string>
+    <string name="speak_sign_in_for_voice">Sign in to create voice reminders.</string>
+    <string name="speak_voice_quota_reached">You’ve reached today’s voice limit. You can still type a reminder.</string>
+    <string name="speak_voice_service_disabled">Voice is temporarily unavailable. Type your reminder instead.</string>
+    <string name="profile_photo_load_failed">Couldn’t load your profile photo.</string>
+    <string name="profile_photo_too_large">Choose a smaller photo.</string>
+    <string name="profile_photo_upload_failed">Couldn’t upload your profile photo.</string>
+    <string name="profile_photo_delete_failed">Couldn’t remove your profile photo.</string>
+    <string name="focus_completion_title">Focus session complete</string>
+    <string name="focus_completion_body">Time for a break.</string>
+    <string name="focus_away_summary">Left %1$s× · %2$s away</string>
+</resources>

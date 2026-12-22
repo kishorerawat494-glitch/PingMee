@@ -1,0 +1,14 @@
+<resources>
+    <string name="speak_guest_voice_unavailable">La voce per gli ospiti non è disponibile. Accedi o scrivi il promemoria.</string>
+    <string name="speak_guest_trial_expired">La prova come ospite è terminata. Accedi per creare altri promemoria.</string>
+    <string name="speak_sign_in_for_voice">Accedi per creare promemoria vocali.</string>
+    <string name="speak_voice_quota_reached">Hai raggiunto il limite vocale giornaliero. Puoi ancora scrivere promemoria.</string>
+    <string name="speak_voice_service_disabled">La voce è temporaneamente non disponibile. Scrivi il promemoria.</string>
+    <string name="profile_photo_load_failed">Impossibile caricare la foto del profilo.</string>
+    <string name="profile_photo_too_large">Scegli una foto più piccola.</string>
+    <string name="profile_photo_upload_failed">Impossibile inviare la foto del profilo.</string>
+    <string name="profile_photo_delete_failed">Impossibile rimuovere la foto del profilo.</string>
+    <string name="focus_completion_title">Sessione di concentrazione completata</string>
+    <string name="focus_completion_body">È ora di fare una pausa.</string>
+    <string name="focus_away_summary">Uscito %1$s× · %2$s lontano</string>
+</resources>

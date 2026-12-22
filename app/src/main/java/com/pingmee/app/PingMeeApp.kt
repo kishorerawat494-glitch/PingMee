@@ -1,7 +1,10 @@
 package com.pingmee.app
 
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.Application
+import android.os.Bundle
+import android.os.PowerManager
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -18,6 +21,7 @@ import com.pingmee.app.data.FamilyAlarm
 import com.pingmee.app.data.FamilyAlarmCallbacks
 import com.pingmee.app.data.FamilySyncWorker
 import com.pingmee.app.data.GUEST_OWNER
+import com.pingmee.app.data.GuestAccess
 import com.pingmee.app.data.RoomFamilyAlarmStore
 import com.pingmee.app.data.SyncManager
 import com.pingmee.app.data.ReminderRepository
@@ -26,6 +30,11 @@ import com.pingmee.app.data.SupabaseRpc
 import com.pingmee.app.data.UserPrefs
 import com.pingmee.app.speak.GeminiLiveSession
 import com.pingmee.app.speak.LiveTokenClient
+import com.pingmee.app.ui.utilities.FocusTimerStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.flow.first
 
@@ -38,6 +47,20 @@ class PingMeeApp : Application() {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE family_alarms ADD COLUMN announcementText TEXT")
                     db.execSQL("ALTER TABLE family_alarms ADD COLUMN announcementLanguage TEXT")
+                }
+            }, object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """CREATE TABLE IF NOT EXISTS speak_drafts (
+                            id TEXT NOT NULL PRIMARY KEY,
+                            owner_id TEXT NOT NULL,
+                            title TEXT NOT NULL,
+                            notes TEXT NOT NULL,
+                            language_tag TEXT NOT NULL,
+                            created_at INTEGER NOT NULL
+                        )""".trimIndent(),
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_speak_drafts_owner_id ON speak_drafts (owner_id)")
                 }
             }).build().also { db ->
             db.quickNotes().onLocalChange = { owner -> PersonalSyncWorker.enqueue(this, owner) }
@@ -73,9 +96,44 @@ class PingMeeApp : Application() {
         if (BuildConfig.PINGMEE_SUPABASE_URL.isBlank()) null else Backend(this, reminders)
     }
 
+    private val focusLifecycleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var startedActivities = 0
+
     override fun onCreate() {
         super.onCreate()
         NotificationHelper.createChannel(this)
+        // Zero-permission app-level foreground/background tracking for active Focus away-time.
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                val returning = startedActivities == 0
+                startedActivities++
+                if (returning && !activity.isChangingConfigurations) {
+                    val now = System.currentTimeMillis()
+                    focusLifecycleScope.launch {
+                        val owner = prefs.settings.first().activeAuthId ?: GUEST_OWNER
+                        FocusTimerStore.onAppForeground(this@PingMeeApp, owner, now)
+                    }
+                }
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                startedActivities = (startedActivities - 1).coerceAtLeast(0)
+                if (startedActivities == 0 && !activity.isChangingConfigurations) {
+                    val interactive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+                    val now = System.currentTimeMillis()
+                    focusLifecycleScope.launch {
+                        val owner = prefs.settings.first().activeAuthId ?: GUEST_OWNER
+                        FocusTimerStore.onAppBackground(this@PingMeeApp, owner, now, interactive)
+                    }
+                }
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
     }
 
     fun queueFamilySync(owner: String) {
@@ -89,13 +147,26 @@ class PingMeeApp : Application() {
     class Backend(app: PingMeeApp, repository: ReminderRepository) {
         private val client = SupabaseClient(BuildConfig.PINGMEE_SUPABASE_URL, BuildConfig.PINGMEE_SUPABASE_KEY)
         val auth = AuthManager(app, client, app.prefs)
-        val rpc = SupabaseRpc(client, auth)
+        val rpc = SupabaseRpc(client, auth).apply {
+            onSenderMutation = { check, pending ->
+                com.pingmee.app.alarm.FamilySenderChecks.mutation(app, check, pending)
+                app.queueFamilySync(check.owner)
+            }
+        }
         val sync = SyncManager(auth, rpc, app.familyAlarms, app)
         private val http = OkHttpClient()
         private val realtime = http.newBuilder().followRedirects(false).followSslRedirects(false)
             .pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build()
         suspend fun observeChanges(owner: String) = sync.observeChanges(owner, realtime)
-        val liveTokens = LiveTokenClient(BuildConfig.PINGMEE_SUPABASE_URL, BuildConfig.PINGMEE_SUPABASE_KEY, http)
+        private val liveTokens = LiveTokenClient(BuildConfig.PINGMEE_SUPABASE_URL, BuildConfig.PINGMEE_SUPABASE_KEY, http) { identity ->
+            val settings = app.prefs.settings.first()
+            val owner = settings.activeAuthId ?: GUEST_OWNER
+            identity.owner == owner && (owner == GUEST_OWNER || identity.userId == owner) &&
+                settings.speakEnabled && settings.voiceConsentGranted &&
+                GuestAccess.canCreate(owner, settings.guestTrialEndsAt, System.currentTimeMillis()) &&
+                app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
         val speak = GeminiLiveSession(app, http, liveTokens, repository, auth, rpc)
     }
 }

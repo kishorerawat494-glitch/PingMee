@@ -12,4 +12,18 @@
     <string name="voice_receipt_limit">Exibindo os primeiros 20 lembretes.</string>
     <string name="voice_receipt_declined">Nenhum lembrete reagendado.</string>
     <string name="voice_receipt_review">Confira as tarefas ou adicione o lembrete manualmente.</string>
+    <string name="speak_result_title">Resultados da voz</string>
+    <string name="speak_result_no_alert">Salvo sem alerta</string>
+    <string name="speak_result_alert_unverified">Salvo; alerta não verificado</string>
+    <string name="speak_local_drafts">Rascunhos locais · Falta revisar ou indicar a hora</string>
+    <string name="speak_review_guest_drafts">Revisar rascunhos do modo visitante</string>
+    <string name="speak_result_item_unverified">Não foi possível verificar o salvamento. Confira as tarefas antes de tentar novamente.</string>
+    <string name="speak_result_no_details">Nenhum detalhe da tarefa pôde ser recuperado</string>
+    <string name="speak_result_dismiss">Fechar</string>
+    <string name="speak_review_drafts">Revisar rascunhos de voz</string>
+    <string name="speak_guest_draft_import_hint">Ao salvar, este rascunho de visitante passa para sua conta como lembrete.</string>
+    <string name="speak_badge_saved">Salvo</string>
+    <string name="speak_badge_schedule">Agenda</string>
+    <string name="speak_badge_cancelled">Cancelado</string>
+    <string name="speak_badge_review">Revisar</string>
 </resources>

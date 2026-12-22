@@ -7,10 +7,8 @@ import com.pingmee.app.ui.theme.CatalogIcon
 import androidx.activity.compose.BackHandler
 import com.pingmee.app.ui.theme.ActionGradient
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,13 +48,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -78,12 +72,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -98,7 +88,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.R
@@ -121,9 +110,10 @@ import com.pingmee.app.ui.utilities.CalculatorScreen
 import com.pingmee.app.ui.utilities.NoteEditor
 import com.pingmee.app.ui.utilities.NotesScreen
 import com.pingmee.app.ui.utilities.UtilitiesMenu
-import com.pingmee.app.ui.utilities.FamilyTaskTransferScreen
+import com.pingmee.app.ui.utilities.linkHabitToReminder
 import com.pingmee.app.ui.utilities.HabitTrackerScreen
 import com.pingmee.app.ui.utilities.FocusPomodoroScreen
+import com.pingmee.app.ui.utilities.ExpenseCloudGateway
 import com.pingmee.app.ui.utilities.ExpensesManagerScreen
 import java.time.Instant
 import java.time.LocalDate
@@ -157,6 +147,8 @@ fun NavGraph(
     onOpenProfile: (() -> Unit)? = null,
     requestedScreen: String? = null,
     onConsumeRequestedScreen: () -> Unit = {},
+    timeFormatMode: String = "12h",
+    expenseCloud: ExpenseCloudGateway? = null,
 ) {
     val reminderFlow = remember(repository, owner) { repository.reminders(owner) }
     val loadedReminders by reminderFlow.collectAsStateWithLifecycle(null)
@@ -191,6 +183,10 @@ fun NavGraph(
     var checklistOnly by rememberSaveable { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val clockLocale = LocalConfiguration.current.locales[0]
+    val numbers = remember(clockLocale) { java.text.NumberFormat.getIntegerInstance(clockLocale) }
+    val use24HourClock = resolveReminder24Hour(context, timeFormatMode)
+    val clock = remember(clockLocale, use24HourClock) { reminderClockFormatter(clockLocale, use24HourClock) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(loadedReminders, editingId, linkedReminderId) {
@@ -217,6 +213,14 @@ fun NavGraph(
     }
     var quickAdd by rememberSaveable { mutableStateOf(false) }
     var newCategory by rememberSaveable { mutableStateOf("Personal") }
+    var reminderTitle by rememberSaveable(owner) { mutableStateOf("") }
+    var pendingHabit by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var noteReminderId by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    fun closeEditor() {
+        editingId = null
+        pendingHabit = null
+        reminderTitle = ""
+    }
     LaunchedEffect(manualAdd) {
         if (manualAdd) {
             quickAdd = false
@@ -361,6 +365,7 @@ fun NavGraph(
                             ?: open.firstOrNull { it.dueAt > now && !it.notified && !it.missed }
                         NextReminder(
                             reminder = nextUpcoming,
+                            clock = clock,
                             now = now,
                             open = { editingId = it },
                         )
@@ -430,7 +435,7 @@ fun NavGraph(
                     }
                 } else {
                     item {
-                        val isSubPage = screen in listOf("Notes", "Inbox", "FamilyTransfer", "Habits", "Focus", "Expenses")
+                        val isSubPage = screen in listOf("Notes", "Inbox", "Habits", "Focus", "Expenses")
                         PingMeeBrandBar(
                             onBack = if (isSubPage) ({ screen = "Home"; linkedReminderId = null }) else null,
                             trailing = {
@@ -588,7 +593,7 @@ fun NavGraph(
                     }
                     item {
                         Text(
-                            "${reminderLabel("Reminders")} · ${visible.size}",
+                            "${reminderLabel("Reminders")} · ${numbers.format(visible.size)}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -602,14 +607,16 @@ fun NavGraph(
                     )
                 } else if (screen == "Calculator") item {
                     CalculatorScreen()
-                } else if (screen == "FamilyTransfer") item {
-                    FamilyTaskTransferScreen(owner, open)
                 } else if (screen == "Habits") item {
-                    HabitTrackerScreen(owner)
+                    HabitTrackerScreen(owner, reminders = reminders, onCreateDailyReminder = { habit, title ->
+                        pendingHabit = habit
+                        reminderTitle = title
+                        addTask()
+                    })
                 } else if (screen == "Focus") item {
                     FocusPomodoroScreen(owner)
                 } else if (screen == "Expenses") item {
-                    ExpensesManagerScreen(owner)
+                    ExpensesManagerScreen(owner, reminders, expenseCloud = expenseCloud)
                 } else if (loadedReminders == null) item {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 } else if (visible.isEmpty()) item {
@@ -639,11 +646,10 @@ fun NavGraph(
                         )
                     }
                 } else if (screen == "Home") {
-                    itemsIndexed(visible, key = { _, r -> r.id }) { index, reminder ->
+                    items(visible, key = Reminder::id) { reminder ->
                         HomeTimelineRow(
                             reminder = reminder,
-                            isFirst = index == 0,
-                            isLast = index == visible.lastIndex,
+                            clock = clock,
                             onEdit = { editingId = reminder.id },
                             onDone = { completeOrSnooze(reminder, snooze = false) },
                         )
@@ -653,6 +659,7 @@ fun NavGraph(
                         val (noteCount, checklistCount) = linkedNoteCounts[reminder.id] ?: (0 to 0)
                         PlannerTimelineRow(
                             reminder = reminder,
+                            clock = clock,
                             highlighted = index == 0 && !reminder.done,
                             isFirst = index == 0,
                             isLast = index == visible.lastIndex,
@@ -671,6 +678,7 @@ fun NavGraph(
                     items(visible, key = Reminder::id) { reminder ->
                         InboxReminderRow(
                             reminder = reminder,
+                            clock = clock,
                             onEdit = { editingId = reminder.id },
                             onDone = { completeOrSnooze(reminder, snooze = false) },
                         )
@@ -680,6 +688,7 @@ fun NavGraph(
                         val (noteCount, checklistCount) = linkedNoteCounts[reminder.id] ?: (0 to 0)
                         ReminderRow(
                             reminder = reminder,
+                            clock = clock,
                             highlighted = screen == "Tasks" && tab == "Today" && index == 0 && !reminder.done,
                             linkedNoteCount = noteCount,
                             linkedChecklistCount = checklistCount,
@@ -731,10 +740,6 @@ fun NavGraph(
                             utilitiesVisible = false
                             screen = "Calculator"
                         },
-                        onFamilyTransfer = {
-                            utilitiesVisible = false
-                            screen = "FamilyTransfer"
-                        },
                         onHabits = {
                             utilitiesVisible = false
                             screen = "Habits"
@@ -760,13 +765,25 @@ fun NavGraph(
                 existing, owner, languageTag,
                 initialCategory = newCategory,
                 quickAdd = quickAdd && existing == null,
+                timeFormatMode = timeFormatMode,
                 initialDay = selectedDay.takeIf { screen == "Planner" && it >= today },
-                onDismiss = { editingId = null },
+                initialTitle = reminderTitle,
+                initialRepeat = if (pendingHabit != null) "Daily" else null,
+                linkedNoteCount = linkedNoteCounts[id]?.first ?: 0,
+                linkedChecklistCount = linkedNoteCounts[id]?.second ?: 0,
+                onOpenLinkedNotes = {
+                    closeEditor()
+                    showNotes(false)
+                    linkedReminderId = id
+                },
+                onDismiss = ::closeEditor,
             ) { reminder ->
                 val receipt = if (existing == null) repository.create(reminder) else repository.edit(reminder)
-                editingId = null
                 if (receipt != null && existing == null) {
+                    pendingHabit?.let { linkHabitToReminder(context, owner, it, reminder.id) }
+                    if (editingNote != null) noteReminderId = reminder.id
                     when {
+                        editingNote != null || pendingHabit != null -> Unit
                         screen == "Planner" -> plannerDay = date(reminder).toString()
                         reminder.isOccasion() -> {
                             occasionCategory = reminder.category
@@ -780,6 +797,7 @@ fun NavGraph(
                         }
                     }
                 }
+                closeEditor()
                 scope.launch {
                     snack.currentSnackbarData?.dismiss()
                     when (receipt) {
@@ -813,7 +831,20 @@ fun NavGraph(
     editingNote?.let { id ->
         val existing = allNotes.firstOrNull { it.id == id }
         if (id.isEmpty() || existing != null) {
-            NoteEditor(existing, reminders, linkedReminderId, owner, notes, checklistOnly) { editingNote = null }
+            NoteEditor(
+                existing, reminders, linkedReminderId, owner, notes, checklistOnly,
+                timeFormatMode = timeFormatMode,
+                onCreateReminder = { title ->
+                    reminderTitle = title
+                    addTask()
+                },
+                reminderEditorOpen = editingId != null,
+                createdReminderId = noteReminderId,
+                onCreatedReminderConsumed = { noteReminderId = null },
+            ) {
+                noteReminderId = null
+                editingNote = null
+            }
         }
     }
 
@@ -866,109 +897,91 @@ internal fun FloatingSpeakButton(onClick: () -> Unit) {
 }
 
 @Composable
-internal fun SpeakIcon(diameter: Int = 36) {
-    val ink = MaterialTheme.colorScheme.onPrimary
-    Canvas(Modifier.size(diameter.dp).background(MaterialTheme.colorScheme.primary, CircleShape).padding((diameter / 6).dp)) {
-        val unit = size.width / 24f
-        drawLine(ink, Offset(center.x, 5 * unit), Offset(center.x, 11 * unit), 6 * unit, StrokeCap.Round)
-        drawArc(
-            ink, 0f, 180f, false, Offset(5 * unit, 4 * unit), Size(14 * unit, 14 * unit),
-            style = Stroke(2 * unit, cap = StrokeCap.Round),
-        )
-        drawLine(ink, Offset(center.x, 18 * unit), Offset(center.x, 21 * unit), 2 * unit, StrokeCap.Round)
-    }
-}
-
-@Composable
 private fun NextReminder(
     reminder: Reminder?,
+    clock: DateTimeFormatter,
     now: Long,
     open: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val cardFg = if (reminder != null) Color.White else colors.onPrimaryContainer
-    val heroBrush = when {
-        reminder == null -> Brush.horizontalGradient(listOf(colors.primaryContainer, colors.primaryContainer))
-        else -> ActionGradient
-    }
     Surface(
         onClick = { if (reminder != null) open(reminder.id) },
         enabled = reminder != null,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent,
-        contentColor = cardFg,
-        shadowElevation = if (reminder != null) 4.dp else 0.dp,
+        color = colors.primaryContainer.copy(alpha = 0.72f),
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.8f)),
     ) {
-        Row(
-            modifier = Modifier
-                .background(heroBrush, RoundedCornerShape(22.dp))
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Text(
+                reminderLabel("Next reminder"),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.primary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .background(colors.surface.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
+                        .border(1.dp, colors.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    Glyph(
+                        reminder?.category ?: "Inbox",
+                        Modifier.size(30.dp),
+                        colors.primary,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        reminderLabel("Next reminder").uppercase(LocalConfiguration.current.locales[0]),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp,
-                        color = cardFg.copy(alpha = 0.86f),
+                        reminder?.title ?: reminderLabel("You’re all caught up"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (reminder != null) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = cardFg.copy(alpha = 0.18f),
-                            contentColor = cardFg,
-                        ) {
-                            Text(
-                                countdownLabel(reminder.dueAt, now),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                        val todayDate = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
+                        val dueDate = date(reminder)
+                        val dayText = when (dueDate) {
+                            todayDate -> reminderLabel("Today")
+                            todayDate.plusDays(1) -> reminderLabel("Tomorrow")
+                            else -> formattedDue(reminder, clock).substringBefore(" · ")
                         }
+                        Text(
+                            "$dayText · ${formattedTimeOnly(reminder, clock)}",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 if (reminder != null) {
-                    Text(
-                        formattedTimeOnly(reminder),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = cardFg,
-                    )
-                }
-                Text(
-                    reminder?.title ?: reminderLabel("You’re all caught up"),
-                    style = if (reminder != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                    color = cardFg.copy(alpha = if (reminder != null) 0.95f else 1f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (reminder != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .background(Color.White.copy(alpha = 0.14f), CircleShape),
-                        contentAlignment = Alignment.Center,
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.surface.copy(alpha = 0.85f),
+                        contentColor = colors.primary,
+                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
                     ) {
-                        Glyph(reminder.category, Modifier.size(28.dp), Color.White)
+                        Text(
+                            countdownLabel(reminder.dueAt, now),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
                     }
-                    CatalogIcon(
-                        PingMeeIcons.KeyboardArrowRight,
-                        contentDescription = reminderLabel("View reminder"),
-                        modifier = Modifier.size(22.dp),
-                        tint = cardFg.copy(alpha = 0.9f),
-                    )
                 }
             }
         }
@@ -992,18 +1005,22 @@ private fun OccasionRow(
     var expanded by rememberSaveable(reminder.revision) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
-    val datePattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd")
+    val numbers = remember(locale) { java.text.NumberFormat.getIntegerInstance(locale) }
+    val dateFormatter = remember(locale) {
+        val datePattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd")
+        DateTimeFormatter.ofPattern(datePattern, locale).withDecimalStyle(java.time.format.DecimalStyle.of(locale))
+    }
     val zone = runCatching { ZoneId.of(reminder.zone) }.getOrDefault(ZoneId.systemDefault())
     val date = Instant.ofEpochMilli(occurrence).atZone(zone).toLocalDate()
     val days = date.toEpochDay() - Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toEpochDay()
-    val formattedDate = date.format(DateTimeFormatter.ofPattern(datePattern, locale))
+    val formattedDate = date.format(dateFormatter)
     val type = if (reminder.category == "Anniversary" && reminder.eventCategory == "Work") {
         stringResource(R.string.event_work_anniversary)
     } else reminderLabel(reminder.category)
     val countdown = when {
         days == 0L -> reminderLabel("Today")
         days == 1L -> reminderLabel("Tomorrow")
-        days > 1 -> "${reminderLabel("Days left")} · $days"
+        days > 1 -> "${reminderLabel("Days left")} · ${numbers.format(days)}"
         else -> null
     }
 
@@ -1071,45 +1088,54 @@ private fun OccasionRow(
 @Composable
 private fun HomeTimelineRow(
     reminder: Reminder,
-    isFirst: Boolean,
-    isLast: Boolean,
+    clock: DateTimeFormatter,
     onEdit: () -> Unit,
     onDone: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onEdit,
-        color = Color.Transparent,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth(),
+        color = colors.surface,
+        contentColor = colors.onSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TimelineRail(active = isFirst, isFirst = isFirst, isLast = isLast)
-            Text(
-                formattedTimeOnly(reminder),
-                modifier = Modifier.widthIn(min = 78.dp),
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.primary,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                reminder.title,
-                modifier = Modifier.weight(1f).padding(vertical = 10.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val doneLabel = reminderLabel("Done")
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(colors.primaryContainer.copy(alpha = 0.85f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(reminder.category, Modifier.size(24.dp), colors.primary)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    reminder.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "${formattedTimeOnly(reminder, clock)} · ${reminderLabel(reminder.category)}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             CircularTaskCheck(
                 checked = reminder.done,
                 onClick = { if (!reminder.done) onDone() },
                 borderColor = colors.outline,
-                contentDesc = "$doneLabel · ${reminder.title}",
+                contentDesc = "${reminderLabel("Done")} · ${reminder.title}",
             )
         }
     }
@@ -1118,6 +1144,7 @@ private fun HomeTimelineRow(
 @Composable
 private fun PlannerTimelineRow(
     reminder: Reminder,
+    clock: DateTimeFormatter,
     highlighted: Boolean,
     isFirst: Boolean,
     isLast: Boolean,
@@ -1138,6 +1165,7 @@ private fun PlannerTimelineRow(
         Box(Modifier.weight(1f)) {
             ReminderRow(
                 reminder = reminder,
+                clock = clock,
                 highlighted = highlighted,
                 linkedNoteCount = linkedNoteCount,
                 linkedChecklistCount = linkedChecklistCount,
@@ -1183,6 +1211,7 @@ private fun TimelineRail(active: Boolean, isFirst: Boolean, isLast: Boolean) {
 @Composable
 private fun ReminderRow(
     reminder: Reminder,
+    clock: DateTimeFormatter,
     highlighted: Boolean = false,
     linkedNoteCount: Int,
     linkedChecklistCount: Int,
@@ -1195,6 +1224,7 @@ private fun ReminderRow(
     var expanded by rememberSaveable(reminder.revision) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
+    val numbers = remember(locale) { java.text.NumberFormat.getIntegerInstance(locale) }
     val deviceZoneId = ZoneId.systemDefault().id
     val isUrgent = !reminder.done && (reminder.missed || reminder.priority !in listOf("Normal", "Low"))
     val cardFg = if (highlighted) Color.White else colors.onSurface
@@ -1234,7 +1264,7 @@ private fun ReminderRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        formattedDue(reminder),
+                        formattedDue(reminder, clock),
                         style = MaterialTheme.typography.bodySmall,
                         color = cardMuted,
                         maxLines = 2,
@@ -1245,7 +1275,7 @@ private fun ReminderRow(
                             when (days) {
                                 0L -> reminderLabel("Today")
                                 1L -> reminderLabel("Tomorrow")
-                                else -> "${reminderLabel("Days left")} · $days"
+                                else -> "${reminderLabel("Days left")} · ${numbers.format(days)}"
                             },
                             color = if (highlighted) cardFg else colors.primary,
                             style = MaterialTheme.typography.labelMedium,
@@ -1272,20 +1302,32 @@ private fun ReminderRow(
                         }
                         if (linkedNoteCount > 0 || linkedChecklistCount > 0) {
                             val parts = buildList {
-                                if (linkedNoteCount > 0) add("$linkedNoteCount ${reminderLabel("Notes")}")
-                                if (linkedChecklistCount > 0) add("$linkedChecklistCount ${reminderLabel("To-dos")}")
+                                if (linkedNoteCount > 0) add("${numbers.format(linkedNoteCount)} ${reminderLabel("Notes")}")
+                                if (linkedChecklistCount > 0) add("${numbers.format(linkedChecklistCount)} ${reminderLabel("To-dos")}")
                             }
                             Surface(
+                                onClick = onNotes,
+                                modifier = Modifier.heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (highlighted) cardFg.copy(alpha = 0.18f) else colors.secondaryContainer,
+                                color = Color.Transparent,
                                 contentColor = if (highlighted) cardFg else colors.onSecondaryContainer,
                             ) {
-                                Text(
-                                    parts.joinToString(" · "),
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Box(
+                                        Modifier
+                                            .background(
+                                                if (highlighted) cardFg.copy(alpha = 0.18f) else colors.secondaryContainer,
+                                                RoundedCornerShape(8.dp),
+                                            )
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            parts.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1370,6 +1412,7 @@ private fun CircularTaskCheck(
 @Composable
 private fun InboxReminderRow(
     reminder: Reminder,
+    clock: DateTimeFormatter,
     onEdit: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -1407,48 +1450,78 @@ private fun InboxReminderRow(
                     Text(reminderLabel("Missed"), style = MaterialTheme.typography.labelMedium, color = colors.error)
                 }
                 Text(
-                    formattedDue(reminder),
+                    formattedDue(reminder, clock),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
             }
             Surface(
                 onClick = onDone,
+                modifier = Modifier.heightIn(min = 48.dp),
                 shape = RoundedCornerShape(999.dp),
-                color = colors.primary,
+                color = Color.Transparent,
                 contentColor = colors.onPrimary,
             ) {
-                Text(
-                    reminderLabel("Done"),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .background(colors.primary, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            reminderLabel("Done"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-@Composable
-private fun formattedTimeOnly(reminder: Reminder): String {
-    val context = LocalContext.current
-    val locale = LocalConfiguration.current.locales[0]
-    val time = DateTimeFormatter.ofPattern(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", locale)
-    return Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault()).format(time)
+internal fun resolveReminder24Hour(context: android.content.Context, mode: String): Boolean =
+    reminder24HourForMode(mode) { android.text.format.DateFormat.is24HourFormat(context.applicationContext) }
+
+internal fun reminder24HourForMode(mode: String, systemClock: () -> Boolean): Boolean = when (mode) {
+    "24h" -> true
+    "12h" -> false
+    else -> systemClock()
 }
 
+internal fun reminderClockFormatter(
+    locale: java.util.Locale,
+    use24Hour: Boolean,
+    localizedPattern: (java.util.Locale, String) -> String = android.text.format.DateFormat::getBestDateTimePattern,
+): DateTimeFormatter {
+    val skeleton = if (use24Hour) "Hm" else "hm"
+    return runCatching { DateTimeFormatter.ofPattern(localizedPattern(locale, skeleton), locale) }
+        .getOrElse { DateTimeFormatter.ofPattern(if (use24Hour) "HH:mm" else "h:mm a", locale) }
+        .withDecimalStyle(java.time.format.DecimalStyle.of(locale))
+}
+
+private fun formattedTimeOnly(reminder: Reminder, clock: DateTimeFormatter): String =
+    Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault()).format(clock)
+
+@Composable
 private fun countdownLabel(dueAt: Long, now: Long): String {
     val diffMinutes = ((dueAt - now) / 60_000L).coerceAtLeast(0L)
+    val locale = LocalConfiguration.current.locales[0]
+    val number = remember(locale) { java.text.NumberFormat.getIntegerInstance(locale) }
     return when {
-        diffMinutes < 60L -> "In ${diffMinutes.coerceAtLeast(1L)} min"
+        diffMinutes < 60L ->
+            stringResource(R.string.reminder_due_in_minutes, number.format(diffMinutes.coerceAtLeast(1L)))
         diffMinutes < 24L * 60L -> {
-            val hrs = diffMinutes / 60L
-            val rem = diffMinutes % 60L
-            if (rem == 0L) "In $hrs hr" else "In $hrs hr $rem min"
+            val hours = number.format(diffMinutes / 60L)
+            val minutes = diffMinutes % 60L
+            if (minutes == 0L) stringResource(R.string.reminder_due_in_hours, hours)
+            else stringResource(R.string.reminder_due_in_hours_minutes, hours, number.format(minutes))
         }
         else -> {
             val days = diffMinutes / (24L * 60L)
-            if (days == 1L) "Tomorrow" else "In $days days"
+            if (days == 1L) stringResource(R.string.pm_tomorrow)
+            else stringResource(R.string.reminder_due_in_days, number.format(days))
         }
     }
 }
@@ -1457,11 +1530,12 @@ private fun date(reminder: Reminder): LocalDate =
     Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault()).toLocalDate()
 
 @Composable
-private fun formattedDue(reminder: Reminder): String {
-    val context = LocalContext.current
+private fun formattedDue(reminder: Reminder, clock: DateTimeFormatter): String {
     val locale = LocalConfiguration.current.locales[0]
-    val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
-    val time = DateTimeFormatter.ofPattern(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", locale)
+    val date = remember(locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+            .withDecimalStyle(java.time.format.DecimalStyle.of(locale))
+    }
     val at = Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault())
-    return "${at.format(date)} · ${at.format(time)}"
+    return "${at.format(date)} · ${at.format(clock)}"
 }

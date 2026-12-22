@@ -47,4 +47,27 @@
     <string name="fam_allow">काम सौंपने दें</string>
     <string name="fam_stop">काम लेना बंद करें</string>
     <string name="fam_photo">परिवार की तस्वीर</string>
+    <string name="fam_ui_needs_reply">आपके जवाब का इंतज़ार है</string>
+    <string name="fam_ui_accept">स्वीकार करें</string>
+    <string name="fam_ui_reject">अस्वीकार करें</string>
+    <string name="fam_ui_rejected">अस्वीकार किया गया</string>
+    <string name="fam_ui_notify">सूचित करें</string>
+    <string name="fam_ui_doer">ज़िम्मेदार सदस्य</string>
+    <string name="fam_ui_got_it">समझ गया</string>
+    <string name="fam_ui_copy_link">लिंक कॉपी करें</string>
+    <string name="fam_ui_link_copied">लिंक कॉपी हो गया</string>
+    <string name="fam_ui_share_invite">PingMee पर मेरे परिवार से जुड़ें: %1$s\nआमंत्रण कोड: %2$s</string>
+    <string name="fam_ui_share_family">PingMee पर मेरे परिवार से जुड़ें: %1$s\nपरिवार कोड: %2$s</string>
+    <string name="fam_ui_suggest_assign">+ %1$s को सौंपें</string>
+    <string name="fam_ui_suggest_notify">+ %1$s को भी सूचित करें</string>
+    <string name="fam_ui_rate_limited">कोड डालने की बहुत ज़्यादा कोशिशें हुईं। कुछ मिनट बाद फिर कोशिश करें।</string>
+    <string name="fam_ui_invite_invalid">यह कोड या आमंत्रण अब मान्य नहीं है। जाँचकर फिर कोशिश करें।</string>
+    <string name="fam_ui_offline">नेटवर्क कनेक्शन नहीं है। कनेक्शन जाँचकर फिर कोशिश करें।</string>
+    <string name="fam_ui_request_invalid">यह कोड या अनुरोध अब मान्य नहीं है। जाँचकर फिर कोशिश करें।</string>
+    <string name="fam_ui_reminder_changed">यह रिमाइंडर कहीं और अपडेट हुआ है। रिफ़्रेश करके फिर कोशिश करें।</string>
+    <string name="fam_ui_photo_load">परिवार की फ़ोटो लोड नहीं हो सकी।</string>
+    <string name="fam_ui_photo_upload">परिवार की फ़ोटो अपलोड नहीं हो सकी। फिर कोशिश करें।</string>
+    <string name="fam_ui_photo_delete">परिवार की फ़ोटो हटाई नहीं जा सकी। फिर कोशिश करें।</string>
+    <string name="fam_ui_photo_large">यह फ़ोटो बहुत बड़ी है। छोटी फ़ोटो चुनें।</string>
+    <string name="fam_ui_reply_unverified">जवाब की स्थिति उपलब्ध नहीं है</string>
 </resources>

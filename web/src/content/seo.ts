@@ -4,6 +4,7 @@ import {pages} from './pages';
 import type {Section} from './schema';
 
 const links: Record<string, readonly [searchTitle: string, breadcrumb: string]> = {
+ '/pricing/':['PingMee Plans and Free Launch Pricing','Pricing'],
  '/faq/':["PingMee FAQ: Setup, Availability and Accounts",'FAQ'],
  '/features/':['Voice Reminders, Planner and Family Features','Features'],
  '/speak/':['Speak: Voice Reminders on Android','Voice reminders'],
@@ -19,7 +20,7 @@ const links: Record<string, readonly [searchTitle: string, breadcrumb: string]> 
  '/contact/':['Contact PingMee Support & Enquiries','Contact'],
  '/privacy/':['Privacy Policy: Account, Voice & Sync Data','Privacy policy'],
  '/terms/':['Terms of Service: Reminders, Alerts & Family','Terms of service'],
- '/refund/':['Refund & Cancellation Policy: Billing & Subscriptions','Refund policy'],
+ '/refund/':['Refund & Cancellation Policy','Refund policy'],
  '/delete-account/':['How to Delete Your PingMee Account','Delete account'],
  '/developer/':['Developer Information and App ID','Developer'],
 };
@@ -42,6 +43,7 @@ const featurePaths = new Set(['/speak/','/reminders/','/planner/','/events/','/f
 export const shareImage = {path:'/media/pingmee-search-preview.jpg', width:1200, height:630, alt:'PingMee, your personal reminder. Speak or type, plan ahead, and share reminders.'} as const;
 // Search intent is editorial, not a keyword meta tag. Each route owns one job.
 const pageMetadata: Record<string, readonly [intent:string,description:string,socialTitle:string,socialDescription:string]> = {
+ "/pricing/": ["Compare PingMee plans and launch access","Compare proposed PingMee plans for individuals and families. See launch access, member limits and billing cycle previews.","Compare PingMee plans","See how upcoming plans and shared family benefits will work."],
  "/": ["Find a personal reminder app", productSummary, brandTitle + " App", "Say two things at once, then check the time for each reminder. Try the example without signing in."],
  "/features/": ["Compare PingMee features by job", "Explore PingMee’s voice and typed reminders, Planner, recurring events, offline alerts and shared Family reminders.", "Find the right PingMee feature", "See what each part of PingMee does, from voice input to alerts and Family reminders."],
  "/how-it-works/": ["See the app flow before installing", "Follow five examples for voice reminders, typed tasks, appointment planning, Family delivery and yearly birthdays.", "Five ways to use PingMee", "Follow a sample reminder from the first words to the scheduled alert."],
@@ -51,11 +53,11 @@ const pageMetadata: Record<string, readonly [intent:string,description:string,so
  "/speak/": ["Create or correct one spoken reminder", "Use Speak to create a voice reminder on Android, check how the app interpreted the date and time, or type the task instead.", "From a spoken request to a reminder", "Say your reminder out loud, then review the action and time before saving."],
  "/reminders/": ["Understand saved, scheduled, and alert modes", "Understand saved tasks, scheduled Android alarms, lock-screen notifications and spoken alerts. Find the right fix when one is missing.", "Save a task or schedule an alert?", "Understand the difference between saving a task and scheduling an alert."],
  "/planner/": ["Review and adjust a day’s schedule", "Use PingMee Planner to look ahead, make space for travel and preparation, and review the changes when an appointment moves.", "See what’s coming up in Planner", "Put the things you need to do before an appointment on your plan."],
- "/events/": ["Choose an event type and recurrence", "Use Events for birthdays and anniversaries. Keep one-off preparations in Tasks and confirm which dates repeat each year.", "Remember the date, not just the errands", "Keep important dates and the things you need to do before them in view."],
+ "/events/": ["Choose an event type and recurrence", "Use PingMee Events for birthdays, anniversaries and one-time occasions. Check which dates repeat and keep preparation tasks separate.", "Birthday, anniversary and one-time reminders", "Keep important dates in Events and use Tasks for the things you need to do before them."],
  "/help/": ["Find the right troubleshooting route", "Find targeted fixes for missing notifications, silent alarms, Google sign-in errors, missing tasks and Family delivery problems.", "Find a fix for a PingMee issue", "Track down why a reminder didn’t ring or why an account won’t sync."],
  "/privacy/": ["Understand the collection and use of data", "See what PingMee uses for sign-in, voice processing, reminders and Family sharing, and find the privacy and account deletion contacts.", "How PingMee handles your data", "Read how PingMee handles personal data and where to ask a privacy question."],
  "/terms/": ["Read the conditions of using PingMee", "Read the terms for PingMee accounts, reminder delivery, Family sharing, and the limitations of phone-based alerts.", "Using PingMee: Terms of Service", "Read the terms that apply when you use PingMee."],
- "/refund/": ["Understand cancellations, renewals, and refunds", "PingMee is currently free to use. Review cancellation procedures, transparent renewal rules, and refund timelines for future optional subscriptions.", "PingMee Refund and Cancellation Policy", "Check current free access and future subscription cancellation and refund terms."],
+ "/refund/": ["Understand free access and get help with an unexpected charge", "PingMee is free to use today. Find out what to check if you see an unexpected charge and where to send a billing question.", "PingMee Refund and Cancellation Policy", "Read about current free access and get help with billing questions."],
  "/delete-account/": ["Request account and cloud-data deletion", "Request account deletion without opening the app. See what to put in the email and how cloud deletion differs from clearing this device.", "Request deletion of your PingMee account", "Find the steps to request deletion of a PingMee account."],
  "/contact/": ["Reach the right inbox with a useful report", "Get help with Android alerts, sign-in, Family sharing, privacy or account deletion. See what to include in a support request.", "Reach the PingMee team", "Find the right PingMee email address for support or a business enquiry."],
  "/faq/": ["Get quick answers to pre-install questions", "Answers about installing PingMee, reminder setup, Family access and account questions. Find the right guide if you need a fix.", "Quick answers about PingMee", "Get quick answers about reminders, sharing and your account."],
@@ -87,16 +89,22 @@ function sectionText(s:Section){
 function faqSchema(sections:Section[]){
  return {'@type':'FAQPage',mainEntity:sections.map(s=>({'@type':'Question',name:s.title,acceptedAnswer:{'@type':'Answer',text:sectionText(s)}})).filter(q=>q.acceptedAnswer.text)};
 }
+const publisher={
+ '@type':'Person',
+ '@id':site.origin+'/developer/#publisher',
+ name:site.developer,
+ url:site.origin+'/developer/',
+};
+
 export function structuredData(path:string) {
  if(path==='/'){
   const url=site.origin+'/';
-  const publisher=site.origin+'/developer/#publisher';
   const app=url+'#app';
   // Only the built Android version is represented; this is not a store offer.
   return {'@context':'https://schema.org','@graph':[
-   {'@type':'Person','@id':publisher,name:site.developer,url:site.origin+'/developer/'},
-   {'@type':'WebSite','@id':url+'#website',name:site.name,alternateName:brandTitle,url,publisher:{'@id':publisher},about:{'@id':app}},
-   {'@type':'SoftwareApplication','@id':app,name:site.name,alternateName:brandTitle,url,description:productSummary,applicationCategory:'ProductivityApplication',operatingSystem:'Android',image:site.origin+site.logo,publisher:{'@id':publisher}},
+    publisher,
+    {'@type':'WebSite','@id':url+'#website',name:site.name,alternateName:brandTitle,url,publisher:{'@id':publisher['@id']},about:{'@id':app}},
+    {'@type':'SoftwareApplication','@id':app,name:site.name,alternateName:brandTitle,url,description:productSummary,applicationCategory:'ProductivityApplication',operatingSystem:'Android',image:site.origin+site.logo,publisher:{'@id':publisher['@id']}},
   ]};
  }
  const trail=crumbs(path);
@@ -116,7 +124,7 @@ export function structuredData(path:string) {
  if(path==='/contact/'){
   extras.push({'@type':'ContactPage',url:site.origin+path,name:page?.title??'Contact PingMee'});
  }else if(path==='/developer/'){
-  extras.push({'@type':'ProfilePage',url:site.origin+path,mainEntity:{'@id':site.origin+'/developer/#publisher'}});
+   extras.push({'@type':'ProfilePage',url:site.origin+path,mainEntity:publisher});
  }
  if(!extras.length) return {'@context':'https://schema.org',...breadcrumb};
  return {'@context':'https://schema.org','@graph':[breadcrumb,...extras]};

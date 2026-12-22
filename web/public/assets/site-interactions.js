@@ -23,9 +23,13 @@
  const form=document.querySelector('[data-waitlist]');
  if(form){
   const input=form.elements.email, button=form.querySelector('button'), message=form.querySelector('[role="status"]');
-  let submitted=false;
-  const show=(text,type='')=>{message.textContent=text;message.dataset.state=type;};
-  const warn=()=>{input.setAttribute('aria-invalid','true');show('Enter a valid email address.','error');};
+  const labels={validEmail:'Enter a valid email address.',saving:'Saving…',notify:button.textContent,joined:'You’re on the list. We’ll email you about the launch.',joinFail:'Couldn’t save your email right now. Please try again.'};
+  const m=key=>window.pingmeeLocale?.message(key)??labels[key];
+  let submitted=false,current='';
+  const paint=()=>{message.textContent=current?m(current):'';button.textContent=m(submitted?'saving':'notify');};
+  window.addEventListener('pingmee:locale',paint);
+  const show=(key,type='')=>{current=key;message.dataset.state=type;paint();};
+  const warn=()=>{input.setAttribute('aria-invalid','true');show('validEmail','error');};
   button.disabled=false;
   input.addEventListener('invalid',warn);
   input.addEventListener('input',()=>{
@@ -36,14 +40,14 @@
    event.preventDefault();
    if(submitted||!form.reportValidity())return;
    submitted=true;button.disabled=true;form.setAttribute('aria-busy','true');
-   const label=button.textContent;button.textContent='Saving…';show('');
+   show('');
    try{
-    const result=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+form.dataset.formKey,apikey:form.dataset.formKey},body:JSON.stringify({email:input.value.trim(),website:form.elements.website.value}),signal:AbortSignal.timeout(12000)});
+    const result=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:input.value.trim(),website:form.elements.website.value,locale:window.pingmeeLocale?.code??document.documentElement.lang}),signal:AbortSignal.timeout(12000)});
     const json=await result.json();
     if(!result.ok||json.ok!==true)throw Error();
-    form.reset();input.removeAttribute('aria-invalid');show('You’re on the list. We’ll email you about the launch.','success');
-   }catch{show('Couldn’t save your email right now. Please try again.','error');}
-   finally{button.textContent=label;button.disabled=false;submitted=false;form.removeAttribute('aria-busy');}
+    form.reset();input.removeAttribute('aria-invalid');show('joined','success');
+   }catch{show('joinFail','error');}
+   finally{button.disabled=false;submitted=false;paint();form.removeAttribute('aria-busy');}
   });
  }
  document.querySelectorAll('[data-proof-slot]').forEach(slot=>{

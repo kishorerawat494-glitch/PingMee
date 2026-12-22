@@ -16,7 +16,7 @@
     if (control) {
       const dark = darkNow();
       control.setAttribute('aria-checked', String(dark));
-      control.title = dark ? 'Switch to Day mode' : 'Switch to Night mode';
+      control.title = window.pingmeeLocale?.message(dark?'switchDay':'switchNight') ?? (dark?'Switch to Day mode':'Switch to Night mode');
     }
   }
   function setTheme(value) {
@@ -29,18 +29,8 @@
     control = document.querySelector('[data-theme-switch]');
     if (!control) return;
     apply();
-    const slot = document.querySelector('[data-drawer-theme-slot]');
-    const drawer = document.querySelector('[data-nav-drawer]');
-    if (slot && drawer) {
-      const narrow = matchMedia('(max-width: 356px)');
-      function place(event) {
-        if (event.matches) slot.append(control);
-        else drawer.before(control);
-      }
-      place(narrow);
-      narrow.addEventListener('change', place);
-    }
     control.hidden = false;
+    window.addEventListener('pingmee:locale', apply);
     control.addEventListener('click', () => setTheme(darkNow() ? 'light' : 'night'));
     window.addEventListener('storage', event => {
       if (event.key !== key || (event.newValue !== null && !themes.includes(event.newValue))) return;
@@ -59,38 +49,43 @@
 function bindReminderExample() {
   const sample = document.querySelector('[data-split-example]');
   if (!sample) return;
-  const review = sample.querySelector('[data-split-review]');
-  const status = sample.querySelector('[data-split-status]');
-  const edits = [...sample.querySelectorAll('[data-split-edit]')];
-  const times = [...sample.querySelectorAll('[data-split-time]')];
-  const phoneTimes = [...document.querySelectorAll('[data-phone-preview-time]')];
-  review.hidden = false;
-  edits.forEach(el => { el.hidden = false; });
-  const format = value => {
-    const [hour, minute] = value.split(':').map(Number);
-    return (hour % 12 || 12) + ':' + String(minute).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');
-  };
-  edits.forEach(el => el.querySelector('input').addEventListener('change', () => {
-    status.textContent = 'Times changed. Review the example again.';
-  }));
-  review.addEventListener('click', () => {
-    const inputs = edits.map(el => el.querySelector('input'));
-    const missing = inputs.find(input => !input.value || !input.validity.valid);
-    if (missing) {
-      status.textContent = 'Enter a time for both reminders.';
-      missing.focus();
-      return;
-    }
-    inputs.forEach((input, index) => {
-      const time = 'Tomorrow · ' + format(input.value);
-      times[index].textContent = time;
-      if (phoneTimes[index]) phoneTimes[index].textContent = time;
+  const toggle=sample.querySelector('[data-split-edit-toggle]');
+  const review=sample.querySelector('[data-split-review]');
+  const status=sample.querySelector('[data-split-status]');
+  const edits=[...sample.querySelectorAll('[data-split-edit]')];
+  const times=[...sample.querySelectorAll('[data-split-time]')];
+  const originals=times.map(el=>el.textContent);
+  const inputs=edits.map(el=>el.querySelector('input'));
+  let shown=false,confirmed=null,current='splitNotice';
+  const labels={splitNotice:status.textContent,timesChanged:'Times changed. Review the example again.',bothTimes:'Enter a time for both reminders.',timesConfirmed:'Example times confirmed. No alarms were set.'};
+  const paint=()=>{
+    const locale=window.pingmeeLocale;
+    status.textContent=locale?.message(current)??labels[current];
+    times.forEach((el,i)=>{
+      if(!locale&&!confirmed){el.textContent=originals[i];return;}
+      if(!confirmed){el.textContent=locale.message(i?'tomorrowWifi':'tomorrowInvoice');return;}
+      const [hour,minute]=confirmed[i].split(':').map(Number);
+      const time=new Intl.DateTimeFormat(locale?.code??'en',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'UTC'}).format(Date.UTC(2026,0,1,hour,minute));
+      const day=locale?.message('tomorrow')??'Tomorrow';
+      el.textContent=locale?.message('timeFormat',{day,time})??(day+' · '+time);
     });
-    status.textContent = 'Example times confirmed. No alarms were set.';
+  };
+  toggle.hidden=false;
+  toggle.addEventListener('click',()=>{
+   shown=!shown;
+   toggle.setAttribute('aria-expanded',String(shown));
+   review.hidden=!shown;
+   edits.forEach(el=>{el.hidden=!shown;});
   });
+  inputs.forEach(input=>input.addEventListener('change',()=>{current='timesChanged';paint();}));
+  review.addEventListener('click',()=>{
+   const missing=inputs.find(input=>!input.value||!input.validity.valid);
+   if(missing){current='bothTimes';paint();missing.focus();return;}
+   confirmed=inputs.map(input=>input.value);current='timesConfirmed';paint();
+  });
+  window.addEventListener('pingmee:locale',paint);paint();
 }
-document.addEventListener('DOMContentLoaded', bindReminderExample, {once:true});
-
+document.addEventListener('DOMContentLoaded',bindReminderExample,{once:true});
 function bindFaqSearch() {
   const search = document.querySelector('[data-faq-search]');
   if (!search) return;
@@ -108,12 +103,15 @@ function bindFaqSearch() {
       item.hidden = !matches;
       if (matches) count++;
     }
+    const locale=window.pingmeeLocale;
+    if(locale){const n=new Intl.NumberFormat(locale.code).format(count);status.textContent=locale.message(!words.length?'faqAll':count===1?'faqOne':count?'faqMany':'faqNone',{count:n});return;}
     status.textContent = !words.length ? 'Showing all ' + count + ' questions.'
       : count ? count + (count === 1 ? ' question found.' : ' questions found.')
         : 'No matching questions. Try a different word or clear the search.';
   }
   input.addEventListener('input', filter);
   window.addEventListener('pageshow', filter);
+  window.addEventListener('pingmee:locale',filter);
   search.hidden = false;
   filter();
 }

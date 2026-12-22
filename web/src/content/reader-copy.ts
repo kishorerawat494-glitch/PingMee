@@ -41,8 +41,8 @@ export const readerCopy:Record<string,ReaderCopy>={
   sections:{'Review a busy day without moving everything':{title:'If two things land at the same time',paragraphs:['Open the day in Planner. Keep the fixed appointment where it is and move the task you can do earlier. Review related prep reminders separately if the appointment itself moves.'],links:[['Walk through a day when an appointment moves','/planner/plan-around-an-appointment/']]}},
  },
  events:{
-  title:'Their birthday stays put. This year’s plans don’t.',
-  intro:'If the birthday is on the 16th and the party moves to Saturday, you shouldn’t have to change both. Keep the date in Events and set separate tasks for the cake, gift or reservation.',
+  title:'Reminders for birthdays, anniversaries and one-time events',
+  intro:'Keep birthdays, anniversaries and one-time celebrations in Events. Check the repeat setting for each date, and use separate tasks for the cake, gift or reservation.',
   example:{label:'What should repeat?',headline:'The birthday, not the cake order.',detail:'Check that the birthday repeats yearly. Keep this year’s preparation as its own reminder.'},
   sections:{'Choose what should come back next year':{title:'A date to keep, a job to finish',paragraphs:['Use a repeating event for an occasion you want to remember next year. Keep this year’s booking as a one-off. If the booking moves, change only the booking or its reminder.'],links:[['Set up a yearly birthday reminder','/events/yearly-birthday-reminders/']]}},
  },

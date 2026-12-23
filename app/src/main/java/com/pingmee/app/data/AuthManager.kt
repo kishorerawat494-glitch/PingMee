@@ -272,6 +272,10 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
             session(anonymous = false)?.verified().also {
                 verifiedGate = it?.let { result -> result.authUserId to result.generation }
             }
+        } catch (cancelled: CancellationException) {
+            // Cancellation of another caller's identity refresh is not a
+            // sign-out. Explicit auth invalidation still clears the gate.
+            throw cancelled
         } catch (failure: Exception) {
             verifiedGate = null
             throw failure

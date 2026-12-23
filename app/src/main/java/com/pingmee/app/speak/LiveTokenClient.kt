@@ -108,12 +108,10 @@ class LiveTokenClient(
                 }
                 if (response.code == 401 && reason == "sign_in_required") throw SignInRequired()
                 if (response.code == 403 && reason == "guest_trial_expired") throw TrialExpired()
-                if (response.code == 429 || reason == "quota_exceeded" || reason == "gemini_busy") {
-                    throw QuotaReached()
-                }
-                if (response.code == 503 && reason == "speak_disabled") {
-                    throw ServiceDisabled()
-                }
+                // Product quota and upstream throttling are distinct. A busy
+                // Gemini/provider is not a user's daily reminder limit.
+                if (response.code == 429 && reason == "quota_exceeded") throw QuotaReached()
+                if (response.code == 429 || response.code in 500..599) throw ServiceDisabled()
                 throw AdmissionException(response.code, reason)
             }
             val source = response.body?.source() ?: throw IOException("Missing Speak admission")

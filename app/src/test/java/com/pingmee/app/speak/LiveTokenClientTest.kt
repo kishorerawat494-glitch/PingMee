@@ -94,6 +94,29 @@ class LiveTokenClientTest {
         assertEquals(2, bodies.size)
     }
 
+    @Test fun upstreamBusyIsNotMisrepresentedAsUserQuota() {
+        assertThrows(LiveTokenClient.ServiceDisabled::class.java) {
+            issue { 429 to """{"error":"gemini_busy"}""" }
+        }
+        assertThrows(LiveTokenClient.ServiceDisabled::class.java) {
+            issue { 429 to """{"error":"temporarily_unavailable"}""" }
+        }
+        assertThrows(LiveTokenClient.QuotaReached::class.java) {
+            issue { 429 to """{"error":"quota_exceeded"}""" }
+        }
+        assertEquals(3, bodies.size)
+    }
+
+    @Test fun upstreamServiceFailuresAreNotUserNetworkErrors() {
+        for (reason in listOf("gemini_key_or_model_access_denied", "gemini_setup_rejected",
+            "gemini_unavailable", "usage_check_unavailable", "speak_disabled")) {
+            assertThrows(LiveTokenClient.ServiceDisabled::class.java) {
+                issue { 503 to JSONObject().put("error", reason).toString() }
+            }
+        }
+        assertEquals(5, bodies.size)
+    }
+
     @Test fun revokedSessionCannotRetryOrUseReturnedToken() {
         for (reply in listOf(400 to unsupported, 200 to success)) {
             bodies.clear()

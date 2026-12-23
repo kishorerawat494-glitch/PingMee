@@ -252,8 +252,15 @@ class GeminiLiveSession(
         } catch (_: BufferFull) {
             mutableState.value = State.BufferFull
         } catch (_: AudioInterrupted) {
-            if (mutableResult.value?.owner != owner && repository.activeOwner.first() == owner) {
-                unsavedRow(owner, "interrupted", null)
+            // Audio focus loss is not a network error; keep verified receipts.
+            try {
+                if (mutableResult.value?.owner != owner && repository.activeOwner.first() == owner) {
+                    unsavedRow(owner, "interrupted", null)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                AppLog.w(TAG, "interruptionResult", failure)
             }
         } catch (_: MicUnavailable) {
             mutableState.value = State.MicUnavailable
@@ -273,14 +280,17 @@ class GeminiLiveSession(
         currentIdentity: suspend () -> LiveTokenClient.Identity?,
         timeFormatMode: String = "12h",
     ): Unit = coroutineScope {
-        // 250 x 30 ms (~7.5 s) of PCM. The opening is never evicted to make room for later words.
-        val mic = Channel<ShortArray>(250, onUndeliveredElement = { it.fill(0) })
+        // Bounded, in-memory first words: cover the complete token + socket setup budget.
+        // Never evict the opening or persist raw audio. Cancellation wipes queued frames.
+        val mic = Channel<ShortArray>(SpeakTransportBudget.MIC_BUFFER_FRAMES, onUndeliveredElement = { it.fill(0) })
         val playback = Channel<PlaybackPacket>(32, onUndeliveredElement = { it.pcm.fill(0) })
         val playbackEpoch = AtomicInteger()
         val capture = launch(Dispatchers.IO) { record(mic) }
         val connection = Connection(this, owner, locale, timeFormatMode, currentIdentity)
         try {
-            val identity = connection.ready.await() ?: when (connection.failureState) {
+            val identity = withTimeoutOrNull(SpeakTransportBudget.CONNECT_TIMEOUT_MS) {
+                connection.ready.await()
+            } ?: when (connection.failureState) {
                 State.GuestSignInUnavailable -> throw GuestSignInUnavailable()
                 State.SignInRequired -> throw LiveTokenClient.SignInRequired()
                 State.TrialExpired -> throw LiveTokenClient.TrialExpired()
@@ -340,9 +350,24 @@ class GeminiLiveSession(
                     } else unsavedRow(owner, id, title)
                 }
             }
-            val streamJob = coroutineContext.job
+            // Treat focus loss as a recoverable interruption rather than a bare
+            // coroutine cancellation that silently loses the unsaved result.
+            val audioFocusLost = CompletableDeferred<Unit>()
+            val focusWatcher = launch {
+                audioFocusLost.await()
+                throw AudioInterrupted()
+            }
             val player = launch(Dispatchers.IO) {
-                play(playback, playbackEpoch) { streamJob.cancel(CancellationException("Speak lost audio focus")) }
+                try {
+                    play(playback, playbackEpoch) { audioFocusLost.complete(Unit) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (interrupted: AudioInterrupted) {
+                    throw interrupted
+                } catch (failure: Exception) {
+                    AppLog.w(TAG, "playback", failure)
+                    throw AudioInterrupted()
+                }
             }
             val displayedBatches = mutableSetOf<String>()
             val lastVoiceActivityAt = AtomicLong(SystemClock.elapsedRealtime())
@@ -362,7 +387,15 @@ class GeminiLiveSession(
                             if (!connection.validContext()) throw IOException("Speak context changed")
                             checkedAt = now
                         }
-                        if (!identity.isCurrent() || webSocket.queueSize() > 192_000L || !webSocket.send(audioFrame(frame))) {
+                        if (!identity.isCurrent()) throw IOException("Speak context changed")
+                        // Buffered opening words may briefly exceed the socket high-water mark.
+                        // Wait for a bounded drain instead of rejecting a recoverable backlog.
+                        if (!SpeakTransportBudget.awaitSocketDrain(webSocket::queueSize, identity.isCurrent)) {
+                            if (!identity.isCurrent()) throw IOException("Speak context changed")
+                            throw BufferFull()
+                        }
+                        if (!identity.isCurrent() || !connection.validContext() ||
+                            !webSocket.send(audioFrame(frame))) {
                             throw IOException("Speak stream interrupted")
                         }
                         mutableState.compareAndSet(State.Buffering, State.Listening)
@@ -535,8 +568,13 @@ class GeminiLiveSession(
                             if (!normalizedMime.startsWith("audio/pcm;") || !normalizedMime.contains("rate=24000") ||
                                 encoded.length !in 1..98_304
                             ) continue
-                            val bytes = Base64.decode(encoded, Base64.DEFAULT)
-                            if (!playback.trySend(PlaybackPacket(bytes, playbackEpoch.get())).isSuccess) bytes.fill(0)
+                            // Malformed audio must not crash or erase already committed task receipts.
+                            val bytes = try {
+                                Base64.decode(encoded, Base64.DEFAULT)
+                            } catch (_: IllegalArgumentException) {
+                                continue
+                            }
+                            if (bytes.size % 2 != 0 || !playback.trySend(PlaybackPacket(bytes, playbackEpoch.get())).isSuccess) bytes.fill(0)
                         }
                     }
                     if (content?.optBoolean("turnComplete") == true) {
@@ -551,6 +589,11 @@ class GeminiLiveSession(
                 }
                 if (!endedCleanly.get()) throw IOException("Speak connection ended")
             } finally {
+                focusWatcher.cancel()
+                inactivityWatcher.cancel()
+                sending.cancel()
+                player.cancel()
+                focusWatcher.cancelAndJoin()
                 inactivityWatcher.cancelAndJoin()
                 sending.cancelAndJoin()
                 player.cancelAndJoin()
@@ -574,7 +617,13 @@ class GeminiLiveSession(
             .build()
             .newWebSocket(request, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
-                    if (!webSocket.send(JSONObject().put("setup", token.setup).toString())) events.close()
+                    try {
+                        if (!webSocket.send(JSONObject().put("setup", token.setup).toString())) events.close()
+                    } catch (failure: Exception) {
+                        AppLog.w(TAG, "socketSetup", failure)
+                        events.close()
+                        webSocket.cancel()
+                    }
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) = receive(webSocket, text)
                 override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -601,8 +650,13 @@ class GeminiLiveSession(
     private suspend fun record(frames: Channel<ShortArray>): Unit = coroutineScope {
         val min = AudioRecord.getMinBufferSize(INPUT_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) throw MicUnavailable()
-        val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, INPUT_RATE,
-            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 1_920))
+        val recorder = try {
+            AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, INPUT_RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 1_920))
+        } catch (failure: Exception) {
+            AppLog.w(TAG, "createMicrophone", failure)
+            throw MicUnavailable()
+        }
         var aec: AcousticEchoCanceler? = null
         val frame = ShortArray(480)
         val audio = app.getSystemService(AudioManager::class.java)
@@ -611,9 +665,15 @@ class GeminiLiveSession(
         try {
             if (callActive()) throw MicUnavailable()
             if (recorder.state != AudioRecord.STATE_INITIALIZED) throw MicUnavailable()
-            if (AcousticEchoCanceler.isAvailable()) {
-                aec = AcousticEchoCanceler.create(recorder.audioSessionId)
-                aec?.setEnabled(true)
+            // OEM echo cancellation is optional. Do not deny a valid microphone
+            // merely because an optional hardware effect is unsupported.
+            try {
+                if (AcousticEchoCanceler.isAvailable()) {
+                    aec = AcousticEchoCanceler.create(recorder.audioSessionId)
+                    aec?.setEnabled(true)
+                }
+            } catch (failure: Exception) {
+                AppLog.w(TAG, "echoCancellation", failure)
             }
             ensureActive()
             recorder.startRecording()
@@ -637,24 +697,29 @@ class GeminiLiveSession(
                     throw BufferFull()
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: IOException) {
+            throw failure
+        } catch (failure: Exception) {
+            AppLog.w(TAG, "capture", failure)
+            throw MicUnavailable()
         } finally {
             frame.fill(0)
-            if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) runCatching { recorder.stop() }
-            try {
-                aec?.release()
-            } finally {
-                recorder.release()
-            }
+            // Release failures must never mask the actual microphone/transport error.
+            runCatching { if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop() }
+            runCatching { aec?.release() }
+            runCatching { recorder.release() }
         }
     }
 
     private suspend fun play(packets: Channel<PlaybackPacket>, epoch: AtomicInteger,
                              interrupted: () -> Unit): Unit = withContext(Dispatchers.IO) {
-        val audio = app.getSystemService(AudioManager::class.java) ?: return@withContext
+        val audio = app.getSystemService(AudioManager::class.java) ?: throw AudioInterrupted()
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         val buffer = AudioTrack.getMinBufferSize(OUTPUT_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        if (buffer <= 0) return@withContext
+        if (buffer <= 0) throw AudioInterrupted()
         val track = AudioTrack.Builder()
             .setAudioAttributes(attributes)
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -700,7 +765,7 @@ class GeminiLiveSession(
                                 }
                             }
                             .build()
-                        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) continue
+                        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw AudioInterrupted()
                         activeFocus = focus
                         track.play()
                     }
@@ -708,7 +773,7 @@ class GeminiLiveSession(
                     while (offset < packet.pcm.size && playbackEpoch == epoch.get()) {
                         ensureActive()
                         val written = track.write(packet.pcm, offset, packet.pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
-                        if (written < 0) break
+                        if (written < 0) throw AudioInterrupted()
                         if (written == 0) delay(10L) else offset += written
                     }
                 } finally {
@@ -716,8 +781,8 @@ class GeminiLiveSession(
                 }
             }
         } finally {
-            park()
-            track.release()
+            runCatching { park() }
+            runCatching { track.release() }
         }
     }
 

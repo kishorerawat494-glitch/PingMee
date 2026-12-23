@@ -121,7 +121,9 @@ import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.pingmee.app.util.AppLog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,6 +156,7 @@ fun SpeakScreen(
     var settingsUnavailable by rememberSaveable(owner) { mutableStateOf(false) }
     // Permission results must belong to this tap, screen instance and owner.
     var requesting by remember(session, owner, languageTag, voiceConsentGranted, timeFormatMode) { mutableStateOf(false) }
+    var startupFailure by remember(session, owner) { mutableStateOf(false) }
     var reportingResponse by rememberSaveable { mutableStateOf(false) }
     var reportSaved by rememberSaveable { mutableStateOf(false) }
     val state = session?.state?.collectAsStateWithLifecycle()?.value ?: GeminiLiveSession.State.Idle
@@ -179,17 +182,17 @@ fun SpeakScreen(
     var selectedDraft by remember(owner) { mutableStateOf<SpeakDraft?>(null) }
     var completedDraft by remember(owner) { mutableStateOf<GeminiLiveSession.ResultRow?>(null) }
 
-    val listening = state == GeminiLiveSession.State.Listening
-    val connecting = !listening && (
-        state == GeminiLiveSession.State.Starting ||
-            state == GeminiLiveSession.State.Buffering ||
-            job != null
-        )
-    val capturing = state == GeminiLiveSession.State.Buffering || listening
+    // The first audio frame is already captured while the socket opens.
+    val listening = state == GeminiLiveSession.State.Listening || state == GeminiLiveSession.State.Buffering
+    val connecting = !listening && (state == GeminiLiveSession.State.Starting || job != null)
+    val capturing = listening
     val signInBlocked = state == GeminiLiveSession.State.SignInRequired ||
         state == GeminiLiveSession.State.TrialExpired ||
         state == GeminiLiveSession.State.GuestSignInUnavailable
-    val retry = state == GeminiLiveSession.State.ManualOnly ||
+    val connectionRetry = startupFailure || state == GeminiLiveSession.State.ManualOnly ||
+        state == GeminiLiveSession.State.BufferFull || state == GeminiLiveSession.State.MicUnavailable ||
+        state == GeminiLiveSession.State.ServiceDisabled
+    val retry = startupFailure || state == GeminiLiveSession.State.ManualOnly ||
         state == GeminiLiveSession.State.BufferFull ||
         state == GeminiLiveSession.State.MicUnavailable ||
         state == GeminiLiveSession.State.QuotaReached ||
@@ -201,9 +204,15 @@ fun SpeakScreen(
             !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         ) return
+        startupFailure = false
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 session.listen(owner, languageTag, identity, timeFormatMode)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                AppLog.w("SpeakScreen", "start", failure)
+                startupFailure = true
             } finally {
                 job = null
             }
@@ -226,7 +235,13 @@ fun SpeakScreen(
         } else if (!permissionsDenied) {
             onMicRequested()
             requesting = true
-            permission.launch(Manifest.permission.RECORD_AUDIO)
+            try {
+                permission.launch(Manifest.permission.RECORD_AUDIO)
+            } catch (failure: Exception) {
+                AppLog.w("SpeakScreen", "requestMic", failure)
+                requesting = false
+                startupFailure = true
+            }
         }
     }
 
@@ -242,8 +257,16 @@ fun SpeakScreen(
     }
 
     // Navigation carries a one-shot tap. A restored screen or a resume carries none.
-    LaunchedEffect(owner) {
-        if (consumeTap()) requestCapture()
+    var startAfterConsent by remember(owner, lifecycle) { mutableStateOf(false) }
+    LaunchedEffect(owner, lifecycle, session, voiceConsentGranted, startAfterConsent) {
+        if (!voiceConsentGranted || session == null) return@LaunchedEffect
+        // A navigation tap may compose before RESUMED. Do not consume it until
+        // capture can start. Disposing the screen cancels this one-shot wait.
+        lifecycle.currentStateFlow.first { it == Lifecycle.State.DESTROYED || it.isAtLeast(Lifecycle.State.RESUMED) }
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && (consumeTap() || startAfterConsent)) {
+            startAfterConsent = false
+            requestCapture()
+        }
     }
     DisposableEffect(lifecycle, session, owner, languageTag, voiceConsentGranted) {
         val observer = LifecycleEventObserver { _, event ->
@@ -253,6 +276,7 @@ fun SpeakScreen(
                     settingsUnavailable = false
                 }
             } else if (event == Lifecycle.Event.ON_STOP) {
+                startAfterConsent = false
                 requesting = false
                 job?.cancel()
             }
@@ -439,7 +463,10 @@ fun SpeakScreen(
                     }
                     PingMeeGradientPillButton(
                         text = stringResource(R.string.setup_speak_agree_cta),
-                        onClick = onGrantVoiceConsent,
+                        onClick = {
+                            startAfterConsent = true
+                            onGrantVoiceConsent()
+                        },
                         enabled = consentChecked,
                     )
                     PingMeeSoftPillButton(
@@ -468,7 +495,8 @@ fun SpeakScreen(
         state == GeminiLiveSession.State.ServiceDisabled -> R.string.speak_paused
         listening -> R.string.voice_listening
         connecting -> R.string.speak_connecting
-        state == GeminiLiveSession.State.ManualOnly -> R.string.speak_offline
+        startupFailure || state == GeminiLiveSession.State.ManualOnly -> R.string.speak_offline
+        state == GeminiLiveSession.State.BufferFull || state == GeminiLiveSession.State.MicUnavailable -> R.string.voice_retry
         else -> R.string.speak_ready
     })
 
@@ -476,6 +504,7 @@ fun SpeakScreen(
         session == null -> stringResource(R.string.voice_unavailable)
         permissionsDenied -> stringResource(R.string.voice_denied)
         requesting -> stringResource(R.string.voice_permission)
+        startupFailure -> stringResource(R.string.voice_offline)
         state == GeminiLiveSession.State.BufferFull -> stringResource(R.string.voice_slow)
         state == GeminiLiveSession.State.MicUnavailable -> stringResource(R.string.voice_mic_error)
         state == GeminiLiveSession.State.GuestDailyLimit -> stringResource(R.string.guest_voice_limit)
@@ -490,8 +519,9 @@ fun SpeakScreen(
         state == GeminiLiveSession.State.ServiceDisabled ->
             stringResource(R.string.speak_voice_service_disabled)
         state == GeminiLiveSession.State.ManualOnly -> stringResource(R.string.voice_offline)
+        state == GeminiLiveSession.State.Buffering -> stringResource(R.string.voice_connecting)
         listening -> stringResource(R.string.voice_listening)
-        connecting -> stringResource(R.string.voice_connecting)
+        connecting -> stringResource(R.string.speak_connecting)
         else -> stringResource(R.string.voice_prompt)
     }
 
@@ -550,24 +580,12 @@ fun SpeakScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (session != null && !signInBlocked) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        FlankingSoundBars(
-                            active = capturing || connecting,
-                            amplitude = smoothLevel,
-                            mirrored = false,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(56.dp),
-                        )
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         GeminiVoiceOrb(
                             active = job != null,
                             connecting = connecting,
@@ -583,16 +601,9 @@ fun SpeakScreen(
                                 }
                             },
                         )
-                        FlankingSoundBars(
-                            active = capturing || connecting,
-                            amplitude = smoothLevel,
-                            mirrored = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(56.dp),
-                        )
+
                     }
-                    if (!requesting) {
+                    if (!requesting && !(connectionRetry && job == null)) {
                         Text(
                             text = if (shift != null) stringResource(R.string.voice_review) else action,
                             style = MaterialTheme.typography.titleLarge,
@@ -603,7 +614,7 @@ fun SpeakScreen(
                     }
                 }
 
-                if (session != null && !signInBlocked && (capturing || connecting)) {
+                if (session != null && !signInBlocked && capturing) {
                     GeminiVoiceWaveform(
                         amplitude = smoothLevel,
                         connecting = connecting,
@@ -630,6 +641,11 @@ fun SpeakScreen(
                         textAlign = TextAlign.Center,
                         color = colors.onSurfaceVariant,
                     )
+                }
+                if (connectionRetry && job == null && voiceConsentGranted && !permissionsDenied) {
+                    Button(onClick = ::requestCapture, modifier = Modifier.testTag("speak_retry_button")) {
+                        Text(stringResource(R.string.voice_retry))
+                    }
                 }
                 if (voiceConsentGranted && permissionsDenied && !settingsUnavailable) {
                     TextButton(onClick = ::openMicSettings, modifier = Modifier.align(Alignment.CenterHorizontally)) {
@@ -866,10 +882,10 @@ private fun GeminiVoiceOrb(
     )
 
     Box(
-        modifier = Modifier.size(192.dp),
+        modifier = Modifier.size(156.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(192.dp)) {
+        Canvas(Modifier.size(156.dp)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseRadius = size.minDimension / 2f
             val reactiveScale = when {
@@ -922,7 +938,7 @@ private fun GeminiVoiceOrb(
             contentColor = colors.onPrimary,
             shadowElevation = 2.dp,
             modifier = Modifier
-                .size(104.dp)
+                .size(90.dp)
                 .testTag("speak_mic_button")
                 .semantics { contentDescription = actionLabel },
         ) {
@@ -938,51 +954,6 @@ private fun GeminiVoiceOrb(
                     Glyph("Speak", modifier = Modifier.size(44.dp), color = colors.onPrimary)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun FlankingSoundBars(
-    active: Boolean,
-    amplitude: Float,
-    mirrored: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "flanking_bars")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "flank_phase",
-    )
-    Canvas(modifier) {
-        val weights = listOf(0.22f, 0.34f, 0.56f, 0.88f, 0.62f, 0.40f, 0.24f)
-        val ordered = if (mirrored) weights.reversed() else weights
-        val count = ordered.size
-        val step = size.width / (count + 1)
-        val barWidth = (step * 0.42f).coerceIn(3.dp.toPx(), 6.dp.toPx())
-        val midY = size.height / 2f
-        ordered.forEachIndexed { idx, baseWeight ->
-            val wave = if (active) {
-                val offset = sin(phase + idx * 0.85f) * 0.28f
-                (baseWeight * (0.65f + amplitude * 0.6f) + offset).coerceIn(0.18f, 1f)
-            } else {
-                baseWeight * 0.85f
-            }
-            val barH = size.height * wave
-            val x = step * (idx + 1)
-            drawLine(
-                color = colors.secondary.copy(alpha = if (active) 0.72f else 0.35f),
-                start = Offset(x, midY - barH / 2f),
-                end = Offset(x, midY + barH / 2f),
-                strokeWidth = barWidth,
-                cap = StrokeCap.Round,
-            )
         }
     }
 }
@@ -1008,7 +979,7 @@ private fun GeminiVoiceWaveform(
     Canvas(modifier) {
         val width = size.width
         val midY = size.height / 2f
-        val effectiveAmp = if (connecting) 0.28f else (0.20f + amplitude * 0.80f)
+        val effectiveAmp = amplitude.coerceIn(0f, 1f)
         val maxHeight = size.height * 0.44f * effectiveAmp
         val steps = 64
 
@@ -1019,7 +990,7 @@ private fun GeminiVoiceWaveform(
             val fraction = (idx + 0.5f) / barCount
             val envelope = sin(fraction * PI).toFloat()
             val harmonic = 0.45f + 0.55f * abs(sin(phase * 1.4f + idx * 0.52f)).toFloat()
-            val barHalf = (maxHeight * harmonic * envelope).coerceAtLeast(4.dp.toPx())
+            val barHalf = (maxHeight * harmonic * envelope).coerceAtLeast(1.dp.toPx())
             val x = idx * slotWidth + slotWidth / 2f
             drawLine(
                 color = if (connecting) colors.secondary.copy(alpha = 0.45f)

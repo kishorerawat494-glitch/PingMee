@@ -17,6 +17,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
@@ -364,6 +365,21 @@ class MainActivity : ComponentActivity() {
                             }
                             val notifications = remember(permissionVersion) { notificationSetupAccess() }
                             val micAccess = remember(permissionVersion) { setupAccess(Manifest.permission.RECORD_AUDIO) }
+                            fun completeSetup() {
+                                accountAction(localized.getString(R.string.error_save_setup)) {
+                                    app.prefs.completeSetup(language, OnboardingLanguageTags)
+                                }
+                            }
+                            val setupPermissions = rememberLauncherForActivityResult(
+                                ActivityResultContracts.RequestMultiplePermissions(),
+                            ) { grants ->
+                                permissionsChanged.value++
+                                if (grants[Manifest.permission.POST_NOTIFICATIONS] == true) {
+                                    lifecycleScope.launch { app.restoreAlarms() }
+                                }
+                                // Denying an optional permission must not block manual reminders.
+                                completeSetup()
+                            }
                             Scaffold(
                                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                                 contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
@@ -396,9 +412,17 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onFullScreen = ::enableFullScreen,
                                     onRequestMic = ::requestMicPermission,
-                                    onContinue = {
-                                        accountAction(localized.getString(R.string.error_save_setup)) {
-                                            app.prefs.completeSetup(language, OnboardingLanguageTags)
+                                    onContinue = { requested ->
+                                        if (requested.isEmpty()) {
+                                            completeSetup()
+                                        } else {
+                                            val editor = getPreferences(MODE_PRIVATE).edit()
+                                            requested.forEach { editor.putBoolean(it, true) }
+                                            editor.apply()
+                                            if (Manifest.permission.POST_NOTIFICATIONS in requested) {
+                                                lifecycleScope.launch { app.prefs.markNotificationsReviewed() }
+                                            }
+                                            setupPermissions.launch(requested.toTypedArray())
                                         }
                                     },
                                     modifier = Modifier.padding(padding),
@@ -526,6 +550,9 @@ class MainActivity : ComponentActivity() {
                                             onSignOut = ::signOut,
                                             onFamily = ::openFamily,
                                             onNotifications = ::enableAlerts,
+                                            notificationAccess = remember(permissionVersion) { notificationSetupAccess() },
+                                            micAccess = remember(permissionVersion) { setupAccess(Manifest.permission.RECORD_AUDIO) },
+                                            onRequestMic = ::requestMicPermission,
                                             onExactAlarms = ::enableExactAlarms,
                                             onFullScreen = ::enableFullScreen,
                                             onBatterySettings = ::openBatterySettings,
@@ -1076,7 +1103,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestMicPermission() {
-        requestPermission(Manifest.permission.RECORD_AUDIO, micPermission)
+        if (setupAccess(Manifest.permission.RECORD_AUDIO) == SetupAccess.AVAILABLE) {
+            openSettingsSafely(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        } else {
+            requestPermission(Manifest.permission.RECORD_AUDIO, micPermission)
+        }
     }
 
     private fun scheduleTestReminder(): Boolean {

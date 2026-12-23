@@ -2,6 +2,7 @@ package com.pingmee.app.ui.auth
 
 import com.pingmee.app.ui.theme.PingMeeIcons
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
@@ -75,6 +76,23 @@ import java.util.Locale
 
 enum class SetupAccess { AVAILABLE, REQUEST, SETTINGS }
 
+@Composable
+internal fun permissionLabel(access: SetupAccess) = stringResource(when (access) {
+    SetupAccess.AVAILABLE -> R.string.setup_a_ready
+    SetupAccess.REQUEST -> R.string.tour_allow
+    SetupAccess.SETTINGS -> R.string.setup_a_settings
+})
+
+internal fun setupRequests(
+    notifications: SetupAccess,
+    notificationsReviewed: Boolean,
+    voice: Boolean,
+    microphone: SetupAccess,
+): List<String> = buildList {
+    if (!notificationsReviewed && notifications == SetupAccess.REQUEST) add(Manifest.permission.POST_NOTIFICATIONS)
+    if (voice && microphone == SetupAccess.REQUEST) add(Manifest.permission.RECORD_AUDIO)
+}
+
 val OnboardingLanguageTags: List<String> = listOf(
     "en", "hi-IN", "ta-IN", "es", "fr", "ar", "ja", "ko", "ru", "de", "it", "pt", "id",
 )
@@ -91,12 +109,15 @@ fun OnboardingScreen(
     onExactAlarms: () -> Unit,
     onFullScreen: () -> Unit,
     onRequestMic: () -> Unit,
-    onContinue: () -> Unit,
+    onContinue: (List<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var step by rememberSaveable { mutableIntStateOf(1) }
     var agreed by rememberSaveable { mutableStateOf(false) }
     var voice by rememberSaveable { mutableStateOf(false) }
+    var notificationsReviewed by rememberSaveable { mutableStateOf(false) }
+    var exactReviewed by rememberSaveable { mutableStateOf(false) }
+    var fullScreenReviewed by rememberSaveable { mutableStateOf(false) }
     var committing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -108,12 +129,16 @@ fun OnboardingScreen(
     }
     val configuration = localized.resources.configuration
 
-    fun finish(enableVoice: Boolean) {
+    fun finish(skip: Boolean) {
         if (committing || !agreed) return
         committing = true
+        val enableVoice = !skip && voice
+        val requested = if (skip) emptyList() else setupRequests(
+            notificationAccess, notificationsReviewed, enableVoice, micAccess,
+        )
         scope.launch {
             try {
-                if (onConsent(enableVoice)) onContinue()
+                if (onConsent(enableVoice)) onContinue(requested)
             } finally {
                 committing = false
             }
@@ -129,6 +154,14 @@ fun OnboardingScreen(
         ) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
     ) {
         val health = rememberAlarmHealth()
+        val reviewExact = {
+            exactReviewed = true
+            onExactAlarms()
+        }
+        val reviewFullScreen = {
+            fullScreenReviewed = true
+            onFullScreen()
+        }
         val links = LocalUriHandler.current
         val colors = MaterialTheme.colorScheme
         val scroll = androidx.compose.runtime.key(step) { rememberScrollState() }
@@ -141,6 +174,7 @@ fun OnboardingScreen(
                         OnboardingLanguageMenu(languageTag, onLanguageChange, enabled = !committing)
                     },
                 )
+                HorizontalDivider(color = colors.outlineVariant)
                 Column(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(if (step == 1) 12.dp else 7.dp),
@@ -178,81 +212,77 @@ fun OnboardingScreen(
                             }
                         }
                     } else {
-                        Text(stringResource(R.string.setup_second_step), style = MaterialTheme.typography.labelMedium,
-                            color = colors.primary)
+                        Text(stringResource(R.string.setup_second_step), Modifier.padding(top = 10.dp),
+                            style = MaterialTheme.typography.labelMedium, color = colors.primary)
                         Text(stringResource(R.string.setup_quick_title), Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.headlineMedium)
-                        val settings = stringResource(R.string.setup_a_settings)
-                        val allow = stringResource(R.string.tour_allow)
-                        SetupChecklistRow("Inbox", stringResource(R.string.tour_notifications),
-                            stringResource(R.string.tour_notifications_hint),
-                            notificationAccess == SetupAccess.AVAILABLE,
-                            if (notificationAccess == SetupAccess.REQUEST) allow else settings,
-                            onEnableNotifications)
-                        HorizontalDivider()
-                        SetupChecklistRow("Clock", stringResource(R.string.tour_exact),
-                            stringResource(R.string.tour_exact_hint), health.exact, settings, onExactAlarms)
-                        HorizontalDivider()
-                        SetupChecklistRow("Important", stringResource(R.string.tour_fullscreen),
-                            stringResource(R.string.tour_fullscreen_hint), health.fullScreen, settings, onFullScreen)
-                        HorizontalDivider()
+                            style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.tour_setup_hint), Modifier.padding(bottom = 6.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         Surface(
                             Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
                             color = colors.surface,
                             border = BorderStroke(1.dp, colors.outlineVariant),
                         ) {
-                            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Column {
+                                SetupChecklistRow("Inbox", stringResource(R.string.tour_notifications),
+                                    stringResource(R.string.tour_notifications_hint), notificationAccess) {
+                                    notificationsReviewed = true
+                                    onEnableNotifications()
+                                }
+                                HorizontalDivider()
+                                SetupChecklistRow("Clock", stringResource(R.string.tour_exact),
+                                    stringResource(R.string.tour_exact_hint), health.exact.asSetupAccess(), reviewExact)
+                                HorizontalDivider()
+                                SetupChecklistRow("Important", stringResource(R.string.tour_fullscreen),
+                                    stringResource(R.string.tour_fullscreen_hint), health.fullScreen.asSetupAccess(), reviewFullScreen)
+                                HorizontalDivider()
                                 Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
                                         .toggleable(voice, enabled = !committing, role = Role.Switch,
-                                            onValueChange = { voice = it }),
+                                            onValueChange = { voice = it }).padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Glyph("Speak", Modifier.size(24.dp))
+                                    SetupIcon("Speak")
                                     Text(stringResource(R.string.setup_a_enable_voice), Modifier.weight(1f),
                                         style = MaterialTheme.typography.titleSmall)
                                     Switch(checked = voice, onCheckedChange = null, enabled = !committing)
                                 }
-                                Text(stringResource(R.string.setup_a_voice), style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant)
                                 if (voice) {
-                                    if (micAccess == SetupAccess.AVAILABLE) {
-                                        Text("✓ " + stringResource(R.string.setup_a_ready),
-                                            Modifier.padding(vertical = 8.dp).align(Alignment.End),
-                                            color = colors.primary)
+                                    Text(stringResource(R.string.setup_a_voice), Modifier.padding(horizontal = 12.dp),
+                                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    if (micAccess == SetupAccess.REQUEST) {
+                                        Text(stringResource(R.string.setup_mic_hint), Modifier.padding(12.dp),
+                                            style = MaterialTheme.typography.bodySmall, color = colors.primary)
                                     } else {
-                                        val action = if (micAccess == SetupAccess.REQUEST) allow else settings
-                                        val micLabel = stringResource(R.string.setup_mic_title)
-                                        val description = stringResource(R.string.tour_action, action, micLabel)
-                                        TextButton(onClick = onRequestMic, enabled = !committing,
-                                            modifier = Modifier.align(Alignment.End)
-                                                .semantics { contentDescription = description }) {
-                                            Text(action)
-                                        }
+                                        SetupChecklistRow("Speak", stringResource(R.string.setup_mic_title),
+                                            null, micAccess, onRequestMic)
                                     }
                                 }
                             }
                         }
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .toggleable(agreed, enabled = !committing, role = Role.Checkbox,
-                                    onValueChange = { agreed = it }),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = agreed, onCheckedChange = null, enabled = !committing)
-                            Text(stringResource(R.string.setup_a_adult), Modifier.padding(start = 8.dp),
-                                style = MaterialTheme.typography.bodySmall)
-                        }
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            TextButton(onClick = { runCatching { links.openUri("https://www.pingmeeapp.in/terms/") } }) {
-                                Text(stringResource(R.string.setup_terms_open))
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(colors.primaryContainer.copy(alpha = 0.4f)).padding(horizontal = 12.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .toggleable(agreed, enabled = !committing, role = Role.Checkbox,
+                                        onValueChange = { agreed = it }).heightIn(min = 48.dp).padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(stringResource(R.string.setup_a_adult), Modifier.weight(1f).padding(end = 8.dp),
+                                    style = MaterialTheme.typography.titleSmall)
+                                Checkbox(checked = agreed, onCheckedChange = null, enabled = !committing)
                             }
-                            TextButton(onClick = { runCatching { links.openUri("https://www.pingmeeapp.in/privacy/") } }) {
-                                Text(stringResource(R.string.setup_notice_open))
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                TextButton(onClick = { runCatching { links.openUri("https://www.pingmeeapp.in/terms/") } }) {
+                                    Text(stringResource(R.string.setup_terms_open))
+                                }
+                                TextButton(onClick = { runCatching { links.openUri("https://www.pingmeeapp.in/privacy/") } }) {
+                                    Text(stringResource(R.string.setup_notice_open))
+                                }
                             }
                         }
                     }
@@ -261,9 +291,22 @@ fun OnboardingScreen(
                     PingMeeGradientPillButton(stringResource(R.string.setup_a_get_started), { step = 2 },
                         modifier = Modifier.fillMaxWidth())
                 } else {
-                    PingMeeGradientPillButton(stringResource(R.string.setup_a_continue), { finish(voice) },
+                    val next = when {
+                        !health.exact && !exactReviewed -> R.string.tour_exact
+                        !health.fullScreen && !fullScreenReviewed -> R.string.tour_fullscreen
+                        else -> null
+                    }
+                    val label = if (next == null) stringResource(R.string.setup_a_continue)
+                    else stringResource(R.string.tour_action, stringResource(R.string.setup_a_settings), stringResource(next))
+                    PingMeeGradientPillButton(label, {
+                        when (next) {
+                            R.string.tour_exact -> reviewExact()
+                            R.string.tour_fullscreen -> reviewFullScreen()
+                            else -> finish(skip = false)
+                        }
+                    },
                         modifier = Modifier.fillMaxWidth(), enabled = agreed && !committing)
-                    TextButton(onClick = { finish(false) }, modifier = Modifier.fillMaxWidth(),
+                    TextButton(onClick = { finish(skip = true) }, modifier = Modifier.fillMaxWidth(),
                         enabled = agreed && !committing) { Text(stringResource(R.string.setup_a_skip)) }
                 }
                 Row(
@@ -271,7 +314,7 @@ fun OnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 ) {
                     (1..2).forEach { index ->
-                        Box(Modifier.size(8.dp).clip(CircleShape)
+                        Box(Modifier.size(if (index == step) 18.dp else 8.dp, 8.dp).clip(CircleShape)
                             .background(if (index == step) colors.primary else colors.outlineVariant))
                     }
                 }
@@ -307,23 +350,34 @@ private fun OnboardingLanguageMenu(languageTag: String, onLanguageChange: (Strin
 }
 
 @Composable
-private fun SetupChecklistRow(icon: String, label: String, detail: String, ready: Boolean,
-    action: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Glyph(icon, Modifier.size(24.dp))
+private fun SetupIcon(icon: String) {
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
+        .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+        Glyph(icon, Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SetupChecklistRow(icon: String, label: String, detail: String?, access: SetupAccess, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val action = permissionLabel(access)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SetupIcon(icon)
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.titleSmall)
-            Text(detail, style = MaterialTheme.typography.bodySmall)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        if (ready) Text("✓ " + stringResource(R.string.setup_a_ready))
+        if (access == SetupAccess.AVAILABLE) Text(action, Modifier.widthIn(max = 96.dp),
+            style = MaterialTheme.typography.labelLarge, color = colors.primary)
         else {
             val description = stringResource(R.string.tour_action, action, label)
             TextButton(
                 onClick = onClick,
-                modifier = Modifier.widthIn(max = 148.dp).heightIn(min = 48.dp)
+                modifier = Modifier.widthIn(max = 108.dp).heightIn(min = 48.dp)
                     .semantics { contentDescription = description },
-            ) { Text(action) }
+            ) { Text(action, Modifier.clip(CircleShape).background(colors.primaryContainer)
+                .padding(horizontal = 10.dp, vertical = 6.dp), color = colors.onPrimaryContainer) }
         }
     }
 }

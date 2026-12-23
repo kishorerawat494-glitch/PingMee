@@ -100,6 +100,9 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onFamily: () -> Unit,
     onNotifications: () -> Unit,
+    notificationAccess: SetupAccess,
+    micAccess: SetupAccess,
+    onRequestMic: () -> Unit,
     onExactAlarms: () -> Unit,
     onFullScreen: () -> Unit,
     onBatterySettings: () -> Unit,
@@ -284,8 +287,8 @@ fun SettingsScreen(
                 )
             }
 
-            SettingsGroupCard {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            SettingsSectionCard(stringResource(R.string.setup_a_permission_title)) {
+                Column {
                     SettingToggle(
                         label = stringResource(R.string.setup_a_enable_voice),
                         checked = settings.voiceConsentGranted,
@@ -294,12 +297,18 @@ fun SettingsScreen(
                     )
                     Text(stringResource(R.string.setup_a_voice), style = MaterialTheme.typography.bodySmall)
                 }
-            }
-
-            // Notifications and a single alarm-readiness entry.
-            SettingsGroupCard {
+                if (settings.voiceConsentGranted) {
+                    SettingsMenuRow(
+                        title = stringResource(R.string.setup_mic_title),
+                        value = permissionLabel(micAccess),
+                        icon = { Glyph("Speak", Modifier.size(22.dp)) },
+                        onClick = onRequestMic,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SettingsMenuRow(
                     title = stringResource(R.string.tour_notifications),
+                    value = permissionLabel(notificationAccess),
                     onClick = onNotifications,
                     icon = {
                         CatalogIcon(

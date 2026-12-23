@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,11 +32,13 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,12 +50,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -64,7 +74,6 @@ import com.pingmee.app.ui.theme.CatalogIcon
 import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.data.EventRules
-import com.pingmee.app.ui.theme.PingMeeChevron
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import java.text.NumberFormat
@@ -158,14 +167,21 @@ fun ReminderEditor(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (quickAdd) {
-                    Glyph("Quick add", Modifier.size(24.dp))
-                } else {
-                    CatalogIcon(
-                        if (existing != null) PingMeeIcons.Edit else PingMeeIcons.Add,
-                        contentDescription = null,
-                        tint = colors.primary,
-                    )
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                ) {
+                    Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                        if (quickAdd) {
+                            Glyph("Quick add", Modifier.size(22.dp), colors.onPrimaryContainer)
+                        } else {
+                            CatalogIcon(
+                                if (existing != null) PingMeeIcons.Edit else PingMeeIcons.Add,
+                                contentDescription = null,
+                            )
+                        }
+                    }
                 }
                 Text(
                     when {
@@ -174,25 +190,28 @@ fun ReminderEditor(
                         EventRules.isEvent(storedCategory) -> reminderLabel(storedCategory)
                         else -> reminderLabel("Add task")
                     },
+                    modifier = Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
+                IconButton(onClick = onDismiss, enabled = !saving) {
+                    CatalogIcon(PingMeeIcons.Close, reminderLabel("Cancel"))
+                }
             }
             val editable = !saving && !stale
-            val locale = context.resources.configuration.locales[0]
+            val configuration = LocalConfiguration.current
+            val locale = configuration.locales[0]
             if (onOpenLinkedNotes != null) {
                 val number = remember(locale) { NumberFormat.getIntegerInstance(locale) }
                 val linkedParts = buildList {
                     if (linkedNoteCount > 0) add("${number.format(linkedNoteCount)} ${reminderLabel("Notes")}")
                     if (linkedChecklistCount > 0) add("${number.format(linkedChecklistCount)} ${reminderLabel("To-dos")}")
                 }
-                if (linkedParts.isNotEmpty()) {
+                if (linkedParts.isNotEmpty() || existing != null) {
                     TextButton(onClick = onOpenLinkedNotes, enabled = !saving) {
-                        Text(linkedParts.joinToString(" · "))
-                    }
-                } else if (existing != null) {
-                    TextButton(onClick = onOpenLinkedNotes, enabled = !saving) {
-                        Text(reminderLabel("View notes"))
+                        Glyph("Notes", Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (linkedParts.isEmpty()) reminderLabel("View notes") else linkedParts.joinToString(" · "))
                     }
                 }
             }
@@ -210,7 +229,6 @@ fun ReminderEditor(
 
             if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
 
-
             OutlinedTextField(
                 value = title,
                 onValueChange = { input ->
@@ -227,59 +245,44 @@ fun ReminderEditor(
                     unfocusedContainerColor = colors.surfaceContainerLow,
                     unfocusedBorderColor = colors.outlineVariant,
                 ),
-                leadingIcon = { Glyph(category, Modifier.size(20.dp), color = colors.onSurfaceVariant) },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                 label = { Text(reminderLabel("Title")) },
                 modifier = Modifier.fillMaxWidth().testTag("reminder_title"),
             )
 
-            // Side-by-side Date & Time pickers
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        DatePickerDialog(
-                            context,
-                            { _, year, month, day ->
-                                dueValue = LocalDate.of(year, month + 1, day).atTime(due.toLocalTime()).toString()
-                            },
-                            due.year,
-                            due.monthValue - 1,
-                            due.dayOfMonth,
-                        ).show()
+            val chooseDate = {
+                DatePickerDialog(
+                    context,
+                    { _, year, month, day ->
+                        dueValue = LocalDate.of(year, month + 1, day).atTime(due.toLocalTime()).toString()
                     },
-                    enabled = editable,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, colors.outlineVariant),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$chooseDateLabel · $dateText" },
-                ) {
-                    Glyph("Date", Modifier.size(18.dp), color = colors.primary)
-                    Spacer(Modifier.width(6.dp))
-                    Text(dateText, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-                OutlinedButton(
-                    onClick = {
-                        TimePickerDialog(
-                            context,
-                            { _, hour, minute ->
-                                dueValue = due.toLocalDate().atTime(hour, minute).toString()
-                            },
-                            due.hour,
-                            due.minute,
-                            use24Hour,
-                        ).show()
+                    due.year,
+                    due.monthValue - 1,
+                    due.dayOfMonth,
+                ).show()
+            }
+            val chooseTime = {
+                TimePickerDialog(
+                    context,
+                    { _, hour, minute ->
+                        dueValue = due.toLocalDate().atTime(hour, minute).toString()
                     },
-                    enabled = editable,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, colors.outlineVariant),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "$chooseTimeLabel · $timeText" },
+                    due.hour,
+                    due.minute,
+                    use24Hour,
+                ).show()
+            }
+            if (configuration.screenWidthDp / configuration.fontScale < 340f) {
+                SchedulePicker("Date", chooseDateLabel, dateText, editable, Modifier.fillMaxWidth(), chooseDate)
+                SchedulePicker("Clock", chooseTimeLabel, timeText, editable, Modifier.fillMaxWidth(), chooseTime)
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Glyph("Clock", Modifier.size(18.dp), color = colors.primary)
-                    Spacer(Modifier.width(6.dp))
-                    Text(timeText, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    val cell = Modifier.weight(1f).fillMaxHeight()
+                    SchedulePicker("Date", chooseDateLabel, dateText, editable, cell, chooseDate)
+                    SchedulePicker("Clock", chooseTimeLabel, timeText, editable, cell, chooseTime)
                 }
             }
 
@@ -345,29 +348,37 @@ fun ReminderEditor(
                 )
             }
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val categories = if (fromEvents && existing == null) EventRules.editorCategories else ALL_CATEGORIES
-                Choice("Category", category, categories, editable) { option ->
-                    if (category != option) {
-                        val next = EventRules.categoryForEditor(option, fromEvents)
-                        if (next != storedCategory && (EventRules.isEvent(next) || EventRules.isEvent(storedCategory))) {
-                            repeat = existing?.takeIf { it.category == next }?.repeatRule ?: EventRules.defaultRepeat(next)
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+            ) {
+                Column {
+                    val categories = if (fromEvents && existing == null) EventRules.editorCategories else ALL_CATEGORIES
+                    val categoryIcon = PingMeeIcons.reminderKey(storedCategory, if (workAnniversary) "Work" else null)
+                    Choice("Category", categoryIcon, category, categories, editable) { option ->
+                        if (category != option) {
+                            val next = EventRules.categoryForEditor(option, fromEvents)
+                            if (next != storedCategory && (EventRules.isEvent(next) || EventRules.isEvent(storedCategory))) {
+                                repeat = existing?.takeIf { it.category == next }?.repeatRule ?: EventRules.defaultRepeat(next)
+                            }
+                            category = option
                         }
-                        category = option
                     }
+                    if (storedCategory == "Anniversary") {
+                        val kind = if (workAnniversary) "Work" else "Personal"
+                        Choice("Anniversary", PingMeeIcons.reminderKey("Anniversary", kind), kind, listOf("Personal", "Work"), editable) { workAnniversary = it == "Work" }
+                    }
+                    Choice("Priority", "Important", priority, listOf("Low", "Normal", "High", "Urgent", "Important"), editable) { priority = it }
+                    if (expanded) Choice("Repeat", "Repeat", repeat, EventRules.options(storedCategory, existing), editable,
+                        eventRepeat = EventRules.isEvent(storedCategory)) { repeat = it }
                 }
-                if (storedCategory == "Anniversary") {
-                    Choice("Anniversary", if (workAnniversary) "Work" else "Personal",
-                        listOf("Personal", "Work"), editable) { workAnniversary = it == "Work" }
-                }
-                Choice("Priority", priority, listOf("Low", "Normal", "High", "Urgent", "Important"), editable) { priority = it }
-                if (expanded) Choice("Repeat", repeat, EventRules.options(storedCategory, existing), editable,
-                    eventRepeat = EventRules.isEvent(storedCategory)) { repeat = it }
             }
 
             if (!expanded) {
                 TextButton(onClick = { expanded = true }, modifier = Modifier.testTag("reminder_more")) {
                     Text(stringResource(R.string.pm_more_options))
+                    CatalogIcon(PingMeeIcons.Expand, null, Modifier.padding(start = 4.dp).size(20.dp))
                 }
             } else {
                 OutlinedTextField(
@@ -379,6 +390,7 @@ fun ReminderEditor(
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    leadingIcon = { Glyph("Notes", Modifier.size(20.dp)) },
                     label = { Text(reminderLabel("Notes (optional)")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -393,7 +405,7 @@ fun ReminderEditor(
                     enabled = editable,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
-                    leadingIcon = { Glyph("Speak", Modifier.size(18.dp), color = colors.primary) },
+                    leadingIcon = { Glyph("Speak", Modifier.size(20.dp)) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     label = { Text(reminderLabel("Spoken announcement (optional)")) },
                     supportingText = { Text(stringResource(R.string.announcement_uses_title_when_blank, announcement.codePointCount(0, announcement.length))) },
@@ -477,26 +489,92 @@ fun ReminderEditor(
 }
 
 @Composable
-private fun Choice(label: String, selected: String, values: List<String>, enabled: Boolean = true,
-                   eventRepeat: Boolean = false, onSelect: (String) -> Unit) {
+private fun SchedulePicker(
+    icon: String,
+    label: String,
+    value: String,
+    enabled: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.alpha(if (enabled) 1f else 0.55f).semantics { contentDescription = "$label · $value" },
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.clearAndSetSemantics { }.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Glyph(icon, Modifier.size(18.dp), colors.secondary)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            }
+            Text(value, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Choice(
+    label: String,
+    icon: String,
+    current: String,
+    values: List<String>,
+    enabled: Boolean,
+    eventRepeat: Boolean = false,
+    onSelect: (String) -> Unit,
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
     @Composable fun optionLabel(value: String) =
         if (eventRepeat && value == "Once") stringResource(R.string.event_one_time) else reminderLabel(value)
+    if (label != "Category") HorizontalDivider(Modifier.padding(start = 44.dp, end = 12.dp), color = colors.outlineVariant)
     Box {
-        OutlinedButton(
+        Surface(
             onClick = { expanded = true },
             enabled = enabled,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.alpha(if (enabled) 1f else 0.55f),
+            color = colors.surface,
         ) {
-            Text("${reminderLabel(label)} · ${optionLabel(selected)}")
-            Spacer(Modifier.width(6.dp))
-            PingMeeChevron()
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Glyph(icon, Modifier.size(20.dp))
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(reminderLabel(label), Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant)
+                    Text(optionLabel(current), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
+                CatalogIcon(if (expanded) PingMeeIcons.Collapse else PingMeeIcons.Expand, null, Modifier.size(20.dp), colors.onSurfaceVariant)
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             values.forEach { value ->
                 DropdownMenuItem(
+                    modifier = Modifier.semantics { selected = current == value },
                     text = { Text(optionLabel(value)) },
+                    leadingIcon = if (label == "Category" || label == "Anniversary") {
+                        {
+                            val key = when {
+                                value == current -> icon
+                                label == "Anniversary" -> PingMeeIcons.reminderKey("Anniversary", value)
+                                value == "Other" -> "Calendar"
+                                else -> PingMeeIcons.reminderKey(value)
+                            }
+                            Glyph(key, Modifier.size(20.dp))
+                        }
+                    } else null,
+                    trailingIcon = if (current == value) {
+                        { CatalogIcon(PingMeeIcons.Check, null, Modifier.size(20.dp), colors.primary) }
+                    } else null,
                     onClick = {
                         expanded = false
                         onSelect(value)

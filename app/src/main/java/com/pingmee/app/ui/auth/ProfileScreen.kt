@@ -14,7 +14,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,12 +63,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -435,7 +430,7 @@ fun ProfileScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    CameraGlyph(colors.primary)
+                                    CatalogIcon(PingMeeIcons.Camera, null, Modifier.size(18.dp), colors.primary)
                                     Text(
                                         text = stringResource(
                                             if (profilePhoto != null) R.string.profile_change_photo
@@ -711,34 +706,6 @@ private fun ProfileInfoRow(
     }
 }
 
-@Composable
-private fun CameraGlyph(color: Color) {
-    Canvas(Modifier.size(16.dp)) {
-        val w = size.width
-        val h = size.height
-        val sw = 1.6.dp.toPx()
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(w * 0.08f, h * 0.25f),
-            size = Size(w * 0.84f, h * 0.62f),
-            cornerRadius = CornerRadius(w * 0.14f),
-            style = Stroke(sw),
-        )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(w * 0.34f, h * 0.12f),
-            size = Size(w * 0.32f, h * 0.15f),
-            cornerRadius = CornerRadius(w * 0.06f),
-            style = Stroke(sw),
-        )
-        drawCircle(
-            color = color,
-            radius = w * 0.16f,
-            center = Offset(w * 0.5f, h * 0.56f),
-            style = Stroke(sw),
-        )
-    }
-}
 
 private fun formatCountryDisplay(code: String?, locale: Locale): String? {
     val normalized = code?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null

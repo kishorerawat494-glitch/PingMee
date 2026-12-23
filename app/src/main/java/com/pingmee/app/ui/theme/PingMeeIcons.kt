@@ -6,8 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
@@ -32,55 +31,105 @@ internal object PingMeeIcons {
         constructor(@DrawableRes resource: Int) : this(null, resource)
     }
 
-    val Add = Action(Icons.Filled.Add)
-    val Check = Action(Icons.Filled.Check)
-    val Close = Action(Icons.Filled.Close)
-    val Edit = Action(Icons.Filled.Edit)
-    val Email = Action(Icons.Filled.Email)
-    val LocationOn = Action(Icons.Filled.LocationOn)
-    val Lock = Action(Icons.Filled.Lock)
-    val MoreVert = Action(Icons.Filled.MoreVert)
-    val Notifications = Action(Icons.Filled.Notifications)
-    val Person = Action(Icons.Filled.Person)
-    val Phone = Action(Icons.Filled.Phone)
-    val Search = Action(Icons.Filled.Search)
-    val Settings = Action(Icons.Filled.Settings)
+    val Add = Action(Icons.Outlined.Add)
+    val Check = Action(Icons.Outlined.Check)
+    val Close = Action(Icons.Outlined.Close)
+    val Edit = Action(Icons.Outlined.Edit)
+    val Delete = Action(Icons.Outlined.Delete)
+    val Email = Action(Icons.Outlined.Email)
+    val LocationOn = Action(Icons.Outlined.LocationOn)
+    val Lock = Action(Icons.Outlined.Lock)
+    val MoreVert = Action(Icons.Outlined.MoreVert)
+    val Notifications = Action(R.drawable.pm_line_bell)
+    val Person = Action(Icons.Outlined.Person)
+    val Phone = Action(Icons.Outlined.Phone)
+    val Search = Action(Icons.Outlined.Search)
+    val Settings = Action(Icons.Outlined.Settings)
     val Info = Action(Icons.Outlined.Info)
     val ArrowBack = Action(Icons.AutoMirrored.Filled.ArrowBack)
     val KeyboardArrowLeft = Action(Icons.AutoMirrored.Filled.KeyboardArrowLeft)
-    val Expand = Action(Icons.Filled.KeyboardArrowDown)
-    val Collapse = Action(Icons.Filled.KeyboardArrowUp)
+    val Expand = Action(Icons.Outlined.KeyboardArrowDown)
+    val Collapse = Action(Icons.Outlined.KeyboardArrowUp)
     val KeyboardArrowRight = Action(Icons.AutoMirrored.Filled.KeyboardArrowRight)
+    val Camera = Action(R.drawable.pm_line_camera)
+    val Alarm = Action(R.drawable.pm_line_alarm)
+    val Appearance = Action(R.drawable.pm_line_appearance)
+    val Language = Action(R.drawable.pm_line_language)
+    val Copy = Action(R.drawable.pm_line_copy)
+    val Repeat = Action(R.drawable.pm_line_repeat)
 
-    // Add a 24dp vector once, e.g. "Meeting" to R.drawable.pm_line_meeting.
-    // Home, lists, editors and navigation resolve the same stable keys.
+    // Replace a semantic key once. Exact matches take precedence over shared aliases.
     private val artwork = mapOf(
-        "Home" to R.drawable.pm_line_home,
-        "Tasks" to R.drawable.pm_line_tasks,
-        "Planner" to R.drawable.pm_line_planner,
-        "Clock" to R.drawable.pm_line_clock,
-        "Events" to R.drawable.pm_line_events,
-        "Speak" to R.drawable.pm_line_mic,
-        "Quick add" to R.drawable.pm_line_quick,
-        "Inbox" to R.drawable.pm_line_bell,
-        "Important" to R.drawable.pm_line_star,
+        "Home" to Action(R.drawable.pm_line_home),
+        "Tasks" to Action(R.drawable.pm_line_tasks),
+        "Planner" to Action(R.drawable.pm_line_planner),
+        "Clock" to Action(R.drawable.pm_line_clock),
+        "Events" to Action(R.drawable.pm_line_events),
+        "Speak" to Action(R.drawable.pm_line_mic),
+        "Quick add" to Action(R.drawable.pm_line_quick),
+        "Important" to Action(R.drawable.pm_line_star),
+        "Birthday" to Action(R.drawable.pm_line_cake),
+        "Anniversary" to Action(Icons.Outlined.FavoriteBorder),
+        "Work" to Action(R.drawable.pm_line_briefcase),
+        "Health" to Action(R.drawable.pm_line_health),
+        "Fitness" to Action(R.drawable.pm_line_fitness),
+        "Family" to Action(R.drawable.pm_line_family),
+        "Calculator" to Action(R.drawable.pm_line_calculator),
+        "Habit" to Action(R.drawable.pm_line_habit),
+        "Focus" to Action(R.drawable.pm_line_focus),
+        "Wallet" to Action(R.drawable.pm_line_wallet),
+        "Utilities" to Action(R.drawable.pm_line_utilities),
+        "Notes" to Action(R.drawable.pm_line_notes),
+        "Inbox" to Notifications,
+        "Profile" to Person,
+        "Settings" to Settings,
+        "Add" to Add,
+        "Check" to Check,
+        "Back" to KeyboardArrowLeft,
+        "ChevronRight" to KeyboardArrowRight,
+        "Edit" to Edit,
+        "Delete" to Delete,
+        "Search" to Search,
+        "Close" to Close,
+        "Camera" to Camera,
+        "Alarm" to Alarm,
+        "Appearance" to Appearance,
+        "Language" to Language,
+        "Lock" to Lock,
+        "Copy" to Copy,
+        "Repeat" to Repeat,
+        "Play" to Action(Icons.Outlined.PlayArrow),
+        "Pause" to Action(R.drawable.pm_line_pause),
     )
 
+    private fun resolve(key: String): Action? = artwork[key] ?: artwork[glyph(key)]
+
+    fun action(key: String): Action = resolve(key) ?: Notifications
+
     @DrawableRes
-    fun drawable(key: String): Int? = artwork[key] ?: artwork[glyph(key)]
+    fun drawable(key: String): Int? = resolve(key)?.resource
+
+    // The Events destination keeps its flag. Individual event reminders use a calendar.
+    fun reminderKey(category: String, eventCategory: String? = null): String = when {
+        category == "Anniversary" && eventCategory == "Work" -> "Work"
+        category == "Event" -> "Calendar"
+        else -> category
+    }
 
     fun glyph(key: String) = when (key) {
-        "Study" -> "Notes"
-        "Bills", "Food", "Groceries", "Shopping", "Transport" -> "Wallet"
+        "Study", "Note", "Quick Notes" -> "Notes"
+        "Bills", "Food", "Groceries", "Shopping", "Transport", "Expense Tracker", "Expenses" -> "Wallet"
         "Occasions", "Event" -> "Events"
-        "Date" -> "Planner"
+        "Date", "Calendar" -> "Planner"
         "Microphone" -> "Speak"
-        "To-do" -> "Tasks"
+        "To-do", "Checklists" -> "Tasks"
         "Personal" -> "Profile"
         "Other" -> "Inbox"
         "Birthdays" -> "Birthday"
+        "Work Anniversary" -> "Work"
+        "Wedding Anniversary" -> "Anniversary"
         "Habits" -> "Habit"
-        "Checklists" -> "Tasks"
+        "Focus Mode" -> "Focus"
         else -> key
     }
 }

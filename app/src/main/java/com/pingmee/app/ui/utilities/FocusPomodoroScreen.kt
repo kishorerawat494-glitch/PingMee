@@ -267,19 +267,7 @@ fun FocusPomodoroScreen(
                 }
             },
             leadingContent = {
-                if (running) {
-                    Glyph("Clock", modifier = Modifier.size(18.dp), color = Color.White)
-                } else {
-                    Canvas(Modifier.size(16.dp)) {
-                        val path = Path().apply {
-                            moveTo(size.width * 0.25f, size.height * 0.15f)
-                            lineTo(size.width * 0.85f, size.height * 0.5f)
-                            lineTo(size.width * 0.25f, size.height * 0.85f)
-                            close()
-                        }
-                        drawPath(path, Color.White)
-                    }
-                }
+                Glyph(if (running) "Pause" else "Play", Modifier.size(20.dp), Color.White)
             },
         )
 
@@ -399,11 +387,7 @@ fun FocusPomodoroScreen(
                                 },
                                 modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
                             ) {
-                                Canvas(Modifier.size(16.dp)) {
-                                    val sw = size.width * 0.12f
-                                    drawLine(colors.error, Offset(size.width * 0.22f, size.height * 0.22f), Offset(size.width * 0.78f, size.height * 0.78f), sw, StrokeCap.Round)
-                                    drawLine(colors.error, Offset(size.width * 0.78f, size.height * 0.22f), Offset(size.width * 0.22f, size.height * 0.78f), sw, StrokeCap.Round)
-                                }
+                                Glyph("Delete", Modifier.size(20.dp), colors.error)
                             }
                         }
                     }

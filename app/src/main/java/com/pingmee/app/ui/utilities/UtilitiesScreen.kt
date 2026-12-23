@@ -53,7 +53,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -79,6 +78,8 @@ import com.pingmee.app.data.Reminder
 import com.pingmee.app.ui.navigation.reminderClockFormatter
 import com.pingmee.app.ui.navigation.resolveReminder24Hour
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.CatalogIcon
+import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.PingMeeChevron
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
@@ -106,34 +107,6 @@ private enum class UtilityEntry(
     FOCUS("util_menu_focus", R.string.ui_focus, R.string.ui_recent_sessions, "Focus"),
 }
 
-@Composable
-private fun ChevronRightGlyph(color: Color, modifier: Modifier = Modifier.size(18.dp)) {
-    Canvas(modifier) {
-        val sw = size.width * 0.11f
-        drawLine(color, Offset(size.width * 0.35f, size.height * 0.22f), Offset(size.width * 0.68f, size.height * 0.5f), sw, StrokeCap.Round)
-        drawLine(color, Offset(size.width * 0.68f, size.height * 0.5f), Offset(size.width * 0.35f, size.height * 0.78f), sw, StrokeCap.Round)
-    }
-}
-
-@Composable
-private fun SearchGlyph(color: Color, modifier: Modifier = Modifier.size(20.dp)) {
-    Canvas(modifier) {
-        val sw = size.width * 0.09f
-        val r = size.width * 0.28f
-        val c = Offset(size.width * 0.42f, size.height * 0.42f)
-        drawCircle(color, r, c, style = Stroke(sw))
-        drawLine(color, Offset(c.x + r * 0.72f, c.y + r * 0.72f), Offset(size.width * 0.84f, size.height * 0.84f), sw, StrokeCap.Round)
-    }
-}
-
-@Composable
-private fun CloseGlyph(color: Color, modifier: Modifier = Modifier.size(18.dp)) {
-    Canvas(modifier) {
-        val sw = size.width * 0.1f
-        drawLine(color, Offset(size.width * 0.25f, size.height * 0.25f), Offset(size.width * 0.75f, size.height * 0.75f), sw, StrokeCap.Round)
-        drawLine(color, Offset(size.width * 0.75f, size.height * 0.25f), Offset(size.width * 0.25f, size.height * 0.75f), sw, StrokeCap.Round)
-    }
-}
 
 @Composable
 private fun ChecklistHeroArt(modifier: Modifier = Modifier.size(64.dp)) {
@@ -303,7 +276,7 @@ fun UtilitiesMenu(
                                     color = colors.onSurfaceVariant,
                                 )
                             }
-                            ChevronRightGlyph(color = colors.onSurfaceVariant)
+                            PingMeeChevron()
                         }
                     }
                 }
@@ -438,12 +411,12 @@ fun NotesScreen(
                 focusedBorderColor = MaterialTheme.colorScheme.secondary,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
             ),
-            leadingIcon = { SearchGlyph(color = MaterialTheme.colorScheme.secondary) },
+            leadingIcon = { CatalogIcon(PingMeeIcons.Search, null) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
                     val clearLabel = stringResource(R.string.util_clear)
                     IconButton(onClick = { query = "" }, modifier = Modifier.semantics { contentDescription = clearLabel }) {
-                        CloseGlyph(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        CatalogIcon(PingMeeIcons.Close, null)
                     }
                 }
             } else null,
@@ -584,26 +557,19 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
                         onClick = { expanded = !expanded },
                         modifier = Modifier.size(48.dp).semantics { contentDescription = toggleLabel },
                     ) {
-                        Glyph(
-                            "Back",
-                            modifier = Modifier
-                                .size(16.dp)
-                                .graphicsLayer { rotationZ = if (expanded) 90f else -90f },
-                            color = colors.onSurfaceVariant,
+                        CatalogIcon(
+                            if (expanded) PingMeeIcons.Collapse else PingMeeIcons.Expand,
+                            null, tint = colors.onSurfaceVariant,
                         )
                     }
                 }
-                TextButton(
+                IconButton(
                     onClick = onEdit,
                     modifier = Modifier
                         .testTag("util_note_edit_${note.id}")
                         .semantics { contentDescription = "$editLabel · $displayTitle" },
                 ) {
-                    if (note.checklist) {
-                        Text(editLabel, style = MaterialTheme.typography.labelLarge)
-                    } else {
-                        PingMeeChevron()
-                    }
+                    CatalogIcon(PingMeeIcons.Edit, null, Modifier.size(20.dp), colors.primary)
                 }
             }
             if (note.checklist) {

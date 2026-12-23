@@ -6,20 +6,24 @@ import com.pingmee.app.ui.theme.CatalogIcon
 import android.app.DatePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,17 +37,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.R
 import com.pingmee.app.ui.reminderLabel
+import com.pingmee.app.ui.theme.Glyph
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -61,20 +71,10 @@ fun PlannerDay(
     val context = LocalContext.current
     var view by rememberSaveable { mutableStateOf("Week") }
     val colors = MaterialTheme.colorScheme
-    fun step(by: Long) = onChange(
-        when (view) {
-            "Month" -> day.plusMonths(by)
-            "Week" -> day.plusWeeks(by)
-            else -> day.plusDays(by)
-        },
-    )
     val configuration = LocalConfiguration.current
     val locale = configuration.locales[0]
     val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val decimalStyle = remember(locale) { DecimalStyle.of(locale) }
-    val format = remember(locale, decimalStyle) {
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withDecimalStyle(decimalStyle)
-    }
     val fullDateFormat = remember(locale, decimalStyle) {
         DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).withDecimalStyle(decimalStyle)
     }
@@ -88,39 +88,47 @@ fun PlannerDay(
     val counts = remember(dates) { dates.groupingBy { it }.eachCount() }
     val remindersLabel = reminderLabel("Reminders")
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                .background(colors.primaryContainer, RoundedCornerShape(18.dp))
+                .padding(4.dp).selectableGroup(),
         ) {
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (label in listOf("Day", "Week", "Month")) {
-                    FilterChip(
-                        selected = view == label,
-                        onClick = { view = label },
-                        label = { Text(reminderLabel(label)) },
+            for (label in listOf("Day", "Week", "Month")) {
+                val active = view == label
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (active) colors.primary else Color.Transparent)
+                        .selectable(selected = active, onClick = { view = label }, role = Role.Tab)
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        reminderLabel(label),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (active) colors.onPrimary else colors.onPrimaryContainer,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     )
-                }
-            }
-            if (day != today) {
-                TextButton(onClick = { onChange(today) }) {
-                    Text(reminderLabel("Today"), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
 
-        if (view != "Day") {
-            val first = WeekFields.of(locale).firstDayOfWeek
-            val days = calendarDays(day, first, view == "Month")
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = colors.surfaceContainerLow,
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DateNavigator(day, view, day.format(fullDateFormat), onChange)
+                if (view != "Day") {
+                    val first = WeekFields.of(locale).firstDayOfWeek
+                    val days = calendarDays(day, first, view == "Month")
+                    HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = colors.outlineVariant)
                     if (view == "Month") {
                         Row(Modifier.padding(bottom = 2.dp)) {
                             days.take(7).forEach {
@@ -143,13 +151,13 @@ fun PlannerDay(
                                 val dayDesc = context.resources.getQuantityString(
                                     R.plurals.pm_day_reminders,
                                     count,
-                                    date.format(format),
+                                    date.format(fullDateFormat),
                                     count,
                                 )
                                 Surface(
                                     onClick = { onChange(date) },
                                     shape = RoundedCornerShape(14.dp),
-                                    color = if (isSelected) colors.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                    color = if (isSelected) colors.primary else Color.Transparent,
                                     border = if (isToday && !isSelected) BorderStroke(1.5.dp, colors.primary) else null,
                                     modifier = Modifier.weight(1f).semantics {
                                         selected = isSelected
@@ -157,7 +165,9 @@ fun PlannerDay(
                                     },
                                 ) {
                                     Column(
-                                        Modifier.heightIn(min = if (view == "Week") 56.dp else 48.dp).padding(vertical = 4.dp),
+                                        Modifier.heightIn(min = if (view == "Week") 64.dp else 48.dp)
+                                            .padding(vertical = 4.dp)
+                                            .clearAndSetSemantics { },
                                         verticalArrangement = Arrangement.Center,
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
@@ -171,7 +181,8 @@ fun PlannerDay(
                                         }
                                         Text(
                                             numberFormat.format(date.dayOfMonth),
-                                            style = MaterialTheme.typography.titleSmall,
+                                            style = if (configuration.fontScale > 1.4f) MaterialTheme.typography.labelMedium
+                                                else MaterialTheme.typography.titleSmall,
                                             fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
                                             color = when {
                                                 isSelected -> colors.onPrimary
@@ -180,17 +191,17 @@ fun PlannerDay(
                                                 else -> colors.onSurface
                                             },
                                         )
-                                        if (count > 0) {
-                                            Spacer(
-                                                Modifier
-                                                    .padding(top = 2.dp)
-                                                    .size(4.dp)
-                                                    .background(
-                                                        if (isSelected) colors.onPrimary else colors.primary,
-                                                        CircleShape,
-                                                    ),
-                                            )
-                                        }
+                                        // Reserve the marker slot to keep every numeral on the same baseline.
+                                        Spacer(
+                                            Modifier.padding(top = 3.dp).size(5.dp).background(
+                                                when {
+                                                    count == 0 -> Color.Transparent
+                                                    isSelected -> colors.onPrimary
+                                                    else -> colors.secondary
+                                                },
+                                                CircleShape,
+                                            ),
+                                        )
                                     }
                                 }
                             }
@@ -200,48 +211,7 @@ fun PlannerDay(
             }
         }
 
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val prevDesc = stringResource(
-                when (view) {
-                    "Month" -> R.string.pm_prev_month
-                    "Week" -> R.string.pm_prev_week
-                    else -> R.string.pm_prev_day
-                },
-            )
-            val nextDesc = stringResource(
-                when (view) {
-                    "Month" -> R.string.pm_next_month
-                    "Week" -> R.string.pm_next_week
-                    else -> R.string.pm_next_day
-                },
-            )
-            IconButton(onClick = { step(-1) }) {
-                CatalogIcon(PingMeeIcons.KeyboardArrowLeft, prevDesc)
-            }
-            TextButton(
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    DatePickerDialog(
-                        context,
-                        { _, year, month, date -> onChange(LocalDate.of(year, month + 1, date)) },
-                        day.year,
-                        day.monthValue - 1,
-                        day.dayOfMonth,
-                    ).show()
-                },
-            ) {
-                Text(
-                    day.format(fullDateFormat),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onSurface,
-                )
-            }
-            IconButton(onClick = { step(1) }) {
-                CatalogIcon(PingMeeIcons.KeyboardArrowRight, nextDesc)
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             val count = counts[day] ?: 0
             Text(
                 "$remindersLabel · ${numberFormat.format(count)}",
@@ -252,11 +222,68 @@ fun PlannerDay(
             if (day == today) {
                 Text(
                     reminderLabel("Today"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.primary,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.secondary,
                 )
+            } else {
+                TextButton(onClick = { onChange(today) }) {
+                    Glyph("Date", Modifier.size(18.dp))
+                    Text(reminderLabel("Today"), Modifier.padding(start = 6.dp))
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun DateNavigator(
+    day: LocalDate,
+    view: String,
+    fullDate: String,
+    onChange: (LocalDate) -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    fun step(by: Long) = onChange(
+        when (view) {
+            "Month" -> day.plusMonths(by)
+            "Week" -> day.plusWeeks(by)
+            else -> day.plusDays(by)
+        },
+    )
+    val (previous, next) = when (view) {
+        "Month" -> R.string.pm_prev_month to R.string.pm_next_month
+        "Week" -> R.string.pm_prev_week to R.string.pm_next_week
+        else -> R.string.pm_prev_day to R.string.pm_next_day
+    }
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { step(-1) }) {
+            CatalogIcon(PingMeeIcons.KeyboardArrowLeft, stringResource(previous))
+        }
+        TextButton(
+            modifier = Modifier.weight(1f).semantics { heading() },
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+            onClick = {
+                DatePickerDialog(
+                    context,
+                    { _, year, month, date -> onChange(LocalDate.of(year, month + 1, date)) },
+                    day.year,
+                    day.monthValue - 1,
+                    day.dayOfMonth,
+                ).show()
+            },
+        ) {
+            Text(
+                fullDate,
+                Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
+                color = colors.onSurface,
+            )
+            CatalogIcon(PingMeeIcons.Expand, null, Modifier.padding(start = 4.dp).size(18.dp))
+        }
+        IconButton(onClick = { step(1) }) {
+            CatalogIcon(PingMeeIcons.KeyboardArrowRight, stringResource(next))
         }
     }
 }

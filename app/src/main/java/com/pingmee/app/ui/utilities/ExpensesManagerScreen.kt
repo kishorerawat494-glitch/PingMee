@@ -902,11 +902,7 @@ fun ExpensesManagerScreen(
                                     },
                                     modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
                                 ) {
-                                    Canvas(Modifier.size(14.dp)) {
-                                        val sw = size.width * 0.12f
-                                        drawLine(colors.error, Offset(size.width * 0.22f, size.height * 0.22f), Offset(size.width * 0.78f, size.height * 0.78f), sw, StrokeCap.Round)
-                                        drawLine(colors.error, Offset(size.width * 0.78f, size.height * 0.22f), Offset(size.width * 0.22f, size.height * 0.78f), sw, StrokeCap.Round)
-                                    }
+                                    Glyph("Delete", Modifier.size(20.dp), colors.error)
                                 }
                             }
                         }

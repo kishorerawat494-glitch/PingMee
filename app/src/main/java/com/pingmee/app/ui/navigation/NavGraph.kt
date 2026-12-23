@@ -5,7 +5,7 @@ import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.CatalogIcon
 
 import androidx.activity.compose.BackHandler
-import com.pingmee.app.ui.theme.ActionGradient
+import com.pingmee.app.ui.theme.reminderBackdrop
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,7 +72,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -305,6 +304,8 @@ fun NavGraph(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
             // Scaffold measures this entire bar, including wrapped localized actions.
@@ -500,39 +501,12 @@ fun NavGraph(
                                     "Event" -> reminderLabel("Events")
                                     else -> reminderLabel("All")
                                 }
-                                FilterChip(
-                                    selected = occasionCategory == key,
-                                    onClick = { occasionCategory = key },
-                                    label = { Text(label) },
-                                )
+                                PageFilter(label, occasionCategory == key) { occasionCategory = key }
                             }
                         }
                     }
                     if (allOccasions.isNotEmpty()) {
-                        item {
-                            OutlinedTextField(
-                                value = occasionSearch,
-                                onValueChange = { occasionSearch = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                leadingIcon = { CatalogIcon(PingMeeIcons.Search, contentDescription = null) },
-                                trailingIcon = if (occasionSearch.isNotEmpty()) {
-                                    {
-                                        IconButton(onClick = { occasionSearch = "" }) {
-                                            CatalogIcon(PingMeeIcons.Close, contentDescription = stringResource(R.string.pm_cancel))
-                                        }
-                                    }
-                                } else null,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                placeholder = { Text(reminderLabel("Search reminders")) },
-                                shape = RoundedCornerShape(999.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                                ),
-                            )
-                        }
+                        item { ReminderSearch(occasionSearch) { occasionSearch = it } }
                     }
                 }
 
@@ -541,53 +515,14 @@ fun NavGraph(
                 }
 
                 if (screen == "Tasks") {
-                    item {
-                        OutlinedTextField(
-                            search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-                            leadingIcon = { CatalogIcon(PingMeeIcons.Search, contentDescription = null) },
-                            trailingIcon = if (search.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { search = "" }) {
-                                        CatalogIcon(PingMeeIcons.Close, contentDescription = stringResource(R.string.pm_cancel))
-                                    }
-                                }
-                            } else null,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            placeholder = { Text(reminderLabel("Search reminders")) },
-                            shape = RoundedCornerShape(999.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                            ),
-                        )
-                    }
+                    item { ReminderSearch(search) { search = it } }
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf("Today", "Upcoming", "Important", "Completed", "All").forEach { name ->
-                                val selected = tab == name
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { tab = name },
-                                    shape = RoundedCornerShape(999.dp),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = Color.Transparent,
-                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ),
-                                    border = null,
-                                    label = {
-                                        Text(
-                                            reminderLabel(name),
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            maxLines = 1,
-                                        )
-                                    },
-                                )
+                                PageFilter(reminderLabel(name), tab == name) { tab = name }
                             }
                         }
                     }
@@ -881,6 +816,48 @@ fun NavGraph(
 }
 
 @Composable
+private fun PageFilter(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        shape = CircleShape,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = colors.surface,
+            labelColor = colors.onSurfaceVariant,
+            selectedContainerColor = colors.primary,
+            selectedLabelColor = colors.onPrimary,
+        ),
+        border = if (selected) null else BorderStroke(1.dp, colors.outlineVariant),
+        label = { Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+    )
+}
+
+@Composable
+private fun ReminderSearch(query: String, onChange: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedTextField(
+        query, onChange, Modifier.fillMaxWidth(), singleLine = true,
+        leadingIcon = { CatalogIcon(PingMeeIcons.Search, null) },
+        trailingIcon = if (query.isEmpty()) null else {
+            {
+                IconButton(onClick = { onChange("") }) {
+                    CatalogIcon(PingMeeIcons.Close, stringResource(R.string.pm_cancel))
+                }
+            }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        placeholder = { Text(reminderLabel("Search reminders")) },
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = colors.surface,
+            unfocusedContainerColor = colors.surface,
+            unfocusedBorderColor = colors.outlineVariant,
+        ),
+    )
+}
+
+@Composable
 internal fun FloatingSpeakButton(onClick: () -> Unit) {
     val label = stringResource(R.string.nav_speak)
     FloatingActionButton(
@@ -896,6 +873,7 @@ internal fun FloatingSpeakButton(onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NextReminder(
     reminder: Reminder?,
@@ -903,57 +881,60 @@ private fun NextReminder(
     now: Long,
     open: (String) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
     Surface(
-        onClick = { if (reminder != null) open(reminder.id) },
+        onClick = { reminder?.let { open(it.id) } },
         enabled = reminder != null,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = colors.primaryContainer.copy(alpha = 0.72f),
-        contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.8f)),
+        shape = MaterialTheme.shapes.large,
+        color = Color.Transparent,
+        contentColor = Color.White,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.reminderBackdrop().padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                reminderLabel("Next reminder"),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = colors.primary,
-            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    reminderLabel("Next reminder"),
+                    modifier = Modifier.align(Alignment.CenterVertically).semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White.copy(alpha = 0.88f),
+                )
+                if (reminder != null) {
+                    Text(
+                        countdownLabel(reminder.dueAt, now),
+                        modifier = Modifier.background(Color.White.copy(alpha = 0.16f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .background(colors.surface.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
-                        .border(1.dp, colors.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
+                    Modifier.size(48.dp).background(Color.White.copy(alpha = 0.15f), RoundedCornerShape(15.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Glyph(
-                        reminder?.category ?: "Inbox",
-                        Modifier.size(30.dp),
-                        colors.primary,
-                    )
+                    Glyph(reminder?.iconKey ?: "Check", Modifier.size(26.dp), Color.White)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         reminder?.title ?: reminderLabel("You’re all caught up"),
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (reminder != null) {
                         val todayDate = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
-                        val dueDate = date(reminder)
-                        val dayText = when (dueDate) {
+                        val dayText = when (date(reminder)) {
                             todayDate -> reminderLabel("Today")
                             todayDate.plusDays(1) -> reminderLabel("Tomorrow")
                             else -> formattedDue(reminder, clock).substringBefore(" · ")
@@ -961,32 +942,18 @@ private fun NextReminder(
                         Text(
                             "$dayText · ${formattedTimeOnly(reminder, clock)}",
                             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            color = Color.White.copy(alpha = 0.9f),
                         )
                     }
                 }
-                if (reminder != null) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.surface.copy(alpha = 0.85f),
-                        contentColor = colors.primary,
-                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
-                    ) {
-                        Text(
-                            countdownLabel(reminder.dueAt, now),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                if (reminder != null) CatalogIcon(PingMeeIcons.KeyboardArrowRight, null, Modifier.size(20.dp))
             }
         }
     }
 }
+
+private val Reminder.iconKey: String
+    get() = PingMeeIcons.reminderKey(category, eventCategory)
 
 private fun Modifier.disclosure(expanded: Boolean, setExpanded: (Boolean) -> Unit) = semantics {
     if (expanded) collapse { setExpanded(false); true }
@@ -1036,15 +1003,7 @@ private fun OccasionRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.primaryContainer,
-                    contentColor = colors.primary,
-                ) {
-                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                        Glyph(reminder.category, Modifier.size(22.dp), colors.primary)
-                    }
-                }
+                Art(reminder.iconKey)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         reminder.title,
@@ -1054,10 +1013,12 @@ private fun OccasionRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Text(formattedDate, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     Text(
-                        listOfNotNull(type, formattedDate, countdown).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
+                        listOfNotNull(type, countdown).joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.secondary,
                     )
                 }
                 CatalogIcon(
@@ -1106,14 +1067,7 @@ private fun HomeTimelineRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(colors.primaryContainer.copy(alpha = 0.85f), RoundedCornerShape(13.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Glyph(reminder.category, Modifier.size(24.dp), colors.primary)
-            }
+            Art(reminder.iconKey)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     reminder.title,
@@ -1229,15 +1183,10 @@ private fun ReminderRow(
     val isUrgent = !reminder.done && (reminder.missed || reminder.priority !in listOf("Normal", "Low"))
     val cardFg = if (highlighted) Color.White else colors.onSurface
     val cardMuted = if (highlighted) Color.White.copy(alpha = 0.94f) else colors.onSurfaceVariant
-    val cardBrush = when {
-        !highlighted -> Brush.horizontalGradient(listOf(colors.surface, colors.surface))
-        else -> ActionGradient
-    }
-
     Surface(
         onClick = { expanded = !expanded },
         shape = RoundedCornerShape(18.dp),
-        color = Color.Transparent,
+        color = if (highlighted) Color.Transparent else colors.surface,
         contentColor = cardFg,
         border = if (highlighted) null else BorderStroke(
             width = 1.dp,
@@ -1245,22 +1194,25 @@ private fun ReminderRow(
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.background(cardBrush, RoundedCornerShape(18.dp)).padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            (if (highlighted) Modifier.reminderBackdrop() else Modifier)
+                .padding(horizontal = 10.dp, vertical = 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val doneLabel = reminderLabel("Done")
                 if (!reminder.done) CircularTaskCheck(
                     checked = false,
                     onClick = { finish(false) },
                     borderColor = if (highlighted) cardFg else colors.outline,
                     contentDesc = "$doneLabel · ${reminder.title}",
-                ) else Art(reminder.category)
+                ) else Art(reminder.iconKey)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         reminder.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = cardFg,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -1330,16 +1282,6 @@ private fun ReminderRow(
                                 }
                             }
                         }
-                    }
-                }
-                if (highlighted) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .background(Color.White.copy(alpha = 0.22f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Glyph(reminder.category, Modifier.size(18.dp), Color.White)
                     }
                 }
                 IconButton(onClick = { expanded = !expanded }, modifier = Modifier.disclosure(expanded) { expanded = it }) {
@@ -1429,21 +1371,7 @@ private fun InboxReminderRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer,
-            ) {
-                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-                    Glyph(reminder.category, Modifier.size(20.dp), colors.primary)
-                }
-            }
-            Box(
-                Modifier
-                    .width(1.dp)
-                    .height(32.dp)
-                    .background(colors.outlineVariant),
-            )
+            Art(reminder.iconKey)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(reminder.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (reminder.missed) {

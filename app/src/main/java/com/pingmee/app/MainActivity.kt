@@ -81,6 +81,7 @@ import com.pingmee.app.ui.utilities.runExpenseCloudCall
 import com.pingmee.app.ui.utilities.runExpenseCloudCallValue
 import com.pingmee.app.ui.utilities.toCloudItem
 import com.pingmee.app.ui.theme.PingMeeTheme
+import com.pingmee.app.ui.theme.PingMeeBackdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -180,6 +181,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 PingMeeTheme(dark = darkMode) {
+                    PingMeeBackdrop()
                     settings?.let { preferences ->
                         val owner = preferences.activeAuthId ?: GUEST_OWNER
                         val backend = app.backend
@@ -362,7 +364,10 @@ class MainActivity : ComponentActivity() {
                             }
                             val notifications = remember(permissionVersion) { notificationSetupAccess() }
                             val micAccess = remember(permissionVersion) { setupAccess(Manifest.permission.RECORD_AUDIO) }
-                            Scaffold { padding ->
+                            Scaffold(
+                                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                                contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
+                            ) { padding ->
                                 OnboardingScreen(
                                     language,
                                     notifications,
@@ -465,6 +470,8 @@ class MainActivity : ComponentActivity() {
                             }
                         } else {
                             Scaffold(
+                                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                                contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
                                 bottomBar = {
                                     if (destination in listOf(Page.SETTINGS, Page.PROFILE, Page.FAMILY, Page.SPEAK)) {
                                         Column(Modifier.fillMaxWidth().imePadding(), horizontalAlignment = androidx.compose.ui.Alignment.End) {

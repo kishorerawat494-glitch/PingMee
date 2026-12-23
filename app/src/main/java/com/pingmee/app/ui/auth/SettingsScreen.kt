@@ -280,7 +280,7 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_mode),
                     value = modeDisplay,
                     onClick = { showModeDialog = true },
-                    icon = { PaletteBadgeGlyph() },
+                    icon = { Glyph("Appearance", Modifier.size(22.dp)) },
                 )
             }
 
@@ -314,7 +314,7 @@ fun SettingsScreen(
                 SettingsMenuRow(
                     title = stringResource(R.string.settings_alarms),
                     onClick = { showAlarmsDialog = true },
-                    icon = { AlarmBadgeGlyph() },
+                    icon = { Glyph("Alarm", Modifier.size(22.dp)) },
                 )
             }
 
@@ -330,7 +330,7 @@ fun SettingsScreen(
                 SettingToggle(
                     label = stringResource(R.string.account_ui_private),
                     checked = settings.privateOnLockScreen,
-                    iconName = "Important",
+                    iconName = "Lock",
                 ) {
                     onAlertsChanged(settings.spokenAlertsEnabled, it)
                 }
@@ -342,21 +342,14 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_language),
                     value = languageName(settings.languageTag),
                     onClick = { showLanguageDialog = true },
-                    icon = {
-                        Text(
-                            "A",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    },
+                    icon = { Glyph("Language", Modifier.size(22.dp)) },
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 SettingsMenuRow(
                     title = stringResource(R.string.settings_time_format),
                     value = timeFormatDisplay,
                     onClick = { showTimeFormatDialog = true },
-                    icon = { TimeFormatBadgeGlyph() },
+                    icon = { Glyph("Clock", Modifier.size(22.dp)) },
                 )
             }
 
@@ -490,54 +483,6 @@ private fun SettingsMenuRow(
     }
 }
 
-@Composable
-private fun PaletteBadgeGlyph() {
-    val primary = MaterialTheme.colorScheme.primary
-    val accent = MaterialTheme.colorScheme.secondary
-    Canvas(Modifier.size(20.dp)) {
-        drawCircle(primary.copy(alpha = 0.22f), size.minDimension * 0.44f, center)
-        drawCircle(primary, size.minDimension * 0.44f, center, style = Stroke(1.6.dp.toPx()))
-        drawCircle(primary, 2.dp.toPx(), Offset(size.width * 0.36f, size.height * 0.38f))
-        drawCircle(accent, 2.dp.toPx(), Offset(size.width * 0.60f, size.height * 0.34f))
-        drawCircle(primary, 2.dp.toPx(), Offset(size.width * 0.66f, size.height * 0.56f))
-    }
-}
-
-@Composable
-private fun AlarmBadgeGlyph() {
-    val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(20.dp)) {
-        val w = size.width
-        val h = size.height
-        val sw = 1.7.dp.toPx()
-        drawCircle(color, w * 0.34f, Offset(w * 0.5f, h * 0.55f), style = Stroke(sw))
-        drawLine(color, Offset(w * 0.5f, h * 0.55f), Offset(w * 0.5f, h * 0.36f), sw, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.5f, h * 0.55f), Offset(w * 0.64f, h * 0.62f), sw, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.16f, h * 0.24f), Offset(w * 0.30f, h * 0.14f), sw, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.84f, h * 0.24f), Offset(w * 0.70f, h * 0.14f), sw, StrokeCap.Round)
-    }
-}
-
-@Composable
-private fun TimeFormatBadgeGlyph() {
-    val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(20.dp)) {
-        val w = size.width
-        val h = size.height
-        val sw = 1.6.dp.toPx()
-        drawRoundRect(
-            color,
-            topLeft = Offset(w * 0.12f, h * 0.18f),
-            size = Size(w * 0.76f, h * 0.70f),
-            cornerRadius = CornerRadius(w * 0.12f),
-            style = Stroke(sw),
-        )
-        drawLine(color, Offset(w * 0.12f, h * 0.36f), Offset(w * 0.88f, h * 0.36f), sw)
-        drawCircle(color, w * 0.18f, Offset(w * 0.5f, h * 0.62f), style = Stroke(sw))
-        drawLine(color, Offset(w * 0.5f, h * 0.62f), Offset(w * 0.5f, h * 0.52f), sw, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.5f, h * 0.62f), Offset(w * 0.58f, h * 0.66f), sw, StrokeCap.Round)
-    }
-}
 
 @Composable
 private fun SettingsSectionCard(

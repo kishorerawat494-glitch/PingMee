@@ -70,6 +70,8 @@ import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
 import com.pingmee.app.data.CurrencyRateClient
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.CatalogIcon
+import com.pingmee.app.ui.theme.PingMeeIcons
 import java.math.BigDecimal
 import java.math.MathContext
 import java.time.LocalDate
@@ -527,12 +529,7 @@ private fun PairSelector(
                                 color = colors.onSurface,
                             )
                         }
-                        Canvas(Modifier.size(18.dp)) {
-                            val sw = size.width * 0.11f
-                            val tint = colors.onSurfaceVariant
-                            drawLine(tint, Offset(size.width * 0.22f, size.height * 0.36f), Offset(size.width * 0.5f, size.height * 0.66f), sw, StrokeCap.Round)
-                            drawLine(tint, Offset(size.width * 0.5f, size.height * 0.66f), Offset(size.width * 0.78f, size.height * 0.36f), sw, StrokeCap.Round)
-                        }
+                        CatalogIcon(PingMeeIcons.Expand, null, Modifier.size(20.dp), colors.onSurfaceVariant)
                     }
                 }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -622,11 +619,7 @@ private fun UnitConverter() {
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Canvas(Modifier.size(16.dp)) {
-                        val sw = size.width * 0.12f
-                        drawLine(colors.onSurfaceVariant, Offset(size.width * 0.2f, size.height * 0.35f), Offset(size.width * 0.5f, size.height * 0.65f), sw, StrokeCap.Round)
-                        drawLine(colors.onSurfaceVariant, Offset(size.width * 0.5f, size.height * 0.65f), Offset(size.width * 0.8f, size.height * 0.35f), sw, StrokeCap.Round)
-                    }
+                    CatalogIcon(PingMeeIcons.Expand, null, Modifier.size(20.dp), colors.onSurfaceVariant)
                 }
             }
             DropdownMenu(expanded = catOpen, onDismissRequest = { catOpen = false }) {
@@ -669,11 +662,7 @@ private fun UnitConverter() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(from, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Canvas(Modifier.size(16.dp)) {
-                            val sw = size.width * 0.12f
-                            drawLine(colors.onSurfaceVariant, Offset(size.width * 0.2f, size.height * 0.35f), Offset(size.width * 0.5f, size.height * 0.65f), sw, StrokeCap.Round)
-                            drawLine(colors.onSurfaceVariant, Offset(size.width * 0.5f, size.height * 0.65f), Offset(size.width * 0.8f, size.height * 0.35f), sw, StrokeCap.Round)
-                        }
+                        CatalogIcon(PingMeeIcons.Expand, null, Modifier.size(20.dp), colors.onSurfaceVariant)
                     }
                 }
                 DropdownMenu(expanded = fromOpen, onDismissRequest = { fromOpen = false }) {
@@ -728,11 +717,7 @@ private fun UnitConverter() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(to, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Canvas(Modifier.size(16.dp)) {
-                        val sw = size.width * 0.12f
-                        drawLine(colors.onSurfaceVariant, Offset(size.width * 0.2f, size.height * 0.35f), Offset(size.width * 0.5f, size.height * 0.65f), sw, StrokeCap.Round)
-                        drawLine(colors.onSurfaceVariant, Offset(size.width * 0.5f, size.height * 0.65f), Offset(size.width * 0.8f, size.height * 0.35f), sw, StrokeCap.Round)
-                    }
+                    CatalogIcon(PingMeeIcons.Expand, null, Modifier.size(20.dp), colors.onSurfaceVariant)
                 }
             }
             DropdownMenu(expanded = toOpen, onDismissRequest = { toOpen = false }) {

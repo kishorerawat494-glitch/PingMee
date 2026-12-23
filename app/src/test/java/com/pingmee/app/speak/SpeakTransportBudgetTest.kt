@@ -1,14 +1,60 @@
 package com.pingmee.app.speak
 
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.ServerSocket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.WebSocketListener
 import org.junit.Assert.*
 import org.junit.Test
 
 class SpeakTransportBudgetTest {
+    @Test fun webSocketReusesAnonymousWarmupEvenWithNonSuccessStatus() {
+        val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build().liveTransport()
+        val idle = CountDownLatch(1)
+        client.dispatcher.idleCallback = Runnable { idle.countDown() }
+        try {
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+                server.soTimeout = 5_000
+                val endpoint = "ws://127.0.0.1:" + server.localPort + "/ws/live"
+                val warmup = client.warmLiveConnection(endpoint)
+                server.accept().use { socket ->
+                    socket.soTimeout = 5_000
+                    val reader = socket.getInputStream().bufferedReader()
+                    fun headers() = generateSequence { reader.readLine() }.takeWhile { it.isNotEmpty() }.toList()
+                    val head = headers()
+                    assertEquals("HEAD / HTTP/1.1", head.first())
+                    assertFalse(head.any { it.startsWith("Authorization:", ignoreCase = true) })
+                    socket.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".toByteArray())
+                    assertTrue(idle.await(5, TimeUnit.SECONDS))
+                    warmup.cancel()
+                    val request = Request.Builder().url(endpoint).header("Authorization", "Token test").build()
+                    val ws = client.newWebSocket(request, object : WebSocketListener() {})
+                    try {
+                        val upgrade = headers()
+                        assertEquals("GET /ws/live HTTP/1.1", upgrade.first())
+                        assertTrue("Authorization: Token test" in upgrade)
+                        assertTrue(upgrade.any { it.equals("Upgrade: websocket", ignoreCase = true) })
+                    } finally {
+                        ws.cancel()
+                    }
+                }
+            }
+        } finally {
+            client.connectionPool.evictAll()
+            client.dispatcher.executorService.shutdown()
+        }
+    }
+
     @Test fun startupBufferCoversBoundedHandshakeWithoutUnboundedRam() {
         assertTrue(SpeakTransportBudget.MIC_BUFFER_FRAMES * SpeakTransportBudget.FRAME_DURATION_MS >
             SpeakTransportBudget.CONNECT_TIMEOUT_MS)
-        assertTrue(SpeakTransportBudget.MIC_BUFFER_FRAMES * 480 * 2 < 1_048_576)
+        assertEquals(320, SpeakTransportBudget.FRAME_SAMPLES)
+        assertEquals(864_000, SpeakTransportBudget.MIC_BUFFER_FRAMES * SpeakTransportBudget.FRAME_SAMPLES * 2)
     }
 
     @Test fun recoverableSocketBacklogDrains() = runBlocking {

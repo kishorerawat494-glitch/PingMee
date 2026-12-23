@@ -22,6 +22,7 @@ import com.pingmee.app.alarm.AlarmScheduleReceipt
 import com.pingmee.app.data.SpeakDraft
 import com.pingmee.app.data.ReminderRepository
 import com.pingmee.app.data.GUEST_OWNER
+import com.pingmee.app.speak.SpeakTransportBudget.INPUT_RATE
 import com.pingmee.app.ui.navigation.resolveReminder24Hour
 import java.io.IOException
 import java.time.ZoneId
@@ -50,7 +51,10 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -59,14 +63,37 @@ import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
 
+// OkHttp upgrades HTTP/1.1 only. Use the same pool and protocol for both calls.
+internal fun OkHttpClient.liveTransport() = newBuilder()
+    .protocols(listOf(Protocol.HTTP_1_1))
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .retryOnConnectionFailure(false)
+    .pingInterval(15, TimeUnit.SECONDS)
+    .build()
+
+internal fun OkHttpClient.warmLiveConnection(endpoint: String): Call {
+    val origin = Request.Builder().url(endpoint).build().url.resolve("/")!!
+    // Only DNS/TCP/TLS matter. Never attach credentials or wait for a status.
+    return newCall(Request.Builder().url(origin).head().build()).apply {
+        timeout().timeout(3, TimeUnit.SECONDS)
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = Unit
+            override fun onResponse(call: Call, response: Response) = response.close()
+        })
+    }
+}
+
 class GeminiLiveSession(
     context: Context,
-    private val http: OkHttpClient,
+    http: OkHttpClient,
     private val tokens: LiveTokenClient,
     private val repository: ReminderRepository,
     private val auth: com.pingmee.app.data.AuthManager,
     private val rpc: com.pingmee.app.data.SupabaseRpc,
 ) {
+    private val transport = http.liveTransport()
+
     enum class State {
         Idle,
         Starting,
@@ -175,7 +202,13 @@ class GeminiLiveSession(
                 val user = currentIdentity()?.takeIf { it.owner == owner } ?: return@async null
                 identity = user
                 if (repository.activeOwner.first() != owner || !validContext()) return@async null
-                val token = tokens.take(user, zone, locale, use24HourClock)
+                // Overlap the cold handshake with the one allowed token request.
+                val warmup = transport.warmLiveConnection(ENDPOINT)
+                val token = try {
+                    tokens.take(user, zone, locale, use24HourClock)
+                } finally {
+                    warmup.cancel()
+                }
                 ensureActive()
                 if (repository.activeOwner.first() != owner || !validContext()) return@async null
                 socket = connect(token, incoming)
@@ -375,26 +408,19 @@ class GeminiLiveSession(
             val closingAfterTurn = AtomicBoolean(false)
             val endedCleanly = AtomicBoolean(false)
             val sending = launch(Dispatchers.IO) {
-                var checkedAt = 0L
                 for (frame in mic) {
                     try {
                         ensureActive()
                         if (mutableLevel.value > 0.04f) {
                             lastVoiceActivityAt.set(SystemClock.elapsedRealtime())
                         }
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - checkedAt >= 1_000L) {
-                            if (!connection.validContext()) throw IOException("Speak context changed")
-                            checkedAt = now
-                        }
-                        if (!identity.isCurrent()) throw IOException("Speak context changed")
                         // Buffered opening words may briefly exceed the socket high-water mark.
                         // Wait for a bounded drain instead of rejecting a recoverable backlog.
                         if (!SpeakTransportBudget.awaitSocketDrain(webSocket::queueSize, identity.isCurrent)) {
                             if (!identity.isCurrent()) throw IOException("Speak context changed")
                             throw BufferFull()
                         }
-                        if (!identity.isCurrent() || !connection.validContext() ||
+                        if (!connection.validContext() ||
                             !webSocket.send(audioFrame(frame))) {
                             throw IOException("Speak stream interrupted")
                         }
@@ -609,12 +635,7 @@ class GeminiLiveSession(
 
     private fun connect(token: LiveTokenClient.Token, events: Channel<String>): WebSocket {
         val request = Request.Builder().url(ENDPOINT).header("Authorization", "Token ${token.value}").build()
-        return http.newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
-            .pingInterval(15, TimeUnit.SECONDS)
-            .build()
+        return transport
             .newWebSocket(request, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     try {
@@ -658,7 +679,7 @@ class GeminiLiveSession(
             throw MicUnavailable()
         }
         var aec: AcousticEchoCanceler? = null
-        val frame = ShortArray(480)
+        val frame = ShortArray(SpeakTransportBudget.FRAME_SAMPLES)
         val audio = app.getSystemService(AudioManager::class.java)
         fun callActive(): Boolean = audio?.mode in setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL,
             AudioManager.MODE_IN_COMMUNICATION)
@@ -727,6 +748,15 @@ class GeminiLiveSession(
             .setBufferSizeInBytes(buffer)
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
+        // Start after one frame on supported devices, keeping the full underrun buffer.
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                val frames = OUTPUT_RATE * SpeakTransportBudget.FRAME_DURATION_MS / 1_000
+                track.setStartThresholdInFrames(frames.coerceAtMost(track.bufferSizeInFrames).coerceAtLeast(1))
+            } catch (failure: IllegalStateException) {
+                AppLog.w(TAG, "playbackThreshold", failure)
+            }
+        }
         var activeFocus: AudioFocusRequest? = null
         var playbackEpoch = epoch.get()
         var silenceMs = 0
@@ -793,9 +823,9 @@ class GeminiLiveSession(
             frame[index * 2 + 1] = (sample.toInt() shr 8).toByte()
         }
         return try {
-            val data = JSONObject().put("mimeType", "audio/pcm;rate=16000")
-                .put("data", Base64.encodeToString(frame, Base64.NO_WRAP))
-            JSONObject().put("realtimeInput", JSONObject().put("audio", data)).toString()
+            // Unwrapped base64 contains no JSON escapes. Avoid three JSON objects per frame.
+            val data = Base64.encodeToString(frame, Base64.NO_WRAP)
+            """{"realtimeInput":{"audio":{"mimeType":"audio/pcm;rate=$INPUT_RATE","data":"$data"}}}"""
         } finally {
             frame.fill(0)
         }
@@ -803,7 +833,6 @@ class GeminiLiveSession(
 
     private companion object {
         const val TAG = "PingMeeSpeak"
-        const val INPUT_RATE = 16_000
         const val OUTPUT_RATE = 24_000
         const val PLAYBACK_SILENCE_PARK_MS = 1_200
         const val INACTIVITY_TIMEOUT_MS = 12_000L

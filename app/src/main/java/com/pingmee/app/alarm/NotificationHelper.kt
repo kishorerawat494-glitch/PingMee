@@ -30,8 +30,8 @@ internal fun Context.alarmLanguage(language: String): Context =
     )
 
 object NotificationHelper {
-    private const val CHANNEL = "reminder-alerts-v1"
-    private const val QUIET = "reminder-visual-v2"
+    internal const val CHANNEL = "reminder-alerts-v1"
+    internal const val QUIET = "reminder-visual-v2"
     private const val EVENT_DAY = "event-day-v1"
     private const val FOCUS_COMPLETION = "focus-completion-v1"
     private const val FAMILY_SENDER = "family-sender-status-v1"
@@ -58,7 +58,10 @@ object NotificationHelper {
                 .apply {
                     lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                     val audio = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
-                    setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), audio)
+                    val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    setSound(soundUri, audio)
                 },
         )
         nm.createNotificationChannel(
@@ -70,11 +73,24 @@ object NotificationHelper {
         )
     }
 
-    internal fun audioAllowed(context: Context): Boolean {
+    internal fun isAlarmInterruptionAllowed(filter: Int): Boolean =
+        filter != NotificationManager.INTERRUPTION_FILTER_NONE
+
+    internal fun audioAllowed(context: Context): Boolean =
+        isAlarmInterruptionAllowed(manager(context).currentInterruptionFilter)
+
+    internal fun ttsAudioAllowed(context: Context): Boolean {
         val audio = context.getSystemService(AudioManager::class.java) ?: return false
-        return audio.mode == AudioManager.MODE_NORMAL &&
-            audio.ringerMode == AudioManager.RINGER_MODE_NORMAL &&
-            manager(context).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+        return audio.mode == AudioManager.MODE_NORMAL && audioAllowed(context)
+    }
+
+    internal fun pickAlertChannel(quiet: Boolean, quietEnabled: Boolean, alarmEnabled: Boolean): String = when {
+        quiet && quietEnabled -> QUIET
+        quiet && alarmEnabled -> CHANNEL
+        !quiet && alarmEnabled -> CHANNEL
+        !quiet && quietEnabled -> QUIET
+        quiet -> QUIET
+        else -> CHANNEL
     }
 
     fun allowed(context: Context): Boolean = manager(context).run {
@@ -85,13 +101,22 @@ object NotificationHelper {
 
     fun show(context: Context, reminder: Reminder, hasLinkedNotes: Boolean, privateOnLockScreen: Boolean): Boolean {
         val localized = context.alarmLanguage(reminder.languageTag)
-        val alert = alarmNotification(
-            localized, reminder.title, privateOnLockScreen,
-            Uri.parse("pingmee://alarm/${reminder.id}/${reminder.revision}"),
-        ) { action -> AlarmReceiver.intent(context, reminder, action) }
+        val alertUri = Uri.Builder()
+            .scheme("pingmee")
+            .authority("alarm")
+            .appendPath(reminder.id)
+            .appendPath(reminder.revision.toString())
+            .build()
+        val alert = alarmNotification(localized, reminder.title, privateOnLockScreen, alertUri) { action ->
+            AlarmReceiver.intent(context, reminder, action)
+        }
         if (hasLinkedNotes) {
-            val intent = MainActivity.linkedNotesIntent(context, reminder.id)
-                .setData(Uri.parse("pingmee://notes/${reminder.id}"))
+            val notesUri = Uri.Builder()
+                .scheme("pingmee")
+                .authority("notes")
+                .appendPath(reminder.id)
+                .build()
+            val intent = MainActivity.linkedNotesIntent(context, reminder.id).setData(notesUri)
             val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
             val action = Notification.Action.Builder(
                 Icon.createWithResource(context, android.R.drawable.ic_menu_view),
@@ -184,14 +209,20 @@ object NotificationHelper {
         val localized = context.alarmLanguage(language)
         val heading = localized.getString(R.string.event_today)
         val hidden = privateOnLockScreen && context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
-        val notice = notification(localized, channel = EVENT_DAY)
+        val builder = notification(localized, channel = EVENT_DAY)
             .setContentTitle(heading)
             .setContentText(if (hidden) null else reminder.title)
             .setVisibility(if (privateOnLockScreen) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
-            .build()
-        return post(context, "event-day:${reminder.id}", notice)
+        if (privateOnLockScreen) {
+            builder.setPublicVersion(
+                notification(localized, channel = EVENT_DAY)
+                    .setContentTitle(heading)
+                    .build(),
+            )
+        }
+        return post(context, "event-day:${reminder.id}", builder.build())
     }
 
     internal fun showFamilySenderStatus(
@@ -239,30 +270,42 @@ object NotificationHelper {
         cancellations.tryEmit(id)
     }
 
+    private fun mainActivityIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    private fun resolveAlertChannel(context: Context, quiet: Boolean): String {
+        val nm = manager(context)
+        val quietEnabled = (nm.getNotificationChannel(QUIET)?.importance ?: NotificationManager.IMPORTANCE_NONE) >
+            NotificationManager.IMPORTANCE_NONE
+        val alarmEnabled = (nm.getNotificationChannel(CHANNEL)?.importance ?: NotificationManager.IMPORTANCE_NONE) >
+            NotificationManager.IMPORTANCE_NONE
+        return pickAlertChannel(quiet, quietEnabled, alarmEnabled)
+    }
+
     private fun notification(
         context: Context,
         quiet: Boolean = !audioAllowed(context),
-        channel: String = if (quiet) QUIET else CHANNEL,
+        channel: String = resolveAlertChannel(context, quiet),
     ): Notification.Builder =
         Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_pingmee)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    context,
-                    0,
-                    Intent(context, MainActivity::class.java),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                ),
-            )
+            .setContentIntent(mainActivityIntent(context))
 
     private fun post(context: Context, tag: String, notification: Notification): Boolean {
-        if ((if (notification.channelId == EVENT_DAY) !eventDayAllowed(context) else !allowed(context)) ||
-            manager(context).getNotificationChannel(notification.channelId)?.importance ==
+        val nm = manager(context)
+        if (!nm.areNotificationsEnabled()) return false
+        val channelId = notification.channelId ?: return false
+        if ((nm.getNotificationChannel(channelId)?.importance ?: NotificationManager.IMPORTANCE_NONE) ==
             NotificationManager.IMPORTANCE_NONE
         ) return false
         return try {
-            manager(context).notify(tag, 1, notification)
+            nm.notify(tag, 1, notification)
             true
         } catch (_: SecurityException) {
             false
@@ -286,6 +329,7 @@ object NotificationHelper {
             .setSmallIcon(R.drawable.ic_stat_pingmee)
             .setContentTitle(localized.getString(R.string.focus_completion_title))
             .setContentText(localized.getString(R.string.focus_completion_body))
+            .setContentIntent(mainActivityIntent(localized))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setTimeoutAfter(15 * 60_000L)
@@ -299,10 +343,9 @@ object NotificationHelper {
     }
 
     fun showTestNotification(context: Context, language: String = ""): Boolean {
-        createChannel(context)
         val localized = context.alarmLanguage(language)
-        val notification = Notification.Builder(localized, QUIET)
-            .setSmallIcon(R.drawable.ic_stat_pingmee)
+        createChannel(localized)
+        val notification = notification(localized, quiet = true)
             .setContentTitle(localized.getString(R.string.app_name))
             .setContentText(localized.getString(R.string.setup_check_notif_ok))
             .setAutoCancel(true)

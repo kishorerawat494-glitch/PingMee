@@ -71,7 +71,7 @@ class HabitTrackerTest {
                 clear = { cleared += it.id },
                 schedule = { scheduled += it.id },
                 scheduleEventNotice = { notices += it.id },
-                markLinkedHabits = { owner, id -> ticked += owner to id },
+                markLinkedHabits = { owner, id, _ -> ticked += owner to id },
             ),
         )
         assertTrue(persisted.last().done)
@@ -87,7 +87,7 @@ class HabitTrackerTest {
                 clear = { cleared += it.id },
                 schedule = { scheduled += it.id },
                 scheduleEventNotice = { notices += it.id },
-                markLinkedHabits = { owner, id -> ticked += owner to id },
+                markLinkedHabits = { owner, id, _ -> ticked += owner to id },
             ),
         )
         assertFalse(persisted.last().done)
@@ -103,7 +103,7 @@ class HabitTrackerTest {
                 clear = { cleared += it.id },
                 schedule = { scheduled += it.id },
                 scheduleEventNotice = { notices += it.id },
-                markLinkedHabits = { owner, id -> ticked += owner to id },
+                markLinkedHabits = { owner, id, _ -> ticked += owner to id },
             ),
         )
         assertEquals(listOf("owner-1" to "once-1", "owner-1" to "daily-1"), ticked)
@@ -117,7 +117,7 @@ class HabitTrackerTest {
                 clear = { cleared += it.id },
                 schedule = { scheduled += it.id },
                 scheduleEventNotice = { notices += it.id },
-                markLinkedHabits = { _, _ -> throw IllegalStateException("storage failure") },
+                markLinkedHabits = { _, _, _ -> throw IllegalStateException("storage failure") },
             ),
         )
         assertEquals(listOf("once-1", "daily-1", "snooze-1", "err-1"), cleared)
@@ -132,11 +132,27 @@ class HabitTrackerTest {
                 clear = { },
                 schedule = { },
                 scheduleEventNotice = { },
-                markLinkedHabits = { _, _ -> throw CancellationException("cancelled") },
+                markLinkedHabits = { _, _, _ -> throw CancellationException("cancelled") },
             )
         } catch (_: CancellationException) {
             cancelled = true
         }
         assertTrue(cancelled)
+    }
+
+    @Test fun habitDaysRetainMoreThan365DaysAndPreserveExplicitCompletedDate() {
+        val today = LocalDate.of(2026, 12, 23)
+        val days = (0L..420L).map { today.minusDays(it).toString() }.toSet()
+        val retained = pruneHabitDays(days)
+        assertEquals(MAX_HABIT_DAYS, retained.size)
+        assertTrue(MAX_HABIT_DAYS >= 365)
+        assertTrue(calculateStreak(retained, today) >= 365)
+        assertTrue(today.toString() in retained)
+        assertFalse(today.minusDays(420L).toString() in retained)
+
+        val yesterday = today.minusDays(1)
+        val habit = HabitItem("h1", "Read", "Study", emptySet(), "rem-1")
+        val updated = completeLinkedHabits(listOf(habit), "rem-1", completedDate = yesterday).single()
+        assertEquals(setOf(yesterday.toString()), updated.completedDays)
     }
 }

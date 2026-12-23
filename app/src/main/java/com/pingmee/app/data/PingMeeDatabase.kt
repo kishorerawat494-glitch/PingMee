@@ -152,8 +152,6 @@ data class NoteSync(
 
 @Dao
 abstract class QuickNoteDao {
-    internal var onLocalChange: ((String) -> Unit)? = null
-
     @Query("SELECT * FROM quick_notes WHERE owner = :owner ORDER BY updatedAt DESC, id")
     abstract fun observeAll(owner: String): Flow<List<QuickNote>>
 
@@ -265,7 +263,6 @@ abstract class QuickNoteDao {
     private suspend fun queue(note: QuickNote, previous: NoteSync?) {
         if (note.owner == GUEST_OWNER) return
         track((previous ?: NoteSync(note.owner, note.id)).copy(pending = true))
-        onLocalChange?.invoke(note.owner)
     }
 
     @Transaction
@@ -356,7 +353,10 @@ abstract class QuickNoteDao {
         check(local == null || local.owner == owner)
         val remote = change.remote
         when {
-            useCloud && remote != null -> putNote(remote)
+            useCloud && remote != null -> {
+                val safeLink = remote.reminderId?.takeIf { ownsReminder(owner, it) }
+                putNote(if (safeLink == remote.reminderId) remote else remote.copy(reminderId = null))
+            }
             useCloud -> removeNote(owner, id)
             remote == null && local != null -> {
                 // Deleted IDs are terminal on the server. Preserve the local edit under a new UUID.
@@ -366,7 +366,6 @@ abstract class QuickNoteDao {
         }
         val pending = !useCloud && remote != null
         track(NoteSync(owner, id, stamp, pending))
-        if (pending) onLocalChange?.invoke(owner)
     }
 }
 

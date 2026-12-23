@@ -23,7 +23,11 @@ internal data class VoiceWithdrawal(
         fun next(records: Set<String>, owner: String): VoiceWithdrawal? = records.asSequence()
             .map { it.split('|') }
             .filter { it.size == 6 && it[0] == "VOICE_AI_WITHDRAWN" && it[2].isNotEmpty() && it[2] == owner }
-            .map { VoiceWithdrawal(UUID.fromString(it[1]), owner, it[3].toLong(), it[4].toInt(), it[5].toInt()) }
+            .mapNotNull {
+                runCatching {
+                    VoiceWithdrawal(UUID.fromString(it[1]), owner, it[3].toLong(), it[4].toInt(), it[5].toInt())
+                }.getOrNull()
+            }
             .minByOrNull { it.atMillis }
     }
 }

@@ -21,39 +21,41 @@ object WallClockCalculator {
         if (repeat == "Once") return null
         // Advance from the event date, independently of the due date of any advance alert.
         val cutoff = earliest.atStartOfDay(zone).toInstant().toEpochMilli() - 1
-        return localTime(next(anchor, repeat, zone.id, cutoff), zone).toLocalDate()
+        val nextAt = nextOrNull(anchor, repeat, zone.id, cutoff) ?: return null
+        return localTime(nextAt, zone).toLocalDate()
     }
 
     fun sameWallTime(epoch: Long, zone: String, value: LocalDateTime): Boolean =
         localTime(epoch, safeZone(zone)).truncatedTo(ChronoUnit.MINUTES) == value
 
     fun eventAlert(anchor: Long, days: Int, zone: String, after: Long, annual: Boolean): Long {
+        val safeDays = days.coerceIn(0, MAX_ADVANCE_DAYS)
         val timeZone = safeZone(zone)
         val base = localTime(anchor, timeZone)
-        if (!annual) return epochMillis(base.minusDays(days.toLong()), timeZone)
+        if (!annual) return epochMillis(base.minusDays(safeDays.toLong()), timeZone)
 
         val start = (localTime(after, timeZone).year - base.year - 1).coerceAtLeast(0)
         for (years in start..start + 4) {
-            val candidate = base.plusYears(years.toLong()).minusDays(days.toLong())
+            val candidate = base.plusYears(years.toLong()).minusDays(safeDays.toLong())
             val at = epochMillis(candidate, timeZone)
             if (at > after) return at
         }
         error("Could not calculate annual event")
     }
 
-    fun next(anchor: Long, repeat: String, zone: String, cutoff: Long): Long {
-        if (repeat == "Once") return -1L
-
-        val timeZone = safeZone(zone)
-        val base = localTime(anchor, timeZone)
-        val after = localTime(cutoff, timeZone)
+    fun nextOrNull(anchor: Long, repeat: String, zone: String, cutoff: Long): Long? {
+        if (repeat == "Once") return null
         val unit = when (repeat) {
             "Daily" -> ChronoUnit.DAYS
             "Weekly" -> ChronoUnit.WEEKS
             "Monthly" -> ChronoUnit.MONTHS
             "Yearly" -> ChronoUnit.YEARS
-            else -> throw IllegalArgumentException("Invalid repeat")
+            else -> return null
         }
+
+        val timeZone = safeZone(zone)
+        val base = localTime(anchor, timeZone)
+        val after = localTime(cutoff, timeZone)
         val start = when (unit) {
             ChronoUnit.MONTHS -> unit.between(YearMonth.from(base), YearMonth.from(after))
             ChronoUnit.YEARS -> (after.year - base.year).toLong()
@@ -65,8 +67,13 @@ object WallClockCalculator {
             val at = epochMillis(base.plus(period, unit), timeZone)
             if (at > cutoff) return at
         }
-        error("Could not advance recurrence")
+        return null
     }
+
+    fun next(anchor: Long, repeat: String, zone: String, cutoff: Long): Long =
+        nextOrNull(anchor, repeat, zone, cutoff) ?: -1L
+
+    const val MAX_ADVANCE_DAYS = 365
 
     private fun safeZone(zone: String): ZoneId =
         runCatching { ZoneId.of(zone) }.getOrElse { ZoneId.systemDefault() }

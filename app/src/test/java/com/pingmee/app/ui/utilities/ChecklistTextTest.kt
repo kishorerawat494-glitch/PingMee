@@ -20,6 +20,13 @@ class ChecklistTextTest {
     }
 
     @Test
+    fun keepsIndianDigitGroupingIntactWhileStillSplittingTwoDigitLists() {
+        val items = listOf("fees 1,23,456", "rent 12,34,567", "₹1,23,45,678.50", "फीस १,२३,४५६", "12", "34")
+        assertEquals(items, splitChecklistItems("fees 1,23,456, rent 12,34,567, ₹1,23,45,678.50, फीस १,२३,४५६, 12,34"))
+        assertEquals(listOf("1,234,567", "Milk"), splitChecklistItems("1,234,567, Milk"))
+    }
+
+    @Test
     fun preservesItemsBeyondTheEditorLimitSoTheEditorCanRejectWithoutTruncation() {
         val items = (1..101).map { "Item $it" }
         assertEquals(items, splitChecklistItems(items.joinToString(",")))

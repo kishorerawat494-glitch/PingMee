@@ -574,6 +574,7 @@ interface FamilyAlarmDao {
 
 interface FamilyAlarmCallbacks {
     fun schedule(alarm: FamilyAlarm): AlarmScheduleReceipt
+    fun repeatAlert(alarm: FamilyAlarm) {}
     fun cancel(alarm: FamilyAlarm)
 }
 
@@ -688,6 +689,9 @@ class RoomFamilyAlarmStore(
     suspend fun hasActiveAlert(owner: String, id: String, revision: Long, fireAt: Long): Boolean =
         lock.withLock { occurrence(owner, id, revision, fireAt)?.notified == true }
 
+    suspend fun activeAlertTitle(owner: String, id: String, revision: Long, fireAt: Long): String? =
+        lock.withLock { occurrence(owner, id, revision, fireAt)?.takeIf(FamilyAlarm::notified)?.title }
+
     suspend fun fire(
         owner: String,
         id: String,
@@ -736,11 +740,18 @@ class RoomFamilyAlarmStore(
     suspend fun restore(onMissed: suspend (String?, Int) -> Boolean): Unit = lock.withLock {
         val owner = activeOwner()
         val now = System.currentTimeMillis()
-        val pending = owner?.let { dao.read(requireAccount(it)) }.orEmpty()
-            .filter { !it.done && !it.notified && !it.missed }
-        val (missed, future) = pending.partition { it.fireAt <= now }
+        val rows = owner?.let { dao.read(requireAccount(it)) }.orEmpty()
+        val activeNotified = rows.filter { !it.done && it.notified && !it.missed }
+        activeNotified.forEach { alarm ->
+            if (activeOwner() == owner) callbacks.repeatAlert(alarm)
+        }
+        val pending = rows.filter { !it.done && !it.notified && !it.missed }
+        val (missed, future) = pending.partition { now - it.fireAt >= ALERT_WINDOW_MS }
         future.forEach { alarm ->
-            if (activeOwner() == owner) callbacks.schedule(alarm)
+            if (activeOwner() == owner) {
+                val target = if (alarm.fireAt <= now) alarm.copy(fireAt = now + 500L) else alarm
+                callbacks.schedule(target)
+            }
         }
         for (alarm in missed) {
             dao.save(alarm.copy(missed = true))
@@ -910,7 +921,7 @@ class PersonalSyncWorker(context: Context, parameters: WorkerParameters) : Corou
             repo.mergeSnapshot(owner, snapshot, conflicts)
             if (!rpc.syncNotes(session, app.notes)) return retryLater()
             if (conflicts.any { id -> snapshot.none { it.id == id } }) return retryLater()
-            if (rejected) retryLater() else Result.success()
+            if (rejected) finishWithPendingSync() else Result.success()
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: SupabaseHttpException) {

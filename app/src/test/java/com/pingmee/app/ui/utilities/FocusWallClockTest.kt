@@ -75,4 +75,35 @@ class FocusWallClockTest {
         assertEquals("45 से.", formatAwayDuration(45L, Locale.forLanguageTag("hi-IN"), "%1\$s से.", "%1\$s मि. %2\$s से."))
         assertEquals("2 मि. 15 से.", formatAwayDuration(135L, Locale.forLanguageTag("hi-IN"), "%1\$s से.", "%1\$s मि. %2\$s से."))
     }
+
+    @Test
+    fun restoreActiveFutureClassifiesOverdueClockJumpAsDeliver() {
+        val paused = FocusTimerState(preset = PomodoroPreset.FOCUS)
+        assertEquals(FocusRestoreAction.NONE, classifyFocusRestore(paused, 10_000L))
+
+        val running = paused.start(10_000L, "run-overdue")
+        val end = requireNotNull(running.endTimeEpochMs)
+        assertEquals(FocusRestoreAction.RESCHEDULE, classifyFocusRestore(running, end - 1L))
+        assertEquals(FocusRestoreAction.DELIVER_OVERDUE, classifyFocusRestore(running, end))
+        assertEquals(FocusRestoreAction.DELIVER_OVERDUE, classifyFocusRestore(running, end + 300_000L))
+    }
+
+    @Test
+    fun skewedAwayTimestampsDoNotInflateAwayStatsOrStartAfterDeadline() {
+        val running = FocusTimerState(preset = PomodoroPreset.SHORT_BREAK).start(10_000L, "run-skew")
+        val end = requireNotNull(running.endTimeEpochMs)
+        // Background after deadline is ignored.
+        assertNull(running.onAppBackground(end, screenInteractive = true).awayStartedAt)
+
+        // Future awayStartedAt clears cleanly without counting a bogus leave.
+        val futureAway = running.copy(awayStartedAt = 50_000L).onAppForeground(20_000L)
+        assertNull(futureAway.awayStartedAt)
+        assertEquals(0, futureAway.leaveCount)
+        assertEquals(0L, futureAway.awaySeconds)
+
+        // Huge forward clock jump clamps awaySeconds to remaining preset window.
+        val jumped = running.onAppBackground(15_000L, screenInteractive = true).onAppForeground(end + 86_400_000L)
+        assertEquals(1, jumped.leaveCount)
+        assertEquals((end - 15_000L) / 1000L, jumped.awaySeconds)
+    }
 }

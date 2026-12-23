@@ -4,13 +4,15 @@ import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.CatalogIcon
 
 import android.Manifest
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -27,6 +29,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +50,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.IconButton
@@ -55,11 +61,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,7 +91,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -108,10 +117,12 @@ import com.pingmee.app.ui.navigation.resolveReminder24Hour
 import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
@@ -144,27 +155,34 @@ fun SpeakScreen(
     timeFormatMode: String = "12h",
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
+    val activity = remember(context) { context.findActivity() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     var job by remember(session, owner) { mutableStateOf<Job?>(null) }
     val identity by rememberUpdatedState(currentIdentity)
-    var permissionsDenied by rememberSaveable(owner) {
+    var micRequestedLocal by rememberSaveable(owner) { mutableStateOf(micWasRequested) }
+    var micEverDenied by rememberSaveable(owner) {
         mutableStateOf(micWasRequested &&
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+    }
+    val hasMicPermission = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    var permissionsDenied by rememberSaveable(owner) {
+        mutableStateOf(!hasMicPermission && micWasRequested &&
+            (activity == null || !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)))
     }
     var settingsUnavailable by rememberSaveable(owner) { mutableStateOf(false) }
     // Permission results must belong to this tap, screen instance and owner.
     var requesting by remember(session, owner, languageTag, voiceConsentGranted, timeFormatMode) { mutableStateOf(false) }
     var startupFailure by remember(session, owner) { mutableStateOf(false) }
-    var reportingResponse by rememberSaveable { mutableStateOf(false) }
-    var reportSaved by rememberSaveable { mutableStateOf(false) }
+    var reportingResponse by rememberSaveable(owner) { mutableStateOf(false) }
+    var reportSaved by rememberSaveable(owner) { mutableStateOf(false) }
+    var draftSavingId by remember(owner) { mutableStateOf<String?>(null) }
+    var draftSaveError by remember(owner) { mutableIntStateOf(0) }
     val state = session?.state?.collectAsStateWithLifecycle()?.value ?: GeminiLiveSession.State.Idle
     val notice = session?.notice?.collectAsStateWithLifecycle()?.value
     val receipt = session?.receipt?.collectAsStateWithLifecycle()?.value
     val unsaved = session?.guestUnsaved?.collectAsStateWithLifecycle()?.value.orEmpty()
     val shift = session?.shift?.collectAsStateWithLifecycle()?.value
-    val rawLevel = session?.level?.collectAsStateWithLifecycle()?.value ?: 0f
     val batch = session?.batchResult?.collectAsStateWithLifecycle()?.value?.takeIf { it.owner == owner }
     val activeDraftOwner = draftRepository?.activeOwner?.collectAsStateWithLifecycle(initialValue = null)?.value
     val draftFlow = remember(owner, draftRepository) { draftRepository?.observeSpeakDrafts(owner) }
@@ -191,12 +209,9 @@ fun SpeakScreen(
         state == GeminiLiveSession.State.GuestSignInUnavailable
     val connectionRetry = startupFailure || state == GeminiLiveSession.State.ManualOnly ||
         state == GeminiLiveSession.State.BufferFull || state == GeminiLiveSession.State.MicUnavailable ||
-        state == GeminiLiveSession.State.ServiceDisabled
-    val retry = startupFailure || state == GeminiLiveSession.State.ManualOnly ||
-        state == GeminiLiveSession.State.BufferFull ||
-        state == GeminiLiveSession.State.MicUnavailable ||
-        state == GeminiLiveSession.State.QuotaReached ||
-        state == GeminiLiveSession.State.ServiceDisabled
+        state == GeminiLiveSession.State.ServiceDisabled || state == GeminiLiveSession.State.ClockChanged
+    val quotaBlocked = state == GeminiLiveSession.State.QuotaReached || state == GeminiLiveSession.State.GuestDailyLimit
+    val retry = connectionRetry
 
     fun start() {
         completedDraft = null
@@ -223,20 +238,31 @@ fun SpeakScreen(
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!requesting) return@rememberLauncherForActivityResult
         requesting = false
-        permissionsDenied = !granted
-        if (granted) start()
+        if (granted) {
+            micEverDenied = false
+            permissionsDenied = false
+            start()
+        } else {
+            micEverDenied = true
+            val canAskAgain = activity != null &&
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
+            permissionsDenied = !canAskAgain
+        }
     }
 
     fun requestCapture() {
         if (session == null || requesting || !voiceConsentGranted ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            micEverDenied = false
+            permissionsDenied = false
             start()
         } else if (!permissionsDenied) {
-            onMicRequested()
             requesting = true
             try {
                 permission.launch(Manifest.permission.RECORD_AUDIO)
+                micRequestedLocal = true
+                onMicRequested()
             } catch (failure: Exception) {
                 AppLog.w("SpeakScreen", "requestMic", failure)
                 requesting = false
@@ -272,8 +298,14 @@ fun SpeakScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    micEverDenied = false
                     permissionsDenied = false
                     settingsUnavailable = false
+                } else if (micRequestedLocal && activity != null &&
+                    !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO) &&
+                    micEverDenied
+                ) {
+                    permissionsDenied = true
                 }
             } else if (event == Lifecycle.Event.ON_STOP) {
                 startAfterConsent = false
@@ -349,11 +381,15 @@ fun SpeakScreen(
                     Text(stringResource(R.string.guest_voice_limit), style = MaterialTheme.typography.bodySmall)
                 }
                 if (receipt != null && (batch == null || receipt.isFamily)) {
-                    SpeakReceiptCard(receipt = receipt, onDismiss = null, onReport = {
-                        dismissResult()
-                        reportSaved = false
-                        reportingResponse = true
-                    })
+                    SpeakReceiptCard(
+                        receipt = receipt,
+                        onDismiss = null,
+                        reportSaved = reportSaved,
+                        onReport = {
+                            reportSaved = false
+                            reportingResponse = true
+                        },
+                    )
                 }
                 TextButton(onClick = ::dismissResult) {
                     Text(stringResource(R.string.speak_result_dismiss))
@@ -366,13 +402,36 @@ fun SpeakScreen(
         SpeakDraftEditor(
             draft = editing,
             owner = owner,
-            repository = draftRepository,
             timeFormatMode = timeFormatMode,
-            onDismiss = { selectedDraft = null },
-            onSaved = { title, alert ->
-                completedDraft = GeminiLiveSession.ResultRow(editing.id, title, alert)
+            saving = draftSavingId == editing.id,
+            errorRes = if (draftSavingId == editing.id || draftSaveError != 0) draftSaveError else 0,
+            onClearError = { draftSaveError = 0 },
+            onDismiss = {
+                draftSaveError = 0
                 selectedDraft = null
-                showDrafts = true
+            },
+            onSave = { name, notesText, whenLocal ->
+                draftSavingId = editing.id
+                draftSaveError = 0
+                scope.launch {
+                    try {
+                        val alarm = draftRepository.completeSpeakDraft(
+                            owner, editing, name, notesText, whenLocal,
+                            importGuest = editing.ownerId != owner,
+                        )
+                        completedDraft = GeminiLiveSession.ResultRow(editing.id, name, alarm)
+                        selectedDraft = null
+                        showDrafts = true
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: com.pingmee.app.data.GuestVoiceLimit) {
+                        draftSaveError = R.string.guest_voice_limit
+                    } catch (_: Exception) {
+                        draftSaveError = R.string.error_save_reminder
+                    } finally {
+                        if (draftSavingId == editing.id) draftSavingId = null
+                    }
+                }
             },
         )
     }
@@ -398,20 +457,23 @@ fun SpeakScreen(
     if (reportingResponse) {
         ReportAiResponseDialog(
             onDismiss = { reportingResponse = false },
-            onSubmit = {
-                reportingResponse = false
-                reportSaved = true
-            },
             onEmailSupport = { reason, note ->
-                reportingResponse = false
-                reportSaved = true
                 val body = buildString {
                     append("AI Response Report\nReason: ").append(reason)
                     if (note.isNotBlank()) append("\nNote: ").append(note.trim())
                 }
-                val mailUri = "mailto:support@pingmeeapp.in?subject=" +
-                    Uri.encode("PingMee AI Report") + "&body=" + Uri.encode(body)
-                runCatching { uriHandler.openUri(mailUri) }
+                val mailIntent = Intent(Intent.ACTION_SENDTO).apply {
+                    data = Uri.parse(
+                        "mailto:support@pingmeeapp.in?subject=" +
+                            Uri.encode("PingMee AI Report") + "&body=" + Uri.encode(body),
+                    )
+                }
+                val launched = runCatching { context.startActivity(mailIntent) }.isSuccess
+                if (launched) {
+                    reportingResponse = false
+                    reportSaved = true
+                }
+                launched
             },
         )
     }
@@ -480,19 +542,14 @@ fun SpeakScreen(
         }
         return
     }
-    val smoothLevel by animateFloatAsState(
-        targetValue = if (capturing) rawLevel.coerceIn(0f, 1f) else 0f,
-        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
-        label = "speak_voice_level",
-    )
-
     val statusPill = stringResource(when {
         session == null -> R.string.speak_unavailable
-        permissionsDenied -> R.string.speak_mic
+        permissionsDenied || micEverDenied -> R.string.speak_mic
         requesting -> R.string.voice_starting
         signInBlocked -> R.string.auth_login
         state == GeminiLiveSession.State.QuotaReached || state == GeminiLiveSession.State.GuestDailyLimit -> R.string.speak_limit
         state == GeminiLiveSession.State.ServiceDisabled -> R.string.speak_paused
+        state == GeminiLiveSession.State.ClockChanged -> R.string.voice_retry
         listening -> R.string.voice_listening
         connecting -> R.string.speak_connecting
         startupFailure || state == GeminiLiveSession.State.ManualOnly -> R.string.speak_offline
@@ -503,10 +560,12 @@ fun SpeakScreen(
     val summary = when {
         session == null -> stringResource(R.string.voice_unavailable)
         permissionsDenied -> stringResource(R.string.voice_denied)
+        micEverDenied -> stringResource(R.string.voice_permission)
         requesting -> stringResource(R.string.voice_permission)
         startupFailure -> stringResource(R.string.voice_offline)
         state == GeminiLiveSession.State.BufferFull -> stringResource(R.string.voice_slow)
         state == GeminiLiveSession.State.MicUnavailable -> stringResource(R.string.voice_mic_error)
+        state == GeminiLiveSession.State.ClockChanged -> stringResource(R.string.voice_receipt_review)
         state == GeminiLiveSession.State.GuestDailyLimit -> stringResource(R.string.guest_voice_limit)
         state == GeminiLiveSession.State.GuestSignInUnavailable ->
             stringResource(R.string.speak_guest_voice_unavailable)
@@ -527,6 +586,7 @@ fun SpeakScreen(
 
     val action = stringResource(when {
         job != null -> if (capturing) R.string.voice_stop else R.string.voice_cancel
+        quotaBlocked -> R.string.speak_limit
         permissionsDenied && !settingsUnavailable -> R.string.open_settings
         retry || settingsUnavailable -> R.string.voice_retry
         else -> R.string.voice_start
@@ -585,43 +645,24 @@ fun SpeakScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (session != null && !signInBlocked) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        GeminiVoiceOrb(
-                            active = job != null,
-                            connecting = connecting,
-                            listening = listening,
-                            amplitude = smoothLevel,
-                            enabled = !requesting,
-                            actionLabel = action,
-                            onClick = {
-                                when {
-                                    job != null -> job?.cancel()
-                                    permissionsDenied -> openMicSettings()
-                                    else -> requestCapture()
-                                }
-                            },
-                        )
-
-                    }
-                    if (!requesting && !(connectionRetry && job == null)) {
-                        Text(
-                            text = if (shift != null) stringResource(R.string.voice_review) else action,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onSurface,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-
-                if (session != null && !signInBlocked && capturing) {
-                    GeminiVoiceWaveform(
-                        amplitude = smoothLevel,
+                    SpeakVoiceVisuals(
+                        session = session,
+                        active = job != null,
                         connecting = connecting,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("speak_waveform"),
+                        listening = listening,
+                        capturing = capturing,
+                        enabled = !requesting && (!quotaBlocked || job != null),
+                        showActionLabel = !requesting && !(connectionRetry && job == null),
+                        actionLabel = if (shift != null) stringResource(R.string.voice_review) else action,
+                        buttonDescription = action,
+                        onClick = {
+                            when {
+                                job != null -> job?.cancel()
+                                quotaBlocked -> Unit
+                                permissionsDenied -> openMicSettings()
+                                else -> requestCapture()
+                            }
+                        },
                     )
                 }
 
@@ -720,14 +761,17 @@ fun SpeakScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SpeakDraftEditor(
     draft: SpeakDraft,
     owner: String,
-    repository: ReminderRepository,
     timeFormatMode: String,
+    saving: Boolean,
+    errorRes: Int,
+    onClearError: () -> Unit,
     onDismiss: () -> Unit,
-    onSaved: (String, AlarmScheduleReceipt) -> Unit,
+    onSave: (String, String, LocalDateTime) -> Unit,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -738,44 +782,89 @@ private fun SpeakDraftEditor(
             .withLocale(locale)
             .withDecimalStyle(DecimalStyle.of(locale))
     }
-    val scope = rememberCoroutineScope()
-    var title by remember(draft.id) { mutableStateOf(draft.title) }
-    var notes by remember(draft.id) { mutableStateOf(draft.notes) }
-    var date by remember(draft.id) { mutableStateOf<LocalDate?>(null) }
-    var time by remember(draft.id) { mutableStateOf<LocalTime?>(null) }
-    var error by remember(draft.id) { mutableIntStateOf(0) }
-    var saving by remember(draft.id) { mutableStateOf(false) }
+    var title by rememberSaveable(draft.id) { mutableStateOf(draft.title) }
+    var notes by rememberSaveable(draft.id) { mutableStateOf(draft.notes) }
+    var dateEpochDay by rememberSaveable(draft.id) { mutableStateOf<Long?>(null) }
+    var timeMinuteOfDay by rememberSaveable(draft.id) { mutableStateOf<Int?>(null) }
+    var localError by rememberSaveable(draft.id) { mutableIntStateOf(0) }
+    var showDatePicker by rememberSaveable(draft.id) { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable(draft.id) { mutableStateOf(false) }
+    val date = dateEpochDay?.let(LocalDate::ofEpochDay)
+    val time = timeMinuteOfDay?.let { LocalTime.of(it / 60, it % 60) }
+    val displayedError = if (localError != 0) localError else errorRes
+
+    if (showDatePicker) {
+        val initialMillis = remember(dateEpochDay) {
+            (date ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+        val dateState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dateState.selectedDateMillis?.let { millis ->
+                        dateEpochDay = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                    }
+                    showDatePicker = false
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.pm_cancel)) }
+            },
+        ) {
+            DatePicker(state = dateState)
+        }
+    }
+
+    if (showTimePicker) {
+        val initialTime = remember(timeMinuteOfDay) { time ?: LocalTime.now() }
+        val timeState = rememberTimePickerState(
+            initialHour = initialTime.hour,
+            initialMinute = initialTime.minute,
+            is24Hour = use24Hour,
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text(stringResource(R.string.fam_time)) },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    timeMinuteOfDay = timeState.hour * 60 + timeState.minute
+                    showTimePicker = false
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.pm_cancel)) }
+            },
+        )
+    }
+
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(stringResource(R.string.pm_edit_reminder)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = title, onValueChange = { if (it.codePointCount(0, it.length) <= 120) title = it },
-                    enabled = !saving, singleLine = true, label = { Text(stringResource(R.string.pm_title)) },
+                    value = title,
+                    onValueChange = { if (it.codePointCount(0, it.length) <= 120) title = it },
+                    enabled = !saving,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.pm_title)) },
                 )
                 OutlinedTextField(
-                    value = notes, onValueChange = { if (it.codePointCount(0, it.length) <= 1000) notes = it },
-                    enabled = !saving, label = { Text(stringResource(R.string.pm_notes_optional)) },
+                    value = notes,
+                    onValueChange = { if (it.codePointCount(0, it.length) <= 1000) notes = it },
+                    enabled = !saving,
+                    label = { Text(stringResource(R.string.pm_notes_optional)) },
                 )
-                OutlinedButton(enabled = !saving, onClick = {
-                    val initial = date ?: LocalDate.now()
-                    DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day) },
-                        initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
-                }) {
-                    Text(date?.format(dateFormat)
-                        ?: stringResource(R.string.fam_date))
+                OutlinedButton(enabled = !saving, onClick = { showDatePicker = true }) {
+                    Text(date?.format(dateFormat) ?: stringResource(R.string.fam_date))
                 }
-                OutlinedButton(enabled = !saving, onClick = {
-                    val initial = time ?: LocalTime.now()
-                    TimePickerDialog(context, { _, hour, minute -> time = LocalTime.of(hour, minute) },
-                        initial.hour, initial.minute, use24Hour).show()
-                }) {
-                    Text(time?.format(clock)
-                        ?: stringResource(R.string.fam_time))
+                OutlinedButton(enabled = !saving, onClick = { showTimePicker = true }) {
+                    Text(time?.format(clock) ?: stringResource(R.string.fam_time))
                 }
                 if (draft.ownerId != owner) Text(stringResource(R.string.speak_guest_draft_import_hint))
-                if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
+                if (displayedError != 0) Text(stringResource(displayedError), color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = {
@@ -783,29 +872,68 @@ private fun SpeakDraftEditor(
                 val whenLocal = LocalDateTime.of(requireNotNull(date), requireNotNull(time))
                 val offset = ZoneId.systemDefault().rules.getValidOffsets(whenLocal).singleOrNull()
                 if (offset == null || whenLocal.toInstant(offset).toEpochMilli() <= System.currentTimeMillis()) {
-                    error = R.string.error_choose_future_time
+                    localError = R.string.error_choose_future_time
                     return@Button
                 }
-                val name = title.trim()
-                saving = true
-                error = 0
-                scope.launch {
-                    try {
-                        val alarm = repository.completeSpeakDraft(owner, draft, name, notes.trim(),
-                            whenLocal, importGuest = draft.ownerId != owner)
-                        onSaved(name, alarm)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        error = R.string.error_save_reminder
-                    } finally {
-                        saving = false
-                    }
-                }
+                localError = 0
+                onClearError()
+                onSave(title.trim(), notes.trim(), whenLocal)
             }) { Text(stringResource(R.string.pm_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.pm_cancel)) } },
     )
+}
+
+@Composable
+private fun SpeakVoiceVisuals(
+    session: GeminiLiveSession,
+    active: Boolean,
+    connecting: Boolean,
+    listening: Boolean,
+    capturing: Boolean,
+    enabled: Boolean,
+    showActionLabel: Boolean,
+    actionLabel: String,
+    buttonDescription: String,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val rawLevel by session.level.collectAsStateWithLifecycle()
+    val smoothLevel = animateFloatAsState(
+        targetValue = if (capturing) rawLevel.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+        label = "speak_voice_level",
+    )
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        GeminiVoiceOrb(
+            active = active,
+            connecting = connecting,
+            listening = listening,
+            amplitude = smoothLevel,
+            enabled = enabled,
+            actionLabel = buttonDescription,
+            onClick = onClick,
+        )
+    }
+    if (showActionLabel) {
+        Text(
+            text = actionLabel,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = colors.onSurface,
+            textAlign = TextAlign.Center,
+        )
+    }
+    if (capturing) {
+        GeminiVoiceWaveform(
+            amplitude = smoothLevel,
+            connecting = connecting,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("speak_waveform"),
+        )
+    }
 }
 
 @Composable
@@ -815,16 +943,17 @@ private fun StatusBadge(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "status_dot")
-    val dotAlpha by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "dot_alpha",
-    )
+    val dotAlpha: State<Float>? = if (active) {
+        rememberInfiniteTransition(label = "status_dot").animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "dot_alpha",
+        )
+    } else null
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
@@ -837,7 +966,7 @@ private fun StatusBadge(
         ) {
             Canvas(Modifier.size(8.dp)) {
                 drawCircle(
-                    color = if (active) colors.primary.copy(alpha = dotAlpha) else colors.outline,
+                    color = if (active) colors.primary.copy(alpha = dotAlpha?.value ?: 1f) else colors.outline,
                 )
             }
             Text(
@@ -855,31 +984,27 @@ private fun GeminiVoiceOrb(
     active: Boolean,
     connecting: Boolean,
     listening: Boolean,
-    amplitude: Float,
+    amplitude: State<Float>,
     enabled: Boolean,
     actionLabel: String,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "gemini_orb_motion")
-    val breathe by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_100, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "orb_breathe",
-    )
-    val orbitAngle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "orb_orbit",
-    )
+    val animated = connecting || listening
+    val orbitAngle: State<Float>? = if (animated) {
+        rememberInfiniteTransition(label = "gemini_orb_motion").animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2_200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "orb_orbit",
+        )
+    } else null
+    val ringColors = remember(colors.primary, colors.tertiary, colors.secondary) {
+        listOf(colors.primary, colors.tertiary, colors.secondary, colors.primary)
+    }
 
     Box(
         modifier = Modifier.size(156.dp),
@@ -888,17 +1013,18 @@ private fun GeminiVoiceOrb(
         Canvas(Modifier.size(156.dp)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseRadius = size.minDimension / 2f
+            val amp = amplitude.value
             val reactiveScale = when {
-                listening -> 0.80f + (amplitude * 0.20f)
+                listening -> 0.80f + (amp * 0.20f)
                 connecting -> 0.86f
-                else -> 0.78f * breathe
+                else -> 0.78f
             }
             val glowRadius = (baseRadius * reactiveScale).coerceAtMost(baseRadius)
 
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        colors.primary.copy(alpha = if (listening) 0.34f + amplitude * 0.22f else 0.22f),
+                        colors.primary.copy(alpha = if (listening) 0.34f + amp * 0.22f else 0.22f),
                         colors.tertiary.copy(alpha = if (listening) 0.20f else 0.12f),
                         colors.surface.copy(alpha = 0f),
                     ),
@@ -909,19 +1035,11 @@ private fun GeminiVoiceOrb(
                 center = center,
             )
 
-            if (connecting || listening) {
-                val ringRadius = baseRadius * (0.64f + if (listening) amplitude * 0.08f else 0.03f)
-                rotate(degrees = orbitAngle, pivot = center) {
+            if (animated && orbitAngle != null) {
+                val ringRadius = baseRadius * (0.64f + if (listening) amp * 0.08f else 0.03f)
+                rotate(degrees = orbitAngle.value, pivot = center) {
                     drawCircle(
-                        brush = Brush.sweepGradient(
-                            colors = listOf(
-                                colors.primary,
-                                colors.tertiary,
-                                colors.secondary,
-                                colors.primary,
-                            ),
-                            center = center,
-                        ),
+                        brush = Brush.sweepGradient(colors = ringColors, center = center),
                         radius = ringRadius,
                         center = center,
                         style = Stroke(width = if (listening) 4.dp.toPx() else 3.dp.toPx()),
@@ -960,13 +1078,12 @@ private fun GeminiVoiceOrb(
 
 @Composable
 private fun GeminiVoiceWaveform(
-    amplitude: Float,
+    amplitude: State<Float>,
     connecting: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "gemini_waveform")
-    val phase by transition.animateFloat(
+    val phase = rememberInfiniteTransition(label = "gemini_waveform").animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -975,11 +1092,40 @@ private fun GeminiVoiceWaveform(
         ),
         label = "wave_phase",
     )
+    val paths = remember { Array(3) { Path() } }
+    val brushes = remember(colors.primary, colors.secondary, colors.tertiary) {
+        arrayOf(
+            Brush.horizontalGradient(
+                listOf(
+                    colors.secondary.copy(alpha = 0.15f),
+                    colors.tertiary.copy(alpha = 0.55f),
+                    colors.secondary.copy(alpha = 0.15f),
+                ),
+            ),
+            Brush.horizontalGradient(
+                listOf(
+                    colors.primary.copy(alpha = 0.2f),
+                    colors.secondary.copy(alpha = 0.8f),
+                    colors.tertiary.copy(alpha = 0.8f),
+                    colors.primary.copy(alpha = 0.2f),
+                ),
+            ),
+            Brush.horizontalGradient(
+                listOf(
+                    colors.tertiary.copy(alpha = 0.25f),
+                    colors.primary,
+                    colors.tertiary,
+                    colors.primary.copy(alpha = 0.25f),
+                ),
+            ),
+        )
+    }
 
     Canvas(modifier) {
         val width = size.width
         val midY = size.height / 2f
-        val effectiveAmp = amplitude.coerceIn(0f, 1f)
+        val effectiveAmp = amplitude.value.coerceIn(0f, 1f)
+        val currentPhase = phase.value
         val maxHeight = size.height * 0.44f * effectiveAmp
         val steps = 64
 
@@ -989,7 +1135,7 @@ private fun GeminiVoiceWaveform(
         for (idx in 0 until barCount) {
             val fraction = (idx + 0.5f) / barCount
             val envelope = sin(fraction * PI).toFloat()
-            val harmonic = 0.45f + 0.55f * abs(sin(phase * 1.4f + idx * 0.52f)).toFloat()
+            val harmonic = 0.45f + 0.55f * abs(sin(currentPhase * 1.4f + idx * 0.52f)).toFloat()
             val barHalf = (maxHeight * harmonic * envelope).coerceAtLeast(1.dp.toPx())
             val x = idx * slotWidth + slotWidth / 2f
             drawLine(
@@ -1003,19 +1149,20 @@ private fun GeminiVoiceWaveform(
         }
 
         fun drawWave(
+            path: Path,
             frequency: Float,
             phaseShift: Float,
             heightScale: Float,
             strokeWidthPx: Float,
             brush: Brush,
         ) {
-            val path = Path()
+            path.reset()
             for (i in 0..steps) {
                 val fraction = i / steps.toFloat()
                 val x = fraction * width
                 // Taper ends smoothly so the ribbon floats gracefully inside the card.
                 val envelope = sin(fraction * PI).toFloat()
-                val angle = (fraction * frequency * 2f * PI.toFloat()) + phase + phaseShift
+                val angle = (fraction * frequency * 2f * PI.toFloat()) + currentPhase + phaseShift
                 val y = midY + sin(angle) * maxHeight * heightScale * envelope
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
@@ -1026,50 +1173,13 @@ private fun GeminiVoiceWaveform(
             )
         }
 
-        drawWave(
-            frequency = 1.6f,
-            phaseShift = 1.8f,
-            heightScale = 0.65f,
-            strokeWidthPx = 2.5.dp.toPx(),
-            brush = Brush.horizontalGradient(
-                listOf(
-                    colors.secondary.copy(alpha = 0.15f),
-                    colors.tertiary.copy(alpha = 0.55f),
-                    colors.secondary.copy(alpha = 0.15f),
-                ),
-            ),
-        )
-        drawWave(
-            frequency = 2.2f,
-            phaseShift = 0.9f,
-            heightScale = 0.85f,
-            strokeWidthPx = 3.5.dp.toPx(),
-            brush = Brush.horizontalGradient(
-                listOf(
-                    colors.primary.copy(alpha = 0.2f),
-                    colors.secondary.copy(alpha = 0.8f),
-                    colors.tertiary.copy(alpha = 0.8f),
-                    colors.primary.copy(alpha = 0.2f),
-                ),
-            ),
-        )
-        drawWave(
-            frequency = 1.9f,
-            phaseShift = 0f,
-            heightScale = 1.0f,
-            strokeWidthPx = 4.5.dp.toPx(),
-            brush = Brush.horizontalGradient(
-                listOf(
-                    colors.tertiary.copy(alpha = 0.25f),
-                    colors.primary,
-                    colors.tertiary,
-                    colors.primary.copy(alpha = 0.25f),
-                ),
-            ),
-        )
+        drawWave(paths[0], frequency = 1.6f, phaseShift = 1.8f, heightScale = 0.65f, strokeWidthPx = 2.5.dp.toPx(), brush = brushes[0])
+        drawWave(paths[1], frequency = 2.2f, phaseShift = 0.9f, heightScale = 0.85f, strokeWidthPx = 3.5.dp.toPx(), brush = brushes[1])
+        drawWave(paths[2], frequency = 1.9f, phaseShift = 0f, heightScale = 1.0f, strokeWidthPx = 4.5.dp.toPx(), brush = brushes[2])
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpeakReceiptCard(
     receipt: GeminiLiveSession.SpeakReceipt,
@@ -1099,52 +1209,58 @@ private fun SpeakReceiptCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Surface(
-                    modifier = Modifier.size(38.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (receipt.isFamily) colors.primaryContainer else mintBg,
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Glyph(
-                            if (receipt.isFamily) "Family" else "Check",
-                            modifier = Modifier.size(18.dp),
-                            color = if (receipt.isFamily) colors.primary else mintInk,
+                    Surface(
+                        modifier = Modifier.size(38.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (receipt.isFamily) colors.primaryContainer else mintBg,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Glyph(
+                                if (receipt.isFamily) "Family" else "Check",
+                                modifier = Modifier.size(18.dp),
+                                color = if (receipt.isFamily) colors.primary else mintInk,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (receipt.isFamily) colors.primaryContainer else mintBg,
+                    ) {
+                        Text(
+                            receipt.badge,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (receipt.isFamily) colors.onPrimaryContainer else mintInk,
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.secondaryContainer,
+                    ) {
+                        Text(
+                            stringResource(R.string.speak_ai_generated_badge),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSecondaryContainer,
                         )
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (receipt.isFamily) colors.primaryContainer else mintBg,
-                ) {
-                    Text(
-                        receipt.badge,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (receipt.isFamily) colors.onPrimaryContainer else mintInk,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colors.secondaryContainer,
-                ) {
-                    Text(
-                        stringResource(R.string.speak_ai_generated_badge),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSecondaryContainer,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
                 if (onDismiss != null) {
                     IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                         CatalogIcon(
                             PingMeeIcons.Close,
-                            contentDescription = stringResource(R.string.voice_cancel),
+                            contentDescription = stringResource(R.string.speak_result_dismiss),
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -1220,8 +1336,7 @@ private fun SpeakReceiptCard(
 @Composable
 private fun ReportAiResponseDialog(
     onDismiss: () -> Unit,
-    onSubmit: () -> Unit,
-    onEmailSupport: (String, String) -> Unit,
+    onEmailSupport: (String, String) -> Boolean,
 ) {
     val reasons = listOf(
         stringResource(R.string.speak_report_reason_time),
@@ -1231,6 +1346,7 @@ private fun ReportAiResponseDialog(
     )
     var selectedIdx by rememberSaveable { mutableIntStateOf(0) }
     var note by rememberSaveable { mutableStateOf("") }
+    var emailUnavailable by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1274,24 +1390,34 @@ private fun ReportAiResponseDialog(
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 3,
                 )
+                if (emailUnavailable) {
+                    Text(
+                        text = "support@pingmeeapp.in",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = onSubmit) {
-                Text(stringResource(R.string.speak_report_submit))
+            TextButton(onClick = {
+                emailUnavailable = !onEmailSupport(reasons[selectedIdx], note)
+            }) {
+                Text(stringResource(R.string.speak_report_email))
             }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = { onEmailSupport(reasons[selectedIdx], note) }) {
-                    Text(stringResource(R.string.speak_report_email))
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.voice_cancel))
-                }
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.voice_cancel))
             }
         },
     )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

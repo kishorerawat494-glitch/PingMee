@@ -156,16 +156,38 @@ fun HomeSummary(reminders: List<Reminder>, onSelect: (String) -> Unit) {
         fontFeatureSettings = "tnum",
     )
     val labelStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+    val actionLabelStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+    val actionKeys = listOf("Add task", "Quick add", "Utilities")
+    val quickAddLabel = stringResource(R.string.pm_quick_add)
+    val actionLabels = actionKeys.map { key ->
+        if (key == "Quick add") quickAddLabel else reminderLabel(key)
+    }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     // Keep the icon and count together. Translations and grouped numbers can be much wider.
-    val statWidth = with(density) {
-        stats.maxOf {
-            maxOf(
-                measurer.measure(it.label, labelStyle).size.width.toDp(),
-                measurer.measure(it.value, numberStyle).size.width.toDp() + 26.dp,
-            )
-        } + 10.dp
+    val statWidth = remember(stats, labelStyle, numberStyle, density, measurer) {
+        with(density) {
+            stats.maxOf {
+                maxOf(
+                    measurer.measure(it.label, labelStyle).size.width.toDp(),
+                    measurer.measure(it.value, numberStyle).size.width.toDp() + 26.dp,
+                )
+            } + 10.dp
+        }
+    }
+    val stackedActionWidth = remember(actionLabels, actionLabelStyle, density, measurer) {
+        with(density) {
+            actionLabels.maxOf {
+                measurer.measure(it, actionLabelStyle).size.width.toDp()
+            } + 16.dp
+        }
+    }
+    val inlineActionWidth = remember(actionLabels, actionLabelStyle, density, measurer) {
+        with(density) {
+            actionLabels.maxOf {
+                measurer.measure(it, actionLabelStyle).size.width.toDp()
+            } + 58.dp
+        }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val available = maxWidth - 8.dp
@@ -174,8 +196,8 @@ fun HomeSummary(reminders: List<Reminder>, onSelect: (String) -> Unit) {
             available >= statWidth * 2 -> 2
             else -> 1
         }
-        val textWidth = maxWidth / density.fontScale.coerceAtLeast(1f)
-        val actionsPerRow = if (textWidth >= 264.dp) 3 else 1
+        val actionsPerRow = if (maxWidth >= stackedActionWidth * 3 + 16.dp) 3 else 1
+        val iconBesideLabel = actionsPerRow == 1 || maxWidth >= inlineActionWidth * 3 + 16.dp
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -209,8 +231,7 @@ fun HomeSummary(reminders: List<Reminder>, onSelect: (String) -> Unit) {
                 }
             }
 
-            val actions = listOf("Add task", "Quick add", "Utilities")
-            actions.chunked(actionsPerRow).forEach { group ->
+            actionKeys.chunked(actionsPerRow).forEach { group ->
                 Row(
                     modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -219,7 +240,7 @@ fun HomeSummary(reminders: List<Reminder>, onSelect: (String) -> Unit) {
                         HomeAction(
                             key = key,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
-                            iconBesideLabel = actionsPerRow == 1 || textWidth >= 480.dp,
+                            iconBesideLabel = iconBesideLabel,
                             onClick = { onSelect(key) },
                         )
                     }

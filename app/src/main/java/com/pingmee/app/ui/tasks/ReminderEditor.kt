@@ -93,6 +93,13 @@ private val ALL_CATEGORIES = listOf(
     "Personal", "Work", "Health", "Fitness", "Study",
     "Bills", "Event", "Birthday", "Anniversary", "Other",
 )
+private val ANNOUNCEMENT_COUNT_REGEX = Regex("[0-9\\u0660-\\u0669\\u06F0-\\u06F9\\u0966-\\u096F\\u0BE6-\\u0BEF]+/240")
+
+internal fun sanitizeReminderLine(input: String, maxCodePoints: Int): String {
+    val clean = input.filterNot(Character::isISOControl)
+    return if (clean.codePointCount(0, clean.length) <= maxCodePoints) clean
+    else clean.substring(0, clean.offsetByCodePoints(0, maxCodePoints))
+}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -113,43 +120,43 @@ fun ReminderEditor(
     onSave: suspend (Reminder) -> Unit,
 ) {
     val deviceZone = ZoneId.systemDefault()
-    val zone = existing?.zone?.let(ZoneId::of) ?: deviceZone
-    val id = rememberSaveable { existing?.id ?: UUID.randomUUID().toString() }
+    val zone = existing?.zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: deviceZone
+    val id = rememberSaveable(existing?.id) { existing?.id ?: UUID.randomUUID().toString() }
     val initial = existing?.let { Instant.ofEpochMilli(it.dueAt).atZone(zone).toLocalDateTime() }
         ?: LocalDateTime.now(zone).plusHours(1).withSecond(0).withNano(0).let { next ->
             if (initialDay != null && initialDay > next.toLocalDate()) initialDay.atTime(next.toLocalTime()) else next
         }
-    var dueValue by rememberSaveable { mutableStateOf(initial.toString()) }
+    var dueValue by rememberSaveable(existing?.id) { mutableStateOf(initial.toString()) }
     val due = LocalDateTime.parse(dueValue)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var title by rememberSaveable { mutableStateOf(existing?.title ?: initialTitle) }
-    var notes by rememberSaveable { mutableStateOf(existing?.notes.orEmpty()) }
-    var announcement by rememberSaveable {
+    var title by rememberSaveable(existing?.id) { mutableStateOf(existing?.title ?: initialTitle) }
+    var notes by rememberSaveable(existing?.id) { mutableStateOf(existing?.notes.orEmpty()) }
+    var announcement by rememberSaveable(existing?.id) {
         mutableStateOf(existing?.takeIf { it.announcementText != it.title }?.announcementText.orEmpty())
     }
-    var spokenLanguage by rememberSaveable { mutableStateOf(existing?.languageTag?.ifBlank { languageTag } ?: languageTag) }
-    val revision = rememberSaveable { existing?.revision ?: 1L }
-    var category by rememberSaveable {
+    var spokenLanguage by rememberSaveable(existing?.id) { mutableStateOf(existing?.languageTag?.ifBlank { languageTag } ?: languageTag) }
+    val revision = rememberSaveable(existing?.id) { existing?.revision ?: 1L }
+    var category by rememberSaveable(existing?.id) {
         mutableStateOf(if (existing?.category == "Event" && existing.eventCategory == "Other") "Other"
             else existing?.category ?: initialCategory)
     }
-    var workAnniversary by rememberSaveable {
+    var workAnniversary by rememberSaveable(existing?.id) {
         mutableStateOf(existing?.category == "Anniversary" && existing.eventCategory == "Work")
     }
-    var priority by rememberSaveable { mutableStateOf(existing?.priority ?: "Normal") }
+    var priority by rememberSaveable(existing?.id) { mutableStateOf(existing?.priority ?: "Normal") }
     val fromEvents = EventRules.isEvent(existing?.category ?: initialCategory)
     val storedCategory = EventRules.categoryForEditor(category, fromEvents)
-    var repeat by rememberSaveable {
+    var repeat by rememberSaveable(existing?.id) {
         mutableStateOf(existing?.repeatRule ?: initialRepeat?.takeIf { EventRules.validNewRepeat(storedCategory, it) }
             ?: EventRules.defaultRepeat(storedCategory))
     }
-    var formError by rememberSaveable { mutableStateOf<String?>(null) }
+    var formError by rememberSaveable(existing?.id) { mutableStateOf<String?>(null) }
     val stale = existing != null && existing.revision != revision
     var saving by remember { mutableStateOf(false) }
 
     val colors = MaterialTheme.colorScheme
-    var expanded by rememberSaveable { mutableStateOf(!quickAdd) }
+    var expanded by rememberSaveable(existing?.id, quickAdd) { mutableStateOf(!quickAdd) }
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { !saving },
@@ -201,8 +208,8 @@ fun ReminderEditor(
             val editable = !saving && !stale
             val configuration = LocalConfiguration.current
             val locale = configuration.locales[0]
+            val number = remember(locale) { NumberFormat.getIntegerInstance(locale) }
             if (onOpenLinkedNotes != null) {
-                val number = remember(locale) { NumberFormat.getIntegerInstance(locale) }
                 val linkedParts = buildList {
                     if (linkedNoteCount > 0) add("${number.format(linkedNoteCount)} ${reminderLabel("Notes")}")
                     if (linkedChecklistCount > 0) add("${number.format(linkedChecklistCount)} ${reminderLabel("To-dos")}")
@@ -231,11 +238,7 @@ fun ReminderEditor(
 
             OutlinedTextField(
                 value = title,
-                onValueChange = { input ->
-                    if (input.codePointCount(0, input.length) <= 120 && input.none { Character.isISOControl(it) }) {
-                        title = input
-                    }
-                },
+                onValueChange = { input -> title = sanitizeReminderLine(input, 120) },
                 enabled = editable,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                 singleLine = true,
@@ -397,18 +400,25 @@ fun ReminderEditor(
 
                 OutlinedTextField(
                     value = announcement,
-                    onValueChange = { input ->
-                        if (input.codePointCount(0, input.length) <= 240 && input.none { Character.isISOControl(it) }) {
-                            announcement = input
-                        }
-                    },
+                    onValueChange = { input -> announcement = sanitizeReminderLine(input, 240) },
                     enabled = editable,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant),
                     leadingIcon = { Glyph("Speak", Modifier.size(20.dp)) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     label = { Text(reminderLabel("Spoken announcement (optional)")) },
-                    supportingText = { Text(stringResource(R.string.announcement_uses_title_when_blank, announcement.codePointCount(0, announcement.length))) },
+                    supportingText = {
+                        val count = announcement.codePointCount(0, announcement.length)
+                        val rawHint = stringResource(R.string.announcement_uses_title_when_blank, count)
+                        Text(
+                            remember(rawHint, count, number) {
+                                rawHint.replace(
+                                    ANNOUNCEMENT_COUNT_REGEX,
+                                    "${number.format(count)}/${number.format(240)}",
+                                )
+                            },
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
 

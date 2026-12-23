@@ -44,8 +44,11 @@ export async function readJson(message, limit, timeout, badStatus) {
     fail(badStatus,"invalid_json");
   } finally {
     clearTimeout(timer);
-    if (!complete) void reader.cancel().catch(() => {});
-    reader.releaseLock();
+    if (complete) {
+      reader.releaseLock();
+    } else {
+      void reader.cancel().catch(() => {});
+    }
   }
 }
 

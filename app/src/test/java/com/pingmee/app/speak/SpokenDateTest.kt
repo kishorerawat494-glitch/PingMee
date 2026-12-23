@@ -3,6 +3,7 @@ package com.pingmee.app.speak
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -47,5 +48,19 @@ class SpokenDateTest {
         assertEquals("2027-01-02", SpokenDate.resolve("परसों", now).toString())
         assertEquals("2027-01-03", SpokenDate.resolve("tarso", now).toString())
         assertEquals("2027-01-03", SpokenDate.resolve("तरसों", now).toString())
+    }
+
+    @Test fun handlesMixedCaseWeekdaysAndInvalidTokensUnderTurkishLocale() {
+        val original = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+        try {
+            assertEquals("2027-01-01", SpokenDate.resolve("weekday:friday", now).toString())
+            assertEquals("2026-12-28", SpokenDate.resolve("This_Weekday:monday", now).toString())
+            assertEquals("2027-01-07", SpokenDate.resolve("NEXT_WEEKDAY:thursday", now).toString())
+            assertNull(SpokenDate.resolve("weekday:FUNDAY", now))
+            assertNull(SpokenDate.resolve("invalid_prefix:MONDAY", now))
+        } finally {
+            Locale.setDefault(original)
+        }
     }
 }

@@ -24,6 +24,7 @@ import com.pingmee.app.ui.theme.ActionGradient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.selection.toggleable
@@ -32,11 +33,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
@@ -51,15 +51,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,6 +75,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.util.UUID
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -82,11 +92,23 @@ data class HabitItem(
     val linkedReminderId: String? = null,
 )
 
+internal const val MAX_HABITS = 60
+internal const val MAX_HABIT_DAYS = 400
+
+internal fun pruneHabitDays(days: Set<String>, max: Int = MAX_HABIT_DAYS): Set<String> =
+    days.sorted().takeLast(max.coerceAtLeast(0)).toSet()
+
 private object HabitStore {
     private const val PREF_NAME = "pingmee_p2_utilities"
+    private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "pingmee-habits-io").apply { isDaemon = true }
+    }
+    val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+    private val ioScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     fun key(owner: String) = "habits_${owner.ifBlank { "guest" }}"
 
+    @Synchronized
     fun load(context: Context, owner: String): List<HabitItem> {
         val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(key(owner), null) ?: return emptyList()
@@ -115,9 +137,9 @@ private object HabitStore {
 
     private fun save(context: Context, owner: String, items: List<HabitItem>) {
         val arr = JSONArray()
-        items.take(60).forEach { h ->
+        items.take(MAX_HABITS).forEach { h ->
             val daysArr = JSONArray()
-            h.completedDays.sorted().takeLast(90).forEach { daysArr.put(it) }
+            pruneHabitDays(h.completedDays).sorted().forEach { daysArr.put(it) }
             arr.put(
                 JSONObject()
                     .put("id", h.id)
@@ -132,18 +154,23 @@ private object HabitStore {
             .putString(key(owner), arr.toString())
             .apply()
     }
+
     @Synchronized
     fun update(context: Context, owner: String, transform: (List<HabitItem>) -> List<HabitItem>): List<HabitItem> {
         val current = load(context, owner)
-        val updated = transform(current).take(60)
+        val updated = transform(current).take(MAX_HABITS)
         if (updated != current) save(context, owner, updated)
         return updated
     }
+
+    fun updateAsync(context: Context, owner: String, transform: (List<HabitItem>) -> List<HabitItem>) {
+        ioScope.launch { update(context, owner, transform) }
+    }
 }
 
-internal fun completeLinkedHabits(items: List<HabitItem>, reminderId: String, today: LocalDate): List<HabitItem> {
+internal fun completeLinkedHabits(items: List<HabitItem>, reminderId: String, completedDate: LocalDate): List<HabitItem> {
     if (reminderId.isBlank()) return items
-    val day = today.toString()
+    val day = completedDate.toString()
     return items.map { habit ->
         if (habit.linkedReminderId == reminderId && day !in habit.completedDays) {
             habit.copy(completedDays = habit.completedDays + day)
@@ -155,9 +182,9 @@ internal fun markLinkedHabitsCompleted(
     context: Context,
     owner: String,
     reminderId: String,
-    today: LocalDate = LocalDate.now(),
+    completedDate: LocalDate = LocalDate.now(),
 ) {
-    HabitStore.update(context, owner) { completeLinkedHabits(it, reminderId, today) }
+    HabitStore.update(context, owner) { completeLinkedHabits(it, reminderId, completedDate) }
 }
 
 internal fun linkHabitToReminder(context: Context, owner: String, habitId: String, reminderId: String) {
@@ -185,7 +212,8 @@ fun HabitTrackerScreen(
     reminders: List<Reminder> = emptyList(),
     onCreateDailyReminder: (habitId: String, title: String) -> Unit = { _, _ -> },
 ) {
-    val context = LocalContext.current
+    val appContext = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val locale = LocalConfiguration.current.locales[0]
     val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
@@ -204,19 +232,31 @@ fun HabitTrackerScreen(
         }
     }
     val last7Days = remember(today) { (6L downTo 0L).map { today.minusDays(it) } }
-    var selectedDay by remember(today) { mutableStateOf(today) }
+    var selectedDayIso by rememberSaveable(owner) { mutableStateOf(today.toString()) }
+    val selectedDay = remember(selectedDayIso, today) {
+        runCatching { LocalDate.parse(selectedDayIso) }.getOrDefault(today)
+    }
     val selectedDayKey = selectedDay.toString()
 
-    var habits by remember(owner) { mutableStateOf(HabitStore.load(context, owner)) }
-    DisposableEffect(context, owner, lifecycle) {
-        val prefs = context.getSharedPreferences("pingmee_p2_utilities", Context.MODE_PRIVATE)
+    var habits by remember(owner) { mutableStateOf<List<HabitItem>>(emptyList()) }
+    LaunchedEffect(owner) {
+        habits = withContext(HabitStore.ioDispatcher) { HabitStore.load(appContext, owner) }
+    }
+    DisposableEffect(appContext, owner, lifecycle) {
+        val prefs = appContext.getSharedPreferences("pingmee_p2_utilities", Context.MODE_PRIVATE)
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == HabitStore.key(owner)) habits = HabitStore.load(context, owner)
+            if (key == HabitStore.key(owner)) {
+                scope.launch {
+                    habits = withContext(HabitStore.ioDispatcher) { HabitStore.load(appContext, owner) }
+                }
+            }
         }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 today = LocalDate.now()
-                habits = HabitStore.load(context, owner)
+                scope.launch {
+                    habits = withContext(HabitStore.ioDispatcher) { HabitStore.load(appContext, owner) }
+                }
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -232,15 +272,17 @@ fun HabitTrackerScreen(
                 it.repeatRule in setOf("Daily", "Weekly", "Monthly", "Yearly")
         }.sortedBy { it.dueAt }
     }
-    var newTitle by remember(owner) { mutableStateOf("") }
-    var selectedCategory by remember(owner) { mutableStateOf("Health") }
-    var editingHabitId by remember(owner) { mutableStateOf<String?>(null) }
-    var chosenReminderId by remember(owner) { mutableStateOf<String?>(null) }
-    var showAddForm by remember(owner) { mutableStateOf(false) }
-    var showReminderPicker by remember(owner) { mutableStateOf(false) }
+    var newTitle by rememberSaveable(owner) { mutableStateOf("") }
+    var selectedCategory by rememberSaveable(owner) { mutableStateOf("Health") }
+    var editingHabitId by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var chosenReminderId by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var showAddForm by rememberSaveable(owner) { mutableStateOf(false) }
+    var showReminderPicker by rememberSaveable(owner) { mutableStateOf(false) }
+    var confirmDeleteHabitId by rememberSaveable(owner) { mutableStateOf<String?>(null) }
 
     fun persist(transform: (List<HabitItem>) -> List<HabitItem>) {
-        habits = HabitStore.update(context, owner, transform)
+        habits = transform(habits).take(MAX_HABITS)
+        HabitStore.updateAsync(appContext, owner, transform)
     }
 
     fun saveHabit(): HabitItem? {
@@ -248,22 +290,23 @@ fun HabitTrackerScreen(
         if (title.isEmpty()) return null
         val id = editingHabitId ?: UUID.randomUUID().toString()
         val existing = habits.firstOrNull { it.id == id }
-        if (existing == null && (editingHabitId != null || habits.size >= 60)) return null
+        if (existing == null && (editingHabitId != null || habits.size >= MAX_HABITS)) return null
         val result = HabitItem(id, title, selectedCategory, existing?.completedDays.orEmpty(), chosenReminderId)
         persist { current ->
             if (existing == null) {
-                if (current.size < 60) listOf(result) + current else current
+                if (current.size < MAX_HABITS) listOf(result) + current else current
             } else {
                 current.map { if (it.id == id) result.copy(completedDays = it.completedDays) else it }
             }
         }
         showAddForm = false
-        return habits.firstOrNull { it.id == id }
+        return result
     }
 
     val colors = MaterialTheme.colorScheme
     val deleteLabel = stringResource(R.string.pm_delete)
     val pillBrush = ActionGradient
+    val atHabitCap = habits.size >= MAX_HABITS
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -280,6 +323,7 @@ fun HabitTrackerScreen(
                 fontWeight = FontWeight.Bold,
             )
             Surface(
+                enabled = !atHabitCap,
                 onClick = {
                     showAddForm = !showAddForm || editingHabitId != null
                     editingHabitId = null
@@ -289,37 +333,46 @@ fun HabitTrackerScreen(
                 },
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.heightIn(min = 48.dp),
-                color = Color.Transparent,
-                shadowElevation = 2.dp,
+                color = if (atHabitCap) colors.onSurface.copy(alpha = 0.14f) else Color.Transparent,
+                shadowElevation = if (atHabitCap) 0.dp else 2.dp,
             ) {
+                val fg = if (atHabitCap) colors.onSurface.copy(alpha = 0.38f) else Color.White
                 Row(
                     Modifier
-                        .background(pillBrush, RoundedCornerShape(999.dp))
+                        .then(if (atHabitCap) Modifier else Modifier.background(pillBrush, RoundedCornerShape(999.dp)))
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Glyph("Add", modifier = Modifier.size(16.dp), color = Color.White)
-                    Text(stringResource(R.string.ui_add_habit), style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                    Glyph("Add", modifier = Modifier.size(16.dp), color = fg)
+                    Text(stringResource(R.string.ui_add_habit), style = MaterialTheme.typography.labelLarge, color = fg, fontWeight = FontWeight.Bold)
                 }
             }
         }
+        if (atHabitCap) {
+            Text(
+                "${stringResource(R.string.ui_habits)}: ${numbers.format(habits.size)}/${numbers.format(MAX_HABITS)}",
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             last7Days.forEach { day ->
                 val isSelected = day == selectedDay
                 Surface(
-                    onClick = { selectedDay = day },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    onClick = { selectedDayIso = day.toString() },
+                    modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp),
                     shape = RoundedCornerShape(14.dp),
                     color = if (isSelected) colors.primary else colors.surfaceContainer,
                     contentColor = if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
                     border = if (isSelected) null else BorderStroke(1.dp, colors.outlineVariant),
                 ) {
                     Column(
-                        Modifier.padding(vertical = 8.dp),
+                        Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -378,14 +431,14 @@ fun HabitTrackerScreen(
                         Text(linked?.title ?: stringResource(R.string.util_link))
                     }
                     TextButton(
-                        enabled = newTitle.isNotBlank() && (editingHabitId != null || habits.size < 60),
+                        enabled = newTitle.isNotBlank() && (editingHabitId != null || !atHabitCap),
                         onClick = { saveHabit()?.let { onCreateDailyReminder(it.id, it.title) } },
                     ) { Text(stringResource(R.string.habit_create_daily_reminder)) }
                     }
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = newTitle.isNotBlank() && (editingHabitId != null || habits.size < 60),
+                        enabled = newTitle.isNotBlank() && (editingHabitId != null || !atHabitCap),
                         onClick = { saveHabit() },
                     ) { Text(stringResource(R.string.pm_save)) }
                 },
@@ -416,106 +469,130 @@ fun HabitTrackerScreen(
                     border = BorderStroke(1.dp, colors.outlineVariant),
                     shadowElevation = 2.dp,
                 ) {
-                    Row(
+                    Column(
                         Modifier.fillMaxWidth().padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Surface(
-                            modifier = Modifier.size(56.dp),
-                            shape = CircleShape,
-                            color = colors.surfaceContainer,
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Glyph(glyphName, modifier = Modifier.size(26.dp), color = colors.secondary)
-                            }
-                        }
-                        Box(
-                            Modifier
-                                .width(1.dp)
-                                .height(84.dp)
-                                .background(colors.outlineVariant),
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                            Surface(
+                                modifier = Modifier.size(44.dp),
+                                shape = CircleShape,
+                                color = colors.surfaceContainer,
                             ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(habit.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        "${utilityLabel(habit.category)} · ${stringResource(R.string.ui_streak)} · ${numbers.format(streak)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.onSurfaceVariant,
-                                    )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Glyph(glyphName, modifier = Modifier.size(22.dp), color = colors.secondary)
                                 }
-                                TextButton(onClick = {
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(habit.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${utilityLabel(habit.category)} · ${stringResource(R.string.ui_streak)} · ${numbers.format(streak)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(
+                                onClick = {
                                     editingHabitId = habit.id
                                     newTitle = habit.title
                                     selectedCategory = habit.category
                                     chosenReminderId = habit.linkedReminderId
                                     showAddForm = true
-                                }) {
-                                    Text(stringResource(R.string.pm_edit))
-                                }
-                                IconButton(
-                                    onClick = { persist { current -> current.filterNot { it.id == habit.id } } },
-                                    modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
-                                ) {
-                                    Glyph("Delete", Modifier.size(20.dp), colors.error)
-                                }
-                            }
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                last7Days.forEach { day ->
-                                    val dayKey = day.toString()
-                                    val done = dayKey in habit.completedDays
-                                    Box(
-                                        Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .semantics { contentDescription = day.format(dateLabel) }
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (done) colors.secondary else Color.Transparent)
-                                            .border(1.dp, if (done) colors.secondary else colors.outlineVariant, RoundedCornerShape(6.dp))
-                                            .toggleable(value = done, role = Role.Checkbox) {
-                                                persist { current ->
-                                                    current.map {
-                                                        if (it.id != habit.id) it else it.copy(
-                                                            completedDays = if (done) it.completedDays - dayKey else it.completedDays + dayKey,
-                                                        )
-                                                    }
+                                Text(stringResource(R.string.pm_edit))
+                            }
+                            IconButton(
+                                onClick = { confirmDeleteHabitId = habit.id },
+                                modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
+                            ) {
+                                Glyph("Delete", Modifier.size(20.dp), colors.error)
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            last7Days.forEach { day ->
+                                val dayKey = day.toString()
+                                val done = dayKey in habit.completedDays
+                                Box(
+                                    Modifier
+                                        .widthIn(min = 48.dp)
+                                        .heightIn(min = 48.dp)
+                                        .semantics { contentDescription = day.format(dateLabel) }
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (done) colors.secondary else Color.Transparent)
+                                        .border(1.dp, if (done) colors.secondary else colors.outlineVariant, RoundedCornerShape(8.dp))
+                                        .toggleable(value = done, role = Role.Checkbox) {
+                                            persist { current ->
+                                                current.map {
+                                                    if (it.id != habit.id) it else it.copy(
+                                                        completedDays = if (done) it.completedDays - dayKey else it.completedDays + dayKey,
+                                                    )
                                                 }
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (done) Glyph("Check", modifier = Modifier.size(14.dp), color = colors.onSecondary)
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (done) {
+                                        Glyph("Check", modifier = Modifier.size(16.dp), color = colors.onSecondary)
+                                    } else {
+                                        Text(
+                                            numbers.format(day.dayOfMonth),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.onSurfaceVariant,
+                                        )
                                     }
                                 }
                             }
-                            PingMeeGradientPillButton(
-                                text = if (checkedSelectedDay) stringResource(R.string.pm_completed) else stringResource(R.string.fam_done),
-                                onClick = {
-                                    persist { current ->
-                                        current.map {
-                                            if (it.id != habit.id) it else it.copy(
-                                                completedDays = if (checkedSelectedDay) it.completedDays - selectedDayKey else it.completedDays + selectedDayKey,
-                                            )
-                                        }
-                                    }
-                                },
-                                leadingContent = {
-                                    Glyph("Check", modifier = Modifier.size(16.dp), color = Color.White)
-                                },
-                            )
                         }
+                        PingMeeGradientPillButton(
+                            text = if (checkedSelectedDay) stringResource(R.string.pm_completed) else stringResource(R.string.fam_done),
+                            onClick = {
+                                persist { current ->
+                                    current.map {
+                                        if (it.id != habit.id) it else it.copy(
+                                            completedDays = if (checkedSelectedDay) it.completedDays - selectedDayKey else it.completedDays + selectedDayKey,
+                                        )
+                                    }
+                                }
+                            },
+                            leadingContent = {
+                                Glyph("Check", modifier = Modifier.size(16.dp), color = Color.White)
+                            },
+                        )
                     }
                 }
             }
         }
+    }
+
+    val pendingDeleteHabit = confirmDeleteHabitId?.let { id -> habits.firstOrNull { it.id == id } }
+    if (pendingDeleteHabit != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteHabitId = null },
+            title = { Text(deleteLabel) },
+            text = { Text(pendingDeleteHabit.title) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        persist { current -> current.filterNot { it.id == pendingDeleteHabit.id } }
+                        confirmDeleteHabitId = null
+                    },
+                ) { Text(deleteLabel, color = colors.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteHabitId = null }) {
+                    Text(stringResource(R.string.pm_cancel))
+                }
+            },
+        )
     }
 
     if (showReminderPicker) {

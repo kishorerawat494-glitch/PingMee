@@ -277,7 +277,8 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
                         JSONObject().put("p_op", operation).put("p_data", data)) as JSONObject
                 } catch (e: SupabaseHttpException) {
                     if (e.status !in setOf(400, 413, 422)) throw e
-                    dao.acknowledge(change, null)
+                    // Keep the rejection bounded without flipping pending=true indefinitely.
+                    dao.acknowledge(change, change.serverStamp)
                     complete = false
                     continue
                 }
@@ -452,7 +453,7 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
             category = row.getString("category"),
             repeatRule = row.getString("repeat"),
             event = row.getString("event"),
-            advance = row.getInt("advance"),
+            advance = row.getInt("advance").coerceIn(0, WallClockCalculator.MAX_ADVANCE_DAYS),
             announcement = announcement,
             alarm = alarm,
         )
@@ -548,7 +549,6 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
 
     suspend fun isAccountPurgeComplete(requestId: String): Boolean {
         val id = validUuid(requestId)
-        require(UUID.fromString(id).version() == 4)
         return client.post(
             "/rest/v1/rpc/pingmee_account_purge_completed", JSONObject().put("p_request", id),
         ) == true
@@ -995,8 +995,8 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
                 .put("p_id", validUuid(item.id))
                 .put("p_mutation_id", validUuid(mutationId))
                 .put("p_amount", item.amount)
-                .put("p_note", item.note.trim().take(120))
-                .put("p_category", item.category.trim().take(32))
+                .put("p_note", truncateCodePoints(item.note.trim(), 120))
+                .put("p_category", truncateCodePoints(item.category.trim(), 32))
                 .put("p_currency_code", item.currencyCode.uppercase(Locale.ROOT))
                 .put("p_spent_on", item.dateIso)
                 .put("p_source_reminder_id", item.sourceReminderId?.take(128) ?: JSONObject.NULL),
@@ -1167,11 +1167,17 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
         return List(rows.length()) { index -> read(rows.getJSONObject(index)) }
     }
 
-    private companion object {
+    internal companion object {
         const val MAX_FAMILY_PAGES = 100
         const val LAST_SUPPORTED_EPOCH_MS = 253402300799999L
         val PERSONAL_LANGUAGE_TAG = Regex("[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,7}")
         val PERSONAL_SNAPSHOT_TOKEN = Regex("[0-9a-f]{64}")
+
+        internal fun truncateCodePoints(value: String, maxCodePoints: Int): String {
+            if (maxCodePoints <= 0 || value.isEmpty()) return ""
+            return if (value.codePointCount(0, value.length) <= maxCodePoints) value
+            else value.substring(0, value.offsetByCodePoints(0, maxCodePoints))
+        }
     }
 }
 

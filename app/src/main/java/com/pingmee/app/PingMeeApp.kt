@@ -62,9 +62,7 @@ class PingMeeApp : Application() {
                     )
                     db.execSQL("CREATE INDEX IF NOT EXISTS index_speak_drafts_owner_id ON speak_drafts (owner_id)")
                 }
-            }).build().also { db ->
-            db.quickNotes().onLocalChange = { owner -> PersonalSyncWorker.enqueue(this, owner) }
-        }
+            }).build()
     }
 
     internal val scheduler by lazy {
@@ -79,7 +77,16 @@ class PingMeeApp : Application() {
                     alarm.fireAt,
                     AlarmReceiver.familyIntent(this@PingMeeApp, alarm, AlarmReceiver.FIRE),
                     NotificationHelper.allowed(this@PingMeeApp),
+                    showAlarm = AlarmScheduler.showAlarmIntent(this@PingMeeApp, FamilyOccurrence.of(alarm).uri()),
                 )
+
+                override fun repeatAlert(alarm: FamilyAlarm) {
+                    scheduler.repeatAlert(
+                        AlarmReceiver.familyIntent(this@PingMeeApp, alarm, AlarmReceiver.REPEAT_ALERT),
+                        alertsAllowed = NotificationHelper.allowed(this@PingMeeApp),
+                        showAlarm = AlarmScheduler.showAlarmIntent(this@PingMeeApp, FamilyOccurrence.of(alarm).uri()),
+                    )
+                }
 
                 override fun cancel(alarm: FamilyAlarm) {
                     scheduler.cancel(AlarmReceiver.familyIntent(this@PingMeeApp, alarm, AlarmReceiver.FIRE))
@@ -96,8 +103,17 @@ class PingMeeApp : Application() {
         if (BuildConfig.PINGMEE_SUPABASE_URL.isBlank()) null else Backend(this, reminders)
     }
 
-    private val focusLifecycleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val focusLifecycleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private var startedActivities = 0
+
+    internal fun scheduleTestNotification(delayMs: Long, languageTag: String) {
+        appScope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            NotificationHelper.showTestNotification(this@PingMeeApp, languageTag)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()

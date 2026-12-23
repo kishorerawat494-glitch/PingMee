@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,12 +55,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -79,7 +81,12 @@ import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.util.Currency
 import java.util.UUID
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -94,12 +101,22 @@ data class ExpenseRecord(
 
 private object ExpenseStore {
     private const val PREF_NAME = "pingmee_p2_utilities"
+    private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "pingmee-expenses-io").apply { isDaemon = true }
+    }
+    val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+    private val ioScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     private fun itemsKey(owner: String) = "expenses_${owner.ifBlank { "guest" }}"
     private fun budgetKey(owner: String) = "expense_budget_${owner.ifBlank { "guest" }}"
     private fun currencyKey(owner: String) = "expense_currency_${owner.ifBlank { "guest" }}"
     private fun pendingKey(owner: String) = "expense_sync_pending_${owner.ifBlank { "guest" }}"
 
+    fun enqueue(block: () -> Unit) {
+        ioScope.launch { block() }
+    }
+
+    @Synchronized
     fun loadItems(context: Context, owner: String): List<ExpenseRecord> {
         val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(itemsKey(owner), null) ?: return emptyList()
@@ -125,8 +142,14 @@ private object ExpenseStore {
         }.getOrDefault(emptyList())
     }
 
-    fun saveItems(context: Context, owner: String, items: List<ExpenseRecord>) {
-        val bounded = boundStoredExpenses(items)
+    @Synchronized
+    fun saveItems(
+        context: Context,
+        owner: String,
+        items: List<ExpenseRecord>,
+        protectedIds: Set<String> = emptySet(),
+    ) {
+        val bounded = boundStoredExpenses(items, MAX_STORED_EXPENSES, protectedIds)
         val arr = JSONArray()
         bounded.forEach { e ->
             arr.put(
@@ -145,11 +168,13 @@ private object ExpenseStore {
             .apply()
     }
 
+    @Synchronized
     fun loadBudget(context: Context, owner: String): Double {
         return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(budgetKey(owner), null)?.toDoubleOrNull() ?: 25000.0
     }
 
+    @Synchronized
     fun saveBudget(context: Context, owner: String, budget: Double) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -157,12 +182,14 @@ private object ExpenseStore {
             .apply()
     }
 
+    @Synchronized
     fun loadCurrency(context: Context, owner: String): String =
         normalizeExpenseCurrency(
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .getString(currencyKey(owner), "INR"),
         )
 
+    @Synchronized
     fun saveCurrency(context: Context, owner: String, currencyCode: String) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -170,6 +197,7 @@ private object ExpenseStore {
             .apply()
     }
 
+    @Synchronized
     fun loadPending(context: Context, owner: String): PendingExpenseSync {
         val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(pendingKey(owner), null) ?: return PendingExpenseSync()
@@ -191,14 +219,18 @@ private object ExpenseStore {
                     }
                 }
             }
+            val prefsMutationId = obj.optString("prefsMutationId", "").takeIf {
+                it.isNotBlank() && !obj.isNull("prefsMutationId")
+            } ?: if (obj.optBoolean("prefsDirty", false)) UUID.randomUUID().toString() else null
             PendingExpenseSync(
                 upserts = upserts,
                 deletes = deletes,
-                prefsDirty = obj.optBoolean("prefsDirty", false),
+                prefsMutationId = prefsMutationId,
             )
         }.getOrDefault(PendingExpenseSync())
     }
 
+    @Synchronized
     fun savePending(context: Context, owner: String, pending: PendingExpenseSync) {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         if (pending.isEmpty) {
@@ -212,10 +244,17 @@ private object ExpenseStore {
         val payload = JSONObject()
             .put("upserts", upsertsObj)
             .put("deletes", deletesObj)
-            .put("prefsDirty", pending.prefsDirty)
+            .put("prefsMutationId", pending.prefsMutationId)
         prefs.edit().putString(pendingKey(owner), payload.toString()).apply()
     }
 }
+
+private data class ExpenseStoreSnapshot(
+    val currency: String,
+    val budget: Double,
+    val items: List<ExpenseRecord>,
+    val pending: PendingExpenseSync,
+)
 
 @Composable
 private fun StackedCoinsArt(modifier: Modifier = Modifier.size(72.dp)) {
@@ -264,12 +303,13 @@ fun ExpensesManagerScreen(
     modifier: Modifier = Modifier,
     expenseCloud: ExpenseCloudGateway? = null,
 ) {
-    val context = LocalContext.current
+    val appContext = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val locale = LocalConfiguration.current.locales[0]
     val decimalSeparator = remember(locale) { DecimalFormatSymbols.getInstance(locale).decimalSeparator }
-    var currencyCode by remember(owner) { mutableStateOf(ExpenseStore.loadCurrency(context, owner)) }
-    var showCurrencyPicker by remember(owner) { mutableStateOf(false) }
+    val countFormatter = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    var currencyCode by remember(owner) { mutableStateOf("INR") }
+    var showCurrencyPicker by rememberSaveable(owner) { mutableStateOf(false) }
     val currencyFormatter = remember(locale, currencyCode) {
         NumberFormat.getCurrencyInstance(locale).apply {
             currency = Currency.getInstance(currencyCode)
@@ -280,46 +320,81 @@ fun ExpensesManagerScreen(
     val currencySymbol = remember(locale, currencyCode) { Currency.getInstance(currencyCode).getSymbol(locale) }
     val monthFormatter = remember(locale) { DateTimeFormatter.ofPattern("LLLL yyyy", locale).withDecimalStyle(DecimalStyle.of(locale)) }
     val dateFormatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withDecimalStyle(DecimalStyle.of(locale)) }
-    var last30DaysMode by remember(owner) { mutableStateOf(true) }
-    var selectedMonth by remember(owner) { mutableStateOf(YearMonth.now()) }
-    var items by remember(owner) { mutableStateOf(ExpenseStore.loadItems(context, owner)) }
+    var last30DaysMode by rememberSaveable(owner) { mutableStateOf(true) }
+    var selectedMonthKey by rememberSaveable(owner) { mutableStateOf(YearMonth.now().toString()) }
+    val selectedMonth = remember(selectedMonthKey) {
+        runCatching { YearMonth.parse(selectedMonthKey) }.getOrDefault(YearMonth.now())
+    }
+    var items by remember(owner) { mutableStateOf<List<ExpenseRecord>>(emptyList()) }
+    var pendingState by remember(owner) { mutableStateOf(PendingExpenseSync()) }
+    var storeLoaded by remember(owner) { mutableStateOf(false) }
     var cloudArchiveItems by remember(owner, expenseCloud) { mutableStateOf<List<ExpenseRecord>>(emptyList()) }
     var loadedCloudMonths by remember(owner, expenseCloud) { mutableStateOf<Set<YearMonth>>(emptySet()) }
     var cloudUnavailable by remember(owner, expenseCloud) { mutableStateOf(false) }
     var loadingOlderMonth by remember(owner, expenseCloud) { mutableStateOf(false) }
-    var olderMonthMessageRes by remember(owner, selectedMonth) { mutableStateOf<Int?>(null) }
+    var olderMonthMessageRes by remember(owner, selectedMonthKey) { mutableStateOf<Int?>(null) }
     var syncTrigger by remember(owner, expenseCloud) { mutableIntStateOf(0) }
     fun formatBudgetDraft(value: Double): String =
         java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
 
-    var monthlyBudget by remember(owner) { mutableStateOf(ExpenseStore.loadBudget(context, owner)) }
-    var budgetDraft by remember(owner) { mutableStateOf(formatBudgetDraft(monthlyBudget)) }
-    var editingBudget by remember(owner) { mutableStateOf(false) }
-    var showAddForm by remember(owner) { mutableStateOf(false) }
-    var editingRecord by remember(owner) { mutableStateOf<ExpenseRecord?>(null) }
-    var sourceReminderId by remember(owner) { mutableStateOf<String?>(null) }
-    var amountText by remember(owner) { mutableStateOf("") }
-    var noteText by remember(owner) { mutableStateOf("") }
-    var manualCategory by remember(owner) { mutableStateOf<String?>(null) }
-    var filterCategory by remember(owner) { mutableStateOf("All") }
+    var monthlyBudget by remember(owner) { mutableStateOf(25000.0) }
+    var budgetDraft by rememberSaveable(owner) { mutableStateOf(formatBudgetDraft(monthlyBudget)) }
+    var editingBudget by rememberSaveable(owner) { mutableStateOf(false) }
+    var budgetError by rememberSaveable(owner) { mutableStateOf(false) }
+    var showAddForm by rememberSaveable(owner) { mutableStateOf(false) }
+    var editingRecordId by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var editingRecordDateIso by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var sourceReminderId by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var amountText by rememberSaveable(owner) { mutableStateOf("") }
+    var noteText by rememberSaveable(owner) { mutableStateOf("") }
+    var manualCategory by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var filterCategory by rememberSaveable(owner) { mutableStateOf("All") }
+    var confirmDeleteId by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var visibleLimit by rememberSaveable(owner, last30DaysMode, selectedMonthKey, filterCategory) {
+        mutableIntStateOf(50)
+    }
+
+    LaunchedEffect(owner) {
+        val loaded = withContext(ExpenseStore.ioDispatcher) {
+            ExpenseStoreSnapshot(
+                currency = ExpenseStore.loadCurrency(appContext, owner),
+                budget = ExpenseStore.loadBudget(appContext, owner),
+                items = ExpenseStore.loadItems(appContext, owner),
+                pending = ExpenseStore.loadPending(appContext, owner),
+            )
+        }
+        currencyCode = loaded.currency
+        monthlyBudget = loaded.budget
+        if (!editingBudget && !budgetError) {
+            budgetDraft = formatBudgetDraft(loaded.budget)
+        }
+        items = loaded.items
+        pendingState = loaded.pending
+        storeLoaded = true
+    }
 
     val allKnownItems = remember(items, cloudArchiveItems) {
         val merged = LinkedHashMap<String, ExpenseRecord>()
         items.forEach { merged[it.id] = it }
         cloudArchiveItems.forEach { if (it.id !in merged) merged[it.id] = it }
-        merged.values.sortedByDescending { it.dateIso }
+        merged.values.sortedWith(
+            compareByDescending<ExpenseRecord> { it.dateIso }.thenByDescending { it.id },
+        )
     }
 
-    LaunchedEffect(owner, expenseCloud, syncTrigger) {
+    LaunchedEffect(owner, expenseCloud, syncTrigger, storeLoaded) {
         val gateway = expenseCloud ?: return@LaunchedEffect
-        if (cloudUnavailable) return@LaunchedEffect
+        if (!storeLoaded || cloudUnavailable) return@LaunchedEffect
         val today = LocalDate.now()
-        val pendingSnapshot = ExpenseStore.loadPending(context, owner)
+        val pendingSnapshot = pendingState
+        val localSnapshot = allKnownItems
+        val currencySnapshot = currencyCode
+        val budgetSnapshot = monthlyBudget
         val result = syncExpensesWindow(
             gateway = gateway,
-            localItems = allKnownItems,
-            currencyCode = currencyCode,
-            monthlyBudget = monthlyBudget,
+            localItems = localSnapshot,
+            currencyCode = currencySnapshot,
+            monthlyBudget = budgetSnapshot,
             pending = pendingSnapshot,
             fromDateIso = today.minusDays(29).toString(),
             toDateIso = today.toString(),
@@ -328,25 +403,21 @@ fun ExpensesManagerScreen(
             cloudUnavailable = true
             return@LaunchedEffect
         }
-        val currentPending = ExpenseStore.loadPending(context, owner)
-        val nextPending = PendingExpenseSync(
-            upserts = currentPending.upserts.filter { (id, mut) ->
-                pendingSnapshot.upserts[id] != mut || id in result.remainingPending.upserts
-            },
-            deletes = currentPending.deletes.filter { (id, mut) ->
-                pendingSnapshot.deletes[id] != mut || id in result.remainingPending.deletes
-            },
-            prefsDirty = if (pendingSnapshot.prefsDirty && !result.remainingPending.prefsDirty) {
-                false
-            } else {
-                currentPending.prefsDirty
-            },
+        val nextPending = reconcilePendingExpenseSync(
+            snapshot = pendingSnapshot,
+            current = pendingState,
+            remaining = result.remainingPending,
         )
-        ExpenseStore.savePending(context, owner, nextPending)
+        pendingState = nextPending
+        withContext(ExpenseStore.ioDispatcher) {
+            ExpenseStore.savePending(appContext, owner, nextPending)
+        }
         result.cloudItems?.let { cloudRows ->
             val merged = mergeExpensesFromCloud(items, cloudRows, nextPending, boundToCacheLimit = true)
             items = merged
-            ExpenseStore.saveItems(context, owner, merged)
+            withContext(ExpenseStore.ioDispatcher) {
+                ExpenseStore.saveItems(appContext, owner, merged, nextPending.upserts.keys)
+            }
             if (cloudArchiveItems.isNotEmpty()) {
                 cloudArchiveItems = cloudArchiveItems.filterNot { it.id in nextPending.deletes }
             }
@@ -354,12 +425,12 @@ fun ExpensesManagerScreen(
         if (!nextPending.prefsDirty) {
             result.adoptedCurrency?.let {
                 currencyCode = it
-                ExpenseStore.saveCurrency(context, owner, it)
+                withContext(ExpenseStore.ioDispatcher) { ExpenseStore.saveCurrency(appContext, owner, it) }
             }
             result.adoptedBudget?.let {
                 monthlyBudget = it
-                budgetDraft = formatBudgetDraft(it)
-                ExpenseStore.saveBudget(context, owner, it)
+                if (!editingBudget && !budgetError) budgetDraft = formatBudgetDraft(it)
+                withContext(ExpenseStore.ioDispatcher) { ExpenseStore.saveBudget(appContext, owner, it) }
             }
         }
     }
@@ -372,7 +443,8 @@ fun ExpensesManagerScreen(
     }.orEmpty()
 
     fun openForm(record: ExpenseRecord? = null, candidate: ExpenseCandidate? = null) {
-        editingRecord = record
+        editingRecordId = record?.id
+        editingRecordDateIso = record?.dateIso
         sourceReminderId = record?.sourceReminderId ?: candidate?.sourceReminderId
         amountText = amountInput(record?.amount ?: candidate?.amount)
         noteText = record?.note ?: candidate?.note.orEmpty()
@@ -384,45 +456,36 @@ fun ExpensesManagerScreen(
     val periodItems = if (last30DaysMode) {
         filterLast30Days(allKnownItems)
     } else {
-        allKnownItems.filter { it.dateIso.startsWith(selectedMonth.toString()) }
+        allKnownItems.filter { it.dateIso.startsWith(selectedMonthKey) }
     }
-    val candidates = remember(reminders, owner, allKnownItems) { unloggedExpenseCandidates(reminders, owner, allKnownItems) }
+    val candidates = remember(reminders, owner, allKnownItems, currencyCode) {
+        unloggedExpenseCandidates(reminders, owner, allKnownItems, currencyCode)
+    }
     val periodTotal = periodItems.sumOf { it.amount }
     val budgetRatio = if (monthlyBudget > 0) (periodTotal / monthlyBudget).toFloat().coerceIn(0f, 1f) else 0f
 
-    fun persist(next: List<ExpenseRecord>) {
-        val bounded = boundStoredExpenses(next)
+    fun persist(next: List<ExpenseRecord>, pending: PendingExpenseSync) {
+        val protectedIds = pending.upserts.keys
+        val bounded = boundStoredExpenses(next, MAX_STORED_EXPENSES, protectedIds)
         items = bounded
-        ExpenseStore.saveItems(context, owner, bounded)
+        ExpenseStore.enqueue { ExpenseStore.saveItems(appContext, owner, bounded, protectedIds) }
     }
 
     fun markPrefsDirtyAndSync() {
         if (expenseCloud == null) return
-        val nextPending = ExpenseStore.loadPending(context, owner).copy(prefsDirty = true)
-        ExpenseStore.savePending(context, owner, nextPending)
+        val nextPending = queueExpensePrefs(pendingState, UUID.randomUUID().toString())
+        pendingState = nextPending
+        ExpenseStore.enqueue { ExpenseStore.savePending(appContext, owner, nextPending) }
         syncTrigger++
     }
 
-    fun queueUpsertAndSync(record: ExpenseRecord) {
-        if (expenseCloud == null) return
-        val nextPending = queueExpenseUpsert(
-            ExpenseStore.loadPending(context, owner),
-            record.id,
-            UUID.randomUUID().toString(),
-        )
-        ExpenseStore.savePending(context, owner, nextPending)
+    fun queueDeleteAndSync(id: String): PendingExpenseSync {
+        if (expenseCloud == null) return pendingState
+        val nextPending = queueExpenseDelete(pendingState, id, UUID.randomUUID().toString())
+        pendingState = nextPending
+        ExpenseStore.enqueue { ExpenseStore.savePending(appContext, owner, nextPending) }
         syncTrigger++
-    }
-
-    fun queueDeleteAndSync(id: String) {
-        if (expenseCloud == null) return
-        val nextPending = queueExpenseDelete(
-            ExpenseStore.loadPending(context, owner),
-            id,
-            UUID.randomUUID().toString(),
-        )
-        ExpenseStore.savePending(context, owner, nextPending)
-        syncTrigger++
+        return nextPending
     }
 
     val colors = MaterialTheme.colorScheme
@@ -467,11 +530,14 @@ fun ExpensesManagerScreen(
                                 stringResource(if (last30DaysMode) R.string.util_last_30_days else R.string.ui_month),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
                                 color = Color.White.copy(alpha = 0.85f),
                             )
                             Surface(
-                                onClick = { editingBudget = !editingBudget },
+                                onClick = {
+                                    editingBudget = !editingBudget
+                                    budgetError = false
+                                    if (editingBudget) budgetDraft = formatBudgetDraft(monthlyBudget)
+                                },
                                 shape = RoundedCornerShape(999.dp),
                                 color = Color.Transparent,
                                 modifier = Modifier.heightIn(min = 48.dp),
@@ -511,7 +577,7 @@ fun ExpensesManagerScreen(
                 LinearProgressIndicator(
                     progress = { budgetRatio },
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
-                    color = if (periodTotal > monthlyBudget) colors.errorContainer else Color.White,
+                    color = if (periodTotal > monthlyBudget) Color(0xFFFFB4C5) else Color.White,
                     trackColor = Color.White.copy(alpha = 0.24f),
                 )
                 if (editingBudget) {
@@ -522,17 +588,24 @@ fun ExpensesManagerScreen(
                     ) {
                         OutlinedTextField(
                             value = budgetDraft,
-                            onValueChange = { budgetDraft = it.filter { ch -> ch.isDigit() || ch == decimalSeparator || ch == '.' }.take(15) },
+                            onValueChange = {
+                                budgetDraft = it.filter { ch -> ch.isDigit() || ch == decimalSeparator || ch == '.' }.take(15)
+                                budgetError = false
+                            },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
+                            isError = budgetError,
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = colors.surface,
                                 unfocusedContainerColor = colors.surface,
+                                errorContainerColor = colors.surface,
                                 focusedTextColor = colors.onSurface,
                                 unfocusedTextColor = colors.onSurface,
+                                errorTextColor = colors.onSurface,
                                 focusedBorderColor = Color.White,
                                 unfocusedBorderColor = colors.outlineVariant,
+                                errorBorderColor = Color(0xFFFFB4C5),
                             ),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             label = { Text("${stringResource(R.string.ui_budget)} ($currencySymbol)") },
@@ -543,9 +616,12 @@ fun ExpensesManagerScreen(
                                 if (parsed != null) {
                                     monthlyBudget = parsed
                                     budgetDraft = formatBudgetDraft(parsed)
-                                    ExpenseStore.saveBudget(context, owner, parsed)
+                                    budgetError = false
+                                    ExpenseStore.enqueue { ExpenseStore.saveBudget(appContext, owner, parsed) }
                                     markPrefsDirtyAndSync()
                                     editingBudget = false
+                                } else {
+                                    budgetError = true
                                 }
                             },
                             shape = RoundedCornerShape(999.dp),
@@ -555,6 +631,14 @@ fun ExpensesManagerScreen(
                             ),
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(stringResource(R.string.pm_save), fontWeight = FontWeight.SemiBold) }
+                    }
+                    if (budgetError) {
+                        Text(
+                            stringResource(R.string.util_amount_error),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFFB4C5),
+                        )
                     }
                 }
             }
@@ -607,7 +691,7 @@ fun ExpensesManagerScreen(
                                 selected = currencyCode == code,
                                 onClick = {
                                     currencyCode = code
-                                    ExpenseStore.saveCurrency(context, owner, code)
+                                    ExpenseStore.enqueue { ExpenseStore.saveCurrency(appContext, owner, code) }
                                     markPrefsDirtyAndSync()
                                     showCurrencyPicker = false
                                 },
@@ -630,7 +714,7 @@ fun ExpensesManagerScreen(
             ) {
                 IconButton(
                     onClick = {
-                        selectedMonth = selectedMonth.minusMonths(1)
+                        selectedMonthKey = selectedMonth.minusMonths(1).toString()
                         filterCategory = "All"
                     },
                     modifier = Modifier.semantics { contentDescription = previousMonthLabel },
@@ -643,7 +727,7 @@ fun ExpensesManagerScreen(
                 )
                 IconButton(
                     onClick = {
-                        selectedMonth = selectedMonth.plusMonths(1)
+                        selectedMonthKey = selectedMonth.plusMonths(1).toString()
                         filterCategory = "All"
                     },
                     modifier = Modifier.semantics { contentDescription = nextMonthLabel },
@@ -693,7 +777,7 @@ fun ExpensesManagerScreen(
             val fallbackNote = utilityLabel(detectedCategory)
             AlertDialog(
                 onDismissRequest = { showAddForm = false },
-                title = { Text(if (editingRecord == null) stringResource(R.string.ui_add_expense) else editLabel) },
+                title = { Text(if (editingRecordId == null) stringResource(R.string.ui_add_expense) else editLabel) },
                 text = {
                     Column(
                         Modifier.verticalScroll(rememberScrollState()),
@@ -701,7 +785,7 @@ fun ExpensesManagerScreen(
                     ) {
                         OutlinedTextField(
                             value = amountText,
-                            onValueChange = { if (it.length <= 12) amountText = it },
+                            onValueChange = { if (it.length <= 15) amountText = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -730,24 +814,36 @@ fun ExpensesManagerScreen(
                         enabled = parsedAmount != null,
                         onClick = {
                             if (!showAddForm || parsedAmount == null) return@TextButton
-                            val existing = editingRecord
+                            val existingId = editingRecordId
                             val newDate = LocalDate.now()
                             val record = ExpenseRecord(
-                                id = existing?.id ?: UUID.randomUUID().toString(),
+                                id = existingId ?: UUID.randomUUID().toString(),
                                 amount = parsedAmount,
                                 note = noteText.trim().ifEmpty { fallbackNote },
                                 category = detectedCategory,
-                                dateIso = existing?.dateIso ?: newDate.toString(),
+                                dateIso = if (existingId != null) (editingRecordDateIso ?: newDate.toString()) else newDate.toString(),
                                 sourceReminderId = sourceReminderId,
                             )
                             val next = upsertExpense(items, record)
-                            if (next !== items) persist(next)
-                            if (cloudArchiveItems.any { it.id == record.id }) {
-                                cloudArchiveItems = cloudArchiveItems.map { if (it.id == record.id) record else it }
+                            if (next !== items) {
+                                if (cloudArchiveItems.any { it.id == record.id }) {
+                                    cloudArchiveItems = cloudArchiveItems.map { if (it.id == record.id) record else it }
+                                }
+                                val nextPending = if (expenseCloud != null) {
+                                    queueExpenseUpsert(pendingState, record.id, UUID.randomUUID().toString())
+                                } else pendingState
+                                pendingState = nextPending
+                                val protectedIds = nextPending.upserts.keys
+                                val bounded = boundStoredExpenses(next, MAX_STORED_EXPENSES, protectedIds)
+                                items = bounded
+                                ExpenseStore.enqueue {
+                                    ExpenseStore.saveItems(appContext, owner, bounded, protectedIds)
+                                    if (expenseCloud != null) ExpenseStore.savePending(appContext, owner, nextPending)
+                                }
+                                if (expenseCloud != null) syncTrigger++
+                                if (existingId == null) selectedMonthKey = YearMonth.from(newDate).toString()
+                                filterCategory = "All"
                             }
-                            queueUpsertAndSync(record)
-                            if (existing == null) selectedMonth = YearMonth.from(newDate)
-                            filterCategory = "All"
                             showAddForm = false
                         },
                     ) { Text(stringResource(R.string.pm_save)) }
@@ -793,35 +889,38 @@ fun ExpensesManagerScreen(
                     loadingOlderMonth = true
                     olderMonthMessageRes = null
                     scope.launch {
-                        val outcome = gateway.read(
-                            targetMonth.atDay(1).toString(),
-                            targetMonth.atEndOfMonth().toString(),
-                            MAX_STORED_EXPENSES,
-                        )
-                        loadingOlderMonth = false
-                        when (outcome) {
-                            ExpenseCloudOutcome.Unavailable -> {
-                                cloudUnavailable = true
-                                olderMonthMessageRes = R.string.util_cloud_unavailable
-                            }
-                            ExpenseCloudOutcome.Failed -> {
-                                olderMonthMessageRes = R.string.util_cloud_unavailable
-                            }
-                            is ExpenseCloudOutcome.Ok -> {
-                                val latestPending = ExpenseStore.loadPending(context, owner)
-                                val cloudRows = outcome.value.items
-                                if (cloudRows.isEmpty()) {
-                                    olderMonthMessageRes = R.string.util_cloud_none
-                                } else {
-                                    cloudArchiveItems = mergeExpensesFromCloud(
-                                        cloudArchiveItems,
-                                        cloudRows,
-                                        latestPending,
-                                        boundToCacheLimit = false,
-                                    )
+                        try {
+                            val outcome = gateway.read(
+                                targetMonth.atDay(1).toString(),
+                                targetMonth.atEndOfMonth().toString(),
+                                MAX_STORED_EXPENSES,
+                            )
+                            when (outcome) {
+                                ExpenseCloudOutcome.Unavailable -> {
+                                    cloudUnavailable = true
+                                    if (selectedMonth == targetMonth) olderMonthMessageRes = R.string.util_cloud_unavailable
                                 }
-                                loadedCloudMonths = loadedCloudMonths + targetMonth
+                                ExpenseCloudOutcome.Failed -> {
+                                    if (selectedMonth == targetMonth) olderMonthMessageRes = R.string.util_cloud_unavailable
+                                }
+                                is ExpenseCloudOutcome.Ok -> {
+                                    val latestPending = pendingState
+                                    val cloudRows = outcome.value.items
+                                    if (cloudRows.isEmpty()) {
+                                        if (selectedMonth == targetMonth) olderMonthMessageRes = R.string.util_cloud_none
+                                    } else {
+                                        cloudArchiveItems = mergeExpensesFromCloud(
+                                            cloudArchiveItems,
+                                            cloudRows,
+                                            latestPending,
+                                            boundToCacheLimit = false,
+                                        )
+                                    }
+                                    loadedCloudMonths = loadedCloudMonths + targetMonth
+                                }
                             }
+                        } finally {
+                            loadingOlderMonth = false
                         }
                     }
                 },
@@ -840,10 +939,11 @@ fun ExpensesManagerScreen(
             )
         }
         val visible = if (filterCategory == "All") periodItems else periodItems.filter { it.category == filterCategory }
+        val visibleSlice = visible.take(visibleLimit)
         if (visible.isEmpty()) {
             EmptyState("Expenses", stringResource(R.string.ui_no_expenses))
         } else {
-            visible.forEach { exp ->
+            visibleSlice.forEach { exp ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -893,13 +993,7 @@ fun ExpensesManagerScreen(
                                     modifier = Modifier.size(48.dp).semantics { contentDescription = editLabel },
                                 ) { CatalogIcon(PingMeeIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                 IconButton(
-                                    onClick = {
-                                        persist(items.filterNot { it.id == exp.id })
-                                        if (cloudArchiveItems.any { it.id == exp.id }) {
-                                            cloudArchiveItems = cloudArchiveItems.filterNot { it.id == exp.id }
-                                        }
-                                        queueDeleteAndSync(exp.id)
-                                    },
+                                    onClick = { confirmDeleteId = exp.id },
                                     modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
                                 ) {
                                     Glyph("Delete", Modifier.size(20.dp), colors.error)
@@ -909,6 +1003,40 @@ fun ExpensesManagerScreen(
                     }
                 }
             }
+            if (visible.size > visibleSlice.size) {
+                val remainingCount = visible.size - visibleSlice.size
+                OutlinedButton(
+                    onClick = { visibleLimit += 50 },
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text("${stringResource(R.string.pm_more_options)} (${countFormatter.format(remainingCount)})")
+                }
+            }
+        }
+
+        val pendingDelete = confirmDeleteId?.let { id -> allKnownItems.firstOrNull { it.id == id } }
+        if (pendingDelete != null) {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteId = null },
+                title = { Text(deleteLabel) },
+                text = { Text("${pendingDelete.note} · ${currencyFormatter.format(pendingDelete.amount)}") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val nextPending = queueDeleteAndSync(pendingDelete.id)
+                            persist(items.filterNot { it.id == pendingDelete.id }, nextPending)
+                            if (cloudArchiveItems.any { it.id == pendingDelete.id }) {
+                                cloudArchiveItems = cloudArchiveItems.filterNot { it.id == pendingDelete.id }
+                            }
+                            confirmDeleteId = null
+                        },
+                    ) { Text(deleteLabel, color = colors.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDeleteId = null }) { Text(stringResource(R.string.pm_cancel)) }
+                },
+            )
         }
     }
 }

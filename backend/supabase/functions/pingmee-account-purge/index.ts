@@ -1,9 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2.109.0";
 import { purgeHandler, stripSecretBearer } from "./core.mjs";
 import { deleteR2Objects, readR2Config } from "../_shared/r2.mjs";
+import { serviceKey } from "../_shared/account-access.mjs";
 
 const env = (name: string) => Deno.env.get(name);
-const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const serviceRoleKey = serviceKey(env);
 const r2Config = (() => {
   try {
     return readR2Config(env);

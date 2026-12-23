@@ -274,8 +274,7 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
         store.edit {
             val previous = it[activeAuthId]
             if (previous != authId) {
-                if (previous != null) clearAudit(it, previous)
-                else it.remove(consentSyncPending) // Older builds also set it during Guest setup.
+                it.remove(consentSyncPending)
             }
             if (authId == null || name.isNullOrBlank()) it.remove(displayName) else it[displayName] = name.trim()
             if (userId == null || authId == null) {

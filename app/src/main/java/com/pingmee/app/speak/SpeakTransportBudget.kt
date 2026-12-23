@@ -8,10 +8,10 @@ internal object SpeakTransportBudget {
     const val INPUT_RATE = 16_000
     const val FRAME_DURATION_MS = 20
     const val FRAME_SAMPLES = INPUT_RATE * FRAME_DURATION_MS / 1_000
-    // Token request and WebSocket setup each allow 12 seconds. Cap startup as a
+    // Token request allows 16s and WebSocket setup allows 12s. Cap startup as a
     // whole, including identity lookup. The buffer lasts longer than the cap.
-    const val CONNECT_TIMEOUT_MS = 26_000L
-    const val MIC_BUFFER_FRAMES = 27_000 / FRAME_DURATION_MS
+    const val CONNECT_TIMEOUT_MS = 30_000L
+    const val MIC_BUFFER_FRAMES = 31_000 / FRAME_DURATION_MS
     const val SOCKET_HIGH_WATER_BYTES = 192_000L
     private const val DRAIN_TIMEOUT_MS = 4_000L
 

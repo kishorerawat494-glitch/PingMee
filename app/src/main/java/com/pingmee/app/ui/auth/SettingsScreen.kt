@@ -86,7 +86,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsScreen(
@@ -387,31 +386,59 @@ fun SettingsScreen(
                     (R.string.ui_privacy to "privacy") to (R.string.setup_terms_title to "terms"),
                     (R.string.settings_privacy_refund_open to "refund") to (R.string.settings_privacy_grievance_open to "contact"),
                 )
+                val configuration = LocalConfiguration.current
+                val stackLegal = configuration.screenWidthDp / configuration.fontScale < 360f
                 legalPairs.forEachIndexed { rowIndex, (left, right) ->
                     if (rowIndex > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        listOf(left, right).forEach { (title, path) ->
-                            Row(
-                                Modifier.weight(1f).heightIn(min = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        runCatching { uriHandler.openUri("https://www.pingmeeapp.in/$path/") }
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    stringResource(title),
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                PingMeeChevron()
+                    if (stackLegal) {
+                        Column(Modifier.fillMaxWidth()) {
+                            listOf(left, right).forEachIndexed { idx, (title, path) ->
+                                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            runCatching { uriHandler.openUri("https://www.pingmeeapp.in/$path/") }
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        stringResource(title),
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    PingMeeChevron()
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf(left, right).forEach { (title, path) ->
+                                Row(
+                                    Modifier.weight(1f).heightIn(min = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            runCatching { uriHandler.openUri("https://www.pingmeeapp.in/$path/") }
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        stringResource(title),
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    PingMeeChevron()
+                                }
                             }
                         }
                     }
@@ -500,13 +527,14 @@ private fun SettingsSectionCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
+    val latinScript = locale.language in setOf("en", "de", "es", "fr", "id", "in", "it", "pt")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             title.uppercase(locale),
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = if (latinScript) 0.8.sp else 0.sp,
             color = colors.primary,
         )
         Surface(
@@ -539,17 +567,13 @@ private fun PersonalBackup(
     val changes by remember(owner) { repository.pendingSync(owner) }.collectAsStateWithLifecycle(null)
     val rows = changes ?: return
     val conflicts = rows.filter { it.conflictRevision != null }
-    // Reminders save locally and sync automatically in the background; only surface
-    // this section when a real two-device conflict needs user resolution.
-    if (conflicts.isEmpty()) return
-    var syncing by remember { mutableStateOf(false) }
-
-    LaunchedEffect(syncing) {
-        if (syncing) {
-            delay(2_000L)
-            syncing = false
-        }
+    if (rows.isEmpty()) return
+    var syncRequestedCount by remember(owner) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(rows.size, syncRequestedCount) {
+        val previous = syncRequestedCount ?: return@LaunchedEffect
+        if (rows.size < previous) syncRequestedCount = null
     }
+    val syncing = syncRequestedCount != null
 
     SettingsSectionCard(stringResource(R.string.account_ui_backup)) {
         if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -559,7 +583,7 @@ private fun PersonalBackup(
         )
         TextButton(
             onClick = {
-                syncing = true
+                syncRequestedCount = rows.size
                 onSync()
             },
             enabled = !syncing,
@@ -606,12 +630,17 @@ private fun ReminderVersion(label: String, item: Reminder?, use24Hour: Boolean) 
             .withDecimalStyle(java.time.format.DecimalStyle.of(locale))
     }
     val clock = remember(locale, use24Hour) { reminderClockFormatter(locale, use24Hour) }
-    val zone = remember(item.zone) {
-        runCatching { ZoneId.of(item.zone) }.getOrElse { ZoneId.systemDefault() }
+    val deviceZone = remember { ZoneId.systemDefault() }
+    val zone = remember(item.zone, deviceZone) {
+        runCatching { ZoneId.of(item.zone) }.getOrElse { deviceZone }
     }
     val whenDue = Instant.ofEpochMilli(item.dueAt).atZone(zone)
+    val dueText = "${whenDue.format(date)} · ${whenDue.format(clock)}"
     Text(item.title, style = MaterialTheme.typography.titleMedium)
-    Text("${whenDue.format(date)} · ${whenDue.format(clock)}")
+    Text(
+        if (zone != deviceZone) "$dueText · ${zone.getDisplayName(java.time.format.TextStyle.SHORT, locale)}"
+        else dueText,
+    )
     Text(
         listOf(
             reminderLabel(item.category),
@@ -659,7 +688,9 @@ fun GuestImportScreen(
         }
     }
     val allIds = remember(items) { items.map { it.first } }
-    var selected by rememberSaveable(allIds) { mutableStateOf(ArrayList(allIds)) }
+    var deselected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val deselectedSet = remember(deselected) { deselected.toSet() }
+    val selected = remember(allIds, deselectedSet) { allIds.filterTo(linkedSetOf()) { it !in deselectedSet } }
     val allSelected = allIds.isNotEmpty() && selected.size == allIds.size
 
     val colors = MaterialTheme.colorScheme
@@ -703,7 +734,7 @@ fun GuestImportScreen(
                     )
                     TextButton(
                         onClick = {
-                            selected = if (allSelected) arrayListOf() else ArrayList(allIds)
+                            deselected = if (allSelected) ArrayList(allIds.take(200)) else arrayListOf()
                         },
                         enabled = !busy,
                     ) {
@@ -712,9 +743,9 @@ fun GuestImportScreen(
                 }
             }
             items.forEach { (id, label) ->
-                val checked = id in selected
+                val checked = id !in deselectedSet
                 val toggle: (Boolean) -> Unit = { add ->
-                    selected = if (add) ArrayList(selected + id) else ArrayList(selected - id)
+                    deselected = if (add) ArrayList(deselected - id) else ArrayList((deselected + id).distinct())
                 }
                 val itemGlyph = when (id) {
                     in todoIds -> "Tasks"
@@ -743,7 +774,7 @@ fun GuestImportScreen(
                                     CatalogIcon(
                                         PingMeeIcons.Check,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = colors.onSecondary,
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }

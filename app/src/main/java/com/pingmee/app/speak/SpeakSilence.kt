@@ -1,0 +1,43 @@
+package com.pingmee.app.speak
+
+/** Elapsed time only. Microphone observations include speech buffered before socket setup. */
+internal class SpeakSilence {
+    enum class Action { WAIT, WELCOME, STOP }
+
+    @Volatile private var lastSpeech = -1L
+    private var loudFrames = 0
+    @Volatile private var lastReply = -1L
+    @Volatile private var welcomed = false
+    @Volatile private var welcomeInFlight = false
+
+    // Recorder thread only. Ignore isolated clicks; never filter the audio sent to Gemini.
+    fun frame(level: Float, now: Long) {
+        loudFrames = if (level > 0.04f) loudFrames + 1 else 0
+        if (loudFrames >= 3) lastSpeech = now
+    }
+
+    // Session thread. A transcript also counts for speakers below the local meter threshold.
+    @Volatile private var lastTranscript = -1L
+    fun transcript(now: Long) {
+        lastTranscript = now
+        welcomeInFlight = false
+    }
+    fun reply(now: Long) { lastReply = now }
+    fun turnComplete(now: Long) {
+        lastReply = now
+        welcomeInFlight = false
+    }
+    val waitingForUser: Boolean get() = welcomeInFlight && lastSpeech < 0 && lastTranscript < 0
+    val hasSpeechOrTranscript: Boolean get() = lastSpeech >= 0 || lastTranscript >= 0
+
+    fun next(now: Long, connectedAt: Long): Action {
+        val activity = maxOf(lastSpeech, lastTranscript, lastReply)
+        if (now - maxOf(connectedAt, activity) >= 12_000L) return Action.STOP
+        if (!welcomed && activity < 0 && now - connectedAt >= 2_000L) {
+            welcomed = true
+            welcomeInFlight = true
+            return Action.WELCOME
+        }
+        return Action.WAIT
+    }
+}

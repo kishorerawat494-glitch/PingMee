@@ -1,4 +1,4 @@
-import { accountAccess } from "../_shared/account-access.mjs";
+import { accountAccess, serviceHeaders, serviceKey } from "../_shared/account-access.mjs";
 import { readJson } from "../pingmee-gemini-live-v2/core.mjs";
 import { deleteR2Objects, fetchR2Json, presignR2, readR2Config } from "../_shared/r2.mjs";
 
@@ -66,12 +66,6 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
     }
     if (!base || !anonKey || !r2) return reply(503, { error: "storage_unavailable" });
 
-    const upload = new URL(req.url).searchParams.get("upload") === "family_cover";
-    const body = await readJson(req, upload ? 4 * Math.ceil(MAX_COVER / 3) + 512 : 8192, 4000, 400).catch(() => null);
-    if (!isPlainObject(body) || typeof body.action !== "string" || (upload && body.action !== "family_cover_upload")) {
-      return reply(400, { error: "invalid_request" });
-    }
-
     let userId;
     try {
       userId = await access.verifyAccount(req);
@@ -80,16 +74,27 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
     }
     if (!userId) return reply(401, { error: "sign_in_required" });
 
+    const upload = new URL(req.url).searchParams.get("upload");
+    const isMediaUploadQuery = upload === "family_cover" || upload === "profile_photo";
+    const body = await readJson(req, 4 * Math.ceil(MAX_COVER / 3) + 512, 4000, 400).catch(() => null);
+    if (
+      !isPlainObject(body) ||
+      typeof body.action !== "string" ||
+      (upload === "family_cover" && body.action !== "family_cover_upload") ||
+      (upload === "profile_photo" && body.action !== "profile_photo_upload") ||
+      (upload !== null && !isMediaUploadQuery)
+    ) {
+      return reply(400, { error: "invalid_request" });
+    }
+
     const now = clock();
 
     async function mediaWrite(group, action, bytes = null) {
-      const service = env("SUPABASE_SERVICE_ROLE_KEY");
+      const service = serviceKey(env);
       if (!service || typeof userId !== "string" || !UUID.test(userId)) throw Error("Media unavailable");
-      const headers = { apikey: service, "Content-Type": "application/json" };
-      if (!service.startsWith("sb_secret_")) headers.authorization = `Bearer ${service}`;
       const response = await request(`${base}/rest/v1/rpc/pingmee_r2_media_write`, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
-        headers,
+        headers: serviceHeaders(service, { "Content-Type": "application/json" }),
         body: JSON.stringify({ p_actor: userId, p_group: group, p_action: action, p_bytes: bytes }),
       });
       if (!response.ok) {
@@ -242,26 +247,63 @@ export function createMediaHandler({ env, request = fetch, clock = () => new Dat
       }
     }
 
-    // Individual Profile Photo Upload / Download (scoped strictly to authenticated userId)
-    if (body.action === "profile_photo_upload" || body.action === "profile_photo_download") {
+    // Individual Profile Photo Upload (server-validated WebP) / Download (presigned GET)
+    if (body.action === "profile_photo_upload") {
+      if (typeof userId !== "string" || !UUID.test(userId)) {
+        return reply(401, { error: "sign_in_required" });
+      }
+      if (Object.keys(body).length !== 2 || typeof body.data !== "string") {
+        return reply(400, { error: "invalid_request" });
+      }
+      const bytes = coverBytes(body.data);
+      if (!bytes) return reply(400, { error: "invalid_request" });
+      try {
+        const key = `profile-photos/${userId.toLowerCase()}/avatar.webp`;
+        await mediaWrite(null, "begin");
+        const put = await presignR2({
+          config: r2,
+          method: "PUT",
+          key,
+          expiresSeconds: 60,
+          contentType: "image/webp",
+          now,
+        });
+        const result = await request(put, {
+          method: "PUT",
+          redirect: "error",
+          signal: AbortSignal.timeout(6000),
+          headers: { "Content-Type": "image/webp" },
+          body: bytes,
+        });
+        void result.body?.cancel().catch(() => {});
+        if (!result.ok) throw Error("Profile photo upload failed");
+        return reply(200, {
+          key,
+          bytes: bytes.length,
+          content_type: "image/webp",
+        });
+      } catch {
+        return reply(503, { error: "storage_unavailable" });
+      }
+    }
+
+    if (body.action === "profile_photo_download") {
       if (typeof userId !== "string" || !UUID.test(userId)) {
         return reply(401, { error: "sign_in_required" });
       }
       try {
         const key = `profile-photos/${userId.toLowerCase()}/avatar.webp`;
-        const isUpload = body.action === "profile_photo_upload";
-        if (isUpload) await mediaWrite(null, "begin");
         const url = await presignR2({
           config: r2,
-          method: isUpload ? "PUT" : "GET",
+          method: "GET",
           key,
           expiresSeconds: 60,
-          contentType: isUpload ? "image/webp" : null,
+          contentType: null,
           now,
         });
         return reply(200, {
           url,
-          method: isUpload ? "PUT" : "GET",
+          method: "GET",
           key,
           expires_in: 60,
           content_type: "image/webp",

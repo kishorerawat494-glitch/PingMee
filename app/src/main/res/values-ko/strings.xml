@@ -111,4 +111,6 @@
     <string name="reminder_due_in_days">%1$s일 후</string>
     <string name="guest_import_select_all">모두 선택</string>
     <string name="guest_import_clear_all">모두 선택 해제</string>
+    <string name="pm_hello_named">안녕하세요, %1$s님</string>
+    <string name="util_char_count">%1$d자</string>
 </resources>

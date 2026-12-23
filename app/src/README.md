@@ -1,15 +1,28 @@
-# PingMee - current Android source
+# PingMee Android App Source
 
-Use this root as the only working copy. Extract this ZIP into a new folder, not over an older checkout. The source version is in `app/build.gradle`. Older packages are archived and must not be merged into `app/src`.
+Canonical workspace rules live in [RULE.md](../../RULE.md) and [AGENTS.md](../../AGENTS.md). Version metadata (`VERSION_CODE` and `VERSION_NAME`, currently Build 132 / `0.13.103`) is sourced exclusively from [version.properties](../../version.properties).
 
-- app/src/main holds the Android source. interface.html is the shared UI. Export it unchanged with `python3 tools/export-browser-preview.py path/to/preview.html`. Browser-only sample behavior is enabled only when the Android bridge is absent.
-- app/build.gradle is the version and SDK source of truth for both Android Studio and build-apk.sh. The Android application ID is com.pingmee.app. It is a separate install from the legacy com.remindai.mvp APK; finish a signed-in reminder backup in the old app before switching. The Java namespace remains com.remindai.mvp for internal code compatibility.
-- i18n/ is the translation catalog. After a translation edit, run python3 i18n/sync.py to refresh the generated WebView and Android packs. bash build-apk.sh --check checks metadata and verifies the locale copies without building an APK. Set `PINGMEE_APPROVED_PREVIEW` to the absolute path of the approved HTML to require an exact byte match before building; the build script checks the packaged UI asset as well.
-- qa/ holds the current regression checks. The .cjs tests use Node and Playwright; set CHROME for a custom Chromium installation. Run them from this folder.
-- gateway/ is optional backend source, not bundled inside the Android app. It has its own README and an example config. Do not commit real credentials or signing keys.
+## Architecture
 
-Reminders run locally without a network. The Android source includes account sign-in, Family and online voice; live behavior depends on the configured backend and still requires device testing. This source ZIP contains no APK/AAB, SDK, dependency caches, user data, or private signing materials. The app config, when included, contains only the public project URL and publishable client key; never put provider or service-role secrets there.
+- **UI**: Native Jetpack Compose (Material 3) under `app/src/main/java/com/pingmee/app/ui/`.
+- **Persistence**: Local Room database (schema v3, exported to `app/schemas/`), supporting offline-first personal reminders, quick notes, and utilities.
+- **Alarms & Speech**: `alarm/` handles exact/fallback scheduling, `AlarmAlertActivity`, TTS playback (`TtsEngine`), and boot rescheduling (`BootReceiver`). `speak/` integrates optional live voice reminders via Supabase Edge Functions (`pingmee-gemini-live-v2`).
+- **Sync & Family**: `data/` handles Supabase Auth, Family sharing, FCM push intake (`PingMeeMessagingService`), and Cloudflare R2 media via `pingmee-media-url`.
+- **Identity & Compatibility**: Application ID and Kotlin package are `com.pingmee.app`. The launcher `<activity-alias>` keeps the name `com.remindai.mvp.MainActivity` for in-place launcher compatibility with earlier installs.
 
-For the next build, use Android Studio with Android SDK 36 and JDK 17, or the shell builder with Bash, Python 3, the JDK, Android SDK, Build Tools and zip/unzip. Use your existing private test signing key for in-place updates, or a separate test device if the signature differs. No new APK was built for this cleanup.
+## Localization & Resources
 
-Use `python3 tools/export-browser-preview.py /path/to/PingMee_v0.13.9_Browser_Preview.html` to refresh the same preview file after a UI change. It uses browser-only test data and does not activate native reminders or production sign-in.
+- Android string resources live in `app/src/main/res/values*/` across 13 locales (`values` plus `ar`, `de`, `es`, `fr`, `hi`, `in`, `it`, `ja`, `ko`, `pt`, `ru`, `ta`). Theme resources live in `values/themes.xml` and `values-night/themes.xml`.
+- Validate XML integrity, placeholders, plurals, and UTF-8 mojibake with:
+  ```bash
+  node scripts/validate_localization.mjs
+  ```
+
+## Backend & Verification
+
+- Supabase Edge Functions and migrations live under `supabase/functions/` and `supabase/migrations/`. Run Edge Function tests with `node --test supabase/functions/**/*.test.mjs` (or explicit per-directory globs on Windows).
+- Build and test Android from a clean `%TEMP%` copy (see `RULE.md` to avoid Google Drive lock interference) with JDK 21 and Android SDK 36:
+  ```bash
+  ./gradlew.bat :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin
+  ```
+- Push changes from Drive to GitHub `main` only via `Push-PingMee.bat`. Never commit secrets (`supabase.properties`, `google-services.json`, keystores, `.env`, or PATs).

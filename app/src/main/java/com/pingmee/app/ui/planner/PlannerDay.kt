@@ -61,6 +61,11 @@ import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.time.temporal.WeekFields
 
+private val PLURAL_COUNT_REGEX = Regex(": [0-9\\u0660-\\u0669\\u06F0-\\u06F9\\u0966-\\u096F\\u0BE6-\\u0BEF]+ ")
+
+internal fun formatDayReminderDescription(raw: String, formattedCount: String): String =
+    raw.replace(PLURAL_COUNT_REGEX, ": $formattedCount ")
+
 @Composable
 fun PlannerDay(
     day: LocalDate,
@@ -127,10 +132,10 @@ fun PlannerDay(
                 DateNavigator(day, view, day.format(fullDateFormat), onChange)
                 if (view != "Day") {
                     val first = WeekFields.of(locale).firstDayOfWeek
-                    val days = calendarDays(day, first, view == "Month")
+                    val days = remember(day, first, view) { calendarDays(day, first, view == "Month") }
                     HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = colors.outlineVariant)
                     if (view == "Month") {
-                        Row(Modifier.padding(bottom = 2.dp)) {
+                        Row(Modifier.padding(bottom = 2.dp).clearAndSetSemantics { }) {
                             days.take(7).forEach {
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                     Text(
@@ -148,12 +153,13 @@ fun PlannerDay(
                                 val count = counts[date] ?: 0
                                 val isSelected = date == day
                                 val isToday = date == today
-                                val dayDesc = context.resources.getQuantityString(
+                                val rawDayDesc = context.resources.getQuantityString(
                                     R.plurals.pm_day_reminders,
                                     count,
                                     date.format(fullDateFormat),
                                     count,
                                 )
+                                val dayDesc = formatDayReminderDescription(rawDayDesc, numberFormat.format(count))
                                 Surface(
                                     onClick = { onChange(date) },
                                     shape = RoundedCornerShape(14.dp),

@@ -9,6 +9,11 @@ import java.time.LocalTime
 import java.time.MonthDay
 import java.time.ZonedDateTime
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
+
+private val ISO_DATE_REGEX = Regex("\\d{4}-\\d{2}-\\d{2}")
+private val RELATIVE_DAYS_REGEX = Regex("\\+\\d{1,5}")
+private val MONTH_DAY_REGEX = Regex("\\d{2}-\\d{2}")
 
 internal object SpokenDate {
     // The model supplies the user's calendar reference. Only the app performs date arithmetic.
@@ -18,23 +23,26 @@ internal object SpokenDate {
             (day == today && time != null && time <= now.toLocalTime())
 
         return try {
+            val normalized = value?.trim()?.lowercase(Locale.ROOT)
             when {
                 value == null -> null
                 value == "next_occurrence" -> if (time == null) null else today.plusDays(if (passed(today)) 1 else 0)
-                value.trim().lowercase() in setOf("aaj", "आज") -> today
-                value.trim().lowercase() in setOf("kal", "कल") -> today.plusDays(1)
-                value.trim().lowercase() in setOf("parso", "परसों") -> today.plusDays(2)
-                value.trim().lowercase() in setOf("tarso", "तरसों") -> today.plusDays(3)
-                value.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) -> LocalDate.parse(value)
-                value.matches(Regex("\\+\\d{1,5}")) -> today.plusDays(value.substring(1).toLong())
-                value.matches(Regex("\\d{2}-\\d{2}")) -> {
+                normalized in setOf("aaj", "आज") -> today
+                normalized in setOf("kal", "कल") -> today.plusDays(1)
+                normalized in setOf("parso", "परसों") -> today.plusDays(2)
+                normalized in setOf("tarso", "तरसों") -> today.plusDays(3)
+                value.matches(ISO_DATE_REGEX) -> LocalDate.parse(value)
+                value.matches(RELATIVE_DAYS_REGEX) -> today.plusDays(value.substring(1).toLong())
+                value.matches(MONTH_DAY_REGEX) -> {
                     val monthDay = MonthDay.parse("--$value")
                     (today.year..today.year + 8).asSequence().filter(monthDay::isValidYear)
                         .map(monthDay::atYear).firstOrNull { it >= today }
                 }
                 ':' in value -> {
-                    val weekday = DayOfWeek.valueOf(value.substringAfter(':'))
-                    when (value.substringBefore(':')) {
+                    val weekday = runCatching {
+                        DayOfWeek.valueOf(value.substringAfter(':').trim().uppercase(Locale.ROOT))
+                    }.getOrNull() ?: return null
+                    when (value.substringBefore(':').trim().lowercase(Locale.ROOT)) {
                         "weekday" -> today.with(TemporalAdjusters.nextOrSame(weekday))
                             .let { if (passed(it)) it.plusWeeks(1) else it }
                         "next_weekday" -> today.with(TemporalAdjusters.next(weekday))

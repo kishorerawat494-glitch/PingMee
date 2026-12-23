@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -81,8 +81,6 @@ import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.CatalogIcon
 import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.PingMeeChevron
-import com.pingmee.app.ui.theme.PingMeeGradientPillButton
-import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -496,7 +494,31 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withDecimalStyle(DecimalStyle.of(locale))
     }
     val colors = MaterialTheme.colorScheme
+    val narrowCard = LocalConfiguration.current.screenWidthDp < 380
     var expanded by rememberSaveable(note.id) { mutableStateOf(true) }
+    val toggleLabel = stringResource(if (expanded) R.string.util_collapse else R.string.util_expand)
+    val noteActions: @Composable () -> Unit = {
+        if (note.checklist) {
+            IconButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.size(48.dp).semantics { contentDescription = toggleLabel },
+            ) {
+                CatalogIcon(
+                    if (expanded) PingMeeIcons.Collapse else PingMeeIcons.Expand,
+                    null, tint = colors.onSurfaceVariant,
+                )
+            }
+        }
+        IconButton(
+            onClick = onEdit,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("util_note_edit_${note.id}")
+                .semantics { contentDescription = "$editLabel · $displayTitle" },
+        ) {
+            CatalogIcon(PingMeeIcons.Edit, null, Modifier.size(20.dp), colors.primary)
+        }
+    }
     Surface(
         Modifier.fillMaxWidth().testTag("util_note_card_${note.id}"),
         shape = RoundedCornerShape(20.dp),
@@ -551,26 +573,14 @@ private fun NoteCard(note: QuickNote, link: String?, pending: Boolean, onEdit: (
                         )
                     }
                 }
-                if (note.checklist) {
-                    val toggleLabel = stringResource(if (expanded) R.string.util_collapse else R.string.util_expand)
-                    IconButton(
-                        onClick = { expanded = !expanded },
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = toggleLabel },
-                    ) {
-                        CatalogIcon(
-                            if (expanded) PingMeeIcons.Collapse else PingMeeIcons.Expand,
-                            null, tint = colors.onSurfaceVariant,
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onEdit,
-                    modifier = Modifier
-                        .testTag("util_note_edit_${note.id}")
-                        .semantics { contentDescription = "$editLabel · $displayTitle" },
-                ) {
-                    CatalogIcon(PingMeeIcons.Edit, null, Modifier.size(20.dp), colors.primary)
-                }
+                if (!narrowCard) noteActions()
+            }
+            if (narrowCard) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { noteActions() }
             }
             if (note.checklist) {
                 val lines = checklistLines(note)
@@ -883,7 +893,7 @@ fun NoteEditor(
                     ),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     minLines = 4,
-                    modifier = Modifier.fillMaxWidth().imePadding().testTag("util_note_editor_content"),
+                    modifier = Modifier.fillMaxWidth().testTag("util_note_editor_content"),
                 )
                 if (checklist && content.isNotBlank() && splitChecklistItems(content).size > nonBlankLineCount) {
                     TextButton(enabled = editable, onClick = ::splitToChecklist) {
@@ -950,23 +960,21 @@ fun NoteEditor(
             }
         },
         confirmButton = {
-            PingMeeGradientPillButton(
-                text = stringResource(R.string.pm_save),
-                modifier = Modifier.testTag("util_note_editor_save"),
+            Button(
+                modifier = Modifier.heightIn(min = 48.dp).testTag("util_note_editor_save"),
                 enabled = canSave,
                 onClick = {
                     val note = saveNote(activeLink)
                     change(noteSaved = true) { dao.saveDisplayed(note, original) }
                 },
-            )
+            ) { Text(stringResource(R.string.pm_save)) }
         },
         dismissButton = {
-            PingMeeSoftPillButton(
-                text = stringResource(R.string.pm_cancel),
+            TextButton(
+                modifier = Modifier.heightIn(min = 48.dp),
                 enabled = !saving,
-                outlined = true,
                 onClick = onDismiss,
-            )
+            ) { Text(stringResource(R.string.pm_cancel)) }
         },
     )
 }

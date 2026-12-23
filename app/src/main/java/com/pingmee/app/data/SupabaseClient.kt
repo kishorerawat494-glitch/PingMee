@@ -60,14 +60,13 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
     }
 
     suspend fun profilePhoto(accessToken: String, image: ByteArray? = null): ByteArray? {
-        val action = if (image == null) "profile_photo_download" else "profile_photo_upload"
-        val presigned = post(
-            "/functions/v1/pingmee-media-url",
-            JSONObject().put("action", action),
-            accessToken,
-        ) as? JSONObject ?: throw IOException("Invalid media URL response")
-        val url = presigned.optString("url").takeIf { it.isNotBlank() } ?: throw IOException("Missing media URL")
         if (image == null) {
+            val presigned = post(
+                "/functions/v1/pingmee-media-url",
+                JSONObject().put("action", "profile_photo_download"),
+                accessToken,
+            ) as? JSONObject ?: throw IOException("Invalid media URL response")
+            val url = presigned.optString("url").takeIf { it.isNotBlank() } ?: throw IOException("Missing media URL")
             return try {
                 r2Request("GET", url, null, maxBytes = 262_144)
             } catch (e: SupabaseHttpException) {
@@ -75,7 +74,21 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
             }
         }
         require(image.size in 1..262_144)
-        r2Request("PUT", url, image, maxBytes = 262_144)
+        val encoded = android.util.Base64.encodeToString(
+            image,
+            android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE,
+        )
+        val result = post(
+            "/functions/v1/pingmee-media-url?upload=profile_photo",
+            JSONObject().put("action", "profile_photo_upload").put("data", encoded),
+            accessToken,
+        ) as? JSONObject ?: throw IOException("Invalid profile photo upload response")
+        val key = result.optString("key")
+        if (!key.startsWith("profile-photos/") || !key.endsWith("/avatar.webp") ||
+            result.optString("content_type") != "image/webp" || result.optInt("bytes") <= 0
+        ) {
+            throw IOException("Profile photo upload was not confirmed")
+        }
         return null
     }
 
@@ -109,7 +122,7 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
             require(
                 uri.scheme == "https" && uri.userInfo == null && uri.rawFragment == null &&
                     uri.port in listOf(-1, 443) &&
-                    uri.host?.matches(Regex("[a-f0-9]{32}\\.r2\\.cloudflarestorage\\.com")) == true,
+                    uri.host?.matches(R2_HOST_REGEX) == true,
             )
             require(maxBytes in 1..262_144)
             val connection = uri.toURL().openConnection() as HttpsURLConnection
@@ -127,7 +140,10 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
                     connection.setRequestProperty("Accept", "image/webp")
                 }
                 val status = connection.responseCode
-                if (status !in 200..299) throw SupabaseHttpException(status)
+                if (status !in 200..299) {
+                    drainErrorStream(connection)
+                    throw SupabaseHttpException(status)
+                }
                 if (payload != null || status == 204 || status == 205) return@withContext null
                 connection.inputStream.use { stream ->
                     val output = java.io.ByteArrayOutputStream()
@@ -223,7 +239,10 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
                                 else JSONObject(String(buffer, 0, count)).optString("code").takeIf { it == "PGRST202" }
                             }
                         }.getOrNull()
-                    } else null
+                    } else {
+                        drainErrorStream(connection)
+                        null
+                    }
                     throw SupabaseHttpException(status, code)
                 }
                 connection.getHeaderFieldDate("Date", 0L).takeIf { it > 0L }?.let { onServerTime?.invoke(it) }
@@ -245,6 +264,24 @@ class SupabaseClient(baseUrl: String, private val publishableKey: String) {
                 connection.disconnect()
             }
         }
+
+    private fun drainErrorStream(connection: HttpsURLConnection) {
+        runCatching {
+            connection.errorStream?.use { stream ->
+                val discard = ByteArray(1024)
+                var total = 0
+                while (total < 8192) {
+                    val count = stream.read(discard)
+                    if (count <= 0) break
+                    total += count
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val R2_HOST_REGEX = Regex("[A-Fa-f0-9]{16,64}\\.r2\\.cloudflarestorage\\.com")
+    }
 }
 
 class GuestSignInDisabled : IOException("Anonymous sign-in disabled")

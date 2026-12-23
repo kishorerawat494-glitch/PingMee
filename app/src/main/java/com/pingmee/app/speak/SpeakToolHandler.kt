@@ -1,6 +1,9 @@
 package com.pingmee.app.speak
 
+import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
+import android.os.Build
 import com.pingmee.app.R
 import com.pingmee.app.alarm.AlarmScheduleReceipt
 import com.pingmee.app.data.AuthManager
@@ -32,8 +35,13 @@ import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -119,6 +127,15 @@ internal interface SpeakPromptFormatter {
 
     fun formatNotifyLine(names: String): String
 
+    fun formatCancelPreview(
+        title: String,
+        localDateTime: LocalDateTime,
+        zoneId: String,
+    ): String {
+        val local = formatSpeakSendDateTime(localDateTime, displayLocale(), use24HourClock = true)
+        return if (zoneId.isBlank()) "$title · $local" else "$title · $local ($zoneId)"
+    }
+
     fun displayLocale(): Locale = Locale.getDefault()
 }
 
@@ -131,6 +148,7 @@ class SpeakToolHandler internal constructor(
     private val familyGateway: SpeakFamilyGateway,
     private val use24HourClock: Boolean,
     private val clock: () -> Instant = Instant::now,
+    private val deliveryPermissionMissing: () -> Boolean = { false },
     private val confirmShift: suspend (String) -> Boolean,
 ) {
     constructor(
@@ -154,7 +172,8 @@ class SpeakToolHandler internal constructor(
             ): String {
                 val locale = displayLocale()
                 val local = formatSpeakSendDateTime(localDateTime, locale, use24HourClock)
-                return strings.getString(R.string.voice_confirm_send, recipientName, groupLabel, title, local, zoneId)
+                val formatted = strings.getString(R.string.voice_confirm_send, recipientName, groupLabel, title, local, zoneId)
+                return if (zoneId.isBlank()) formatted.replace(" ()", "") else formatted
             }
 
             override fun formatShiftPreview(fromDay: LocalDate, targetDay: LocalDate, zoneId: String): String {
@@ -167,6 +186,13 @@ class SpeakToolHandler internal constructor(
 
             override fun formatNotifyLine(names: String): String =
                 "\n${strings.getString(R.string.ui_notify)}: $names"
+
+            override fun formatCancelPreview(title: String, localDateTime: LocalDateTime, zoneId: String): String {
+                val locale = displayLocale()
+                val local = formatSpeakSendDateTime(localDateTime, locale, use24HourClock)
+                val suffix = if (zoneId.isBlank()) "" else " ($zoneId)"
+                return "${strings.getString(R.string.voice_receipt_cancelled)}\n$title · $local$suffix"
+            }
 
             override fun displayLocale(): Locale = strings.resources.configuration.locales[0]
         },
@@ -209,6 +235,12 @@ class SpeakToolHandler internal constructor(
         },
         use24HourClock = use24HourClock,
         clock = Instant::now,
+        deliveryPermissionMissing = {
+            val nm = strings.getSystemService(NotificationManager::class.java)
+            val am = strings.getSystemService(AlarmManager::class.java)
+            nm?.areNotificationsEnabled() == false ||
+                (Build.VERSION.SDK_INT >= 31 && am?.canScheduleExactAlarms() == false)
+        },
         confirmShift = confirmShift,
     )
     // Local UI callbacks are never serialized into Gemini tool responses.
@@ -222,9 +254,14 @@ class SpeakToolHandler internal constructor(
 
     internal suspend fun execute(name: String, callId: String, args: JSONObject): JSONObject {
         if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
-        val fingerprint = name + args.toString()
-        receipts[callId]?.let { (original, response) ->
-            return if (original == fingerprint) response else status("rejected")
+        if (owner == GUEST_OWNER && name in GUEST_FORBIDDEN_TOOLS) return status("rejected")
+        val fingerprint = "$name:${canonicalJson(args)}"
+        receipts[callId]?.let { (original, stored) ->
+            return if (original == fingerprint) {
+                JSONObject(stored.toString()).put("device_clock", deviceClock())
+            } else {
+                status("rejected")
+            }
         }
         if (receipts.size >= 64) return status("busy")
 
@@ -239,9 +276,9 @@ class SpeakToolHandler internal constructor(
                 if (args.text("question", 300) == null) status("rejected") else status("awaiting_user")
             }
             else -> status("rejected")
-        }.put("device_clock", deviceClock())
-        receipts[callId] = fingerprint to response
-        return response
+        }
+        receipts[callId] = fingerprint to JSONObject(response.toString()).apply { remove("device_clock") }
+        return response.put("device_clock", deviceClock())
     }
 
     private fun canonicalRelation(raw: String): String {
@@ -257,14 +294,17 @@ class SpeakToolHandler internal constructor(
         }
     }
 
-    private fun refList(args: JSONObject, key: String): List<Recipient> {
-        val arr = args.optJSONArray(key) ?: return emptyList()
-        return buildList {
-            for (i in 0 until arr.length()) {
-                val ref = arr.optString(i).trim()
-                recipients[ref]?.let(::add)
-            }
+    private fun strictRefList(args: JSONObject, key: String, groupId: String): List<Recipient>? {
+        if (!args.hasValue(key)) return emptyList()
+        val arr = args.optJSONArray(key) ?: return null
+        val resolved = ArrayList<Recipient>(arr.length())
+        for (i in 0 until arr.length()) {
+            val raw = arr.opt(i) as? String ?: return null
+            val target = recipients[raw.trim()] ?: return null
+            if (target.group.id != groupId) return null
+            resolved.add(target)
         }
+        return resolved
     }
 
     private suspend fun family(name: String, callId: String, args: JSONObject): JSONObject {
@@ -274,20 +314,29 @@ class SpeakToolHandler internal constructor(
             if (name == "get_family_members") {
                 val query = args.text("query", 60) ?: return status("needs_review")
                 val groupQuery = args.text("group_query", 60)
+                if (args.hasValue("group_query") && groupQuery == null) return status("needs_review")
                 val normalizedQuery = canonicalRelation(query)
                 val matchAll = normalizedQuery in setOf("everyone", "all", "family")
-                val allAssignable = buildList {
-                    for (group in familyGateway.familyGroups(session)) {
-                        for (member in familyGateway.familyMembers(session, group.id)) {
-                            if (member.iCanAssign) add(Recipient(group, member))
-                        }
-                    }
-                }
-                val assignable = if (!groupQuery.isNullOrBlank()) {
-                    allAssignable.filter { it.group.label.contains(groupQuery, ignoreCase = true) }
-                        .ifEmpty { allAssignable }
+                val groups = familyGateway.familyGroups(session)
+                val targetGroups = if (!groupQuery.isNullOrBlank()) {
+                    groups.filter { it.label.contains(groupQuery, ignoreCase = true) }
                 } else {
-                    allAssignable
+                    groups
+                }
+                if (targetGroups.isEmpty()) {
+                    return status("matches").put("members", JSONArray())
+                }
+                val gate = Semaphore(4)
+                val assignable = coroutineScope {
+                    targetGroups.map { group ->
+                        async {
+                            gate.withPermit {
+                                familyGateway.familyMembers(session, group.id)
+                                    .filter { it.iCanAssign }
+                                    .map { Recipient(group, it) }
+                            }
+                        }
+                    }.awaitAll().flatten()
                 }
                 val matched = if (matchAll) {
                     assignable
@@ -323,19 +372,22 @@ class SpeakToolHandler internal constructor(
             }
             val primaryTarget = recipients[args.text("recipient", 36) ?: return status("needs_review")]
                 ?: return status("needs_review")
-            val extraAssignees = refList(args, "additional_recipients")
-                .filter { it.group.id == primaryTarget.group.id && it.member.id != primaryTarget.member.id }
+            val rawExtraAssignees = strictRefList(args, "additional_recipients", primaryTarget.group.id)
+                ?: return status("needs_review")
+            val extraAssignees = rawExtraAssignees.filter { it.member.id != primaryTarget.member.id }
             val allAssignees = (listOf(primaryTarget) + extraAssignees).distinctBy { it.member.id }
             val assigneeIds = allAssignees.map { it.member.id }.toSet()
-            val notifyTargets = refList(args, "notify_recipients")
-                .filter { it.group.id == primaryTarget.group.id && it.member.id !in assigneeIds }
+            val rawNotifyTargets = strictRefList(args, "notify_recipients", primaryTarget.group.id)
+                ?: return status("needs_review")
+            val notifyTargets = rawNotifyTargets
+                .filter { it.member.id !in assigneeIds }
                 .distinctBy { it.member.id }
             val completionMode = when (args.text("completion_mode", 16)?.lowercase(Locale.ROOT)) {
                 "everyone" -> FamilyCompletionMode.EVERYONE
                 else -> FamilyCompletionMode.ANY_ONE
             }
             val title = args.text("title", 120) ?: return status("needs_review")
-            val announcement = if (args.has("announcement_text") || args.has("language")) {
+            val announcement = if (args.hasValue("announcement_text") || args.hasValue("language")) {
                 val sentence = args.text("announcement_text", 240) ?: return status("needs_review")
                 val tag = language(args.text("language", 64)) ?: return status("needs_review")
                 PersonalTaskAnnouncement(tag, sentence)
@@ -343,9 +395,9 @@ class SpeakToolHandler internal constructor(
             val recipientZone = primaryTarget.member.timeZone ?: zone
             val instant = due(args.text("date", 24), args.text("time", 5), ZonedDateTime.ofInstant(clock(), recipientZone))
                 ?.let(Instant::ofEpochMilli) ?: return status("needs_review")
-            val assigneeNames = allAssignees.joinToString(", ") { it.member.displayName }
+            val assigneeNames = allAssignees.joinToString(", ") { sanitizePreview(it.member.displayName) }
             val notifyLine = notifyTargets.takeIf { it.isNotEmpty() }
-                ?.joinToString(", ") { it.member.displayName }
+                ?.joinToString(", ") { sanitizePreview(it.member.displayName) }
                 ?.let { formatter.formatNotifyLine(it) }
                 .orEmpty()
             val zoneDisplay = if (recipientZone == zone) {
@@ -355,18 +407,21 @@ class SpeakToolHandler internal constructor(
             }
             val preview = formatter.formatSendPreview(
                 assigneeNames,
-                primaryTarget.group.label,
-                title,
+                sanitizePreview(primaryTarget.group.label),
+                sanitizePreview(title),
                 instant.atZone(recipientZone).toLocalDateTime(),
                 zoneDisplay,
-            ) + notifyLine + (announcement?.let { "\n${it.text}" } ?: "")
+            ) + notifyLine + (announcement?.let { "\n${sanitizePreview(it.text)}" } ?: "")
             if (!confirmShift(preview)) return status("declined")
             if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
             val latestMembers = familyGateway.familyMembers(session, primaryTarget.group.id)
             val assignableSet = latestMembers.filter { it.iCanAssign }.map { it.id }.toSet()
-            if (primaryTarget.member.id !in assignableSet || instant <= clock()) return status("needs_review")
-            val validAssignees = allAssignees.filter { it.member.id in assignableSet }
-            val validNotify = notifyTargets.filter { it.member.id in assignableSet }
+            if (instant <= clock() ||
+                allAssignees.any { it.member.id !in assignableSet } ||
+                notifyTargets.any { it.member.id !in assignableSet }
+            ) return status("needs_review")
+            val validAssignees = allAssignees
+            val validNotify = notifyTargets
             if (validAssignees.size == 1 && validNotify.isEmpty()) {
                 familyGateway.assignFamilyReminder(
                     session, primaryTarget.group.id, validAssignees.first().member.id, mutationId(callId, 0),
@@ -414,11 +469,25 @@ class SpeakToolHandler internal constructor(
         val failed = JSONArray()
         val limited = JSONArray()
         val reference = ZonedDateTime.ofInstant(clock(), zone)
-        fun idFor(index: Int): String =
-            if (owner == GUEST_OWNER) guestMutationId(callId, index) else mutationId(callId, index)
+        fun idFor(index: Int, item: JSONObject?): String =
+            if (owner == GUEST_OWNER) guestMutationId(callId, index, item, reference.toLocalDate())
+            else mutationId(callId, index)
         suspend fun recover(index: Int) {
             val item = items.optJSONObject(index)
-            onBatchUnresolved(idFor(index), item?.text("title", 120), item?.text("notes", 1000).orEmpty(),
+            val baseNotes = item?.text("notes", 1000).orEmpty()
+            val linkedText = item?.opt("linked_note")?.let { raw ->
+                when (raw) {
+                    JSONObject.NULL -> null
+                    is JSONObject -> raw.opt("content")?.takeIf { it !== JSONObject.NULL }?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                    else -> raw.toString().trim().takeIf { it.isNotEmpty() }
+                }
+            }
+            val recoveredNotes = when {
+                linkedText == null -> baseNotes
+                baseNotes.isBlank() -> linkedText
+                else -> "$baseNotes\n\n$linkedText"
+            }.takeCodePoints(1000)
+            onBatchUnresolved(idFor(index, item), item?.text("title", 120), recoveredNotes,
                 language(item?.text("language", 64)))
         }
         var processingAt = 0
@@ -428,9 +497,10 @@ class SpeakToolHandler internal constructor(
                 currentCoroutineContext().ensureActive()
                 if (!isCurrentIdentity()) break
                 val item = items.optJSONObject(index)
-                val task = parse(item, idFor(index), reference)
-                val linkedNote = if (task == null) null else note(item?.optJSONObject("linked_note"), task)
-                if (task == null || (item?.has("linked_note") == true && linkedNote == null)) {
+                val task = parse(item, idFor(index, item), reference)
+                val hasLinkedNote = item?.hasValue("linked_note") == true
+                val linkedNote = if (task == null || !hasLinkedNote) null else note(item?.optJSONObject("linked_note"), task)
+                if (task == null || (hasLinkedNote && linkedNote == null)) {
                     unclear.put(index + 1)
                     recover(index)
                     continue
@@ -495,7 +565,7 @@ class SpeakToolHandler internal constructor(
             rawText
         }
         return QuickNote(
-            UUID.nameUUIDFromBytes("note:${task.id}".toByteArray()).toString(), task.title, content,
+            UUID.nameUUIDFromBytes("note:${task.id}".toByteArray(Charsets.UTF_8)).toString(), task.title, content,
             checklist, "", task.id, clock().toEpochMilli(), owner,
         )
     }
@@ -537,7 +607,7 @@ class SpeakToolHandler internal constructor(
         }
         val preview = formatter.formatShiftPreview(day, target, zone.id) +
             "\n\n" + matches.joinToString("\n") { (task, at) ->
-                "${formatSpeakClockTime(at, formatter.displayLocale(), use24HourClock)}  ${task.title}"
+                "${formatSpeakClockTime(at, formatter.displayLocale(), use24HourClock)}  ${sanitizePreview(task.title)}"
             }
         if (!confirmShift(preview)) return status("declined")
         val saved = JSONArray()
@@ -569,14 +639,14 @@ class SpeakToolHandler internal constructor(
         val title = task.text("title", 120) ?: return null
         val due = due(task.text("due_date", 24), task.text("due_time", 5), reference) ?: return null
         val category = task.text("category", 16)?.takeIf { it in categories } ?: return null
-        val event = if (task.has("event_type")) {
+        val event = if (task.hasValue("event_type")) {
             when (val type = task.text("event_type", 24)) {
                 "Other" -> "Event"
                 "Birthday", "Anniversary", "Event" -> type
                 else -> return null
             }
         } else null
-        val repeat = if (event != null && !task.has("repeat_rule")) EventRules.defaultRepeat(event)
+        val repeat = if (event != null && !task.hasValue("repeat_rule")) EventRules.defaultRepeat(event)
             else task.text("repeat_rule", 10) ?: return null
         if (!EventRules.validNewRepeat(event ?: category, repeat)) return null
         val priority = task.text("priority", 12)?.takeIf { it in priorities } ?: return null
@@ -597,11 +667,21 @@ class SpeakToolHandler internal constructor(
         val query = args.text("target_query", 120) ?: return status("needs_review")
         val activeReminders = repository.reminders(owner).first().filter { !it.done }
         val exact = activeReminders.filter { it.title.equals(query, ignoreCase = true) }
-        val original = exact.singleOrNull()
-            ?: activeReminders.filter { it.title.contains(query, ignoreCase = true) }.singleOrNull()
-            ?: return status("needs_review")
+        val exactMatch = exact.singleOrNull()
+        val original = exactMatch
+            ?: if (query.length >= 3) activeReminders.filter { it.title.contains(query, ignoreCase = true) }.singleOrNull()
+            else null
+        original ?: return status("needs_review")
         if (!isCurrentIdentity()) return status("rejected")
         if (action == "cancel" || action == "complete") {
+            if (action == "cancel") {
+                val targetZone = runCatching { ZoneId.of(original.zone) }.getOrElse { zone }
+                val at = Instant.ofEpochMilli(original.dueAt).atZone(targetZone)
+                val zoneDisplay = if (targetZone == zone) "" else targetZone.getDisplayName(TextStyle.SHORT, formatter.displayLocale())
+                val preview = formatter.formatCancelPreview(sanitizePreview(original.title), at.toLocalDateTime(), zoneDisplay)
+                if (!confirmShift(preview)) return status("declined")
+                if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
+            }
             return try {
                 val committed = if (action == "cancel") repository.cancel(original.id, original.revision)
                     else repository.finish(original.id, original.revision, snooze = false)
@@ -618,12 +698,20 @@ class SpeakToolHandler internal constructor(
         }
         if (action != "update") return status("needs_review")
         if (original.zone != zone.id) return status("needs_review")
+        val hasDate = args.hasValue("updated_due_date")
+        val hasTime = args.hasValue("updated_due_time")
+        val hasTitle = args.hasValue("updated_title")
+        val hasLanguage = args.hasValue("updated_language")
+        val hasAnnouncement = args.hasValue("updated_announcement_text")
         val date = args.text("updated_due_date", 24)
         val time = args.text("updated_due_time", 5)
         val title = args.text("updated_title", 120)
         val language = language(args.text("updated_language", 64))
         val announcement = args.text("updated_announcement_text", 240)
-        if ((args.has("updated_due_date") && date == null) || (args.has("updated_due_time") && time == null)) {
+        if ((hasDate && date == null) || (hasTime && time == null) ||
+            (hasTitle && title == null) || (hasLanguage && language == null) ||
+            (hasAnnouncement && announcement == null)
+        ) {
             return status("needs_review")
         }
         if ((language == null) != (announcement == null)) return status("needs_review")
@@ -678,8 +766,39 @@ class SpeakToolHandler internal constructor(
     private fun mutationId(callId: String, index: Int) =
         UUID.nameUUIDFromBytes("$conversation:$callId:$index".toByteArray(Charsets.UTF_8)).toString()
 
-    private fun guestMutationId(callId: String, index: Int) =
-        UUID.nameUUIDFromBytes("guest:create_tasks:$callId:$index".toByteArray(Charsets.UTF_8)).toString()
+    private fun guestMutationId(callId: String, index: Int, item: JSONObject?, day: LocalDate): String {
+        val digest = canonicalJson(item)
+        return UUID.nameUUIDFromBytes("guest:create_tasks:$day:$callId:$index:$digest".toByteArray(Charsets.UTF_8)).toString()
+    }
+
+    private fun canonicalJson(value: Any?): String = when (value) {
+        null, JSONObject.NULL -> "null"
+        is JSONObject -> value.keys().asSequence().toList().sorted().joinToString(",", "{", "}") { key ->
+            JSONObject.quote(key) + ":" + canonicalJson(value.opt(key))
+        }
+        is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { idx ->
+            canonicalJson(value.opt(idx))
+        }
+        is String -> JSONObject.quote(value)
+        else -> value.toString()
+    }
+
+    private fun sanitizePreview(raw: String): String = buildString(raw.length) {
+        for (ch in raw) {
+            if (Character.isISOControl(ch) || ch in '\u200E'..'\u200F' ||
+                ch in '\u202A'..'\u202E' || ch in '\u2066'..'\u2069'
+            ) {
+                append(' ')
+            } else {
+                append(ch)
+            }
+        }
+    }.replace(MULTI_SPACE_REGEX, " ").trim()
+
+    private fun String.takeCodePoints(limit: Int): String {
+        if (codePointCount(0, length) <= limit) return this
+        return substring(0, offsetByCodePoints(0, limit))
+    }
 
     private fun status(value: String) = JSONObject().put("status", value)
 
@@ -689,16 +808,27 @@ class SpeakToolHandler internal constructor(
         .put("local_save", "saved")
         .put("alarm_delivery", when (alarm) {
             AlarmScheduleReceipt.EXACT, AlarmScheduleReceipt.ALARM_CLOCK -> "exact_scheduled"
-            AlarmScheduleReceipt.INEXACT -> "inexact_fallback"
+            AlarmScheduleReceipt.INEXACT ->
+                if (deliveryPermissionMissing()) "inexact_fallback_permission_missing" else "inexact_fallback"
             AlarmScheduleReceipt.BLOCKED, AlarmScheduleReceipt.FAILED -> "schedule_pending"
         })
         .put("cloud_sync", if (owner == GUEST_OWNER) "not_requested" else "pending")
+
+    private fun JSONObject.hasValue(key: String): Boolean = has(key) && !isNull(key)
 
     private fun JSONObject.text(key: String, limit: Int): String? =
         (opt(key) as? String)?.trim()?.takeIf { it.isNotBlank() && it.codePointCount(0, it.length) <= limit }
 
     private companion object {
         const val MAX_CHECKLIST_ITEMS = 100
+        val MULTI_SPACE_REGEX = Regex("\\s+")
+        val GUEST_FORBIDDEN_TOOLS = setOf(
+            "update_or_cancel_task",
+            "get_upcoming_tasks",
+            "shift_tasks",
+            "get_family_members",
+            "assign_family_reminder",
+        )
         val categories = setOf("Personal", "Work", "Health", "Fitness", "Study", "Bills", "Other")
         val priorities = setOf("Low", "Normal", "Important", "High", "Urgent")
     }

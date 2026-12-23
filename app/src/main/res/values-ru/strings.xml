@@ -114,4 +114,6 @@
     <string name="reminder_due_in_days">Через %1$s дн.</string>
     <string name="guest_import_select_all">Выбрать всё</string>
     <string name="guest_import_clear_all">Снять выделение</string>
+    <string name="pm_hello_named">Привет, %1$s</string>
+    <string name="util_char_count">%1$d симв.</string>
 </resources>

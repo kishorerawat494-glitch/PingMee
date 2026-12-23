@@ -2,6 +2,7 @@ package com.pingmee.app.alarm
 
 
 import android.app.KeyguardManager
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.pingmee.app.MainActivity
 import com.pingmee.app.PingMeeApp
@@ -86,7 +88,35 @@ import kotlinx.coroutines.launch
 internal fun showAlarmEyebrow(alertTitle: String, genericDueLabel: String): Boolean =
     alertTitle != genericDueLabel
 
+internal fun resolveAlarmAlertTitle(
+    extraTitle: String?,
+    fallbackTitle: String?,
+    privateOnLockScreen: Boolean,
+    genericDueLabel: String,
+): String {
+    if (privateOnLockScreen) return genericDueLabel
+    return extraTitle?.ifBlank { null } ?: fallbackTitle?.ifBlank { null } ?: genericDueLabel
+}
+
+internal fun showAlarmNotesAction(privateOnLockScreen: Boolean, isFamily: Boolean, hasLinkedNotes: Boolean): Boolean =
+    !privateOnLockScreen && !isFamily && hasLinkedNotes
+
 class AlarmAlertActivity : ComponentActivity() {
+    private data class AlertTarget(
+        val id: String,
+        val revision: Long,
+        val family: FamilyOccurrence?,
+        val extraTitle: String?,
+    ) {
+        val tag get() = family?.tag ?: id
+        val key get() = "$tag:$revision:${family?.fireAt ?: 0L}"
+    }
+
+    private val activeTarget = mutableStateOf<AlertTarget?>(null)
+    private val fallbackTitle = mutableStateOf<String?>(null)
+    private val linkedNotesAvailable = mutableStateOf(false)
+    @Volatile private var actionInFlight = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -102,88 +132,98 @@ class AlarmAlertActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge()
 
-        val target = intent.data
-        val family = FamilyOccurrence.parse(target)
-        val id = family?.id ?: target?.pathSegments?.getOrNull(0)
-        val revision = family?.revision ?: target?.lastPathSegment?.toLongOrNull()
-        if (id == null || revision == null) {
+        val initial = parseTarget(intent)
+        if (initial == null) {
             finish()
             return
         }
+        activeTarget.value = initial
+        verifyAlert(initial)
 
         val app = application as PingMeeApp
-        val repository = app.reminders
-        var working by mutableStateOf(false)
-        lifecycleScope.launch {
-            NotificationHelper.dismissed.first { it == (family?.tag ?: id) }
-            if (!working) finish()
-        }
-        lifecycleScope.launch {
-            val active = if (family == null) repository.hasActiveAlert(id, revision) else {
-                app.familyAlarms.hasActiveAlert(family.owner, id, revision, family.fireAt)
+        setContent {
+            val target = activeTarget.value ?: return@setContent
+            val preferences by app.prefs.settings.collectAsStateWithLifecycle(null)
+            val currentPrefs = preferences ?: return@setContent
+            val roomTitle by fallbackTitle
+            val hasLinked by linkedNotesAvailable
+            var working by rememberSaveable(target.key) { mutableStateOf(false) }
+            var error by rememberSaveable(target.key) { mutableStateOf(false) }
+            var voiceMuted by rememberSaveable(target.key) { mutableStateOf(!currentPrefs.spokenAlertsEnabled) }
+            var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+            LaunchedEffect(target.key) {
+                actionInFlight = working
+                NotificationHelper.dismissed.first { it == target.tag }
+                if (!actionInFlight) finish()
             }
-            if (!active) {
-                finish()
-                return@launch
+
+            LaunchedEffect(Unit) {
+                while (true) {
+                    nowMillis = System.currentTimeMillis()
+                    delay(60_000L - nowMillis % 60_000L)
+                }
             }
-            val hasNotes = family == null && app.notes.hasLinked(id)
-            val preferences = app.prefs.settings.first()
-            val strings = alarmLanguage(preferences.languageTag)
-            val alertTitle = intent.getStringExtra(NotificationHelper.ALERT_TITLE)
-                ?.takeUnless { preferences.privateOnLockScreen } ?: strings.getString(R.string.reminder_due)
 
-            setContent {
-                var error by rememberSaveable { mutableStateOf(false) }
-                var voiceMuted by rememberSaveable { mutableStateOf(!preferences.spokenAlertsEnabled) }
-                var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            fun silenceVoice() {
+                voiceMuted = true
+                if (target.family == null) TtsEngine.cancel(target.id, target.revision)
+                else TtsEngine.cancelFamily(target.family)
+            }
 
-                LaunchedEffect(Unit) {
-                    while (true) {
-                        nowMillis = System.currentTimeMillis()
-                        delay(60_000L - nowMillis % 60_000L)
-                    }
-                }
-
-                fun silenceVoice() {
-                    voiceMuted = true
-                    if (family == null) TtsEngine.cancel(id, revision) else TtsEngine.cancelFamily(family)
-                }
-
-                fun act(snooze: Boolean) {
-                    if (working) return
-                    working = true
-                    silenceVoice()
-                    lifecycleScope.launch {
-                        try {
-                            if (family == null) {
-                                repository.finish(id, revision, snooze)
-                            } else {
-                                val applied = app.familyAlarms.finish(family.owner, id, revision, family.fireAt, snooze)
-                                if (applied && !snooze) app.queueFamilySync(family.owner)
-                            }
-                            finish()
-                        } catch (failure: CancellationException) {
-                            throw failure
-                        } catch (failure: Exception) {
-                            AppLog.w("AlarmAlertActivity", "act", failure)
-                            error = true
-                            working = false
+            fun act(snooze: Boolean) {
+                if (working) return
+                working = true
+                actionInFlight = true
+                silenceVoice()
+                lifecycleScope.launch {
+                    try {
+                        if (target.family == null) {
+                            app.reminders.finish(target.id, target.revision, snooze)
+                        } else {
+                            val applied = app.familyAlarms.finish(
+                                target.family.owner, target.id, target.revision, target.family.fireAt, snooze,
+                            )
+                            if (applied && !snooze) app.queueFamilySync(target.family.owner)
                         }
+                        finish()
+                    } catch (failure: CancellationException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        AppLog.w("AlarmAlertActivity", "act", failure)
+                        error = true
+                        working = false
+                        actionInFlight = false
+                        verifyAlert(target)
                     }
                 }
+            }
 
-                val locale = strings.resources.configuration.locales[0]
-                val use24Hour = resolveReminder24Hour(this@AlarmAlertActivity, preferences.timeFormatMode)
-                val clockFormatter = remember(locale, use24Hour) {
-                    reminderClockFormatter(locale, use24Hour)
-                }
-                val liveClock = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).format(clockFormatter)
-                val genericDueLabel = strings.getString(R.string.reminder_due)
+            val strings = remember(currentPrefs.languageTag) { alarmLanguage(currentPrefs.languageTag) }
+            val genericDueLabel = strings.getString(R.string.reminder_due)
+            val alertTitle = resolveAlarmAlertTitle(
+                extraTitle = target.extraTitle,
+                fallbackTitle = roomTitle,
+                privateOnLockScreen = currentPrefs.privateOnLockScreen,
+                genericDueLabel = genericDueLabel,
+            )
+            val hasNotes = showAlarmNotesAction(
+                privateOnLockScreen = currentPrefs.privateOnLockScreen,
+                isFamily = target.family != null,
+                hasLinkedNotes = hasLinked,
+            )
 
-                val layoutDirection = if (
-                    strings.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
-                ) LayoutDirection.Rtl else LayoutDirection.Ltr
-                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+            val locale = strings.resources.configuration.locales[0]
+            val use24Hour = resolveReminder24Hour(this@AlarmAlertActivity, currentPrefs.timeFormatMode)
+            val clockFormatter = remember(locale, use24Hour) {
+                reminderClockFormatter(locale, use24Hour)
+            }
+            val liveClock = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).format(clockFormatter)
+
+            val layoutDirection = if (
+                strings.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            ) LayoutDirection.Rtl else LayoutDirection.Ltr
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 PingMeeTheme(dark = true) {
                     val alarmBgBrush = Brush.verticalGradient(
                         listOf(Color(0xFF2B104B), Color(0xFF1F0A38), Color(0xFF18072C)),
@@ -354,7 +394,7 @@ class AlarmAlertActivity : ComponentActivity() {
                                 }
                                 if (hasNotes) {
                                     TextButton(
-                                        onClick = { openNotes(id) },
+                                        onClick = { openNotes(target.id) },
                                         enabled = !working,
                                         colors = ButtonDefaults.textButtonColors(contentColor = alarmEyebrow),
                                     ) {
@@ -381,14 +421,70 @@ class AlarmAlertActivity : ComponentActivity() {
                         }
                     }
                 }
-                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val next = parseTarget(intent)
+        if (next == null) {
+            finish()
+            return
+        }
+        fallbackTitle.value = null
+        linkedNotesAvailable.value = false
+        activeTarget.value = next
+        verifyAlert(next)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activeTarget.value?.let(::verifyAlert)
+    }
+
+    private fun parseTarget(intent: Intent): AlertTarget? {
+        val data = intent.data ?: return null
+        val family = FamilyOccurrence.parse(data)
+        val id = family?.id ?: data.pathSegments.getOrNull(0)
+        val revision = family?.revision ?: data.lastPathSegment?.toLongOrNull()
+        if (id == null || revision == null) return null
+        return AlertTarget(id, revision, family, intent.getStringExtra(NotificationHelper.ALERT_TITLE))
+    }
+
+    private fun verifyAlert(target: AlertTarget) {
+        val app = application as PingMeeApp
+        lifecycleScope.launch {
+            val active = if (target.family == null) {
+                app.reminders.hasActiveAlert(target.id, target.revision)
+            } else {
+                app.familyAlarms.hasActiveAlert(target.family.owner, target.id, target.revision, target.family.fireAt)
+            }
+            if (activeTarget.value?.key != target.key) return@launch
+            if (!active) {
+                if (!actionInFlight) finish()
+                return@launch
+            }
+            val title = if (target.family == null) {
+                app.reminders.activeAlertTitle(target.id, target.revision)
+            } else {
+                app.familyAlarms.activeAlertTitle(target.family.owner, target.id, target.revision, target.family.fireAt)
+            }
+            val notes = target.family == null && app.notes.hasLinked(target.id)
+            if (activeTarget.value?.key == target.key) {
+                fallbackTitle.value = title
+                linkedNotesAvailable.value = notes
             }
         }
     }
 
     private fun openNotes(id: String) {
         val keyguard = getSystemService(KeyguardManager::class.java) ?: return
-        val open = { startActivity(MainActivity.linkedNotesIntent(this, id)) }
+        val open = {
+            startActivity(MainActivity.linkedNotesIntent(this, id))
+            finish()
+        }
         if (!keyguard.isKeyguardLocked) {
             open()
         } else {

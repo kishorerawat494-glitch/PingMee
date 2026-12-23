@@ -120,7 +120,10 @@ class GuestAccessTest {
         prefs.setActiveProfile(null, null)
         prefs.startGuestTrialIfNeeded()
         assertEquals(end, prefs.settings.first().guestTrialEndsAt)
-        assertEquals(guestRecords, store.data.value[history])
+        // Normal sign-out preserves both Guest history and the departed owner's unacknowledged withdrawal audit.
+        assertEquals(2, store.data.value[history]?.size)
+        assertTrue(store.data.value[history].orEmpty().containsAll(guestRecords.orEmpty()))
+        assertTrue(prefs.settings.first().pendingWithdrawals.isEmpty())
         assertFalse(prefs.settings.first().consentSyncPending)
         prefs.setActiveProfile(2, id())
         assertTrue(prefs.settings.first().pendingWithdrawals.isEmpty())

@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.PowerManager
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.data.FamilyAlarm
 import com.pingmee.app.data.Reminder
@@ -14,24 +15,44 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal const val RECEIVER_TIMEOUT_MS = 8_500L
+internal const val RECEIVER_WAKE_LOCK_MS = 8_000L
+
+internal fun acquireBoundedWakeLock(context: Context, tag: String): PowerManager.WakeLock? =
+    runCatching {
+        context.getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, tag)
+            ?.apply {
+                setReferenceCounted(false)
+                acquire(RECEIVER_WAKE_LOCK_MS)
+            }
+    }.getOrNull()
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val repeatAlert = intent.action == REPEAT_ALERT
         if (intent.action != FIRE && intent.action != EVENT_DAY && !repeatAlert) return
         val target = intent.data ?: return
+        if (target.scheme != "pingmee") return
         if (intent.action == EVENT_DAY) {
             val id = target.pathSegments.singleOrNull()?.takeIf { target.host == "event-day" } ?: return
             val pending = goAsync()
+            val wakeLock = acquireBoundedWakeLock(context, "pingmee:event-day")
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    (context.applicationContext as PingMeeApp).reminders.fireEventDay(id)
+                    val finished = withTimeoutOrNull(RECEIVER_TIMEOUT_MS) {
+                        (context.applicationContext as PingMeeApp).reminders.fireEventDay(id)
+                    }
+                    if (finished == null) AppLog.w("AlarmReceiver", "fireEventDay timed out", java.util.concurrent.TimeoutException())
                 } catch (failure: CancellationException) {
                     throw failure
                 } catch (failure: Exception) {
                     AppLog.w("AlarmReceiver", "fireEventDay", failure)
                     // Prevent unhandled background broadcast crash.
                 } finally {
+                    if (wakeLock?.isHeld == true) runCatching { wakeLock.release() }
                     pending.finish()
                 }
             }
@@ -41,34 +62,43 @@ class AlarmReceiver : BroadcastReceiver() {
         val personal = target.pathSegments
         if (family == null && (target.host != "reminder" || personal.size != 2)) return
         val pending = goAsync()
+        val wakeLock = acquireBoundedWakeLock(context, "pingmee:alarm-fire")
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val app = context.applicationContext as PingMeeApp
-                if (family == null) {
-                    val revision = personal[1].toLongOrNull() ?: return@launch
-                    if (repeatAlert) app.reminders.repeatAlert(personal[0], revision)
-                    else app.reminders.fire(personal[0], revision)
-                } else {
-                    val settings = app.prefs.settings.first()
-                    var delivered: FamilyAlarm? = null
-                    app.familyAlarms.fire(family.owner, family.id, family.revision, family.fireAt, repeatAlert) { alarm ->
-                        NotificationHelper.showFamily(context, alarm, settings.privateOnLockScreen, settings.languageTag).also {
-                            if (it) {
-                                app.scheduler.repeatAlert(familyIntent(context, alarm, REPEAT_ALERT))
-                                delivered = alarm
+                val finished = withTimeoutOrNull(RECEIVER_TIMEOUT_MS) {
+                    val app = context.applicationContext as PingMeeApp
+                    if (family == null) {
+                        val revision = personal[1].toLongOrNull() ?: return@withTimeoutOrNull
+                        if (repeatAlert) app.reminders.repeatAlert(personal[0], revision)
+                        else app.reminders.fire(personal[0], revision)
+                    } else {
+                        val settings = app.prefs.settings.first()
+                        var delivered: FamilyAlarm? = null
+                        app.familyAlarms.fire(family.owner, family.id, family.revision, family.fireAt, repeatAlert) { alarm ->
+                            NotificationHelper.showFamily(context, alarm, settings.privateOnLockScreen, settings.languageTag).also {
+                                if (it) {
+                                    app.scheduler.repeatAlert(
+                                        familyIntent(context, alarm, REPEAT_ALERT),
+                                        alertsAllowed = NotificationHelper.allowed(context),
+                                        showAlarm = AlarmScheduler.showAlarmIntent(context, FamilyOccurrence.of(alarm).uri()),
+                                    )
+                                    delivered = alarm
+                                }
                             }
                         }
-                    }
-                    if (settings.spokenAlertsEnabled) delivered?.let {
-                        TtsEngine.enqueueFamily(context, it, settings.languageTag)
+                        if (settings.spokenAlertsEnabled) delivered?.let {
+                            TtsEngine.enqueueFamily(context, it, settings.languageTag)
+                        }
                     }
                 }
+                if (finished == null) AppLog.w("AlarmReceiver", "fire timed out", java.util.concurrent.TimeoutException())
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
                 AppLog.w("AlarmReceiver", "fire", failure)
                 // Prevent unhandled background broadcast crash.
             } finally {
+                if (wakeLock?.isHeld == true) runCatching { wakeLock.release() }
                 pending.finish()
             }
         }
@@ -79,11 +109,23 @@ class AlarmReceiver : BroadcastReceiver() {
         internal const val REPEAT_ALERT = "com.pingmee.app.REPEAT_ALERT"
         private const val EVENT_DAY = "com.pingmee.app.EVENT_DAY"
 
+        fun reminderUri(id: String, revision: Long): Uri =
+            Uri.Builder()
+                .scheme("pingmee")
+                .authority("reminder")
+                .appendPath(id)
+                .appendPath(revision.toString())
+                .build()
+
         fun eventDayIntent(context: Context, id: String): PendingIntent =
-            broadcast(context, Uri.parse("pingmee://event-day/$id"), EVENT_DAY)
+            broadcast(
+                context,
+                Uri.Builder().scheme("pingmee").authority("event-day").appendPath(id).build(),
+                EVENT_DAY,
+            )
 
         fun intent(context: Context, reminder: Reminder, action: String): PendingIntent {
-            return broadcast(context, Uri.parse("pingmee://reminder/${reminder.id}/${reminder.revision}"), action)
+            return broadcast(context, reminderUri(reminder.id, reminder.revision), action)
         }
 
         internal fun familyIntent(context: Context, alarm: FamilyAlarm, action: String): PendingIntent =
@@ -110,7 +152,14 @@ class AlarmReceiver : BroadcastReceiver() {
 internal data class FamilyOccurrence(val owner: String, val id: String, val revision: Long, val fireAt: Long) {
     val tag get() = "family:$owner:$id"
 
-    fun uri(): Uri = Uri.parse("pingmee://family/$owner/$id/$revision/$fireAt")
+    fun uri(): Uri = Uri.Builder()
+        .scheme("pingmee")
+        .authority("family")
+        .appendPath(owner)
+        .appendPath(id)
+        .appendPath(revision.toString())
+        .appendPath(fireAt.toString())
+        .build()
 
     companion object {
         fun of(alarm: FamilyAlarm) = FamilyOccurrence(alarm.owner, alarm.id, alarm.revision, alarm.fireAt)

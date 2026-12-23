@@ -108,14 +108,14 @@
     <string name="fam_invalid_schedule" translatable="false">Choose a valid reminder schedule.</string>
     <string name="fam_invalid_future_time" translatable="false">Choose a future time.</string>
     <string name="fam_photo_error" translatable="false">Could not load or save the family photo.</string>
-    <string name="pm_hello_named" translatable="false">Hello, %1$s</string>
+    <string name="pm_hello_named">Hello, %1$s</string>
     <string name="pm_prev_month" translatable="false">Previous month</string>
     <string name="pm_prev_week" translatable="false">Previous week</string>
     <string name="pm_prev_day" translatable="false">Previous day</string>
     <string name="pm_next_month" translatable="false">Next month</string>
     <string name="pm_next_week" translatable="false">Next week</string>
     <string name="pm_next_day" translatable="false">Next day</string>
-    <string name="util_char_count" translatable="false">%1$d characters</string>
+    <string name="util_char_count">%1$d characters</string>
     <string name="fam_rel_mother" translatable="false">Mother</string>
     <string name="fam_my_mother" translatable="false">My mother</string>
     <string name="fam_rel_father" translatable="false">Father</string>

@@ -112,4 +112,6 @@
     <string name="reminder_due_in_days">%1$s दिन में</string>
     <string name="guest_import_select_all">सभी चुनें</string>
     <string name="guest_import_clear_all">सभी का चयन हटाएँ</string>
+    <string name="pm_hello_named">नमस्ते, %1$s</string>
+    <string name="util_char_count">%1$d अक्षर</string>
 </resources>

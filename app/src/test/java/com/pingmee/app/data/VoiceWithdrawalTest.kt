@@ -31,4 +31,16 @@ class VoiceWithdrawalTest {
     @Test fun distinctTransitionsInSameMillisecondSurvive() {
         assertNotEquals(withdrawal("a", 10).encode(), withdrawal("a", 10).encode())
     }
+
+    @Test fun malformedEntriesAreSkippedWithoutWedgingValidWithdrawal() {
+        val valid = withdrawal("a", 500)
+        val pending = setOf(
+            "VOICE_AI_WITHDRAWN|not-a-uuid|a|100|3|124",
+            "VOICE_AI_WITHDRAWN|${valid.id}|a|bad-long|3|124",
+            "VOICE_AI_WITHDRAWN|${valid.id}|a|100|bad-int|124",
+            "VOICE_AI_WITHDRAWN|${valid.id}|a|100|3|bad-build",
+            valid.encode(),
+        )
+        assertEquals(valid, VoiceWithdrawal.next(pending, "a"))
+    }
 }

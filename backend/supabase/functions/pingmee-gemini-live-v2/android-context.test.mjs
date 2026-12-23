@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSessionHandler, makeSetup, parseSession } from "./core.mjs";
+import { createSessionHandler, makeSetup, parseSession, readJson } from "./core.mjs";
 
 const android = {
   mode: "reminder", owner: "12345678-90ab-cdef-1234-567890abcdef",
@@ -113,3 +113,12 @@ for (const [name, body, expected] of [
     assert.equal(downstream, 0);
   });
 }
+
+test("readJson surfaces body_timeout without releaseLock masking it as 503", async () => {
+  const stalled = new ReadableStream({ start() {} });
+  const msg = { headers: new Headers(), body: stalled };
+  await assert.rejects(
+    readJson(msg, 1024, 30, 400),
+    (err) => err?.status === 400 && err?.message === "body_timeout",
+  );
+});

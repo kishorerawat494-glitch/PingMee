@@ -40,3 +40,20 @@ test("liveQuota omits authorization for sb_secret_ keys and keeps it for legacy 
     else assert.equal(seen.authorization, undefined);
   }
 });
+
+test("liveQuota reads SUPABASE_SECRET_KEYS default and cancels non-2xx body", async () => {
+  let cancelled = 0;
+  let seen;
+  const secretEnv = (name) => ({
+    SUPABASE_URL: "https://project.invalid/",
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_from_json" }),
+  }[name]);
+  const q = liveQuota(secretEnv, async (_url, init) => {
+    seen = init.headers;
+    return { ok: false, status: 503, body: { cancel: async () => { cancelled++; } } };
+  });
+  await assert.rejects(q.begin(owner, reservation), /Usage unavailable/);
+  assert.equal(seen.apikey, "sb_secret_from_json");
+  assert.equal(seen.authorization, undefined);
+  assert.equal(cancelled, 1);
+});

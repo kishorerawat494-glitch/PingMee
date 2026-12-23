@@ -1,4 +1,6 @@
 // PingMee Build 100: server-only FCM worker. No client-provided tokens or task data.
+import { serviceHeaders, serviceKey } from '../_shared/account-access.mjs';
+
 const PROJECT = 'pingmee-d2876';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FCM_URL = 'https://fcm.googleapis.com/v1/projects/' + PROJECT + '/messages:send';
@@ -55,21 +57,18 @@ async function googleToken(raw, request) {
   if(typeof data.access_token!=='string'||!data.access_token||data.access_token.length>16384||/[\s\u0000-\u001f\u007f-\u009f]/u.test(data.access_token)) throw Error('oauth');
   return data.access_token;
 }
-function serviceKey(env) {
-  const raw=env('SUPABASE_SECRET_KEYS');
-  if(raw) {try {const key=JSON.parse(raw).default; if(typeof key==='string'&&key.startsWith('sb_secret_')) return key;}catch{}}
-  return env('SUPABASE_SERVICE_ROLE_KEY')||'';
-}
 async function sendToken(token, accessToken, expiresAt, request) {
   const ttl=Math.min(3600,Math.floor((Date.parse(expiresAt)-Date.now())/1000));
   if(!Number.isFinite(ttl)||ttl<=0) return 'expired';
   try {
     const res=await request(FCM_URL,{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({message:{token,data:{type:'family_sync'},android:{priority:'NORMAL',ttl:ttl+'s',collapse_key:'family_sync'}}}),redirect:'error',signal:AbortSignal.timeout(10000)});
     if(res.ok) { discardBody(res); return 'accepted'; }
-    if(res.status===404) {
+    if(res.status===404||res.status===400||res.status===403) {
       const data=await readBoundedJson(res,32768,10000).catch(()=>null);
       const details=data?.error?.details;
-      if(Array.isArray(details)&&details.some(d=>d?.['@type']==='type.googleapis.com/google.firebase.fcm.v1.FcmError'&&d.errorCode==='UNREGISTERED')) {
+      const msg=typeof data?.error?.message==='string'?data.error.message.toLowerCase():'';
+      const fcmCode=Array.isArray(details)?details.find(d=>d?.['@type']==='type.googleapis.com/google.firebase.fcm.v1.FcmError')?.errorCode:undefined;
+      if((res.status===404&&fcmCode==='UNREGISTERED')||(res.status===403&&fcmCode==='SENDER_ID_MISMATCH')||(res.status===400&&fcmCode==='INVALID_ARGUMENT'&&msg.includes('registration token'))) {
         return 'invalid';
       }
     } else discardBody(res);
@@ -91,9 +90,7 @@ export function makeHandler(env,request=fetch) {
     const key=serviceKey(env), base=safeBase(env('SUPABASE_URL')||'');
     if(!raw||!key||!base) return reply(503,{error:'configuration_required'});
     async function rpc(name,args){
-      const headers={apikey:key,'Content-Type':'application/json'};
-      if(!key.startsWith('sb_secret_')) headers.Authorization='Bearer '+key;
-      const res=await request(base+'/rest/v1/rpc/'+name,{method:'POST',headers,body:JSON.stringify(args),redirect:'error',signal:AbortSignal.timeout(10000)});
+      const res=await request(base+'/rest/v1/rpc/'+name,{method:'POST',headers:serviceHeaders(key,{'Content-Type':'application/json'}),body:JSON.stringify(args),redirect:'error',signal:AbortSignal.timeout(10000)});
       if(!res.ok) { discardBody(res); throw Error('database_rpc'); }
       return res.status===204?null:readBoundedJson(res,131072,10000);
     }

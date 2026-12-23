@@ -14,6 +14,8 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
 import com.pingmee.app.util.AppLog
@@ -22,6 +24,7 @@ import com.pingmee.app.alarm.AlarmScheduleReceipt
 import com.pingmee.app.data.SpeakDraft
 import com.pingmee.app.data.ReminderRepository
 import com.pingmee.app.data.GUEST_OWNER
+import com.pingmee.app.data.UserPrefs
 import com.pingmee.app.speak.SpeakTransportBudget.INPUT_RATE
 import com.pingmee.app.ui.navigation.resolveReminder24Hour
 import java.io.IOException
@@ -108,6 +111,7 @@ class GeminiLiveSession(
         QuotaReached,
         GuestDailyLimit,
         ServiceDisabled,
+        ClockChanged,
     }
     data class SpeakReceipt(
         val badge: String,
@@ -116,7 +120,7 @@ class GeminiLiveSession(
         val note: String? = null,
         val isFamily: Boolean = false,
     )
-    data class ResultRow(val id: String, val title: String, val alert: AlarmScheduleReceipt?)
+    data class ResultRow(val id: String, val title: String, val alert: AlarmScheduleReceipt?, val dueAt: Long? = null)
     data class BatchResult(
         val owner: String,
         val saved: List<ResultRow> = emptyList(),
@@ -143,10 +147,15 @@ class GeminiLiveSession(
     private class BufferFull : IOException()
     private class MicUnavailable : IOException()
     private class AudioInterrupted : IOException()
+    private class ClockChanged : IOException()
     private class GuestSignInUnavailable : IOException()
     private class PlaybackPacket(val pcm: ByteArray, val epoch: Int)
+    private class PendingToolBatch(val calls: JSONArray)
 
     private val app = context.applicationContext
+    private val consentPrefs = UserPrefs(app)
+    private val consentActive = AtomicBoolean(true)
+    private val sessionHadActivity = AtomicBoolean(false)
     private val mutableState = MutableStateFlow(State.Idle)
     val state = mutableState.asStateFlow()
     private val mutableLevel = MutableStateFlow(0f)
@@ -185,13 +194,22 @@ class GeminiLiveSession(
         var socket: WebSocket? = null
             private set
 
-        fun validContext(): Boolean {
-            if (zone != ZoneId.systemDefault() || identity?.isCurrent?.invoke() == false) return false
+        fun contextIssue(): String? {
+            if (!consentActive.get() ||
+                app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+            ) return "permission_revoked"
+            if (identity?.isCurrent?.invoke() == false) return "identity_changed"
+            if (zone != ZoneId.systemDefault()) return "clock_changed"
             val now = ZonedDateTime.now(zone)
             val elapsed = SystemClock.elapsedRealtime() - started
             val drift = now.toInstant().toEpochMilli() - clock.toInstant().toEpochMilli() - elapsed
-            return now.toLocalDate() == clock.toLocalDate() && now.offset == clock.offset && abs(drift) < 30_000
+            if (now.toLocalDate() != clock.toLocalDate() || now.offset != clock.offset || abs(drift) >= 30_000) {
+                return "clock_changed"
+            }
+            return null
         }
+
+        fun validContext(): Boolean = contextIssue() == null
 
 
         var failureState: State? = null
@@ -199,6 +217,9 @@ class GeminiLiveSession(
 
         val ready = scope.async {
             try {
+                val prefs = consentPrefs.settings.first()
+                consentActive.set(prefs.voiceConsentGranted && prefs.speakEnabled)
+                if (!consentActive.get()) return@async null
                 val user = currentIdentity()?.takeIf { it.owner == owner } ?: return@async null
                 identity = user
                 if (repository.activeOwner.first() != owner || !validContext()) return@async null
@@ -259,6 +280,8 @@ class GeminiLiveSession(
     ) = withContext(Dispatchers.Main.immediate) {
         if (active != null) return@withContext
         active = coroutineContext.job
+        sessionHadActivity.set(false)
+        consentActive.set(true)
         mutableState.value = State.Starting
         try {
             if (owner == GUEST_OWNER && repository.guestVoiceFull()) {
@@ -284,10 +307,18 @@ class GeminiLiveSession(
             mutableState.value = State.ServiceDisabled
         } catch (_: BufferFull) {
             mutableState.value = State.BufferFull
+        } catch (error: ClockChanged) {
+            AppLog.w(TAG, "clockChanged", error)
+            if (mutableResult.value?.let { it.owner == owner && it.saved.isNotEmpty() } != true) {
+                mutableState.value = State.ClockChanged
+            }
         } catch (_: AudioInterrupted) {
             // Audio focus loss is not a network error; keep verified receipts.
             try {
-                if (mutableResult.value?.owner != owner && repository.activeOwner.first() == owner) {
+                if (sessionHadActivity.get() &&
+                    mutableResult.value?.owner != owner &&
+                    repository.activeOwner.first() == owner
+                ) {
                     unsavedRow(owner, "interrupted", null)
                 }
             } catch (cancelled: CancellationException) {
@@ -318,7 +349,8 @@ class GeminiLiveSession(
         val mic = Channel<ShortArray>(SpeakTransportBudget.MIC_BUFFER_FRAMES, onUndeliveredElement = { it.fill(0) })
         val playback = Channel<PlaybackPacket>(32, onUndeliveredElement = { it.pcm.fill(0) })
         val playbackEpoch = AtomicInteger()
-        val capture = launch(Dispatchers.IO) { record(mic) }
+        val silence = SpeakSilence()
+        val capture = launch(Dispatchers.IO) { record(mic, silence) }
         val connection = Connection(this, owner, locale, timeFormatMode, currentIdentity)
         try {
             val identity = withTimeoutOrNull(SpeakTransportBudget.CONNECT_TIMEOUT_MS) {
@@ -331,7 +363,16 @@ class GeminiLiveSession(
                 State.ServiceDisabled -> throw LiveTokenClient.ServiceDisabled()
                 else -> throw IOException("Speak setup unavailable")
             }
-            if (!connection.validContext() || repository.activeOwner.first() != owner) throw IOException("Speak context changed")
+            val issue = connection.contextIssue()
+            if (issue == "clock_changed") throw ClockChanged()
+            if (issue != null || repository.activeOwner.first() != owner) throw IOException("Speak context changed")
+            val consentWatcher = launch {
+                consentPrefs.settings.collect { prefs ->
+                    val allowed = prefs.voiceConsentGranted && prefs.speakEnabled
+                    consentActive.set(allowed)
+                    if (!allowed) connection.incoming.close()
+                }
+            }
             val webSocket = requireNotNull(connection.socket)
             val incoming = connection.incoming
             val strings = app.createConfigurationContext(
@@ -347,8 +388,11 @@ class GeminiLiveSession(
                     mutableShift.value = null
                 }
             }
+            val hasCommittedMutation = AtomicBoolean(false)
             tools.onBatchSaved = { task, alarm ->
-                savedRow(owner, ResultRow(task.id, task.title, alarm))
+                hasCommittedMutation.set(true)
+                sessionHadActivity.set(true)
+                savedRow(owner, ResultRow(task.id, task.title, alarm, task.dueAt))
             }
             tools.onBatchUnresolved = recover@ { id, title, notes, tag ->
                 if (repository.activeOwner.first() != owner) return@recover
@@ -403,25 +447,31 @@ class GeminiLiveSession(
                 }
             }
             val displayedBatches = mutableSetOf<String>()
-            val lastVoiceActivityAt = AtomicLong(SystemClock.elapsedRealtime())
-            val lastTurnCompleteAt = AtomicLong(0L)
+            val connectedAt = SystemClock.elapsedRealtime()
             val closingAfterTurn = AtomicBoolean(false)
             val endedCleanly = AtomicBoolean(false)
+            val toolsInFlight = AtomicInteger(0)
+            val audioAllowed = AtomicBoolean(true)
+            val toolQueue = Channel<PendingToolBatch>(8)
             val sending = launch(Dispatchers.IO) {
                 for (frame in mic) {
                     try {
                         ensureActive()
-                        if (mutableLevel.value > 0.04f) {
-                            lastVoiceActivityAt.set(SystemClock.elapsedRealtime())
-                        }
                         // Buffered opening words may briefly exceed the socket high-water mark.
                         // Wait for a bounded drain instead of rejecting a recoverable backlog.
                         if (!SpeakTransportBudget.awaitSocketDrain(webSocket::queueSize, identity.isCurrent)) {
                             if (!identity.isCurrent()) throw IOException("Speak context changed")
                             throw BufferFull()
                         }
-                        if (!connection.validContext() ||
-                            !webSocket.send(audioFrame(frame))) {
+                        val sendIssue = connection.contextIssue()
+                        if (sendIssue == "clock_changed") {
+                            if (hasCommittedMutation.get()) {
+                                // Stop capturing new frames without aborting an already-committed receipt turn.
+                                break
+                            }
+                            throw ClockChanged()
+                        }
+                        if (sendIssue != null || !webSocket.send(audioFrame(frame))) {
                             throw IOException("Speak stream interrupted")
                         }
                         mutableState.compareAndSet(State.Buffering, State.Listening)
@@ -430,36 +480,42 @@ class GeminiLiveSession(
                     }
                 }
             }
-            val inactivityWatcher = launch(Dispatchers.Default) {
+            val inactivityWatcher = launch {
                 while (true) {
-                    delay(1_000L)
-                    val turnDoneAt = lastTurnCompleteAt.get()
-                    if (mutableState.value == State.Listening && mutableShift.value == null && turnDoneAt > 0L) {
-                        val idleBase = maxOf(lastVoiceActivityAt.get(), turnDoneAt)
-                        if (SystemClock.elapsedRealtime() - idleBase >= INACTIVITY_TIMEOUT_MS) {
+                    delay(250L)
+                    if (mutableState.value != State.Listening ||
+                        mutableShift.value != null ||
+                        toolsInFlight.get() > 0 ||
+                        closingAfterTurn.get()
+                    ) continue
+                    when (silence.next(SystemClock.elapsedRealtime(), connectedAt)) {
+                        SpeakSilence.Action.WAIT -> Unit
+                        SpeakSilence.Action.WELCOME -> {
+                            val welcomeIssue = connection.contextIssue()
+                            if (welcomeIssue == "clock_changed") throw ClockChanged()
+                            if (welcomeIssue != null) throw IOException("Speak context changed")
+                            val greeting = strings.getString(R.string.setup_welcome_title) + ". " +
+                                strings.getString(R.string.voice_prompt)
+                            val part = JSONObject().put("text", "Say only this welcome aloud, without calling tools: $greeting")
+                            val turn = JSONObject().put("role", "user").put("parts", JSONArray().put(part))
+                            val input = JSONObject().put("turns", JSONArray().put(turn)).put("turnComplete", true)
+                            if (!webSocket.send(JSONObject().put("clientContent", input).toString())) {
+                                throw IOException("Speak welcome unavailable")
+                            }
+                        }
+                        SpeakSilence.Action.STOP -> {
                             endedCleanly.set(true)
-                            connection.close()
+                            incoming.close()
                             break
                         }
                     }
                 }
             }
-            var audioAllowed = true
-            try {
-                for (message in incoming) {
-                    if (!connection.validContext()) throw IOException("Speak context changed")
-                    val event = JSONObject(message)
-                    if (event.has("goAway") || event.has("error")) {
-                        throw IOException("Speak connection ended")
-                    }
-                    val content = event.optJSONObject("serverContent")
-                    if (content?.optBoolean("interrupted") == true) {
-                        playbackEpoch.incrementAndGet()
-                        while (true) (playback.tryReceive().getOrNull() ?: break).pcm.fill(0)
-                    }
-                    val calls = event.optJSONObject("toolCall")?.optJSONArray("functionCalls")
-                    if (calls != null) {
-                        if (mutableState.value !in setOf(State.Buffering, State.Listening)) throw IOException("Unexpected Speak command")
+            val toolWorker = launch {
+                for (batch in toolQueue) {
+                    toolsInFlight.incrementAndGet()
+                    try {
+                        val calls = batch.calls
                         val responses = JSONArray()
                         var safeResponse = calls.length() in 1..8
                         for (index in 0 until calls.length().coerceAtMost(8)) {
@@ -468,14 +524,19 @@ class GeminiLiveSession(
                             val name = call.optString("name").takeIf { it.length in 1..64 } ?: continue
                             val response = tools.execute(name, id, call.optJSONObject("args") ?: JSONObject())
                             val status = response.optString("status")
+                            if (status == "committed") hasCommittedMutation.set(true)
                             if (name == "end_session" && status == "closing") {
                                 closingAfterTurn.set(true)
                             }
-                            safeResponse = safeResponse && (status == "committed" ||
-                                name == "end_session" && status == "closing" ||
-                                name == "ask_clarification" && status == "awaiting_user" ||
-                                name == "get_upcoming_tasks" && status == "schedule" ||
-                                name == "get_family_members" && status == "matches")
+                            safeResponse = safeResponse && (
+                                status == "committed" ||
+                                    status == "needs_review" ||
+                                    status == "declined" ||
+                                    (name == "end_session" && status == "closing") ||
+                                    (name == "ask_clarification" && status == "awaiting_user") ||
+                                    (name == "get_upcoming_tasks" && status == "schedule") ||
+                                    (name == "get_family_members" && status == "matches")
+                                )
                             val saved = response.optJSONArray("tasks")?.length() ?: 0
                             val unresolved = response.optJSONArray("unresolved_items")?.length() ?: 0
                             val failed = response.optJSONArray("failed_items")?.length() ?: 0
@@ -497,10 +558,20 @@ class GeminiLiveSession(
                                 val signals = (0 until saved).map { alarms?.optJSONObject(it)?.optString("alarm_delivery") }
                                 val actionKind = response.optString("action")
                                 val limitOnly = limitedCount > 0 && saved == 0
+                                val assignedCount = response.optInt("assigned_count", 1).coerceAtLeast(1)
+                                val notifiedCount = response.optInt("notified_count", 0).coerceAtLeast(0)
                                 val headline = if (limitOnly) strings.getString(R.string.speak_limit) else when (actionKind) {
                                     "cancel" -> strings.getString(R.string.voice_receipt_cancelled)
                                     "complete" -> strings.getString(R.string.voice_receipt_completed)
-                                    "assign_family" -> strings.getString(R.string.voice_receipt_family)
+                                    "assign_family" -> {
+                                        val base = strings.getString(R.string.voice_receipt_family)
+                                        when {
+                                            assignedCount > 1 && notifiedCount > 0 -> "$base ($assignedCount + $notifiedCount)"
+                                            assignedCount > 1 -> "$base ($assignedCount)"
+                                            notifiedCount > 0 -> "$base (+$notifiedCount)"
+                                            else -> base
+                                        }
+                                    }
                                     "update" -> strings.getString(R.string.voice_receipt_updated)
                                     "shift" -> strings.getString(R.string.voice_receipt_moved, saved)
                                     else -> strings.getString(R.string.voice_receipt_saved, saved)
@@ -582,9 +653,78 @@ class GeminiLiveSession(
                         if (responses.length() == 0 ||
                             !webSocket.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
                         ) throw IOException("Speak tool reply unavailable")
-                        audioAllowed = safeResponse && responses.length() == calls.length()
+                        silence.reply(SystemClock.elapsedRealtime())
+                        audioAllowed.set(safeResponse && responses.length() == calls.length())
+                    } finally {
+                        toolsInFlight.decrementAndGet()
                     }
-                    if (audioAllowed && content?.optBoolean("interrupted") != true) {
+                }
+            }
+            try {
+                for (message in incoming) {
+                    val issue = connection.contextIssue()
+                    if (issue == "clock_changed") {
+                        if (hasCommittedMutation.get()) {
+                            endedCleanly.set(true)
+                        } else {
+                            throw ClockChanged()
+                        }
+                    } else if (issue != null) {
+                        throw IOException("Speak context changed")
+                    }
+                    val event = JSONObject(message)
+                    if (event.has("goAway") || event.has("error")) {
+                        throw IOException("Speak connection ended")
+                    }
+                    val content = event.optJSONObject("serverContent")
+                    if (!content?.optJSONObject("inputTranscription")?.optString("text").isNullOrBlank()) {
+                        sessionHadActivity.set(true)
+                        silence.transcript(SystemClock.elapsedRealtime())
+                    }
+                    if (content?.has("modelTurn") == true) silence.reply(SystemClock.elapsedRealtime())
+                    if (content?.optBoolean("interrupted") == true) {
+                        playbackEpoch.incrementAndGet()
+                        while (true) (playback.tryReceive().getOrNull() ?: break).pcm.fill(0)
+                    }
+                    val calls = event.optJSONObject("toolCall")?.optJSONArray("functionCalls")
+                    if (calls != null) {
+                        // A welcome is never authorization for a reminder action; reject safely without killing the socket.
+                        if (silence.waitingForUser) {
+                            val ignored = JSONArray()
+                            for (index in 0 until calls.length().coerceAtMost(8)) {
+                                val call = calls.optJSONObject(index) ?: continue
+                                val id = (call.opt("id") as? String)?.takeIf { it.isNotBlank() && it.length <= 128 } ?: continue
+                                val name = call.optString("name").takeIf { it.length in 1..64 } ?: continue
+                                ignored.put(
+                                    JSONObject().put("id", id).put("name", name)
+                                        .put("response", JSONObject().put("status", "rejected").put("reason", "welcome_in_flight")),
+                                )
+                            }
+                            if (ignored.length() > 0 &&
+                                !webSocket.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", ignored)).toString())
+                            ) throw IOException("Speak tool reply unavailable")
+                        } else if (mutableState.value !in setOf(State.Buffering, State.Listening)) {
+                            throw IOException("Unexpected Speak command")
+                        } else {
+                            sessionHadActivity.set(true)
+                            if (!toolQueue.trySend(PendingToolBatch(calls)).isSuccess) {
+                                val busyReplies = JSONArray()
+                                for (index in 0 until calls.length().coerceAtMost(8)) {
+                                    val call = calls.optJSONObject(index) ?: continue
+                                    val id = (call.opt("id") as? String)?.takeIf { it.isNotBlank() && it.length <= 128 } ?: continue
+                                    val name = call.optString("name").takeIf { it.length in 1..64 } ?: continue
+                                    busyReplies.put(
+                                        JSONObject().put("id", id).put("name", name)
+                                            .put("response", JSONObject().put("status", "busy")),
+                                    )
+                                }
+                                if (busyReplies.length() > 0) {
+                                    webSocket.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", busyReplies)).toString())
+                                }
+                            }
+                        }
+                    }
+                    if (audioAllowed.get() && toolsInFlight.get() == 0 && content?.optBoolean("interrupted") != true) {
                         val parts = content?.optJSONObject("modelTurn")?.optJSONArray("parts")
                         for (index in 0 until (parts?.length() ?: 0)) {
                             val data = parts?.optJSONObject(index)?.optJSONObject("inlineData") ?: continue
@@ -604,24 +744,33 @@ class GeminiLiveSession(
                         }
                     }
                     if (content?.optBoolean("turnComplete") == true) {
-                        audioAllowed = true
-                        lastTurnCompleteAt.set(SystemClock.elapsedRealtime())
-                        if (closingAfterTurn.get()) {
+                        if (toolsInFlight.get() == 0) audioAllowed.set(true)
+                        silence.turnComplete(SystemClock.elapsedRealtime())
+                        if (closingAfterTurn.get() || endedCleanly.get()) {
                             endedCleanly.set(true)
-                            delay(400L)
                             break
                         }
                     }
                 }
+                if (endedCleanly.get()) {
+                    // Let queued goodbye speech finish instead of clipping it immediately.
+                    playback.close()
+                    withTimeoutOrNull(750L) { player.join() }
+                }
                 if (!endedCleanly.get()) throw IOException("Speak connection ended")
             } finally {
+                consentWatcher.cancel()
+                toolQueue.close()
                 focusWatcher.cancel()
                 inactivityWatcher.cancel()
                 sending.cancel()
+                toolWorker.cancel()
                 player.cancel()
+                consentWatcher.cancelAndJoin()
                 focusWatcher.cancelAndJoin()
                 inactivityWatcher.cancelAndJoin()
                 sending.cancelAndJoin()
+                toolWorker.cancelAndJoin()
                 player.cancelAndJoin()
             }
         } finally {
@@ -668,7 +817,7 @@ class GeminiLiveSession(
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun record(frames: Channel<ShortArray>): Unit = coroutineScope {
+    private suspend fun record(frames: Channel<ShortArray>, silence: SpeakSilence): Unit = coroutineScope {
         val min = AudioRecord.getMinBufferSize(INPUT_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) throw MicUnavailable()
         val recorder = try {
@@ -679,7 +828,9 @@ class GeminiLiveSession(
             throw MicUnavailable()
         }
         var aec: AcousticEchoCanceler? = null
+        val readBuf = ShortArray(SpeakTransportBudget.FRAME_SAMPLES)
         val frame = ShortArray(SpeakTransportBudget.FRAME_SAMPLES)
+        var filled = 0
         val audio = app.getSystemService(AudioManager::class.java)
         fun callActive(): Boolean = audio?.mode in setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL,
             AudioManager.MODE_IN_COMMUNICATION)
@@ -701,17 +852,24 @@ class GeminiLiveSession(
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicUnavailable()
             while (true) {
                 ensureActive()
-                val count = recorder.read(frame, 0, frame.size, AudioRecord.READ_BLOCKING)
+                val remaining = frame.size - filled
+                val count = recorder.read(readBuf, 0, remaining, AudioRecord.READ_BLOCKING)
                 ensureActive()
                 if (callActive() || (Build.VERSION.SDK_INT >= 29 &&
                     recorder.activeRecordingConfiguration?.isClientSilenced == true)
                 ) throw AudioInterrupted()
                 if (count <= 0) throw MicUnavailable()
-                val peak = (0 until count).maxOf { abs(frame[it].toInt()) }
+                readBuf.copyInto(frame, destinationOffset = filled, startIndex = 0, endIndex = count)
+                filled += count
+                if (filled < frame.size) continue
+                filled = 0
+                val peak = frame.maxOf { abs(it.toInt()) }
                 // Suppress meter noise only. Quiet syllables still go to the server.
                 mutableLevel.value = if (peak < 280) 0f else peak / 32_768f
+                silence.frame(mutableLevel.value, SystemClock.elapsedRealtime())
+                if (silence.hasSpeechOrTranscript) sessionHadActivity.set(true)
                 mutableState.compareAndSet(State.Starting, State.Buffering)
-                val chunk = frame.copyOf(count)
+                val chunk = frame.copyOf()
                 if (!frames.trySend(chunk).isSuccess) {
                     chunk.fill(0)
                     ensureActive()
@@ -726,6 +884,7 @@ class GeminiLiveSession(
             AppLog.w(TAG, "capture", failure)
             throw MicUnavailable()
         } finally {
+            readBuf.fill(0)
             frame.fill(0)
             // Release failures must never mask the actual microphone/transport error.
             runCatching { if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop() }
@@ -745,7 +904,7 @@ class GeminiLiveSession(
             .setAudioAttributes(attributes)
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setSampleRate(OUTPUT_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(buffer)
+            .setBufferSizeInBytes(buffer * 2)
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
         // Start after one frame on supported devices, keeping the full underrun buffer.
@@ -757,13 +916,18 @@ class GeminiLiveSession(
                 AppLog.w(TAG, "playbackThreshold", failure)
             }
         }
+        val focusHandler = Handler(Looper.getMainLooper())
         var activeFocus: AudioFocusRequest? = null
         var playbackEpoch = epoch.get()
         var silenceMs = 0
-        fun park() {
+        fun park(drain: Boolean = false) {
             if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                track.pause()
-                track.flush()
+                if (drain) {
+                    track.stop()
+                } else {
+                    track.pause()
+                    track.flush()
+                }
             }
             activeFocus?.let { audio.abandonAudioFocusRequest(it) }
             activeFocus = null
@@ -773,13 +937,22 @@ class GeminiLiveSession(
                 ensureActive()
                 val currentEpoch = epoch.get()
                 if (playbackEpoch != currentEpoch) {
-                    park()
+                    park(drain = false)
                     playbackEpoch = currentEpoch
                 }
-                val packet = if (activeFocus == null) packets.receive() else withTimeoutOrNull(40L) { packets.receive() }
+                val received = if (activeFocus == null) packets.receiveCatching()
+                    else withTimeoutOrNull(40L) { packets.receiveCatching() }
+                val packet = received?.getOrNull()
                 if (packet == null) {
+                    if (received?.isClosed == true) {
+                        if (activeFocus != null) {
+                            delay(350L)
+                            park(drain = true)
+                        }
+                        break
+                    }
                     silenceMs += 40
-                    if (silenceMs >= PLAYBACK_SILENCE_PARK_MS) park()
+                    if (silenceMs >= PLAYBACK_SILENCE_PARK_MS) park(drain = true)
                     continue
                 }
                 silenceMs = 0
@@ -788,30 +961,40 @@ class GeminiLiveSession(
                     if (activeFocus == null) {
                         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                             .setAudioAttributes(attributes)
-                            .setOnAudioFocusChangeListener {
-                                if (it < 0) {
+                            .setOnAudioFocusChangeListener({ change ->
+                                if (change == AudioManager.AUDIOFOCUS_LOSS ||
+                                    change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                                ) {
                                     epoch.incrementAndGet()
                                     interrupted()
                                 }
-                            }
+                            }, focusHandler)
                             .build()
                         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw AudioInterrupted()
                         activeFocus = focus
                         track.play()
                     }
                     var offset = 0
+                    var zeroWriteMs = 0
                     while (offset < packet.pcm.size && playbackEpoch == epoch.get()) {
                         ensureActive()
                         val written = track.write(packet.pcm, offset, packet.pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
                         if (written < 0) throw AudioInterrupted()
-                        if (written == 0) delay(10L) else offset += written
+                        if (written == 0) {
+                            zeroWriteMs += 10
+                            if (zeroWriteMs >= 2_000) throw AudioInterrupted()
+                            delay(10L)
+                        } else {
+                            zeroWriteMs = 0
+                            offset += written
+                        }
                     }
                 } finally {
                     packet.pcm.fill(0)
                 }
             }
         } finally {
-            runCatching { park() }
+            runCatching { park(drain = false) }
             runCatching { track.release() }
         }
     }
@@ -835,7 +1018,6 @@ class GeminiLiveSession(
         const val TAG = "PingMeeSpeak"
         const val OUTPUT_RATE = 24_000
         const val PLAYBACK_SILENCE_PARK_MS = 1_200
-        const val INACTIVITY_TIMEOUT_MS = 12_000L
         const val ENDPOINT =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained"
     }

@@ -51,10 +51,11 @@ class SpeakTransportBudgetTest {
     }
 
     @Test fun startupBufferCoversBoundedHandshakeWithoutUnboundedRam() {
+        assertTrue(SpeakTransportBudget.CONNECT_TIMEOUT_MS >= 16_000L + 12_000L)
         assertTrue(SpeakTransportBudget.MIC_BUFFER_FRAMES * SpeakTransportBudget.FRAME_DURATION_MS >
             SpeakTransportBudget.CONNECT_TIMEOUT_MS)
         assertEquals(320, SpeakTransportBudget.FRAME_SAMPLES)
-        assertEquals(864_000, SpeakTransportBudget.MIC_BUFFER_FRAMES * SpeakTransportBudget.FRAME_SAMPLES * 2)
+        assertEquals(992_000, SpeakTransportBudget.MIC_BUFFER_FRAMES * SpeakTransportBudget.FRAME_SAMPLES * 2)
     }
 
     @Test fun recoverableSocketBacklogDrains() = runBlocking {

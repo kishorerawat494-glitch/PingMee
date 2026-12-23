@@ -123,9 +123,11 @@ fun OnboardingScreen(
     val context = LocalContext.current
     val deviceConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
     val localized = remember(context, deviceConfiguration, languageTag) {
-        context.createConfigurationContext(android.content.res.Configuration(deviceConfiguration).apply {
-            setLocale(Locale.forLanguageTag(languageTag))
-        })
+        android.view.ContextThemeWrapper(context, context.theme).apply {
+            applyOverrideConfiguration(android.content.res.Configuration(deviceConfiguration).apply {
+                setLocale(Locale.forLanguageTag(languageTag))
+            })
+        }
     }
     val configuration = localized.resources.configuration
 
@@ -226,16 +228,16 @@ fun OnboardingScreen(
                         ) {
                             Column {
                                 SetupChecklistRow("Inbox", stringResource(R.string.tour_notifications),
-                                    stringResource(R.string.tour_notifications_hint), notificationAccess) {
+                                    stringResource(R.string.tour_notifications_hint), notificationAccess, enabled = !committing) {
                                     notificationsReviewed = true
                                     onEnableNotifications()
                                 }
                                 HorizontalDivider()
                                 SetupChecklistRow("Clock", stringResource(R.string.tour_exact),
-                                    stringResource(R.string.tour_exact_hint), health.exact.asSetupAccess(), reviewExact)
+                                    stringResource(R.string.tour_exact_hint), health.exact.asSetupAccess(), enabled = !committing, onClick = reviewExact)
                                 HorizontalDivider()
                                 SetupChecklistRow("Important", stringResource(R.string.tour_fullscreen),
-                                    stringResource(R.string.tour_fullscreen_hint), health.fullScreen.asSetupAccess(), reviewFullScreen)
+                                    stringResource(R.string.tour_fullscreen_hint), health.fullScreen.asSetupAccess(), enabled = !committing, onClick = reviewFullScreen)
                                 HorizontalDivider()
                                 Row(
                                     Modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -250,15 +252,11 @@ fun OnboardingScreen(
                                     Switch(checked = voice, onCheckedChange = null, enabled = !committing)
                                 }
                                 if (voice) {
-                                    Text(stringResource(R.string.setup_a_voice), Modifier.padding(horizontal = 12.dp),
+                                    Text(stringResource(R.string.setup_a_voice), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                    if (micAccess == SetupAccess.REQUEST) {
-                                        Text(stringResource(R.string.setup_mic_hint), Modifier.padding(12.dp),
-                                            style = MaterialTheme.typography.bodySmall, color = colors.primary)
-                                    } else {
-                                        SetupChecklistRow("Speak", stringResource(R.string.setup_mic_title),
-                                            null, micAccess, onRequestMic)
-                                    }
+                                    SetupChecklistRow("Speak", stringResource(R.string.setup_mic_title),
+                                        stringResource(R.string.setup_mic_hint).takeIf { micAccess != SetupAccess.AVAILABLE },
+                                        micAccess, enabled = !committing, onClick = onRequestMic)
                                 }
                             }
                         }
@@ -277,10 +275,16 @@ fun OnboardingScreen(
                             androidx.compose.foundation.layout.FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                TextButton(onClick = { runCatching { links.openUri("https://www.pingmeeapp.in/terms/") } }) {
+                                TextButton(
+                                    onClick = { runCatching { links.openUri("https://www.pingmeeapp.in/terms/") } },
+                                    enabled = !committing,
+                                ) {
                                     Text(stringResource(R.string.setup_terms_open))
                                 }
-                                TextButton(onClick = { runCatching { links.openUri("https://www.pingmeeapp.in/privacy/") } }) {
+                                TextButton(
+                                    onClick = { runCatching { links.openUri("https://www.pingmeeapp.in/privacy/") } },
+                                    enabled = !committing,
+                                ) {
                                     Text(stringResource(R.string.setup_notice_open))
                                 }
                             }
@@ -332,9 +336,17 @@ private fun OnboardingLanguageMenu(languageTag: String, onLanguageChange: (Strin
         OutlinedButton(
             onClick = { open = true },
             enabled = enabled,
-            modifier = Modifier.widthIn(max = 132.dp).semantics { contentDescription = "$label · $selected" },
+            modifier = Modifier.semantics { contentDescription = "$label · $selected" },
         ) {
-            Text("$selected ▾", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    selected,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Text("▾", maxLines = 1)
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             OnboardingLanguageTags.forEach { tag ->
@@ -358,7 +370,14 @@ private fun SetupIcon(icon: String) {
 }
 
 @Composable
-private fun SetupChecklistRow(icon: String, label: String, detail: String?, access: SetupAccess, onClick: () -> Unit) {
+private fun SetupChecklistRow(
+    icon: String,
+    label: String,
+    detail: String?,
+    access: SetupAccess,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val action = permissionLabel(access)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 4.dp),
@@ -368,13 +387,20 @@ private fun SetupChecklistRow(icon: String, label: String, detail: String?, acce
             Text(label, style = MaterialTheme.typography.titleSmall)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        if (access == SetupAccess.AVAILABLE) Text(action, Modifier.widthIn(max = 96.dp),
-            style = MaterialTheme.typography.labelLarge, color = colors.primary)
-        else {
+        if (access == SetupAccess.AVAILABLE) {
+            Text(
+                action,
+                modifier = Modifier.clip(CircleShape).background(colors.secondaryContainer)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSecondaryContainer,
+            )
+        } else {
             val description = stringResource(R.string.tour_action, action, label)
             TextButton(
                 onClick = onClick,
-                modifier = Modifier.widthIn(max = 108.dp).heightIn(min = 48.dp)
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp)
                     .semantics { contentDescription = description },
             ) { Text(action, Modifier.clip(CircleShape).background(colors.primaryContainer)
                 .padding(horizontal = 10.dp, vertical = 6.dp), color = colors.onPrimaryContainer) }

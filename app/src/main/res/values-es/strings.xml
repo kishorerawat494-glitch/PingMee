@@ -112,4 +112,6 @@
     <string name="reminder_due_in_days">En %1$s días</string>
     <string name="guest_import_select_all">Seleccionar todo</string>
     <string name="guest_import_clear_all">Quitar toda la selección</string>
+    <string name="pm_hello_named">Hola, %1$s</string>
+    <string name="util_char_count">%1$d caracteres</string>
 </resources>

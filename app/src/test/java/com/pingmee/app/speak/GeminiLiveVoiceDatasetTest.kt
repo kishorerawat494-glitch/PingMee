@@ -29,6 +29,8 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,20 +43,22 @@ class GeminiLiveVoiceDatasetTest {
         private val listFlow = MutableStateFlow<List<Reminder>>(emptyList())
         val created = mutableListOf<Pair<Reminder, QuickNote?>>()
         var usage = GuestVoiceLedger(emptySet())
+        var nextReceipt: AlarmScheduleReceipt = AlarmScheduleReceipt.EXACT
+        val cancelled = mutableListOf<String>()
 
         override val activeOwner: Flow<String> = ownerFlow
         override fun reminders(owner: String): Flow<List<Reminder>> = listFlow
 
         override suspend fun createVoice(reminder: Reminder, linkedNote: QuickNote?): AlarmScheduleReceipt {
             if (reminder.owner == GUEST_OWNER) {
-                if (created.any { it.first.id == reminder.id }) return AlarmScheduleReceipt.EXACT
+                if (created.any { it.first.id == reminder.id }) return nextReceipt
                 val pending = usage.reserve(reminder.id, LocalDate.of(2026, 12, 14))
                 check(reminder.title != "Fail write")
                 usage = pending.reconcile { it == reminder.id }
             }
             created += reminder to linkedNote
             listFlow.value = created.map { it.first }
-            return AlarmScheduleReceipt.EXACT
+            return nextReceipt
         }
 
         override suspend fun edit(updated: Reminder): AlarmScheduleReceipt? {
@@ -62,10 +66,13 @@ class GeminiLiveVoiceDatasetTest {
             if (idx < 0) return null
             created[idx] = updated.copy(revision = updated.revision + 1) to created[idx].second
             listFlow.value = created.map { it.first }
-            return AlarmScheduleReceipt.EXACT
+            return nextReceipt
         }
 
-        override suspend fun cancel(id: String, revision: Long): Boolean = true
+        override suspend fun cancel(id: String, revision: Long): Boolean {
+            cancelled += id
+            return true
+        }
         override suspend fun finish(id: String, revision: Long, snooze: Boolean): Boolean = true
     }
 
@@ -419,5 +426,251 @@ class GeminiLiveVoiceDatasetTest {
                 assertTrue(store.created.single().first.title == "Pay rent")
             }
         }
+    }
+
+    @Test fun silenceGuardClearsAfterWelcomeTurnCompleteWithoutLoudLocalRms() {
+        val silence = SpeakSilence()
+        assertEquals(SpeakSilence.Action.WAIT, silence.next(1_500L, 0L))
+        assertEquals(SpeakSilence.Action.WELCOME, silence.next(2_000L, 0L))
+        assertTrue(silence.waitingForUser)
+        silence.turnComplete(3_000L)
+        assertFalse(silence.waitingForUser)
+        assertFalse(silence.hasSpeechOrTranscript)
+        silence.transcript(3_500L)
+        assertTrue(silence.hasSpeechOrTranscript)
+    }
+
+    @Test fun guestSessionsWithReusedCallIdDoNotCollideAcrossDifferentItems() = runBlocking {
+        val sample = loadDataset().getJSONObject(0)
+        val template = sample.getJSONObject("args").getJSONArray("tasks").getJSONObject(0)
+        val store = FakeStore(GUEST_OWNER)
+        fun taskArgs(title: String) = JSONObject().put(
+            "tasks",
+            JSONArray().put(JSONObject(template.toString()).put("title", title)),
+        )
+        fun session() = SpeakToolHandler(
+            formatter, store, ZoneId.of(sample.getString("zone")), GUEST_OWNER, { true },
+            FakeFamilyGateway(), false, { OffsetDateTime.parse(sample.getString("now_iso")).toInstant() },
+        ) { true }
+
+        val first = session().execute("create_tasks", "reused-id", taskArgs("Morning medicine"))
+        val second = session().execute("create_tasks", "reused-id", taskArgs("Evening walk"))
+        assertEquals("committed", first.getString("status"))
+        assertEquals("committed", second.getString("status"))
+        assertEquals(2, store.created.size)
+        assertNotEquals(store.created[0].first.id, store.created[1].first.id)
+    }
+
+    @Test fun guestDefenseInDepthRejectsNonCreateTools() = runBlocking {
+        val store = FakeStore(GUEST_OWNER)
+        val handler = SpeakToolHandler(
+            formatter, store, ZoneId.of("Asia/Kolkata"), GUEST_OWNER, { true },
+            FakeFamilyGateway(), false, { Instant.parse("2026-12-14T06:00:00Z") },
+        ) { true }
+        for (tool in listOf("update_or_cancel_task", "get_upcoming_tasks", "shift_tasks", "get_family_members", "assign_family_reminder")) {
+            assertEquals(tool, "rejected", handler.execute(tool, "guest-$tool", JSONObject()).getString("status"))
+        }
+    }
+
+    @Test fun groupQueryReturnsEmptyInsteadOfCrossGroupFallback() = runBlocking {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val groupId = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
+        val gateway = FakeFamilyGateway(
+            groups = listOf(FamilyGroup(groupId, "Home", true, null, null)),
+            members = mapOf(
+                groupId to listOf(FamilyMember("m1", "Maa", true, true, zone, "mother")),
+            ),
+            session = AuthManager.VerifiedSession(owner, "jwt-token", 1L),
+        )
+        val handler = SpeakToolHandler(
+            formatter, FakeStore(owner), zone, owner, { true }, gateway, true,
+            { Instant.parse("2026-12-14T06:00:00Z") },
+        ) { true }
+        val res = handler.execute(
+            "get_family_members", "g-miss",
+            JSONObject().put("query", "everyone").put("group_query", "Office"),
+        )
+        assertEquals("matches", res.getString("status"))
+        assertEquals(0, res.getJSONArray("members").length())
+    }
+
+    @Test fun assignFamilyRejectsCrossGroupAndRevokedExtraRecipientsAndSanitizesPreview() = runBlocking {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val g1 = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
+        val g2 = "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb"
+        val m1 = FamilyMember("m1", "Maa\nAdmin", true, true, zone, "mother")
+        val m2 = FamilyMember("m2", "Papa", true, true, zone, "father")
+        val other = FamilyMember("m3", "Cousin", true, true, zone, "cousin")
+        var m2Assignable = true
+        val dynamicGateway = object : SpeakFamilyGateway {
+            val multiCalls = mutableListOf<String>()
+            override suspend fun verifiedSession() = AuthManager.VerifiedSession(owner, "jwt-token", 1L)
+            override suspend fun familyGroups(session: AuthManager.VerifiedSession) = listOf(
+                FamilyGroup(g1, "Home\nEvil", true, null, null),
+                FamilyGroup(g2, "Extended", true, null, null),
+            )
+            override suspend fun familyMembers(session: AuthManager.VerifiedSession, groupId: String) = when (groupId) {
+                g1 -> listOf(m1, m2.copy(iCanAssign = m2Assignable))
+                g2 -> listOf(other)
+                else -> emptyList()
+            }
+            override suspend fun assignFamilyReminder(
+                session: AuthManager.VerifiedSession, groupId: String, memberId: String,
+                reminderId: String, title: String, notes: String, due: Instant, zone: ZoneId,
+                repeatRule: String, announcement: PersonalTaskAnnouncement?,
+            ) = error("unexpected single assign")
+            override suspend fun assignFamilyReminderMulti(
+                session: AuthManager.VerifiedSession, groupId: String, bundleId: String,
+                participants: List<FamilyParticipantSpec>, title: String, notes: String, due: Instant,
+                zone: ZoneId, repeatRule: String, completionMode: FamilyCompletionMode,
+                announcement: PersonalTaskAnnouncement?,
+            ) { multiCalls += bundleId }
+        }
+        val previews = mutableListOf<String>()
+        val handler = SpeakToolHandler(
+            formatter, FakeStore(owner), zone, owner, { true }, dynamicGateway, true,
+            { Instant.parse("2026-12-14T06:00:00Z") },
+        ) { preview ->
+            previews += preview
+            m2Assignable = false
+            true
+        }
+        val lookup = handler.execute("get_family_members", "lk", JSONObject().put("query", "everyone"))
+        val members = lookup.getJSONArray("members")
+        val refs = (0 until members.length()).associate { i ->
+            val obj = members.getJSONObject(i)
+            obj.getString("name") to obj.getString("recipient")
+        }
+        val crossGroup = handler.execute(
+            "assign_family_reminder", "cross",
+            JSONObject()
+                .put("recipient", refs.getValue("Maa\nAdmin"))
+                .put("additional_recipients", JSONArray().put(refs.getValue("Cousin")))
+                .put("title", "Test\nInjected")
+                .put("date", "+1")
+                .put("time", "09:00"),
+        )
+        assertEquals("needs_review", crossGroup.getString("status"))
+        assertTrue(dynamicGateway.multiCalls.isEmpty())
+
+        val revoked = handler.execute(
+            "assign_family_reminder", "revoked",
+            JSONObject()
+                .put("recipient", refs.getValue("Maa\nAdmin"))
+                .put("notify_recipients", JSONArray().put(refs.getValue("Papa")))
+                .put("title", "Test\nInjected")
+                .put("date", "+1")
+                .put("time", "09:00"),
+        )
+        assertEquals("needs_review", revoked.getString("status"))
+        assertTrue(dynamicGateway.multiCalls.isEmpty())
+        assertEquals(listOf("Send to Maa Admin (Home Evil): Test Injected @ 2026-12-15T09:00 []", "[NOTIFY]: Papa"), previews.single().lines())
+    }
+
+    @Test fun cancelRequiresExactOrMinLengthAndConfirmation() = runBlocking {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val now = Instant.parse("2026-12-14T06:00:00Z")
+        val store = FakeStore(owner)
+        store.createVoice(
+            Reminder(
+                "r-1", "Take evening medicine", now.plusSeconds(3600).toEpochMilli(),
+                now.plusSeconds(3600).toEpochMilli(), zone.id, "Health", "Normal", "Once",
+                "", "Medicine", "en-US", owner = owner,
+            ),
+        )
+        var confirmResult = false
+        val handler = SpeakToolHandler(formatter, store, zone, owner, { true }, FakeFamilyGateway(), true, { now }) {
+            confirmResult
+        }
+        assertEquals(
+            "needs_review",
+            handler.execute(
+                "update_or_cancel_task", "short",
+                JSONObject().put("action", "cancel").put("target_query", "Ta"),
+            ).getString("status"),
+        )
+        assertEquals(
+            "declined",
+            handler.execute(
+                "update_or_cancel_task", "deny",
+                JSONObject().put("action", "cancel").put("target_query", "evening medicine"),
+            ).getString("status"),
+        )
+        assertTrue(store.cancelled.isEmpty())
+        confirmResult = true
+        assertEquals(
+            "committed",
+            handler.execute(
+                "update_or_cancel_task", "allow",
+                JSONObject().put("action", "cancel").put("target_query", "evening medicine"),
+            ).getString("status"),
+        )
+        assertEquals(listOf("r-1"), store.cancelled)
+    }
+
+    @Test fun nullFieldsRecoverNotesCanonicalReplayFreshClockAndPermissionMissingSignal() = runBlocking {
+        val zone = ZoneId.of("Asia/Kolkata")
+        var current = Instant.parse("2026-12-14T06:00:00Z")
+        val store = FakeStore(owner).apply { nextReceipt = AlarmScheduleReceipt.INEXACT }
+        val recoveredNotes = mutableListOf<String>()
+        val handler = SpeakToolHandler(
+            formatter, store, zone, owner, { true }, FakeFamilyGateway(), true,
+            clock = { current }, deliveryPermissionMissing = { true },
+        ) { true }
+        handler.onBatchUnresolved = { _, _, notes, _ -> recoveredNotes += notes }
+
+        val badLinked = JSONObject().put(
+            "tasks",
+            JSONArray().put(
+                JSONObject()
+                    .put("title", "Groceries")
+                    .put("timezone", zone.id)
+                    .put("due_date", "+1")
+                    .put("due_time", "09:00")
+                    .put("category", "Personal")
+                    .put("repeat_rule", "Once")
+                    .put("priority", "Normal")
+                    .put("notes", "Base")
+                    .put("language", "en-US")
+                    .put("announcement_text", "Buy groceries")
+                    .put("linked_note", JSONObject().put("type", "invalid").put("content", "Milk, Eggs")),
+            ),
+        )
+        assertEquals("needs_review", handler.execute("create_tasks", "bad-note", badLinked).getString("status"))
+        assertTrue(recoveredNotes.single().contains("Milk, Eggs"))
+
+        val withNulls = JSONObject()
+            .put(
+                "tasks",
+                JSONArray().put(
+                    JSONObject()
+                        .put("title", "Call bank")
+                        .put("timezone", zone.id)
+                        .put("due_date", "+1")
+                        .put("due_time", "10:00")
+                        .put("category", "Bills")
+                        .put("event_type", JSONObject.NULL)
+                        .put("repeat_rule", "Once")
+                        .put("priority", "Normal")
+                        .put("notes", JSONObject.NULL)
+                        .put("linked_note", JSONObject.NULL)
+                        .put("language", "en-US")
+                        .put("announcement_text", "Call bank"),
+                ),
+            )
+        val first = handler.execute("create_tasks", "nulls", withNulls)
+        assertEquals("committed", first.getString("status"))
+        assertEquals(
+            "inexact_fallback_permission_missing",
+            first.getJSONArray("tasks").getJSONObject(0).getString("alarm_delivery"),
+        )
+        val firstClock = first.getJSONObject("device_clock").getString("current_datetime")
+        current = current.plusSeconds(120)
+        // Reordered keys must match canonical fingerprint and refresh device_clock.
+        val reordered = JSONObject("""{"tasks":[{"announcement_text":"Call bank","language":"en-US","linked_note":null,"notes":null,"priority":"Normal","repeat_rule":"Once","event_type":null,"category":"Bills","due_time":"10:00","due_date":"+1","timezone":"Asia/Kolkata","title":"Call bank"}]}""")
+        val replay = handler.execute("create_tasks", "nulls", reordered)
+        assertEquals("committed", replay.getString("status"))
+        assertNotEquals(firstClock, replay.getJSONObject("device_clock").getString("current_datetime"))
+        assertEquals(1, store.created.size)
     }
 }

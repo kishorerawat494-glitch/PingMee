@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -64,6 +65,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pingmee.app.PingMeeApp
@@ -74,6 +76,8 @@ import com.pingmee.app.ui.theme.CatalogIcon
 import com.pingmee.app.ui.theme.PingMeeIcons
 import java.math.BigDecimal
 import java.math.MathContext
+import java.text.DecimalFormatSymbols
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
@@ -90,11 +94,39 @@ private val calculationSaver = listSaver<Calculation, String>(
     restore = { Calculation(it[0], it[1], it[2].toDoubleOrNull(), it[3], it[4].toDoubleOrNull(), it[5].toBoolean()) },
 )
 
+private fun formatLocalizedNumericDigits(raw: String, locale: Locale): String {
+    val symbols = DecimalFormatSymbols.getInstance(locale)
+    val zero = symbols.zeroDigit
+    return buildString(raw.length) {
+        for (ch in raw) {
+            when {
+                ch in '0'..'9' -> append((zero.code + (ch - '0')).toChar())
+                ch == '.' -> append(symbols.decimalSeparator)
+                else -> append(ch)
+            }
+        }
+    }
+}
+
+internal fun formatLocalizedCalcOutput(raw: String, locale: Locale, preserveTrailing: Boolean): String {
+    if (preserveTrailing) return formatLocalizedNumericDigits(raw, locale)
+    val number = raw.toDoubleOrNull() ?: return raw
+    if (!number.isFinite() || 'E' in raw || 'e' in raw) return formatLocalizedNumericDigits(raw, locale)
+    return NumberFormat.getNumberInstance(locale).apply {
+        isGroupingUsed = true
+        minimumFractionDigits = 0
+        maximumFractionDigits = 12
+    }.format(number)
+}
+
 @Composable
 fun CalculatorScreen() {
     var mode by rememberSaveable { mutableStateOf("Calculator") }
     val holder = rememberSaveableStateHolder()
     val colors = MaterialTheme.colorScheme
+    val config = LocalConfiguration.current
+    val fontScale = LocalDensity.current.fontScale
+    val scrollTabs = fontScale >= 1.5f || config.screenWidthDp < 360
     Column(verticalArrangement = Arrangement.spacedBy(if (mode == "Calculator") 8.dp else 14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -113,14 +145,23 @@ fun CalculatorScreen() {
             shape = RoundedCornerShape(999.dp),
             border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
-            Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (scrollTabs) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 for (item in listOf("Calculator", "Currency", "Units")) {
                     val selected = mode == item
                     val activeBrush = ActionGradient
                     Surface(
                         selected = selected,
                         onClick = { mode = item },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.Tab }.testTag("calc_mode_$item"),
+                        modifier = (if (scrollTabs) Modifier else Modifier.weight(1f))
+                            .heightIn(min = 48.dp)
+                            .semantics { role = Role.Tab }
+                            .testTag("calc_mode_$item"),
                         shape = RoundedCornerShape(999.dp),
                         color = Color.Transparent,
                         contentColor = if (selected) Color.White else colors.onSurfaceVariant,
@@ -128,19 +169,21 @@ fun CalculatorScreen() {
                         Row(
                             modifier = Modifier
                                 .then(if (selected) Modifier.background(activeBrush, RoundedCornerShape(999.dp)) else Modifier)
-                                .padding(horizontal = 8.dp),
+                                .padding(horizontal = if (scrollTabs) 14.dp else 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Glyph(
-                                when (item) {
-                                    "Calculator" -> "Calculator"
-                                    "Currency" -> "Wallet"
-                                    else -> "Utilities"
-                                },
-                                modifier = Modifier.size(16.dp),
-                                color = if (selected) Color.White else colors.secondary,
-                            )
+                            if (fontScale < 1.5f) {
+                                Glyph(
+                                    when (item) {
+                                        "Calculator" -> "Calculator"
+                                        "Currency" -> "Wallet"
+                                        else -> "Utilities"
+                                    },
+                                    modifier = Modifier.size(16.dp),
+                                    color = if (selected) Color.White else colors.secondary,
+                                )
+                            }
                             Text(
                                 stringResource(
                                     when (item) {
@@ -152,6 +195,7 @@ fun CalculatorScreen() {
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -306,7 +350,11 @@ private fun ResultDisplay(
                                         copied = true
                                     }
                                 },
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("calc_copy_result"),
+                                modifier = Modifier
+                                    .widthIn(min = 48.dp)
+                                    .heightIn(min = 48.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
+                                    .testTag("calc_copy_result"),
                                 shape = RoundedCornerShape(999.dp),
                                 color = colors.primaryContainer,
                             ) {
@@ -357,7 +405,6 @@ private fun ResultDisplay(
                             label.uppercase(locale),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
                             color = Color.White.copy(alpha = 0.85f),
                         )
                         if (canCopy) {
@@ -368,7 +415,11 @@ private fun ResultDisplay(
                                         copied = true
                                     }
                                 },
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("calc_copy_result"),
+                                modifier = Modifier
+                                    .widthIn(min = 48.dp)
+                                    .heightIn(min = 48.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
+                                    .testTag("calc_copy_result"),
                                 shape = RoundedCornerShape(999.dp),
                                 color = Color.White.copy(alpha = 0.18f),
                             ) {
@@ -398,21 +449,46 @@ private fun ResultDisplay(
 @Composable
 private fun Keypad() {
     var state by rememberSaveable(stateSaver = calculationSaver) { mutableStateOf(Calculation()) }
+    val locale = LocalConfiguration.current.locales[0]
+    val decimalSeparator = remember(locale) { DecimalFormatSymbols.getInstance(locale).decimalSeparator.toString() }
+    val displayAmount = if (state.display == "Error") {
+        stringResource(R.string.util_error)
+    } else {
+        formatLocalizedCalcOutput(state.display, locale, preserveTrailing = !state.fresh)
+    }
+    val localizedExpression = remember(state.expression, locale) {
+        if (state.expression.isEmpty()) ""
+        else state.expression.split(" ").joinToString(" ") { token ->
+            if (token.toDoubleOrNull() != null) formatLocalizedCalcOutput(token, locale, preserveTrailing = false)
+            else token
+        }
+    }
     ResultDisplay(
-        label = state.expression.ifEmpty { stringResource(R.string.util_standard) },
-        amount = if (state.display == "Error") stringResource(R.string.util_error) else state.display,
+        label = localizedExpression.ifEmpty { stringResource(R.string.util_standard) },
+        amount = displayAmount,
         valueTag = "calc_display",
         isCalculator = true,
         onDelete = { state = state.press("DEL") },
     )
     val colors = MaterialTheme.colorScheme
     val equalsBrush = ActionGradient
+    val clearDesc = stringResource(R.string.util_clear)
+    val toggleSignDesc = stringResource(R.string.util_toggle_sign)
     for (row in listOf("AC ± % ÷", "7 8 9 ×", "4 5 6 −", "1 2 3 +", "0 . =")) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (key in row.split(" ")) {
                 val active = state.left != null && key == state.operator
                 val isEquals = key == "="
                 val isOperator = key in setOf("+", "−", "÷", "×")
+                val keyLabel = if (key == ".") decimalSeparator else key
+                val keyDescription = when (key) {
+                    "AC" -> clearDesc
+                    "±" -> toggleSignDesc
+                    "−" -> "Minus"
+                    "×" -> "Multiply"
+                    "÷" -> "Divide"
+                    else -> null
+                }
                 Surface(
                     onClick = { state = state.press(key) },
                     modifier = Modifier.weight(if (key == "0") 2f else 1f).heightIn(min = 50.dp).testTag("calc_key_$key"),
@@ -438,7 +514,14 @@ private fun Keypad() {
                         modifier = if (isEquals) Modifier.background(equalsBrush, RoundedCornerShape(18.dp)) else Modifier,
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(key, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            keyLabel,
+                            modifier = if (keyDescription != null) {
+                                Modifier.semantics { contentDescription = keyDescription }
+                            } else Modifier,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
@@ -641,14 +724,12 @@ private fun UnitConverter() {
             }
         }
 
+        val locale = LocalConfiguration.current.locales[0]
+        val narrowLayout = (LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale) < 360f
         val unitOptions = converterUnits.getValue(category).keys.toList()
         Text(stringResource(R.string.util_from), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) {
+        val fromDropdown: @Composable (Modifier) -> Unit = { boxModifier ->
+            Box(boxModifier) {
                 Surface(
                     onClick = { fromOpen = true },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
@@ -671,8 +752,25 @@ private fun UnitConverter() {
                     }
                 }
             }
-            Box(Modifier.weight(0.75f)) {
+        }
+        val amountField: @Composable (Modifier) -> Unit = { boxModifier ->
+            Box(boxModifier) {
                 DecimalField(stringResource(R.string.util_amount), amount, "unit_amount_input", allowNegative = category == "Temperature") { amount = it }
+            }
+        }
+        if (narrowLayout) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                fromDropdown(Modifier.fillMaxWidth())
+                amountField(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                fromDropdown(Modifier.weight(1f))
+                amountField(Modifier.weight(0.75f))
             }
         }
 
@@ -731,7 +829,10 @@ private fun UnitConverter() {
         val result = convertUnit(parsedAmount ?: Double.NaN, category, from, to)
         val overflow = (parsedAmount != null && parsedAmount >= 0.0 && !result.isFinite()) ||
             (parsedAmount == null && isDecimalSyntax(amount) && !amount.trim().startsWith("-"))
-        ResultDisplay(stringResource(R.string.util_result), if (result.isFinite()) "${displayNumber(result)} $to" else "—", "unit_result_display")
+        val unitFormatted = if (result.isFinite()) {
+            "${formatLocalizedCalcOutput(displayNumber(result), locale, preserveTrailing = false)} $to"
+        } else "—"
+        ResultDisplay(stringResource(R.string.util_result), unitFormatted, "unit_result_display")
         if (!result.isFinite()) Text(
             when {
                 overflow -> stringResource(R.string.util_overflow_error)
@@ -780,7 +881,7 @@ private fun CurrencyConverter() {
                 autoLoading = true
                 try {
                     val quote = app.currencyRates.latest(pair.first, pair.second)
-                    if (from == quote.base && to == quote.quote && manual.isBlank()) {
+                    if (from == quote.base && to == quote.quote) {
                         rate = quote.rate
                         date = quote.date?.toString()
                         fromCache = false
@@ -866,6 +967,9 @@ private fun CurrencyConverter() {
             }
             if (newFrom != newTo) {
                 rate = previousRate?.let { CurrencyRateClient.invertRate(it) }
+                date = null
+                fromCache = false
+                rateStale = false
                 scope.launch {
                     val cachedSwap = withContext(Dispatchers.IO) { app.currencyRates.cached(newFrom, newTo) }
                     if (cachedSwap != null && from == newFrom && to == newTo) {
@@ -879,11 +983,15 @@ private fun CurrencyConverter() {
         },
     )
 
+    val locale = LocalConfiguration.current.locales[0]
     val value = parseDecimalInput(amount)?.takeIf { it >= 0.0 }
     val amountOverflow = value == null && isDecimalSyntax(amount) && !amount.trim().startsWith("-")
     val result = if (value != null && convertedRate != null) value * convertedRate else Double.NaN
     val resultOverflow = value != null && convertedRate != null && !result.isFinite()
-    ResultDisplay(stringResource(R.string.util_result), if (result.isFinite()) "${displayNumber(result)} $to" else "—", "currency_result_display")
+    val currencyFormatted = if (result.isFinite()) {
+        "${formatLocalizedCalcOutput(displayNumber(result), locale, preserveTrailing = false)} $to"
+    } else "—"
+    ResultDisplay(stringResource(R.string.util_result), currencyFormatted, "currency_result_display")
     if (amountOverflow || resultOverflow) Text(
         stringResource(R.string.util_overflow_error),
         Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("currency_error_text"),
@@ -914,14 +1022,14 @@ private fun CurrencyConverter() {
             Text(if (loadingRates) stringResource(R.string.util_refresh_busy) else stringResource(R.string.util_refresh))
         }
     }
-    val locale = LocalConfiguration.current.locales[0]
     val prettyDate = remember(date, locale) { formatQuoteDate(date, locale) }
     Text(
         when {
             from == to -> stringResource(R.string.util_same)
             manual.isNotBlank() -> if (convertedRate != null) stringResource(R.string.util_offline) else stringResource(R.string.util_rate_error)
             convertedRate != null -> {
-                val pairRate = "1 $from = ${displayNumber(convertedRate)} $to"
+                val formattedRate = formatLocalizedCalcOutput(displayNumber(convertedRate), locale, preserveTrailing = false)
+                val pairRate = "1 $from = $formattedRate $to"
                 val withDate = if (prettyDate != null) "$pairRate · $prettyDate" else pairRate
                 if (fromCache) "${stringResource(R.string.util_cached)} · $withDate" else withDate
             }

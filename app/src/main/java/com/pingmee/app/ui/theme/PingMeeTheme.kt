@@ -49,6 +49,9 @@ private val Light = lightColorScheme(
     outline = Color(0xFF81778C),
     outlineVariant = Color(0xFFE5DFED),
     error = Color(0xFFAB3048),
+    onError = Color.White,
+    errorContainer = Color(0xFFFFDADE),
+    onErrorContainer = Color(0xFF400012),
 )
 private val Dark = darkColorScheme(
     surfaceContainer = Color(0xFF261F34),
@@ -72,6 +75,9 @@ private val Dark = darkColorScheme(
     onSurfaceVariant = Color(0xFFC8BED8),
     outlineVariant = Color(0xFF453A57),
     error = Color(0xFFFFB4C5),
+    onError = Color(0xFF3E0515),
+    errorContainer = Color(0xFF5E1B2B),
+    onErrorContainer = Color(0xFFFFD9E1),
 )
 private val Tinos = FontFamily(
     Font(R.font.tinos_regular),
@@ -172,7 +178,7 @@ internal fun PingMeeGradientPillButton(
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = RoundedCornerShape(999.dp),
-        color = Color.Transparent,
+        color = if (enabled) Plum else Color.Transparent,
         shadowElevation = if (enabled) 3.dp else 0.dp,
     ) {
         Box(

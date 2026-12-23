@@ -157,8 +157,46 @@ test("marks only confirmed 404 UNREGISTERED tokens invalid; transient failures t
     { p_event: EVENT_ID, p_lease: LEASE_ID, p_token: TOKEN_A, p_outcome: "invalid" },
   );
 
-  // Generic 404 without UNREGISTERED or 503 must retry without invalidating token.
-  for (const status of [404, 503]) {
+  // 403 SENDER_ID_MISMATCH and 400 INVALID_ARGUMENT (registration token) also mark token invalid.
+  for (const [status, errorCode, message] of [
+    [403, "SENDER_ID_MISMATCH", "SenderId mismatch"],
+    [400, "INVALID_ARGUMENT", "The registration token is not a valid FCM registration token"],
+  ]) {
+    const fBad = makeFixture({
+      events: [{
+        event_id: EVENT_ID,
+        lease_id: LEASE_ID,
+        expires_at: FUTURE_ISO(),
+        receipt_version: 2,
+        already_accepted: false,
+        tokens: [TOKEN_A],
+      }],
+      fcmReply: () => Response.json(
+        {
+          error: {
+            code: status,
+            message,
+            details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode }],
+          },
+        },
+        { status },
+      ),
+    });
+    const resBad = await fBad.post();
+    assert.equal(resBad.status, 200);
+    assert.deepEqual(await resBad.json(), { processed: 1, outcome: "failed" });
+    assert.deepEqual(
+      fBad.rpcs.find((r) => r.name === "pingmee_record_family_push_device_result_ws02")?.args,
+      { p_event: EVENT_ID, p_lease: LEASE_ID, p_token: TOKEN_A, p_outcome: "invalid" },
+    );
+  }
+
+  // Generic 404 without UNREGISTERED, unrelated 400 INVALID_ARGUMENT, or 503 must retry without invalidating token.
+  for (const [status, payload] of [
+    [404, { error: { code: 404 } }],
+    [400, { error: { code: 400, message: "Invalid JSON payload", details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "INVALID_ARGUMENT" }] } }],
+    [503, { error: { code: 503 } }],
+  ]) {
     const fRetry = makeFixture({
       events: [{
         event_id: EVENT_ID,
@@ -168,7 +206,7 @@ test("marks only confirmed 404 UNREGISTERED tokens invalid; transient failures t
         already_accepted: false,
         tokens: [TOKEN_A],
       }],
-      fcmReply: () => Response.json({ error: { code: status } }, { status }),
+      fcmReply: () => Response.json(payload, { status }),
     });
     const resRetry = await fRetry.post();
     assert.equal(resRetry.status, 200);

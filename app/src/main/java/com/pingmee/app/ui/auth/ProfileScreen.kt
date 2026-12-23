@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.text.BidiFormatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -20,13 +21,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -89,6 +86,8 @@ import com.pingmee.app.data.AuthManager
 import com.pingmee.app.data.FamilyGroup
 import com.pingmee.app.data.FamilyMember
 import com.pingmee.app.ui.reminderLabel
+import com.pingmee.app.ui.tasks.sanitizeReminderLine
+import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeBrandBar
 import com.pingmee.app.ui.theme.PingMeeChevron
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
@@ -147,19 +146,23 @@ fun ProfileScreen(
     var showAccountInfo by rememberSaveable(profile.userId) { mutableStateOf(false) }
 
     val resolver = LocalContext.current.contentResolver
+    val bidi = remember(locale) { BidiFormatter.getInstance(locale) }
     var profilePhoto by remember(profile.userId) { mutableStateOf<Bitmap?>(null) }
     var photoBusy by remember(profile.userId) { mutableStateOf(false) }
     var photoError by remember(profile.userId) { mutableStateOf<Int?>(null) }
     var photoRetry by remember(profile.userId) { mutableIntStateOf(0) }
-    var confirmPhotoRemoval by remember(profile.userId) { mutableStateOf(false) }
+    var photoVersion by remember(profile.userId) { mutableIntStateOf(0) }
+    var confirmPhotoRemoval by rememberSaveable(profile.userId) { mutableStateOf(false) }
 
     LaunchedEffect(profile.userId, photoRetry) {
         val loader = onLoadProfilePhoto ?: return@LaunchedEffect
+        val version = ++photoVersion
         photoBusy = true
         photoError = null
         try {
             val bytes = loader()
-            profilePhoto = if (bytes != null && bytes.isNotEmpty()) {
+            if (version != photoVersion) return@LaunchedEffect
+            val decoded = if (bytes != null && bytes.isNotEmpty()) {
                 withContext(Dispatchers.Default) {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -169,12 +172,13 @@ fun ProfileScreen(
             } else {
                 null
             }
+            if (version == photoVersion) profilePhoto = decoded
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: Exception) {
-            photoError = R.string.profile_photo_load_failed
+            if (version == photoVersion) photoError = R.string.profile_photo_load_failed
         } finally {
-            photoBusy = false
+            if (version == photoVersion) photoBusy = false
         }
     }
 
@@ -205,20 +209,21 @@ fun ProfileScreen(
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val uploader = onUploadProfilePhoto ?: return@rememberLauncherForActivityResult
         if (uri != null) scope.launch {
+            val version = ++photoVersion
             photoBusy = true
             photoError = null
             try {
                 val (bitmap, bytes) = withContext(Dispatchers.IO) { prepareProfilePhoto(resolver, uri) }
                 uploader(bytes)
-                profilePhoto = bitmap
+                if (version == photoVersion) profilePhoto = bitmap
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: ProfilePhotoTooLarge) {
-                photoError = R.string.profile_photo_too_large
+                if (version == photoVersion) photoError = R.string.profile_photo_too_large
             } catch (_: Exception) {
-                photoError = R.string.profile_photo_upload_failed
+                if (version == photoVersion) photoError = R.string.profile_photo_upload_failed
             } finally {
-                photoBusy = false
+                if (version == photoVersion) photoBusy = false
             }
         }
     }
@@ -232,9 +237,10 @@ fun ProfileScreen(
     }
 
     BackHandler { back() }
-    Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+    val scroll = androidx.compose.runtime.key(editing) { rememberScrollState() }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(scroll)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -245,7 +251,7 @@ fun ProfileScreen(
                         IconButton(onClick = { menuOpen = true }) {
                             CatalogIcon(
                                 PingMeeIcons.MoreVert,
-                                contentDescription = stringResource(R.string.open_settings),
+                                contentDescription = stringResource(R.string.pm_more_options),
                                 tint = MaterialTheme.colorScheme.onBackground,
                             )
                         }
@@ -310,7 +316,7 @@ fun ProfileScreen(
                         if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                         OutlinedTextField(
                             value = name,
-                            onValueChange = { name = it.take(60) },
+                            onValueChange = { name = sanitizeReminderLine(it, 60) },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !saving,
                             singleLine = true,
@@ -383,68 +389,63 @@ fun ProfileScreen(
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(
-                        modifier = Modifier.padding(bottom = 16.dp),
-                        contentAlignment = Alignment.BottomCenter,
+                    Surface(
+                        modifier = Modifier.size(126.dp),
+                        shape = CircleShape,
+                        color = colors.primaryContainer,
+                        border = BorderStroke(2.dp, colors.surface),
+                        shadowElevation = 2.dp,
                     ) {
-                        Surface(
-                            modifier = Modifier.size(126.dp),
-                            shape = CircleShape,
-                            color = colors.primaryContainer,
-                            border = BorderStroke(2.dp, colors.surface),
-                            shadowElevation = 2.dp,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (profilePhoto != null) {
-                                    Image(
-                                        bitmap = checkNotNull(profilePhoto).asImageBitmap(),
-                                        contentDescription = current.displayName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    CatalogIcon(
-                                        PingMeeIcons.Person,
-                                        contentDescription = current.displayName,
-                                        modifier = Modifier.size(60.dp),
-                                        tint = colors.primary,
-                                    )
-                                }
-                            }
-                        }
-                        if (onUploadProfilePhoto != null) {
-                            Surface(
-                                onClick = {
-                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                },
-                                enabled = !photoBusy,
-                                modifier = Modifier.offset(y = 14.dp).heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(999.dp),
-                                color = colors.surface,
-                                border = BorderStroke(1.dp, colors.outlineVariant),
-                                shadowElevation = 3.dp,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    CatalogIcon(PingMeeIcons.Camera, null, Modifier.size(18.dp), colors.primary)
-                                    Text(
-                                        text = stringResource(
-                                            if (profilePhoto != null) R.string.profile_change_photo
-                                            else R.string.profile_add_photo,
-                                        ),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.onSurface,
-                                    )
-                                }
+                        Box(contentAlignment = Alignment.Center) {
+                            if (profilePhoto != null) {
+                                Image(
+                                    bitmap = checkNotNull(profilePhoto).asImageBitmap(),
+                                    contentDescription = current.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                CatalogIcon(
+                                    PingMeeIcons.Person,
+                                    contentDescription = current.displayName,
+                                    modifier = Modifier.size(60.dp),
+                                    tint = colors.primary,
+                                )
                             }
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
+                    if (onUploadProfilePhoto != null) {
+                        Surface(
+                            onClick = {
+                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            enabled = !photoBusy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(999.dp),
+                            color = colors.surface,
+                            border = BorderStroke(1.dp, colors.outlineVariant),
+                            shadowElevation = 3.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CatalogIcon(PingMeeIcons.Camera, null, Modifier.size(18.dp), colors.primary)
+                                Text(
+                                    text = stringResource(
+                                        if (profilePhoto != null) R.string.profile_change_photo
+                                        else R.string.profile_add_photo,
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSurface,
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = current.displayName,
                         modifier = Modifier.fillMaxWidth(),
@@ -472,25 +473,26 @@ fun ProfileScreen(
                     AlertDialog(
                         onDismissRequest = { confirmPhotoRemoval = false },
                         title = {
-                            Text(stringResource(R.string.fam_photo) + " · " + reminderLabel("Delete") + "?")
+                            Text(stringResource(R.string.profile_remove_photo))
                         },
                         confirmButton = {
                             TextButton(
                                 enabled = !photoBusy,
                                 onClick = {
                                     confirmPhotoRemoval = false
+                                    val version = ++photoVersion
                                     photoBusy = true
                                     photoError = null
                                     scope.launch {
                                         try {
                                             onDeleteProfilePhoto()
-                                            profilePhoto = null
+                                            if (version == photoVersion) profilePhoto = null
                                         } catch (failure: CancellationException) {
                                             throw failure
                                         } catch (_: Exception) {
-                                            photoError = R.string.profile_photo_delete_failed
+                                            if (version == photoVersion) photoError = R.string.profile_photo_delete_failed
                                         } finally {
-                                            photoBusy = false
+                                            if (version == photoVersion) photoBusy = false
                                         }
                                     }
                                 },
@@ -514,7 +516,8 @@ fun ProfileScreen(
                     Column(Modifier.fillMaxWidth()) {
                         ProfileInfoRow(
                             label = stringResource(R.string.profile_email),
-                            value = email?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_ui_pingmee_id, current.userId),
+                            value = email?.takeIf { it.isNotBlank() }?.let(bidi::unicodeWrap)
+                                ?: stringResource(R.string.account_ui_pingmee_id, bidi.unicodeWrap(current.userId.toString())),
                             muted = false,
                             onClick = { showAccountInfo = true },
                             icon = {
@@ -524,7 +527,8 @@ fun ProfileScreen(
                         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
                         ProfileInfoRow(
                             label = stringResource(R.string.profile_phone),
-                            value = current.phoneNumber?.takeIf { it.isNotBlank() } ?: stringResource(R.string.profile_phone_optional),
+                            value = current.phoneNumber?.takeIf { it.isNotBlank() }?.let(bidi::unicodeWrap)
+                                ?: stringResource(R.string.profile_phone_optional),
                             muted = current.phoneNumber.isNullOrBlank(),
                             onClick = ::startEdit,
                             icon = {
@@ -548,12 +552,7 @@ fun ProfileScreen(
                             muted = false,
                             onClick = { showLanguagePicker = true },
                             icon = {
-                                Text(
-                                    "A",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.primary,
-                                )
+                                Glyph("Language", modifier = Modifier.size(18.dp), color = colors.primary)
                             },
                         )
                     }
@@ -613,9 +612,9 @@ fun ProfileScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     email?.takeIf { it.isNotBlank() }?.let {
-                        Text("${stringResource(R.string.profile_email)}: $it")
+                        Text("${stringResource(R.string.profile_email)}: ${bidi.unicodeWrap(it)}")
                     }
-                    Text(stringResource(R.string.account_ui_pingmee_id, current.userId))
+                    Text(stringResource(R.string.account_ui_pingmee_id, bidi.unicodeWrap(current.userId.toString())))
                 }
             },
             confirmButton = {
@@ -661,9 +660,10 @@ fun ProfileScreen(
                 receipt = onRequestDeletionWithPassword(password, plan)
                 confirmDeletion = false
             },
-            onGoogle = {
-                confirmDeletion = false
-                onGoogleReauthenticate(it)
+            onGoogle = { plan ->
+                val launched = runCatching { onGoogleReauthenticate(plan) }.isSuccess
+                if (launched) confirmDeletion = false
+                launched
             },
         )
     }
@@ -764,16 +764,19 @@ internal fun AccountSummary(
                 if (actionLabel != null && onAction != null) {
                     Surface(
                         onClick = onAction,
+                        modifier = Modifier.heightIn(min = 48.dp),
                         shape = RoundedCornerShape(999.dp),
                         color = colors.primaryContainer,
                         contentColor = colors.onPrimaryContainer,
                     ) {
-                        Text(
-                            actionLabel,
-                            Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                actionLabel,
+                                Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 } else {
                     Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimary.copy(alpha = 0.85f))
@@ -817,7 +820,7 @@ private fun ConfirmDeletionDialog(
     loadOwnedFamilies: suspend () -> Map<FamilyGroup, List<FamilyMember>>,
     onCancel: () -> Unit,
     onRequest: suspend (String, Map<String, String>) -> Unit,
-    onGoogle: (Map<String, String>) -> Unit,
+    onGoogle: (Map<String, String>) -> Boolean,
 ) {
     val scope = rememberCoroutineScope()
     var accepted by rememberSaveable { mutableStateOf(false) }
@@ -895,7 +898,12 @@ private fun ConfirmDeletionDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 )
-                TextButton(onClick = { onGoogle(plan) }, enabled = accepted && ready && !working) {
+                TextButton(
+                    onClick = {
+                        failed = !onGoogle(plan)
+                    },
+                    enabled = accepted && ready && !working,
+                ) {
                     Text(stringResource(R.string.account_ui_google))
                 }
                 if (failed) {
@@ -955,13 +963,15 @@ private fun prepareProfilePhoto(resolver: ContentResolver, uri: Uri): Pair<Bitma
         }
     } else {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        val boundsStream = requireNotNull(resolver.openInputStream(uri))
+        boundsStream.use { BitmapFactory.decodeStream(it, null, options) }
         require(options.outWidth > 0 && options.outHeight > 0)
         while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > 512) {
             options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
         }
         options.inJustDecodeBounds = false
-        requireNotNull(resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) })
+        val decodeStream = requireNotNull(resolver.openInputStream(uri))
+        requireNotNull(decodeStream.use { BitmapFactory.decodeStream(it, null, options) })
     }
     val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
     val output = ByteArrayOutputStream()

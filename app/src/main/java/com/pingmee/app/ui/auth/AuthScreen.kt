@@ -118,7 +118,7 @@ fun AuthScreen(
     var confirmation by remember { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var country by rememberSaveable {
-        mutableStateOf(Locale.getDefault().country.uppercase(Locale.ROOT).take(2))
+        mutableStateOf(locale.country.uppercase(Locale.ROOT).take(2))
     }
     var phone by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
@@ -319,9 +319,18 @@ fun AuthScreen(
                     enabled = !disabled && legalAccepted,
                     leadingContent = { GoogleMark() },
                 )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     HorizontalDivider(Modifier.weight(1f))
-                    Text(stringResource(R.string.auth_email_signup), style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        stringResource(R.string.auth_email_signup),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                    )
                     HorizontalDivider(Modifier.weight(1f))
                 }
             }

@@ -61,4 +61,19 @@ class CalendarDaysTest {
         assertEquals(0L, days("2025-02-27T18:30:00Z"))
         assertEquals(1L, days("2028-02-28T12:00:00Z"))
     }
+
+    @Test fun calendarDaysBetweenUsesCalendarDaysNotRawHours() {
+        val zone = java.time.ZoneId.of("UTC")
+        // 23:00 today -> 01:00 tomorrow is only 2 hours away, yet it is calendar day +1 ("Tomorrow").
+        val now = Instant.parse("2026-12-23T23:00:00Z").toEpochMilli()
+        val due = Instant.parse("2026-12-24T01:00:00Z").toEpochMilli()
+        assertEquals(1L, com.pingmee.app.ui.navigation.calendarDaysBetween(now, due, zone))
+    }
+
+    @Test fun formatDayReminderDescriptionReplacesCountWithLocalizedDigits() {
+        assertEquals(
+            "Wednesday: ٣ reminders",
+            formatDayReminderDescription("Wednesday: 3 reminders", "٣"),
+        )
+    }
 }

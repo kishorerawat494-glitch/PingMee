@@ -60,7 +60,7 @@ class LiveTokenClient(
             .put("calendar_version", "relative-v1")
         val token = requestToken(identity, body)
         requireAdmission(identity)
-        if (System.nanoTime() - started >= 12_000_000_000L) throw IOException("Stale Speak admission")
+        if (System.nanoTime() - started >= 16_000_000_000L) throw IOException("Stale Speak admission")
         return token
     }
 
@@ -79,7 +79,7 @@ class LiveTokenClient(
             .build()
         val bounded = http.newBuilder().followRedirects(false).followSslRedirects(false)
             .retryOnConnectionFailure(false)
-            .callTimeout(12, java.util.concurrent.TimeUnit.SECONDS).build()
+            .callTimeout(16, java.util.concurrent.TimeUnit.SECONDS).build()
         val token = suspendCancellableCoroutine<Token> { continuation ->
             val call = bounded.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }

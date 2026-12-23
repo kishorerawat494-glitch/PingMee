@@ -19,10 +19,7 @@ import com.pingmee.app.R
 
 /** Shared icon keys are independent of translated labels. */
 internal object PingMeeIcons {
-    @DrawableRes val onboarding_hero_family = R.drawable.onboarding_hero_family
-    @DrawableRes val onboarding_hero_planner = R.drawable.onboarding_hero_planner
     @DrawableRes val onboarding_hero_setup = R.drawable.onboarding_hero_setup
-    @DrawableRes val onboarding_hero_speak = R.drawable.onboarding_hero_speak
 
     // An action can use a Material vector or a tinted drawable, e.g.
     // val Add = Action(R.drawable.my_add_icon)

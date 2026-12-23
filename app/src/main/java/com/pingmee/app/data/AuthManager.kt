@@ -9,6 +9,7 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.ProviderException
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.UUID
@@ -55,6 +56,8 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
     private var generation = 0L
     @Volatile private var verifiedGate: Pair<String, Long>? = null
     @Volatile private var guestGate: String? = null
+    @Volatile private var cachedAccountExpiresAt: Long? = null
+    @Volatile private var cachedAccountOwner: String? = null
 
     suspend fun signIn(email: String, password: String) = locked {
         checkCanSignIn()
@@ -258,6 +261,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         val serverDeadline = guest.optLong("trialEndsAt", trialEndsAt)
         // The server can refuse voice access independently of the local manual trial.
         if (!prefs.isActiveGuest(trialEndsAt)) return@locked null
+        if (System.currentTimeMillis() >= serverDeadline) throw com.pingmee.app.speak.LiveTokenClient.TrialExpired()
         val expires = minOf(guest.getLong("expiresAt"), trialEndsAt, serverDeadline)
         if (System.currentTimeMillis() >= expires) return@locked null
         guestGate = id
@@ -268,6 +272,14 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
 
     suspend fun verifiedSession(): VerifiedSession? = locked {
         if (signingOut) return@locked null
+        val cachedOwner = cachedAccountOwner
+        val cachedExpiry = cachedAccountExpiresAt
+        val existingGate = verifiedGate
+        if (cachedOwner != null && cachedExpiry != null && existingGate?.first == cachedOwner &&
+            cachedExpiry <= System.currentTimeMillis() + 120_000L
+        ) {
+            // Fall through to refresh path below.
+        }
         try {
             session(anonymous = false)?.verified().also {
                 verifiedGate = it?.let { result -> result.authUserId to result.generation }
@@ -277,9 +289,14 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
             // sign-out. Explicit auth invalidation still clears the gate.
             throw cancelled
         } catch (failure: Exception) {
-            verifiedGate = null
+            if (shouldClearVerifiedGate(failure)) verifiedGate = null
             throw failure
         }
+    }
+
+    internal fun shouldRefreshCachedSession(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val expiry = cachedAccountExpiresAt ?: return true
+        return expiry <= nowMillis + 120_000L
     }
 
     suspend fun hasStoredAccount(): Boolean = locked { read(ACCOUNT) != null }
@@ -325,6 +342,8 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         prefs.eraseAudit(receipt.owner)
         if (read(ACCOUNT)?.getString("id") == receipt.owner) {
             verifiedGate = null
+            cachedAccountExpiresAt = null
+            cachedAccountOwner = null
             generation++
             write(ACCOUNT, null)
             write(PKCE, null)
@@ -343,14 +362,19 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
                 check(stored == null || stored.authUserId == owner)
                 signingOut = true
                 verifiedGate = null
+                cachedAccountExpiresAt = null
+                cachedAccountOwner = null
                 generation++
                 stored
             }
         }
         try {
-            cleanup(account)
             return withContext(NonCancellable) {
-                locked { write(ACCOUNT, null); write(PKCE, null) }
+                try {
+                    cleanup(account)
+                } finally {
+                    locked { write(ACCOUNT, null); write(PKCE, null) }
+                }
                 if (account == null) return@withContext false
                 try {
                     client.post("/auth/v1/logout?scope=local", JSONObject(), account.accessToken)
@@ -378,7 +402,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         } catch (error: SupabaseHttpException) {
             if (anonymous && error.status in setOf(400, 401, 403)) {
                 write(key, null)
-                null
+                throw com.pingmee.app.speak.LiveTokenClient.TrialExpired()
             } else {
                 // Keep ownership until sign-out cleanup can recover the account's local records.
                 throw error
@@ -447,44 +471,80 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         return try {
             val packed = Base64.decode(value, Base64.NO_WRAP)
             if (packed.size <= IV_BYTES) {
-                clearCorruptedEntry(key)
+                clearCorruptedEntry(name, key)
                 return null
             }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, packed.copyOfRange(0, IV_BYTES)))
             cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
-            JSONObject(cipher.doFinal(packed, IV_BYTES, packed.size - IV_BYTES).toString(Charsets.UTF_8))
+            JSONObject(cipher.doFinal(packed, IV_BYTES, packed.size - IV_BYTES).toString(Charsets.UTF_8)).also { parsed ->
+                if (name == ACCOUNT) {
+                    cachedAccountOwner = parsed.optString("id").takeIf { it.isNotBlank() }
+                    cachedAccountExpiresAt = parsed.optLong("expiresAt").takeIf { it > 0L }
+                }
+            }
         } catch (_: GeneralSecurityException) {
-            clearCorruptedEntry(key)
+            clearCorruptedEntry(name, key)
+            null
+        } catch (_: ProviderException) {
+            clearCorruptedEntry(name, key)
             null
         } catch (_: IllegalArgumentException) {
-            clearCorruptedEntry(key)
+            clearCorruptedEntry(name, key)
             null
         } catch (_: JSONException) {
-            clearCorruptedEntry(key)
+            clearCorruptedEntry(name, key)
             null
         }
     }
 
-    private fun clearCorruptedEntry(key: String) {
+    private fun clearCorruptedEntry(name: String, key: String) {
+        if (name == ACCOUNT) {
+            verifiedGate = null
+            cachedAccountOwner = null
+            cachedAccountExpiresAt = null
+        }
         authStorage.edit().remove(key).apply()
     }
 
     private fun write(name: String, value: JSONObject?) {
         if (name == ACCOUNT || name == GUEST) guestGate = null
+        if (name == ACCOUNT) {
+            cachedAccountOwner = value?.optString("id")?.takeIf { it.isNotBlank() }
+            cachedAccountExpiresAt = value?.optLong("expiresAt")?.takeIf { it > 0L }
+        }
         val preferenceKey = storageKey(name)
         val edit = authStorage.edit()
         if (value == null) {
             edit.remove(preferenceKey)
         } else {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-            check(cipher.iv.size == IV_BYTES)
-            cipher.updateAAD(preferenceKey.toByteArray(Charsets.UTF_8))
-            val packed = cipher.iv + cipher.doFinal(value.toString().toByteArray(Charsets.UTF_8))
+            val packed = try {
+                encryptValue(preferenceKey, value.toString())
+            } catch (_: GeneralSecurityException) {
+                resetSecretKey()
+                encryptValue(preferenceKey, value.toString())
+            } catch (_: ProviderException) {
+                resetSecretKey()
+                encryptValue(preferenceKey, value.toString())
+            }
             edit.putString(preferenceKey, Base64.encodeToString(packed, Base64.NO_WRAP))
         }
         if (!edit.commit()) throw IOException("Could not store PingMee session")
+    }
+
+    private fun encryptValue(preferenceKey: String, json: String): ByteArray {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        check(cipher.iv.size == IV_BYTES)
+        cipher.updateAAD(preferenceKey.toByteArray(Charsets.UTF_8))
+        return cipher.iv + cipher.doFinal(json.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun resetSecretKey() {
+        runCatching {
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
+        }
     }
 
     private fun storageKey(name: String): String = client.projectOrigin + ":" + name
@@ -503,7 +563,7 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         }
     }
 
-    private companion object {
+    internal companion object {
         const val ACCOUNT = "account"
         const val GUEST = "anonymous"
         const val PKCE = "pkce"
@@ -512,10 +572,14 @@ class AuthManager(context: Context, private val client: SupabaseClient, private 
         const val KEY_ALIAS = "pingmee.supabase.auth.v1"
         const val IV_BYTES = 12
         const val URL_FLAGS = Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE
+        val AUTH_REVOKED_STATUSES = setOf(400, 401, 403)
         val EMAIL_REGEX = Regex("[^\\s@]+@[^\\s@]+[.][^\\s@]+")
         val E164_PHONE_REGEX = Regex("\\+[1-9][0-9]{6,14}")
         val OTP_CODE_REGEX = Regex("[0-9]{6}")
         val PHONE_STRIP_REGEX = Regex("[\\s\\-()]")
         val ISO_COUNTRIES: Set<String> = Locale.getISOCountries().toSet()
+
+        fun shouldClearVerifiedGate(failure: Throwable): Boolean =
+            failure is SupabaseHttpException && failure.status in AUTH_REVOKED_STATUSES
     }
 }

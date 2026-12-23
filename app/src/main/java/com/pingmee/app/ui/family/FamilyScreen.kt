@@ -213,7 +213,7 @@ private data class MultiAssignmentDraft(
     val completionMode: FamilyCompletionMode,
 )
 
-private data class SmartSuggestion(val member: FamilyMember, val role: FamilyRole)
+internal data class SmartSuggestion(val member: FamilyMember, val role: FamilyRole)
 
 /**
  * Groups sent sibling assignments that share a [FamilyAssignment.bundleId] into one UI card
@@ -245,7 +245,10 @@ private fun friendlyFamilyError(context: Context, error: Exception): String = co
     else -> R.string.fam_request_error
 })
 
-private fun detectMentionedMembers(
+internal fun deterministicParticipantId(draftId: String, memberId: String): String =
+    UUID.nameUUIDFromBytes("$draftId:$memberId".toByteArray(Charsets.UTF_8)).toString()
+
+internal fun detectMentionedMembers(
     text: String,
     members: List<FamilyMember>,
     selectedAssignees: Set<String>,
@@ -269,7 +272,7 @@ private fun detectMentionedMembers(
 
         var bestIndex = Int.MAX_VALUE
         for (token in tokens) {
-            val match = Regex("\\b${Regex.escape(token)}\\b").find(lower)
+            val match = Regex("(?<!\\p{L}\\p{N})${Regex.escape(token)}(?!\\p{L}\\p{N})").find(lower)
             if (match != null && match.range.first < bestIndex) {
                 bestIndex = match.range.first
             }
@@ -285,7 +288,7 @@ private fun detectMentionedMembers(
     for ((idx, member) in hits) {
         if (member.id in selectedAssignees || member.id in selectedNotify) continue
         val before = lower.substring((idx - 12).coerceAtLeast(0), idx)
-        val isForTarget = Regex("\\b(for|about)\\s*$").containsMatchIn(before)
+        val isForTarget = Regex("(?<!\\p{L}\\p{N})(for|about)\\s*$").containsMatchIn(before)
         val role = if (isForTarget && hasAssignee) FamilyRole.NOTIFY else FamilyRole.ASSIGNEE
         if (role == FamilyRole.ASSIGNEE) hasAssignee = true
         suggestions.add(SmartSuggestion(member, role))
@@ -490,10 +493,23 @@ private fun SignedInFamily(
         if (!busy) scope.launch { work(action) }
     }
 
+    var familyChangesDirty by remember(session.authUserId) { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         work { refresh() }
         sync.familyChanges.collect {
-            if (!busy) work { assignments = sync.familyTasks(session) }
+            if (busy) {
+                familyChangesDirty = true
+            } else {
+                work { assignments = sync.familyTasks(session) }
+            }
+        }
+    }
+
+    LaunchedEffect(busy, familyChangesDirty) {
+        if (!busy && familyChangesDirty) {
+            familyChangesDirty = false
+            work { assignments = sync.familyTasks(session) }
         }
     }
 
@@ -532,18 +548,26 @@ private fun SignedInFamily(
         }
     }
 
-    val (upcoming, past) = remember(tasks, now) {
-        tasks.partition { it.upcoming(now) || (it.status == "snoozed" && it.due > now) }
-    }
-    val directionFiltered = remember(upcoming, past, showPast, directionFilter) {
-        val base = if (showPast) past.asReversed() else upcoming
-        when (directionFilter) {
-            DirectionFilter.ALL -> base
-            DirectionFilter.RECEIVED -> base.filter { it.direction == FamilyDirection.RECEIVED }
-            DirectionFilter.SENT -> base.filter { it.direction == FamilyDirection.SENT }
+    val allGroupedCards = remember(tasks) { groupAssignmentsForDisplay(tasks) }
+    val (upcomingCards, pastCards) = remember(allGroupedCards, now) {
+        allGroupedCards.partition { card ->
+            card.siblings.any { it.upcoming(now) || (it.status == "snoozed" && it.due > now) }
         }
     }
-    val groupedCards = remember(directionFiltered) { groupAssignmentsForDisplay(directionFiltered) }
+    val upcoming = remember(tasks, now) {
+        tasks.filter { it.upcoming(now) || (it.status == "snoozed" && it.due > now) }
+    }
+    val past = remember(tasks, now) {
+        tasks.filterNot { it.upcoming(now) || (it.status == "snoozed" && it.due > now) }
+    }
+    val groupedCards = remember(upcomingCards, pastCards, showPast, directionFilter) {
+        val base = if (showPast) pastCards.asReversed() else upcomingCards
+        when (directionFilter) {
+            DirectionFilter.ALL -> base
+            DirectionFilter.RECEIVED -> base.filter { it.primary.direction == FamilyDirection.RECEIVED }
+            DirectionFilter.SENT -> base.filter { it.primary.direction == FamilyDirection.SENT }
+        }
+    }
     val visibleCards = remember(groupedCards, showPast, historyLimit) {
         if (showPast) groupedCards.take(historyLimit) else groupedCards
     }
@@ -683,6 +707,8 @@ private fun SignedInFamily(
                                         group = family
                                         managing = false
                                         codeDialog = null
+                                        composingNew = false
+                                        preselectedMemberId = null
                                         coverReloadNonce++
                                     }
                                 },
@@ -972,7 +998,7 @@ private fun SignedInFamily(
                                 }
                             }
                             if (managing) {
-                                var choosing by remember { mutableStateOf(false) }
+                                var choosing by rememberSaveable(member.id) { mutableStateOf(false) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = { choosing = true }, enabled = !busy) {
                                         Text(
@@ -1094,6 +1120,7 @@ private fun SignedInFamily(
                     clock = clock,
                     dateFormat = dateFormat,
                     onEdit = { editingId = card.primary.id },
+                    onRefresh = { launch { refresh(); onAssignmentsChanged() } },
                     onReply = { task, action ->
                         launch {
                             if (!stillActive(task)) return@launch
@@ -1199,6 +1226,12 @@ private fun SignedInFamily(
 
     codeDialog?.let { activeCode ->
         var copied by remember(activeCode.code) { mutableStateOf(false) }
+        LaunchedEffect(copied) {
+            if (copied) {
+                delay(2_000L)
+                copied = false
+            }
+        }
         val isInvite = activeCode.kind == FamilyCodeKind.INVITE
         val inviteUrl = if (isInvite) {
             "https://www.pingmeeapp.in/family/?token=${activeCode.code}"
@@ -1324,10 +1357,23 @@ private fun SignedInFamily(
                                         it.bundleId == task.bundleId && it.direction == FamilyDirection.SENT && it.upcoming(Instant.now())
                                     }
                                 } else listOf(task)
-                                for (target in targets) {
-                                    rpc.cancelFamilyReminder(session, target)
+                                val cancelledIds = mutableSetOf<String>()
+                                try {
+                                    for (target in targets) {
+                                        rpc.cancelFamilyReminder(session, target)
+                                        cancelledIds.add(target.id)
+                                    }
+                                } catch (failure: CancellationException) {
+                                    throw failure
+                                } catch (failure: Exception) {
+                                    if (cancelledIds.isNotEmpty()) {
+                                        assignments = applyOptimisticFamilyAction(assignments, cancelledIds, "cancelled")
+                                        onAssignmentsChanged()
+                                        runCatching { refresh() }
+                                    }
+                                    throw failure
                                 }
-                                updatedIds = targets.mapTo(mutableSetOf()) { it.id }
+                                updatedIds = cancelledIds
                             } else {
                                 sync.finishFamilyReminder(session, task, decline = action == PendingTaskAction.DECLINE)
                                 updatedIds = setOf(task.id)
@@ -1406,7 +1452,7 @@ private fun SignedInFamily(
                 val assignableIds = latest.filter { it.iCanAssign }.map { it.id }.toSet()
                 val validAssignees = draft.assigneeIds.filter { it in assignableIds }
                 val validNotifies = draft.notifyIds.filter { it in assignableIds && it !in validAssignees }
-                if (validAssignees.isEmpty() && validNotifies.isEmpty()) {
+                if (validAssignees.isEmpty()) {
                     composingNew = false
                     preselectedMemberId = null
                     problem = context.getString(R.string.fam_recipient_changed)
@@ -1420,10 +1466,10 @@ private fun SignedInFamily(
                 } else {
                     val specs = buildList {
                         validAssignees.forEach { memberId ->
-                            add(FamilyParticipantSpec(UUID.randomUUID().toString(), memberId, FamilyRole.ASSIGNEE))
+                            add(FamilyParticipantSpec(deterministicParticipantId(draft.id, memberId), memberId, FamilyRole.ASSIGNEE))
                         }
                         validNotifies.forEach { memberId ->
-                            add(FamilyParticipantSpec(UUID.randomUUID().toString(), memberId, FamilyRole.NOTIFY))
+                            add(FamilyParticipantSpec(deterministicParticipantId(draft.id, memberId), memberId, FamilyRole.NOTIFY))
                         }
                     }
                     rpc.assignFamilyReminderMulti(
@@ -1458,6 +1504,7 @@ private fun FamilyAssignmentCard(
     clock: DateTimeFormatter,
     dateFormat: DateTimeFormatter,
     onEdit: () -> Unit,
+    onRefresh: () -> Unit,
     onReply: (FamilyAssignment, FamilyAcceptanceAction) -> Unit,
     onAct: (FamilyAssignment, PendingTaskAction) -> Unit,
 ) {
@@ -1586,8 +1633,12 @@ private fun FamilyAssignmentCard(
             }
         }
 
+        val assigneeSiblings = card.siblings.filter { it.role == FamilyRole.ASSIGNEE }
         val completedBy = card.siblings.firstNotNullOfOrNull { it.completedByName }
-        if (completedBy != null) {
+        val allAssigneesDone = assigneeSiblings.isNotEmpty() && assigneeSiblings.all { it.status == "done" }
+        val showDoneHeader = completedBy != null &&
+            (task.completionMode == FamilyCompletionMode.ANY_ONE || allAssigneesDone)
+        if (showDoneHeader) {
             StatusPill(
                 text = "${stringResource(R.string.done)} · $completedBy",
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -1624,7 +1675,13 @@ private fun FamilyAssignmentCard(
             Text(task.notes, style = MaterialTheme.typography.bodyMedium)
         }
 
-        if (!past && task.status == "active" && !replyUnverified) {
+        if (!past && task.status == "active" && replyUnverified) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onRefresh, enabled = !busy) {
+                    Text(stringResource(R.string.fam_refresh))
+                }
+            }
+        } else if (!past && task.status == "active" && !replyUnverified) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!isReceived) {
                     if (card.siblings.size == 1) {
@@ -2001,7 +2058,7 @@ private fun FamilyAssignmentEditor(
             }
         },
         confirmButton = {
-            val hasTargets = existing != null || selectedAssignees.isNotEmpty() || selectedNotify.isNotEmpty()
+            val hasTargets = existing != null || selectedAssignees.isNotEmpty()
             Button(
                 onClick = {
                     val day = date
@@ -2011,7 +2068,7 @@ private fun FamilyAssignmentEditor(
                         return@Button
                     }
                     val local = day.atTime(at)
-                    val offset = targetZone.rules.getValidOffsets(local).singleOrNull()
+                    val offset = targetZone.rules.getValidOffsets(local).firstOrNull()
                     val due = if (original != null && targetZone == original.zone && local == original.toLocalDateTime()) {
                         original.toInstant()
                     } else {
@@ -2067,25 +2124,41 @@ private fun FamilyCover(
     var busy by remember(group.id) { mutableStateOf(false) }
     var errorMessage by remember(group.id) { mutableStateOf<Int?>(null) }
     var manualRetry by remember(group.id) { mutableIntStateOf(0) }
+    var photoGeneration by remember(group.id) { mutableIntStateOf(0) }
+    var localUploadedPath by remember(group.id) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(group.id, group.coverPath, reloadNonce, manualRetry) {
-        if (group.coverPath == null) return@LaunchedEffect
+        val path = group.coverPath
+        if (path == null) {
+            photoGeneration++
+            localUploadedPath = null
+            image = null
+            busy = false
+            return@LaunchedEffect
+        }
+        if (path == localUploadedPath && image != null && manualRetry == 0) {
+            localUploadedPath = null
+            return@LaunchedEffect
+        }
+        val generation = ++photoGeneration
         busy = true
         errorMessage = null
         try {
             val bytes = rpc.familyCover(session, group)
-            image = withContext(Dispatchers.Default) {
+            if (generation != photoGeneration) return@LaunchedEffect
+            val decoded = withContext(Dispatchers.Default) {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 require(bounds.outMimeType == "image/webp" && bounds.outWidth in 1..2048 && bounds.outHeight in 1..2048)
                 requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
             }
+            if (generation == photoGeneration) image = decoded
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            errorMessage = R.string.fam_ui_photo_load
+            if (generation == photoGeneration) errorMessage = R.string.fam_ui_photo_load
         } finally {
-            busy = false
+            if (generation == photoGeneration) busy = false
         }
     }
 
@@ -2114,21 +2187,25 @@ private fun FamilyCover(
             if (group.owner) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                     if (uri != null) scope.launch {
+                        val generation = ++photoGeneration
                         busy = true
                         errorMessage = null
                         try {
                             val (bitmap, bytes) = withContext(Dispatchers.IO) { prepareFamilyCover(resolver, uri) }
                             rpc.familyCover(session, group, bytes)
-                            image = bitmap
-                            onSaved()
+                            if (generation == photoGeneration) {
+                                image = bitmap
+                                localUploadedPath = "family-covers/${group.id}/cover.webp"
+                                onSaved()
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: FamilyCoverTooLarge) {
-                            errorMessage = R.string.fam_ui_photo_large
+                            if (generation == photoGeneration) errorMessage = R.string.fam_ui_photo_large
                         } catch (_: Exception) {
-                            errorMessage = R.string.fam_ui_photo_upload
+                            if (generation == photoGeneration) errorMessage = R.string.fam_ui_photo_upload
                         } finally {
-                            busy = false
+                            if (generation == photoGeneration) busy = false
                         }
                     }
                 }
@@ -2138,24 +2215,28 @@ private fun FamilyCover(
                         onClick = {
                             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
-                    ) { Text(stringResource(R.string.fam_photo)) }
+                    ) { Text(stringResource(if (image != null || group.coverPath != null) R.string.profile_change_photo else R.string.fam_photo)) }
                     if (image != null || group.coverPath != null) {
                         TextButton(
                             enabled = !busy,
                             onClick = {
                                 scope.launch {
+                                    val generation = ++photoGeneration
                                     busy = true
                                     errorMessage = null
                                     try {
                                         rpc.deleteFamilyCover(session, group)
-                                        image = null
-                                        onDeleted()
+                                        if (generation == photoGeneration) {
+                                            localUploadedPath = null
+                                            image = null
+                                            onDeleted()
+                                        }
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (_: Exception) {
-                                        errorMessage = R.string.fam_ui_photo_delete
+                                        if (generation == photoGeneration) errorMessage = R.string.fam_ui_photo_delete
                                     } finally {
-                                        busy = false
+                                        if (generation == photoGeneration) busy = false
                                     }
                                 }
                             },
@@ -2184,13 +2265,15 @@ private fun prepareFamilyCover(resolver: ContentResolver, uri: Uri): Pair<Bitmap
         }
     } else {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        val boundsStream = requireNotNull(resolver.openInputStream(uri))
+        boundsStream.use { BitmapFactory.decodeStream(it, null, options) }
         require(options.outWidth > 0 && options.outHeight > 0)
         while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > 1280) {
             options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
         }
         options.inJustDecodeBounds = false
-        requireNotNull(resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) })
+        val decodeStream = requireNotNull(resolver.openInputStream(uri))
+        requireNotNull(decodeStream.use { BitmapFactory.decodeStream(it, null, options) })
     }
     val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
     val output = ByteArrayOutputStream()
@@ -2238,7 +2321,7 @@ private fun FamilyHeroIllustration(modifier: Modifier = Modifier) {
         // Center person
         drawCircle(colors.primary.copy(alpha = 0.85f), radius = w * 0.105f, center = Offset(w * 0.50f, h * 0.56f))
         drawArc(
-            brush = Brush.verticalGradient(listOf(Color(0xFF8347EB), Color(0xFF56189A))),
+            brush = Brush.verticalGradient(listOf(colors.secondary, colors.primary)),
             startAngle = 180f,
             sweepAngle = 180f,
             useCenter = true,

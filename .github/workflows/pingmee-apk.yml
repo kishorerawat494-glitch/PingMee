@@ -2,6 +2,17 @@ name: PingMee APK
 on:
   push:
     branches: [main]
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew*'
+      - 'version.properties'
+      - 'scripts/validate_localization.mjs'
+      - 'backend/supabase/functions/**'
+      - '.github/workflows/pingmee-apk.yml'
   workflow_dispatch:
     inputs:
       build_type:

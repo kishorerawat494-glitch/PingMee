@@ -121,6 +121,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -165,9 +166,18 @@ fun NavGraph(
     }
 
     var screen by rememberSaveable { mutableStateOf("Home") }
+    var originTab by rememberSaveable { mutableStateOf("Home") }
+    fun openSubScreen(target: String) {
+        if (screen in listOf("Home", "Tasks", "Planner", "Occasions")) originTab = screen
+        screen = target
+    }
     LaunchedEffect(requestedScreen) {
         if (requestedScreen != null) {
-            screen = requestedScreen
+            if (requestedScreen in listOf("Home", "Tasks", "Planner", "Occasions")) {
+                screen = requestedScreen
+            } else {
+                openSubScreen(requestedScreen)
+            }
             onConsumeRequestedScreen()
         }
     }
@@ -204,7 +214,7 @@ fun NavGraph(
     }
     LaunchedEffect(openNotesFor) {
         if (openNotesFor != null) {
-            screen = "Notes"
+            openSubScreen("Notes")
             checklistOnly = false
             linkedReminderId = openNotesFor
             onNotesOpened()
@@ -222,6 +232,8 @@ fun NavGraph(
     }
     LaunchedEffect(manualAdd) {
         if (manualAdd) {
+            pendingHabit = null
+            reminderTitle = ""
             quickAdd = false
             newCategory = "Personal"
             screen = "Tasks"
@@ -247,28 +259,35 @@ fun NavGraph(
     LaunchedEffect(screen, tab, occasionCategory) { listState.scrollToItem(0) }
     var plannerDay by rememberSaveable { mutableStateOf(today.toString()) }
     val selectedDay = LocalDate.parse(plannerDay)
-    val open = reminders.filterNot(Reminder::done)
-    val allOccasions = reminders.filter { it.isOccasion() }
-    val inbox = open.filter { it.notified || it.missed }
-    val tasks = reminders.filter {
-        !it.isOccasion() && (it.title.contains(search.trim(), true) || it.notes.contains(search.trim(), true))
+    val open = remember(reminders) { reminders.filterNot(Reminder::done) }
+    val allOccasions = remember(reminders) { reminders.filter { it.isOccasion() } }
+    val inbox = remember(open) { open.filter { it.notified || it.missed } }
+    val taskQuery = search.trim()
+    val tasks = remember(reminders, taskQuery) {
+        reminders.filter {
+            !it.isOccasion() && (it.title.contains(taskQuery, true) || it.notes.contains(taskQuery, true))
+        }
     }
     val occQuery = occasionSearch.trim()
-    val eventRows = if (screen == "Occasions") EventRules.rows(allOccasions, occasionCategory, occQuery, now) else emptyList()
-    val visible = when (screen) {
-        "Planner" -> open.filter { date(it) == selectedDay }
-        "Tasks" -> tasks.filter {
-            when (tab) {
-                "Completed" -> it.done
-                "Upcoming" -> !it.done && date(it) > today
-                "Important" -> !it.done && it.priority in setOf("High", "Urgent", "Important")
-                "All" -> !it.done
-                else -> !it.done && date(it) <= today
+    val eventRows = remember(screen, allOccasions, occasionCategory, occQuery, now) {
+        if (screen == "Occasions") EventRules.rows(allOccasions, occasionCategory, occQuery, now) else emptyList()
+    }
+    val visible = remember(screen, open, selectedDay, tasks, tab, today, eventRows, inbox) {
+        when (screen) {
+            "Planner" -> open.filter { date(it) == selectedDay }
+            "Tasks" -> tasks.filter {
+                when (tab) {
+                    "Completed" -> it.done
+                    "Upcoming" -> !it.done && date(it) > today
+                    "Important" -> !it.done && it.priority in setOf("High", "Urgent", "Important")
+                    "All" -> !it.done
+                    else -> !it.done && date(it) <= today
+                }
             }
+            "Occasions" -> eventRows.map { it.reminder }
+            "Inbox" -> inbox
+            else -> open.filter { !it.isOccasion() && date(it) == today }
         }
-        "Occasions" -> eventRows.map { it.reminder }
-        "Inbox" -> inbox
-        else -> open.filter { !it.isOccasion() && date(it) == today }
     }
 
     fun addTask(category: String = "Personal", quick: Boolean = false) {
@@ -281,7 +300,7 @@ fun NavGraph(
         checklistOnly = checklist
         linkedReminderId = null
         utilitiesVisible = false
-        screen = "Notes"
+        openSubScreen("Notes")
     }
 
     fun completeOrSnooze(reminder: Reminder, snooze: Boolean) {
@@ -298,10 +317,12 @@ fun NavGraph(
         }
     }
 
-    BackHandler(screen != "Home") {
-        screen = "Home"
+    val isUtilityOrSub = screen in listOf("Notes", "Inbox", "Calculator", "Habits", "Focus", "Expenses")
+    fun navigateBack() {
+        screen = if (isUtilityOrSub) originTab else "Home"
         linkedReminderId = null
     }
+    BackHandler(screen != "Home") { navigateBack() }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -360,7 +381,7 @@ fun NavGraph(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (screen == "Home") {
-                    item { HomeHeader(displayName, today, inbox.size, onOpenSettings, onOpenProfile) { screen = "Inbox" } }
+                    item { HomeHeader(displayName, today, inbox.size, onOpenSettings, onOpenProfile) { openSubScreen("Inbox") } }
                     item {
                         val nextUpcoming = open.firstOrNull { !it.isOccasion() && it.dueAt > now && !it.notified && !it.missed }
                             ?: open.firstOrNull { it.dueAt > now && !it.notified && !it.missed }
@@ -416,7 +437,7 @@ fun NavGraph(
                 } else if (screen == "Calculator") {
                     item {
                         PingMeeBrandBar(
-                            onBack = { screen = "Home"; linkedReminderId = null },
+                            onBack = ::navigateBack,
                             trailing = {
                                 if (onOpenProfile != null) {
                                     val profileLabel = stringResource(R.string.account_ui_profile)
@@ -438,7 +459,7 @@ fun NavGraph(
                     item {
                         val isSubPage = screen in listOf("Notes", "Inbox", "Habits", "Focus", "Expenses")
                         PingMeeBrandBar(
-                            onBack = if (isSubPage) ({ screen = "Home"; linkedReminderId = null }) else null,
+                            onBack = if (isSubPage) ::navigateBack else null,
                             trailing = {
                                 if (onOpenProfile != null) {
                                     val profileLabel = stringResource(R.string.account_ui_profile)
@@ -673,19 +694,19 @@ fun NavGraph(
                         onNotes = ::showNotes,
                         onCalculator = {
                             utilitiesVisible = false
-                            screen = "Calculator"
+                            openSubScreen("Calculator")
                         },
                         onHabits = {
                             utilitiesVisible = false
-                            screen = "Habits"
+                            openSubScreen("Habits")
                         },
                         onFocus = {
                             utilitiesVisible = false
-                            screen = "Focus"
+                            openSubScreen("Focus")
                         },
                         onExpenses = {
                             utilitiesVisible = false
-                            screen = "Expenses"
+                            openSubScreen("Expenses")
                         },
                     )
                 }
@@ -715,7 +736,12 @@ fun NavGraph(
             ) { reminder ->
                 val receipt = if (existing == null) repository.create(reminder) else repository.edit(reminder)
                 if (receipt != null && existing == null) {
-                    pendingHabit?.let { linkHabitToReminder(context, owner, it, reminder.id) }
+                    val habitId = pendingHabit
+                    if (habitId != null) {
+                        kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            linkHabitToReminder(context, owner, habitId, reminder.id)
+                        }
+                    }
                     if (editingNote != null) noteReminderId = reminder.id
                     when {
                         editingNote != null || pendingHabit != null -> Unit
@@ -937,7 +963,7 @@ private fun NextReminder(
                         val dayText = when (date(reminder)) {
                             todayDate -> reminderLabel("Today")
                             todayDate.plusDays(1) -> reminderLabel("Tomorrow")
-                            else -> formattedDue(reminder, clock).substringBefore(" · ")
+                            else -> formattedDateOnly(reminder)
                         }
                         Text(
                             "$dayText · ${formattedTimeOnly(reminder, clock)}",
@@ -1087,6 +1113,7 @@ private fun HomeTimelineRow(
             }
             CircularTaskCheck(
                 checked = reminder.done,
+                enabled = !reminder.done,
                 onClick = { if (!reminder.done) onDone() },
                 borderColor = colors.outline,
                 contentDesc = "${reminderLabel("Done")} · ${reminder.title}",
@@ -1192,7 +1219,7 @@ private fun ReminderRow(
             width = 1.dp,
             color = if (reminder.missed && !reminder.done) colors.error.copy(alpha = 0.45f) else colors.outlineVariant,
         ),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().disclosure(expanded) { expanded = it },
     ) {
         Column(
             (if (highlighted) Modifier.reminderBackdrop() else Modifier)
@@ -1202,6 +1229,7 @@ private fun ReminderRow(
                 val doneLabel = reminderLabel("Done")
                 if (!reminder.done) CircularTaskCheck(
                     checked = false,
+                    enabled = true,
                     onClick = { finish(false) },
                     borderColor = if (highlighted) cardFg else colors.outline,
                     contentDesc = "$doneLabel · ${reminder.title}",
@@ -1259,7 +1287,7 @@ private fun ReminderRow(
                             }
                             Surface(
                                 onClick = onNotes,
-                                modifier = Modifier.heightIn(min = 48.dp),
+                                modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(8.dp),
                                 color = Color.Transparent,
                                 contentColor = if (highlighted) cardFg else colors.onSecondaryContainer,
@@ -1284,17 +1312,19 @@ private fun ReminderRow(
                         }
                     }
                 }
-                IconButton(onClick = { expanded = !expanded }, modifier = Modifier.disclosure(expanded) { expanded = it }) {
-                    CatalogIcon(
-                        if (expanded) PingMeeIcons.Collapse else PingMeeIcons.Expand,
-                        contentDescription = reminderLabel("View reminder"),
-                        tint = cardMuted,
-                    )
-                }
+                CatalogIcon(
+                    if (expanded) PingMeeIcons.Collapse else PingMeeIcons.Expand,
+                    contentDescription = reminderLabel("View reminder"),
+                    tint = cardMuted,
+                )
             }
             if (expanded) {
                 val foreignZoneLabel = reminder.zone.takeIf { it.isNotBlank() && it != deviceZoneId }?.let { raw ->
-                    runCatching { ZoneId.of(raw).getDisplayName(TextStyle.SHORT, locale) }.getOrNull()
+                    runCatching {
+                        val reminderZone = ZoneId.of(raw)
+                        val zoneDue = Instant.ofEpochMilli(reminder.dueAt).atZone(reminderZone).format(clock)
+                        "$zoneDue ${reminderZone.getDisplayName(TextStyle.SHORT, locale)}"
+                    }.getOrNull()
                 }
                 val metaParts = buildList {
                     add(reminderLabel(reminder.category))
@@ -1327,6 +1357,7 @@ private fun ReminderRow(
 @Composable
 private fun CircularTaskCheck(
     checked: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     borderColor: Color,
     contentDesc: String,
@@ -1335,7 +1366,7 @@ private fun CircularTaskCheck(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
             .semantics { contentDescription = contentDesc },
         contentAlignment = Alignment.Center,
     ) {
@@ -1385,7 +1416,7 @@ private fun InboxReminderRow(
             }
             Surface(
                 onClick = onDone,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(999.dp),
                 color = Color.Transparent,
                 contentColor = colors.onPrimary,
@@ -1432,30 +1463,44 @@ internal fun reminderClockFormatter(
 private fun formattedTimeOnly(reminder: Reminder, clock: DateTimeFormatter): String =
     Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault()).format(clock)
 
+internal fun calendarDaysBetween(now: Long, dueAt: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val dueDate = Instant.ofEpochMilli(dueAt).atZone(zone).toLocalDate()
+    return java.time.temporal.ChronoUnit.DAYS.between(today, dueDate)
+}
+
 @Composable
 private fun countdownLabel(dueAt: Long, now: Long): String {
     val diffMinutes = ((dueAt - now) / 60_000L).coerceAtLeast(0L)
+    val dayDiff = calendarDaysBetween(now, dueAt)
     val locale = LocalConfiguration.current.locales[0]
     val number = remember(locale) { java.text.NumberFormat.getIntegerInstance(locale) }
     return when {
         diffMinutes < 60L ->
             stringResource(R.string.reminder_due_in_minutes, number.format(diffMinutes.coerceAtLeast(1L)))
-        diffMinutes < 24L * 60L -> {
+        diffMinutes < 24L * 60L && dayDiff <= 0L -> {
             val hours = number.format(diffMinutes / 60L)
             val minutes = diffMinutes % 60L
             if (minutes == 0L) stringResource(R.string.reminder_due_in_hours, hours)
             else stringResource(R.string.reminder_due_in_hours_minutes, hours, number.format(minutes))
         }
-        else -> {
-            val days = diffMinutes / (24L * 60L)
-            if (days == 1L) stringResource(R.string.pm_tomorrow)
-            else stringResource(R.string.reminder_due_in_days, number.format(days))
-        }
+        dayDiff == 1L -> stringResource(R.string.pm_tomorrow)
+        else -> stringResource(R.string.reminder_due_in_days, number.format(dayDiff.coerceAtLeast(1L)))
     }
 }
 
 private fun date(reminder: Reminder): LocalDate =
     Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault()).toLocalDate()
+
+@Composable
+private fun formattedDateOnly(reminder: Reminder): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val date = remember(locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+            .withDecimalStyle(java.time.format.DecimalStyle.of(locale))
+    }
+    return Instant.ofEpochMilli(reminder.dueAt).atZone(ZoneId.systemDefault()).format(date)
+}
 
 @Composable
 private fun formattedDue(reminder: Reminder, clock: DateTimeFormatter): String {

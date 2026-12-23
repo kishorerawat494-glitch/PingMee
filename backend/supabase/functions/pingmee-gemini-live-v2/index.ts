@@ -1,11 +1,12 @@
 import { createSessionHandler, readJson } from "./core.mjs";
+import { serviceHeaders, serviceKey } from "../_shared/account-access.mjs";
 
 const env = (name: string) => Deno.env.get(name);
 
 async function enabled(signal: AbortSignal) {
   if (env("PINGMEE_SPEAK_ENABLED") === "false") return false;
   const base = env("SUPABASE_URL");
-  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const key = serviceKey(env);
   if (!base || !key) {
     console.warn("speak_enabled_missing_env");
     return false;
@@ -15,7 +16,7 @@ async function enabled(signal: AbortSignal) {
   url.searchParams.set("key", "eq.speak_enabled");
   const timeout = AbortSignal.timeout(3000);
   const response = await fetch(url, {
-    headers: { apikey: key, Authorization: "Bearer " + key, accept: "application/vnd.pgrst.object+json" },
+    headers: serviceHeaders(key, { accept: "application/vnd.pgrst.object+json" }),
     redirect: "error",
     signal: AbortSignal.any([signal, timeout]),
   });

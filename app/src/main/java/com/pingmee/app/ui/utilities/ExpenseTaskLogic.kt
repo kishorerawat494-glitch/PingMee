@@ -7,6 +7,7 @@ import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Currency
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 
 internal const val MAX_STORED_EXPENSES = 500
@@ -22,7 +23,20 @@ internal fun normalizeExpenseCurrency(code: String?): String {
 internal fun boundStoredExpenses(
     items: List<ExpenseRecord>,
     max: Int = MAX_STORED_EXPENSES,
-): List<ExpenseRecord> = items.sortedByDescending { it.dateIso }.take(max.coerceAtLeast(0))
+    protectedIds: Set<String> = emptySet(),
+): List<ExpenseRecord> {
+    val cap = max.coerceAtLeast(0)
+    val sorted = items.sortedWith(
+        compareByDescending<ExpenseRecord> { it.dateIso }.thenByDescending { it.id },
+    )
+    if (sorted.size <= cap || protectedIds.isEmpty()) return sorted.take(cap)
+    // Keep dirty/pending local upserts exempt from cache eviction until cloud acknowledges them.
+    val protected = sorted.filter { it.id in protectedIds }
+    val rest = sorted.filterNot { it.id in protectedIds }
+    val keptIds = (protected + rest.take((cap - protected.size).coerceAtLeast(0)))
+        .mapTo(HashSet()) { it.id }
+    return sorted.filter { it.id in keptIds }
+}
 
 internal fun filterLast30Days(
     items: List<ExpenseRecord>,
@@ -57,11 +71,37 @@ private val taskExpenseCategories = setOf("Bills", "Shopping", "Groceries", "Fam
 private const val groupedAmount = "(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3})"
 private const val decimalAmount = "(?:$groupedAmount|[0-9]+)(?:\\.[0-9]{1,2})?"
 private const val end = "(?![0-9]|[,.][0-9]|[:/-])"
-private val currencyAmount = Regex(
-    "(?<![\\p{L}\\p{N}-])(?:₹|INR|Rs\\.?)\\s*($decimalAmount)$end",
+private val baseCurrencyTokens = listOf("₹", "INR", "Rs.?")
+private val extraCurrencySymbols = mapOf(
+    "USD" to listOf("$", "US$"),
+    "EUR" to listOf("€"),
+    "GBP" to listOf("£"),
+    "AED" to listOf("د.إ"),
+    "SAR" to listOf("ر.س"),
+    "JPY" to listOf("¥", "￥"),
+    "AUD" to listOf("A$", "$"),
+    "CAD" to listOf("C$", "$"),
+    "SGD" to listOf("S$", "$"),
+)
+private val currencyRegexCache = ConcurrentHashMap<String, Regex>()
+private fun currencyAmountRegex(currencyCode: String): Regex {
+    val code = normalizeExpenseCurrency(currencyCode)
+    return currencyRegexCache.getOrPut(code) {
+        val extras = buildSet {
+            add(code)
+            extraCurrencySymbols[code]?.let(::addAll)
+            runCatching { Currency.getInstance(code).getSymbol(Locale.US) }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::add)
+            runCatching { Currency.getInstance(code).getSymbol(Locale.ROOT) }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::add)
+        }.map { Regex.escape(it) }
+        val tokens = (baseCurrencyTokens + extras).distinct().joinToString("|")
+        Regex("(?<![\\p{L}\\p{N}-])(?:$tokens)\\s*($decimalAmount)$end", RegexOption.IGNORE_CASE)
+    }
+}
+private val nonMonetaryUnit = "(?!\\s*(?:(?:pages?|steps?|words?|chars?|characters?|items?|units?|km|m|cm|mm|mi|miles?|ft|kg|g|mg|lb|lbs|oz|ml|l|liters?|litres?|cal|calories?|kcal|hours?|hrs?|mins?|minutes?|secs?|seconds?|days?|weeks?|months?|years?|people|persons?|users?|members?|pts?|points?|reps?|sets?|laps?|mah|gb|mb|kb|tb|hz|ghz|mhz|px|dpi)\\b|%))"
+private val bareAmount = Regex(
+    "(?<![\\p{L}\\p{N},.\\-/:])($groupedAmount(?:\\.[0-9]{1,2})?)$end$nonMonetaryUnit",
     RegexOption.IGNORE_CASE,
 )
-private val bareAmount = Regex("(?<![\\p{L}\\p{N},.\\-/:])($groupedAmount(?:\\.[0-9]{1,2})?)$end")
 private val contextualAmount = Regex(
     "(?<![\\p{L}])(?:pay|spend|cost|paid|price|amount|total)\\s*[:=]?\\s*($decimalAmount)$end",
     RegexOption.IGNORE_CASE,
@@ -81,11 +121,14 @@ internal fun autoDetectCategory(note: String): String {
     }
 }
 
-internal fun extractExpenseCandidate(reminder: Reminder): ExpenseCandidate? {
+internal fun extractExpenseCandidate(
+    reminder: Reminder,
+    currencyCode: String = "INR",
+): ExpenseCandidate? {
     if (reminder.isOccasion() || reminder.id.isBlank()) return null
     val explicitCategory = EXPENSE_CATEGORIES.firstOrNull { it.equals(reminder.category, ignoreCase = true) }
     val expenseText = "${reminder.title}\n${reminder.notes}".normalizeExpenseDigits()
-    val amount = sequenceOf(currencyAmount, bareAmount, contextualAmount)
+    val amount = sequenceOf(currencyAmountRegex(currencyCode), bareAmount, contextualAmount)
         .flatMap { it.findAll(expenseText) }
         .mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }
         .firstOrNull { it.isFinite() && it > 0.0 && it <= 999_999_999.99 }
@@ -102,12 +145,13 @@ internal fun unloggedExpenseCandidates(
     reminders: List<Reminder>,
     owner: String,
     items: List<ExpenseRecord>,
+    currencyCode: String = "INR",
 ): List<ExpenseCandidate> {
     val loggedSources = items.mapNotNullTo(mutableSetOf()) { it.sourceReminderId }
     return reminders.asSequence()
         .filter { it.owner == owner && it.id !in loggedSources }
         .distinctBy { it.id }
-        .mapNotNull(::extractExpenseCandidate)
+        .mapNotNull { extractExpenseCandidate(it, currencyCode) }
         .toList()
 }
 
@@ -161,9 +205,10 @@ interface ExpenseCloudGateway {
 internal data class PendingExpenseSync(
     val upserts: Map<String, String> = emptyMap(),
     val deletes: Map<String, String> = emptyMap(),
-    val prefsDirty: Boolean = false,
+    val prefsMutationId: String? = null,
 ) {
-    val isEmpty: Boolean get() = upserts.isEmpty() && deletes.isEmpty() && !prefsDirty
+    val prefsDirty: Boolean get() = prefsMutationId != null
+    val isEmpty: Boolean get() = upserts.isEmpty() && deletes.isEmpty() && prefsMutationId == null
 }
 
 internal data class ExpenseSyncResult(
@@ -193,6 +238,33 @@ internal fun queueExpenseDelete(
 ): PendingExpenseSync = pending.copy(
     upserts = pending.upserts - id,
     deletes = pending.deletes + (id to mutationId),
+)
+
+internal fun queueExpensePrefs(
+    pending: PendingExpenseSync,
+    mutationId: String,
+): PendingExpenseSync = pending.copy(prefsMutationId = mutationId)
+
+internal fun reconcilePendingExpenseSync(
+    snapshot: PendingExpenseSync,
+    current: PendingExpenseSync,
+    remaining: PendingExpenseSync,
+): PendingExpenseSync = PendingExpenseSync(
+    upserts = current.upserts.filter { (id, mut) ->
+        snapshot.upserts[id] != mut || id in remaining.upserts
+    },
+    deletes = current.deletes.filter { (id, mut) ->
+        snapshot.deletes[id] != mut || id in remaining.deletes
+    },
+    prefsMutationId = if (
+        snapshot.prefsMutationId != null &&
+        current.prefsMutationId == snapshot.prefsMutationId &&
+        remaining.prefsMutationId == null
+    ) {
+        null
+    } else {
+        current.prefsMutationId
+    },
 )
 
 internal fun ExpenseRecord.toCloudItem(currencyCode: String): SupabaseRpc.ExpenseCloudItem =
@@ -237,8 +309,12 @@ internal fun mergeExpensesFromCloud(
         byId[record.id] = record
         record.sourceReminderId?.let { localSources[it] = record.id }
     }
-    val sorted = byId.values.sortedByDescending { it.dateIso }
-    return if (boundToCacheLimit) sorted.take(MAX_STORED_EXPENSES) else sorted
+    if (boundToCacheLimit) {
+        return boundStoredExpenses(byId.values.toList(), MAX_STORED_EXPENSES, pending.upserts.keys)
+    }
+    return byId.values.sortedWith(
+        compareByDescending<ExpenseRecord> { it.dateIso }.thenByDescending { it.id },
+    )
 }
 
 internal suspend fun syncExpensesWindow(
@@ -250,22 +326,22 @@ internal suspend fun syncExpensesWindow(
     fromDateIso: String,
     toDateIso: String,
 ): ExpenseSyncResult {
-    var remainingPrefs = pending.prefsDirty
+    var remainingPrefsMutationId = pending.prefsMutationId
     val remainingUpserts = pending.upserts.toMutableMap()
     val remainingDeletes = pending.deletes.toMutableMap()
 
     fun unavailable() = ExpenseSyncResult(
-        remainingPending = PendingExpenseSync(remainingUpserts, remainingDeletes, remainingPrefs),
+        remainingPending = PendingExpenseSync(remainingUpserts, remainingDeletes, remainingPrefsMutationId),
         cloudUnavailable = true,
     )
 
-    if (remainingPrefs) {
+    if (remainingPrefsMutationId != null) {
         val validBudget = normalizeExpenseAmount(monthlyBudget)
         if (validBudget == null) {
-            remainingPrefs = false
+            remainingPrefsMutationId = null
         } else {
             when (gateway.savePrefs(normalizeExpenseCurrency(currencyCode), validBudget)) {
-                is ExpenseCloudOutcome.Ok -> remainingPrefs = false
+                is ExpenseCloudOutcome.Ok -> remainingPrefsMutationId = null
                 ExpenseCloudOutcome.Unavailable -> return unavailable()
                 ExpenseCloudOutcome.Failed -> Unit
             }
@@ -275,8 +351,12 @@ internal suspend fun syncExpensesWindow(
     val byId = localItems.associateBy { it.id }
     for ((id, mutationId) in pending.upserts) {
         val record = byId[id]
-        val validAmount = normalizeExpenseAmount(record?.amount)
-        if (record == null || validAmount == null) {
+        if (record == null) {
+            // Dirty upsert payload may be temporarily absent from a filtered view; never drop it unacknowledged.
+            continue
+        }
+        val validAmount = normalizeExpenseAmount(record.amount)
+        if (validAmount == null) {
             remainingUpserts.remove(id)
             continue
         }
@@ -295,7 +375,11 @@ internal suspend fun syncExpensesWindow(
         }
     }
 
-    val remaining = PendingExpenseSync(remainingUpserts.toMap(), remainingDeletes.toMap(), remainingPrefs)
+    val remaining = PendingExpenseSync(
+        remainingUpserts.toMap(),
+        remainingDeletes.toMap(),
+        remainingPrefsMutationId,
+    )
     return when (val read = gateway.read(fromDateIso, toDateIso, MAX_STORED_EXPENSES)) {
         ExpenseCloudOutcome.Unavailable -> ExpenseSyncResult(remaining, cloudUnavailable = true)
         ExpenseCloudOutcome.Failed -> ExpenseSyncResult(remaining)

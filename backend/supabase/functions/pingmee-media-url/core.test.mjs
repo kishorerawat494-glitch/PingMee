@@ -106,20 +106,40 @@ test("rejects duplicate, empty and oversized manifests", async () => {
   }
 });
 
-test("authenticated user can get presigned R2 PUT and GET URLs for own profile photo", async () => {
+test("authenticated user uploads validated WebP profile photo via server proxy and gets presigned GET for download", async () => {
+  const calls = [];
+  const webp = "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
   const handler = createMediaHandler({
     env,
     access: fakeAccess,
-    request: async () => Response.json(true),
+    request: async (url, init) => {
+      if (url.endsWith("/pingmee_r2_media_write")) {
+        const body = JSON.parse(init.body);
+        assert.deepEqual(body, { p_actor: USER_ID, p_group: null, p_action: "begin", p_bytes: null });
+        calls.push("begin");
+        return Response.json(true);
+      }
+      assert.equal(init.method, "PUT");
+      assert.equal(init.headers["Content-Type"], "image/webp");
+      assert.ok(new URL(url).pathname.endsWith(`/profile-photos/${USER_ID}/avatar.webp`));
+      calls.push("put");
+      return new Response(null, { status: 204 });
+    },
     clock: () => new Date("2026-12-14T08:00:00Z"),
   });
-  const up = await handler(makeReq({ action: "profile_photo_upload" }));
+  assert.equal((await handler(makeReq({ action: "profile_photo_upload" }))).status, 400);
+  assert.equal((await handler(makeReq({ action: "profile_photo_upload", data: "bm90LXdlYnA=" }))).status, 400);
+  assert.equal((await handler(makeReq({ action: "profile_photo_upload", data: webp, extra: true }))).status, 400);
+  assert.deepEqual(calls, []);
+
+  const up = await handler(makeReq({ action: "profile_photo_upload", data: webp }));
   assert.equal(up.status, 200);
   const upData = await up.json();
-  assert.equal(upData.method, "PUT");
+  assert.deepEqual(calls, ["begin", "put"]);
+  assert.equal(upData.url, undefined);
   assert.equal(upData.key, `profile-photos/${USER_ID}/avatar.webp`);
-  assert.match(upData.url, /^https:\/\/0123456789abcdef0123456789abcdef\.r2\.cloudflarestorage\.com\/pingmee-media\/profile-photos\//);
-  assert.match(upData.url, /X-Amz-Signature=[0-9a-f]{64}$/);
+  assert.equal(upData.bytes, 42);
+  assert.equal(upData.content_type, "image/webp");
 
   const dl = await handler(makeReq({ action: "profile_photo_download" }));
   assert.equal(dl.status, 200);
@@ -128,13 +148,26 @@ test("authenticated user can get presigned R2 PUT and GET URLs for own profile p
   assert.equal(dlData.key, `profile-photos/${USER_ID}/avatar.webp`);
 });
 
-test("unauthenticated request cannot get profile photo URL", async () => {
+test("unauthenticated request cannot get profile photo URL and never buffers body", async () => {
   const handler = createMediaHandler({
     env,
     access: { verifyAccount: async () => null },
   });
-  const res = await handler(makeReq({ action: "profile_photo_upload" }));
+  let getReaderCalled = false;
+  const req = {
+    method: "POST",
+    url: "https://example.supabase.co/functions/v1/pingmee-media-url?upload=profile_photo",
+    headers: new Headers({ "content-type": "application/json", authorization: "Bearer a.b.c" }),
+    body: {
+      getReader() {
+        getReaderCalled = true;
+        throw new Error("should not read unauthenticated body");
+      },
+    },
+  };
+  const res = await handler(req);
   assert.equal(res.status, 401);
+  assert.equal(getReaderCalled, false);
 });
 
 test("profile photo deletion uses only the verified account's R2 key", async () => {

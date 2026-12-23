@@ -38,8 +38,18 @@ const PLURAL_QUANTITIES_BY_LOCALE = {
   'values-ta': { required: ['one', 'other'], allowed: ['one', 'other'] },
 };
 
+// Detect double-encoded UTF-8 mojibake (UTF-8 bytes decoded as Windows-1252 and re-saved as UTF-8).
+const MOJIBAKE_REGEX =
+  /Ã[\u0080-\u00BF]|Ã„|Ã–|Ãœ|ÃŸ|â€|â„|Â[·©®°±×÷»«\u00A0]|à¤|à¥|à®|Ø[\u00A1-\u00BF]|Ù[\u0080-\u009F\u201A-\u203A\u0152\u0153\u0160\u0161\u0178\u017D\u017E\u0192\u02C6\u02DC\u20AC]|Ð[\u0090-\u00BF]|Ñ[\u0080-\u008F\u201A-\u203A\u0152\u0153\u0160\u0161\u0178\u017D\u017E\u0192\u02C6\u02DC\u20AC]|ã[\u0080-\u0083]/;
+
 function checkUnicodeValidity(text, label) {
   const errors = [];
+  if (label.startsWith('values-')) {
+    const m = MOJIBAKE_REGEX.exec(text);
+    if (m) {
+      errors.push(`${label}: contains suspected UTF-8 mojibake sequence "${m[0]}"`);
+    }
+  }
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
     if (code === 0xfffd) {
@@ -388,7 +398,7 @@ function collectLocaleResources(localeDirName) {
   const dirPath = path.join(resDir, localeDirName);
   const files = fs
     .readdirSync(dirPath, { withFileTypes: true })
-    .filter((d) => d.isFile() && d.name.endsWith('.xml'))
+    .filter((d) => d.isFile() && d.name.endsWith('.xml') && d.name !== 'themes.xml')
     .map((d) => d.name)
     .sort();
 
@@ -431,7 +441,7 @@ function collectLocaleResources(localeDirName) {
 function validate() {
   const actualLocaleDirs = fs
     .readdirSync(resDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && (d.name === 'values' || d.name.startsWith('values-')))
+    .filter((d) => d.isDirectory() && (d.name === 'values' || d.name.startsWith('values-')) && d.name !== 'values-night')
     .map((d) => d.name)
     .sort();
 

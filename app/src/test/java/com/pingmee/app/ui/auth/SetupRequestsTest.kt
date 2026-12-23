@@ -27,4 +27,9 @@ class SetupRequestsTest {
             assertEquals(listOf(POST_NOTIFICATIONS), setupRequests(REQUEST, false, true, access))
         }
     }
+
+    @Test fun sanitizeReminderLineStripsControlCharsAndRespectsCodePoints() {
+        val cleaned = com.pingmee.app.ui.tasks.sanitizeReminderLine("Pay\n\u0007 bill 😀😀", 10)
+        assertEquals("Pay bill 😀", cleaned)
+    }
 }

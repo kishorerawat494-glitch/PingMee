@@ -21,6 +21,10 @@ class ExpenseTaskLogicTest {
         assertEquals(1200.0, extractExpenseCandidate(reminder("x", "Budget 1,200"))?.amount)
         assertEquals(123456.50, extractExpenseCandidate(reminder("x", "INR 1,23,456.50"))?.amount)
         assertEquals(500.0, extractExpenseCandidate(reminder("x", "Pay \u20b9\u096b\u0966\u0966"))?.amount)
+        assertEquals(49.5, extractExpenseCandidate(reminder("usd1", "Coffee $49.50"), currencyCode = "USD")?.amount)
+        assertEquals(120.0, extractExpenseCandidate(reminder("usd2", "Subscription USD 120"), currencyCode = "USD")?.amount)
+        assertEquals(75.0, extractExpenseCandidate(reminder("eur1", "Train €75"), currencyCode = "EUR")?.amount)
+        assertEquals(30.0, extractExpenseCandidate(reminder("gbp1", "Lunch £30"), currencyCode = "GBP")?.amount)
     }
 
     @Test fun avoidsGuessingAnAmountFromAnAppointmentOrAnUnpricedBill() {
@@ -28,6 +32,9 @@ class ExpenseTaskLogicTest {
         assertNull(extractExpenseCandidate(reminder("bad", "Pay Rs 0")))
         assertNull(extractExpenseCandidate(reminder("bad", "Pay Rs 1,20")))
         assertNull(extractExpenseCandidate(reminder("birthday", "Birthday 1,200", category = "Birthday")))
+        assertNull(extractExpenseCandidate(reminder("read", "Read 1,000 pages")))
+        assertNull(extractExpenseCandidate(reminder("walk", "Walk 10,000 steps")))
+        assertNull(extractExpenseCandidate(reminder("drive", "Drive 1,500 km")))
         val bill = extractExpenseCandidate(reminder("bill", "Electricity bill due Friday", category = "Bills"))
         assertEquals("Bills", bill?.category)
         assertNull(bill?.amount)
@@ -71,7 +78,7 @@ class ExpenseTaskLogicTest {
         assertEquals(999_999_999_999.99, normalizeExpenseAmount(999_999_999_999.99) ?: 0.0, 0.001)
     }
 
-    @Test fun boundStoredExpensesCapsToLatest500SortedDescending() {
+    @Test fun boundStoredExpensesCapsToLatest500WithDeterministicTieBreakerAndRetainsDirtyUpserts() {
         val base = LocalDate.of(2025, 1, 1)
         val raw = (0 until 540).map { idx ->
             ExpenseRecord("id-$idx", idx + 1.0, "Item $idx", "Other", base.plusDays(idx.toLong()).toString())
@@ -80,6 +87,30 @@ class ExpenseTaskLogicTest {
         assertEquals(MAX_STORED_EXPENSES, bounded.size)
         assertEquals("id-539", bounded.first().id)
         assertEquals("id-40", bounded.last().id)
+
+        // Same-date tie-breaker orders deterministically by id descending.
+        val tied = listOf(
+            ExpenseRecord("id-a", 10.0, "A", "Other", "2026-12-20"),
+            ExpenseRecord("id-c", 30.0, "C", "Other", "2026-12-20"),
+            ExpenseRecord("id-b", 20.0, "B", "Other", "2026-12-20"),
+        )
+        assertEquals(listOf("id-c", "id-b", "id-a"), boundStoredExpenses(tied).map { it.id })
+
+        // Old dirty record must NOT be evicted past the 500-record cache cap.
+        val withDirty = boundStoredExpenses(raw, protectedIds = setOf("id-0"))
+        assertEquals(MAX_STORED_EXPENSES, withDirty.size)
+        assertTrue(withDirty.any { it.id == "id-0" })
+
+        val cloudRows = raw.takeLast(500).map {
+            SupabaseRpc.ExpenseCloudItem(it.id, it.amount, it.note, it.category, "INR", it.dateIso, null)
+        }
+        val merged = mergeExpensesFromCloud(
+            local = listOf(raw.first()),
+            cloud = cloudRows,
+            pending = PendingExpenseSync(upserts = mapOf("id-0" to "mut-dirty")),
+            boundToCacheLimit = true,
+        )
+        assertTrue(merged.any { it.id == "id-0" })
     }
 
     @Test fun last30DaysFilterIncludesBoundaryDatesAndExcludesOutOfRangeOrMalformed() {
@@ -147,7 +178,7 @@ class ExpenseTaskLogicTest {
         val pending = PendingExpenseSync(
             upserts = mapOf("e-1" to "mut-1"),
             deletes = mapOf("e-2" to "mut-2"),
-            prefsDirty = true,
+            prefsMutationId = "prefs-1",
         )
 
         var calls = 0
@@ -197,7 +228,7 @@ class ExpenseTaskLogicTest {
         val nanItem = ExpenseRecord("nan-amt", Double.NaN, "Bad", "Other", "2026-12-21")
         val pending = PendingExpenseSync(
             upserts = mapOf("bad-amt" to "mut-1", "nan-amt" to "mut-2"),
-            prefsDirty = false,
+            prefsMutationId = null,
         )
         var upsertCalls = 0
         val noPrefsGateway = object : ExpenseCloudGateway {
@@ -220,6 +251,35 @@ class ExpenseTaskLogicTest {
         assertTrue(res.remainingPending.upserts.isEmpty())
         assertNull(res.adoptedCurrency)
         assertNull(res.adoptedBudget)
+    }
+
+    @Test fun prefsMutationIdKeepsNewerBudgetDirtyWhenOlderSaveCompletes() {
+        val snapshot = queueExpensePrefs(PendingExpenseSync(), "prefs-5000")
+        val current = queueExpensePrefs(snapshot, "prefs-8000")
+        val remainingFromOldSave = PendingExpenseSync(prefsMutationId = null)
+        val reconciled = reconcilePendingExpenseSync(snapshot, current, remainingFromOldSave)
+        assertEquals("prefs-8000", reconciled.prefsMutationId)
+        assertTrue(reconciled.prefsDirty)
+
+        // When no newer mutation raced in, the acknowledged mutation clears cleanly.
+        val cleared = reconcilePendingExpenseSync(snapshot, snapshot, remainingFromOldSave)
+        assertNull(cleared.prefsMutationId)
+        assertFalse(cleared.prefsDirty)
+    }
+
+    @Test fun syncExpensesWindowDoesNotDropMissingPendingUpsertId() = runBlocking {
+        val pending = PendingExpenseSync(upserts = mapOf("evicted-id" to "mut-1"))
+        val gateway = object : ExpenseCloudGateway {
+            override suspend fun read(fromDateIso: String, toDateIso: String, limit: Int) = ExpenseCloudOutcome.Ok(
+                SupabaseRpc.ExpenseCloudSnapshot(null, null, emptyList()),
+            )
+            override suspend fun upsert(record: ExpenseRecord, currencyCode: String, mutationId: String) =
+                ExpenseCloudOutcome.Ok(Unit)
+            override suspend fun delete(id: String, mutationId: String) = ExpenseCloudOutcome.Ok(Unit)
+            override suspend fun savePrefs(currencyCode: String, monthlyBudget: Double) = ExpenseCloudOutcome.Ok(Unit)
+        }
+        val res = syncExpensesWindow(gateway, emptyList(), "INR", 25000.0, pending, "2026-11-22", "2026-12-21")
+        assertEquals(mapOf("evicted-id" to "mut-1"), res.remainingPending.upserts)
     }
 
     private fun reminder(

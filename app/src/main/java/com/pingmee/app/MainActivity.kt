@@ -114,7 +114,8 @@ class MainActivity : ComponentActivity() {
     private var alertsAvailable = false
     private var exactAvailable: Boolean? = null
     private var deletionCheck: Job? = null
-    private var testNotificationJob: Job? = null
+    private var lastSyncedConsentSignature: String? = null
+    private val pendingAuthCallback = MutableStateFlow<Uri?>(null)
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -139,7 +140,13 @@ class MainActivity : ComponentActivity() {
         savedInstanceState?.getString("page")?.let { saved ->
             if (saved in RESTORABLE_PAGES) page.value = Page.valueOf(saved)
         }
-        route(intent)
+        if (savedInstanceState == null) {
+            route(intent)
+        } else if (page.value == Page.PROFILE && profile.value == null && app.backend != null) {
+            openProfile()
+        } else if (page.value == Page.FAMILY && familySession.value == null && app.backend != null) {
+            openFamily()
+        }
         enableEdgeToEdge()
         setContent {
             val target by notesTarget.collectAsStateWithLifecycle()
@@ -162,7 +169,7 @@ class MainActivity : ComponentActivity() {
                 if (tag == null) this@MainActivity else android.view.ContextThemeWrapper(
                     this@MainActivity, theme,
                 ).apply {
-                    applyOverrideConfiguration(android.content.res.Configuration().apply {
+                    applyOverrideConfiguration(android.content.res.Configuration(base).apply {
                         setLocale(java.util.Locale.forLanguageTag(tag))
                     })
                 }
@@ -233,6 +240,9 @@ class MainActivity : ComponentActivity() {
                                         }
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
+                                    } catch (failure: com.pingmee.app.data.SupabaseHttpException) {
+                                        AppLog.w("MainActivity", "retryWithdrawal", failure)
+                                        if (failure.status in setOf(400, 404)) return@repeatOnLifecycle
                                     } catch (failure: Exception) {
                                         AppLog.w("MainActivity", "retryWithdrawal", failure)
                                         // Keep the same event ID when a response is lost.
@@ -337,8 +347,25 @@ class MainActivity : ComponentActivity() {
                                     clientRecordedAtIso = nowIso,
                                 ),
                             )
+                            val consentSignature = listOf(
+                                owner,
+                                preferences.termsAccepted,
+                                preferences.termsNoticeVersion,
+                                preferences.ageConfirmed18Plus,
+                                preferences.voiceConsentGranted,
+                                preferences.voiceNoticeVersion,
+                                notifState,
+                                exactAllowed,
+                                preferences.exactAlarmsReviewed,
+                                fullScreenAllowed,
+                                micOs,
+                            ).joinToString("|")
+                            if (!preferences.consentSyncPending && consentSignature == lastSyncedConsentSignature) {
+                                return@LaunchedEffect
+                            }
                             try {
                                 backend.rpc.recordUserConsents(verified, items)
+                                lastSyncedConsentSignature = consentSignature
                                 app.prefs.markConsentSynced(owner)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
@@ -788,22 +815,39 @@ class MainActivity : ComponentActivity() {
         remember(this) { reminders(GUEST_OWNER) }
 
     private fun route(intent: Intent) {
-        intent.getStringExtra(LINKED_REMINDER)?.let {
-            notesTarget.value = it
-            page.value = Page.REMINDERS
+        if (intent.action != Intent.ACTION_VIEW) {
+            intent.getStringExtra(LINKED_REMINDER)
+                ?.takeIf { runCatching { java.util.UUID.fromString(it).toString().equals(it, ignoreCase = true) }.getOrDefault(false) }
+                ?.let {
+                    notesTarget.value = it
+                    page.value = Page.REMINDERS
+                }
         }
         val callback = intent.data ?: return
         if (intent.action != Intent.ACTION_VIEW) return
         if (isFamilyInviteUri(callback)) {
+            if (app.backend == null) {
+                pendingFamilyInvite.value = null
+                status.value = localizedString(R.string.family_needs_account)
+                return
+            }
             extractFamilyInvite(callback)?.let { invite ->
                 pendingFamilyInvite.value = invite
-                page.value = Page.REMINDERS
+                if (page.value != Page.FAMILY) page.value = Page.REMINDERS
             }
             return
         }
         if (callback.scheme != packageName) return
         val backend = app.backend ?: return
+        handleAuthCallback(backend, callback)
+    }
+
+    private fun handleAuthCallback(backend: PingMeeApp.Backend, callback: Uri) {
         val auth = backend.auth
+        if (busy.value) {
+            pendingAuthCallback.value = callback
+            return
+        }
         accountAction(localizedString(R.string.error_account_verification)) {
             when (val result = auth.completeAuthCallback(callback)) {
                 AuthManager.CallbackResult.SIGNED_IN -> loadAccount(auth, recordSignIn = true)
@@ -829,8 +873,10 @@ class MainActivity : ComponentActivity() {
                 (uri.path == "/family" || uri.path?.startsWith("/family/") == true))
 
     private fun extractFamilyInvite(uri: Uri): String? {
-        uri.getQueryParameter("token")?.trim()?.takeIf { it.isNotEmpty() }?.let { return "token:$it" }
-        return uri.getQueryParameter("code")?.trim()?.takeIf { it.isNotEmpty() }?.let { "code:$it" }
+        uri.getQueryParameter("token")?.trim()?.uppercase(java.util.Locale.ROOT)
+            ?.takeIf { it.matches(FAMILY_INVITE_REGEX) }?.let { return "token:$it" }
+        return uri.getQueryParameter("code")?.trim()?.uppercase(java.util.Locale.ROOT)
+            ?.takeIf { it.matches(FAMILY_INVITE_REGEX) }?.let { "code:$it" }
     }
 
     private fun startGoogleSignIn() {
@@ -859,11 +905,18 @@ class MainActivity : ComponentActivity() {
     private fun openProfile() {
         val auth = app.backend?.auth ?: return
         accountAction(localizedString(R.string.error_load_profile)) {
-            verifyActiveAccount(auth)
-            profile.value = requireNotNull(auth.readProfile())
-            profileEmail.value = auth.accountEmail()
-            page.value = Page.PROFILE
+            readAccountProfileAndOpen(auth, Page.PROFILE)
         }
+    }
+
+    private suspend fun readAccountProfileAndOpen(
+        auth: AuthManager,
+        target: Page,
+    ) {
+        verifyActiveAccount(auth)
+        profile.value = requireNotNull(auth.readProfile())
+        profileEmail.value = auth.accountEmail()
+        page.value = target
     }
 
     private fun startGoogleDeletionConfirmation(plan: Map<String, String>) {
@@ -906,6 +959,9 @@ class MainActivity : ComponentActivity() {
         check(app.backend?.auth?.isCurrentVerifiedSession(pending.session) == true)
         app.backend?.speak?.stop()
         speakTapOwner = null
+        if (app.prefs.settings.first().activeAuthId == null) {
+            FocusTimerStore.cancelForSignOut(app, GUEST_OWNER)
+        }
         app.reminders.switchOwner(pending.session.authUserId, pending.profile.userId, importIds, pending.profile.displayName, noteIds)
         app.queueFamilySync(pending.session.authUserId)
         account.value = null
@@ -971,6 +1027,11 @@ class MainActivity : ComponentActivity() {
                 status.value = failureMessage
             } finally {
                 busy.value = false
+                val deferred = pendingAuthCallback.value
+                val backend = app.backend
+                if (deferred != null && backend != null && pendingAuthCallback.compareAndSet(deferred, null)) {
+                    handleAuthCallback(backend, deferred)
+                }
             }
         }
     }
@@ -1011,24 +1072,29 @@ class MainActivity : ComponentActivity() {
             try {
                 for (receipt in backend.auth.deletionReceipts()) {
                     if (!backend.rpc.isAccountPurgeComplete(receipt.requestId)) continue
-                    val wasActive = app.prefs.settings.first().activeAuthId == receipt.owner
-                    FamilyPush.disable(app, receipt.owner)
-                    FamilyPush.pendingUnbinds(app, receipt.owner).forEach { FamilyPush.unbound(app, receipt.owner, it) }
-                    FamilySyncWorker.cancel(app, receipt.owner)
-                    PersonalSyncWorker.cancel(app, receipt.owner)
-                    backend.sync.clearDeletedAccount(receipt.owner)
-                    clearUtilitiesForOwner(app, receipt.owner)
-                    app.reminders.eraseDeletedOwner(receipt.owner)
-                    backend.auth.clearDeletedAccount(receipt)
-                    if (wasActive) {
-                        speakTapOwner = null
-                        backend.speak.stop()
-                        familySession.value = null
-                        profile.value = null
-                        profileEmail.value = null
-                        account.value = null
-                        page.value = Page.REMINDERS
-                        status.value = localizedString(R.string.account_deletion_confirmed)
+                    if (!busy.compareAndSet(expect = false, update = true)) return@launch
+                    try {
+                        val wasActive = app.prefs.settings.first().activeAuthId == receipt.owner
+                        FamilyPush.disable(app, receipt.owner)
+                        FamilyPush.pendingUnbinds(app, receipt.owner).forEach { FamilyPush.unbound(app, receipt.owner, it) }
+                        FamilySyncWorker.cancel(app, receipt.owner)
+                        PersonalSyncWorker.cancel(app, receipt.owner)
+                        backend.sync.clearDeletedAccount(receipt.owner)
+                        clearUtilitiesForOwner(app, receipt.owner)
+                        app.reminders.eraseDeletedOwner(receipt.owner)
+                        backend.auth.clearDeletedAccount(receipt)
+                        if (wasActive && app.prefs.settings.first().activeAuthId == null) {
+                            speakTapOwner = null
+                            backend.speak.stop()
+                            familySession.value = null
+                            profile.value = null
+                            profileEmail.value = null
+                            account.value = null
+                            page.value = Page.REMINDERS
+                            status.value = localizedString(R.string.account_deletion_confirmed)
+                        }
+                    } finally {
+                        busy.value = false
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -1112,11 +1178,7 @@ class MainActivity : ComponentActivity() {
 
     private fun scheduleTestReminder(): Boolean {
         if (!NotificationHelper.allowed(this)) return false
-        testNotificationJob?.cancel()
-        testNotificationJob = lifecycleScope.launch {
-            delay(5_000L)
-            NotificationHelper.showTestNotification(this@MainActivity, activeLanguageTag.orEmpty())
-        }
+        app.scheduleTestNotification(5_000L, activeLanguageTag.orEmpty())
         return true
     }
 
@@ -1126,7 +1188,15 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val LINKED_REMINDER = "linked_reminder"
-        private val RESTORABLE_PAGES = setOf(Page.ACCOUNT.name, Page.RECOVERY.name, Page.SETTINGS.name)
+        private val FAMILY_INVITE_REGEX = Regex("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}")
+        private val RESTORABLE_PAGES = setOf(
+            Page.ACCOUNT.name,
+            Page.RECOVERY.name,
+            Page.SETTINGS.name,
+            Page.PROFILE.name,
+            Page.FAMILY.name,
+            Page.IMPORT.name,
+        )
 
         fun linkedNotesIntent(context: Context, id: String) =
             Intent(context, MainActivity::class.java).putExtra(LINKED_REMINDER, id)

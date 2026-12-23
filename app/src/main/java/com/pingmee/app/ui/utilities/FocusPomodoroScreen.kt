@@ -28,13 +28,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -44,20 +48,36 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pingmee.app.ui.theme.Glyph
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
 import com.pingmee.app.ui.theme.PingMeeSoftPillButton
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
+
+private val focusIoExecutor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "pingmee-focus-io").apply { isDaemon = true }
+}
+private val focusIoDispatcher = focusIoExecutor.asCoroutineDispatcher()
+private val focusIoScope = CoroutineScope(SupervisorJob() + focusIoDispatcher)
 
 data class FocusSessionLog(
     val id: String,
@@ -116,7 +136,10 @@ fun FocusPomodoroScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current.applicationContext
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
     val locale = LocalConfiguration.current.locales[0]
+    val fontScale = LocalDensity.current.fontScale
     val integers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val dateFormatter = remember(locale) {
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
@@ -124,40 +147,139 @@ fun FocusPomodoroScreen(
             .withDecimalStyle(DecimalStyle.of(locale))
     }
     var todayIso by remember(owner) { mutableStateOf(LocalDate.now().toString()) }
-    var logs by remember(owner) { mutableStateOf(FocusTimerStore.loadLogs(context, owner)) }
-    var timer by remember(owner) { mutableStateOf(FocusTimerStore.load(context, owner)) }
+    var logs by remember(owner) { mutableStateOf<List<FocusSessionLog>>(emptyList()) }
+    var timer by remember(owner) { mutableStateOf(FocusTimerState()) }
+    var sessionLabelDraft by remember(owner) { mutableStateOf("") }
+    var labelDirty by remember(owner) { mutableStateOf(false) }
+    var loaded by remember(owner) { mutableStateOf(false) }
     var now by remember(owner) { mutableStateOf(System.currentTimeMillis()) }
 
-    fun refresh(reloadLogs: Boolean = false) {
-        now = System.currentTimeMillis()
-        todayIso = LocalDate.now().toString()
+    val latestDraft by rememberUpdatedState(sessionLabelDraft)
+    val latestDirty by rememberUpdatedState(labelDirty)
+    val latestLoaded by rememberUpdatedState(loaded)
+
+    suspend fun syncWithStore(reloadLogs: Boolean = false, applyInitialLabel: Boolean = false) {
+        val currentNow = System.currentTimeMillis()
         val previous = timer
-        val stored = FocusTimerStore.load(context, owner)
-        val id = stored.runId
-        val finished = id != null && FocusTimerStore.finishIfDue(context, owner, id, now)
-        if (finished) {
+        val result = withContext(focusIoDispatcher) {
+            val stored = FocusTimerStore.load(context, owner)
+            val id = stored.runId
+            val finished = id != null && FocusTimerStore.finishIfDue(context, owner, id, currentNow)
+            val latestTimer = if (finished) FocusTimerStore.load(context, owner) else stored
+            val completedInBackground = previous.runId != null &&
+                stored.runId == null &&
+                previous.endTimeEpochMs?.let { it <= currentNow } == true
+            val latestLogs = if (reloadLogs || finished || completedInBackground) {
+                FocusTimerStore.loadLogs(context, owner)
+            } else null
+            Triple(latestTimer, latestLogs, finished)
+        }
+        now = currentNow
+        todayIso = LocalDate.now().toString()
+        timer = result.first
+        if (applyInitialLabel || !labelDirty) {
+            sessionLabelDraft = result.first.sessionLabel
+            labelDirty = false
+        }
+        result.second?.let { logs = it }
+        if (result.third && focusChimeAllowed(context)) {
             playFocusCompletionChime()
         }
-        val completedInBackground = previous.runId != null &&
-            stored.runId == null &&
-            previous.endTimeEpochMs?.let { it <= now } == true
-        timer = if (finished) FocusTimerStore.load(context, owner) else stored
-        if (reloadLogs || finished || completedInBackground) {
-            logs = FocusTimerStore.loadLogs(context, owner)
+        loaded = true
+    }
+
+    fun flushLabel() {
+        val draft = sessionLabelDraft.take(60)
+        labelDirty = false
+        timer = timer.copy(sessionLabel = draft)
+        focusIoScope.launch {
+            FocusTimerStore.update(context, owner) { it.copy(sessionLabel = draft) }
         }
     }
 
     fun updateTimer(transform: (FocusTimerState) -> FocusTimerState) {
-        refresh()
-        timer = FocusTimerStore.update(context, owner, transform)
+        val draft = sessionLabelDraft.take(60)
+        labelDirty = false
+        scope.launch {
+            val currentNow = System.currentTimeMillis()
+            val pair = withContext(focusIoDispatcher) {
+                val stored = FocusTimerStore.load(context, owner)
+                val id = stored.runId
+                val finished = id != null && FocusTimerStore.finishIfDue(context, owner, id, currentNow)
+                val updated = FocusTimerStore.update(context, owner) { state ->
+                    transform(state.copy(sessionLabel = draft))
+                }
+                val latestLogs = if (finished) FocusTimerStore.loadLogs(context, owner) else null
+                Triple(updated, latestLogs, finished)
+            }
+            now = currentNow
+            todayIso = LocalDate.now().toString()
+            timer = pair.first
+            pair.second?.let { logs = it }
+            if (pair.third && focusChimeAllowed(context)) {
+                playFocusCompletionChime()
+            }
+            loaded = true
+        }
     }
 
-    LaunchedEffect(owner, timer.runId) {
-        while (true) {
-            refresh()
-            val remaining = timer.remainingAt(now)
-            val delayMs = if (timer.endTimeEpochMs == null) 30_000L else (remaining % 1000L).takeIf { it > 0 } ?: 1000L
-            delay(delayMs)
+    LaunchedEffect(owner) {
+        syncWithStore(reloadLogs = true, applyInitialLabel = true)
+    }
+
+    DisposableEffect(owner, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && latestLoaded) {
+                scope.launch { syncWithStore(reloadLogs = true) }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (latestLoaded && latestDirty) {
+                val draft = latestDraft.take(60)
+                focusIoScope.launch {
+                    FocusTimerStore.update(context, owner) { it.copy(sessionLabel = draft) }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(owner, sessionLabelDraft, labelDirty, loaded) {
+        if (!loaded || !labelDirty) return@LaunchedEffect
+        delay(400L)
+        val draft = sessionLabelDraft.take(60)
+        val updated = withContext(focusIoDispatcher) {
+            FocusTimerStore.update(context, owner) { it.copy(sessionLabel = draft) }
+        }
+        timer = updated
+        if (sessionLabelDraft.take(60) == draft) {
+            labelDirty = false
+        }
+    }
+
+    // Tick locally off cached endTimeEpochMs without hitting SharedPreferences every second.
+    LaunchedEffect(owner, loaded, timer.endTimeEpochMs, timer.runId) {
+        if (!loaded) return@LaunchedEffect
+        val end = timer.endTimeEpochMs
+        if (end == null) {
+            while (true) {
+                delay(30_000L)
+                todayIso = LocalDate.now().toString()
+            }
+        } else {
+            while (true) {
+                val currentNow = System.currentTimeMillis()
+                now = currentNow
+                todayIso = LocalDate.now().toString()
+                if (currentNow >= end) {
+                    syncWithStore(reloadLogs = true)
+                    break
+                }
+                val remaining = focusRemainingMillis(end, currentNow)
+                val delayMs = (remaining % 1000L).takeIf { it > 0L } ?: 1000L
+                delay(delayMs.coerceAtMost(remaining))
+            }
         }
     }
 
@@ -184,16 +306,18 @@ fun FocusPomodoroScreen(
             Text(stringResource(R.string.util_pomodoro), style = MaterialTheme.typography.bodySmall, color = colors.secondary)
         }
 
+        val ringSize = if (fontScale > 1.5f) 248.dp else 228.dp
+        val innerSize = ringSize - 24.dp
         Box(
-            Modifier.size(228.dp),
+            Modifier.size(ringSize),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier
-                    .size(204.dp)
+                    .size(innerSize)
                     .background(colors.surfaceContainer, CircleShape),
             )
-            Canvas(Modifier.size(228.dp)) {
+            Canvas(Modifier.size(ringSize)) {
                 val stroke = 12.dp.toPx()
                 drawCircle(
                     color = colors.primaryContainer,
@@ -212,11 +336,17 @@ fun FocusPomodoroScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                HourglassArt()
+                if (fontScale <= 1.5f) {
+                    HourglassArt()
+                }
                 Text(
                     formatted,
-                    style = (if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f)
-                        MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge).merge(
+                    maxLines = 1,
+                    style = (when {
+                        fontScale > 1.5f -> MaterialTheme.typography.headlineLarge
+                        fontScale > 1.25f -> MaterialTheme.typography.displaySmall
+                        else -> MaterialTheme.typography.displayLarge
+                    }).merge(
                         TextStyle(fontFeatureSettings = "tnum"),
                     ),
                     fontWeight = FontWeight.Bold,
@@ -288,9 +418,20 @@ fun FocusPomodoroScreen(
             if (running || remainingSeconds in 1 until totalSeconds) {
                 TextButton(
                     onClick = {
-                        refresh()
-                        FocusTimerStore.logAndReset(context, owner, System.currentTimeMillis())
-                        refresh(reloadLogs = true)
+                        val draft = sessionLabelDraft.take(60)
+                        labelDirty = false
+                        scope.launch {
+                            val currentNow = System.currentTimeMillis()
+                            val snapshot = withContext(focusIoDispatcher) {
+                                FocusTimerStore.update(context, owner) { it.copy(sessionLabel = draft) }
+                                FocusTimerStore.logAndReset(context, owner, currentNow)
+                                FocusTimerStore.load(context, owner) to FocusTimerStore.loadLogs(context, owner)
+                            }
+                            now = currentNow
+                            todayIso = LocalDate.now().toString()
+                            timer = snapshot.first
+                            logs = snapshot.second
+                        }
                     },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.ui_log), fontWeight = FontWeight.SemiBold) }
@@ -298,11 +439,16 @@ fun FocusPomodoroScreen(
         }
 
         OutlinedTextField(
-            value = timer.sessionLabel,
+            value = sessionLabelDraft,
             onValueChange = { label ->
-                timer = FocusTimerStore.update(context, owner) { it.copy(sessionLabel = label.take(60)) }
+                sessionLabelDraft = label.take(60)
+                labelDirty = true
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { focusState ->
+                    if (!focusState.isFocused && loaded && labelDirty) flushLabel()
+                },
             singleLine = true,
             shape = RoundedCornerShape(999.dp),
             leadingIcon = {
@@ -330,7 +476,7 @@ fun FocusPomodoroScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "${stringResource(R.string.pm_today)} · $todayMinutes ${stringResource(R.string.ui_minutes)} · $todaySessions",
+                    "${stringResource(R.string.pm_today)} · $todayMinutes ${stringResource(R.string.ui_minutes)} · ${stringResource(R.string.pm_completed)}: $todaySessions",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.primary,
                 )
@@ -382,8 +528,13 @@ fun FocusPomodoroScreen(
                             }
                             IconButton(
                                 onClick = {
-                                    FocusTimerStore.deleteLog(context, owner, entry.id)
-                                    refresh(reloadLogs = true)
+                                    scope.launch {
+                                        val updatedLogs = withContext(focusIoDispatcher) {
+                                            FocusTimerStore.deleteLog(context, owner, entry.id)
+                                            FocusTimerStore.loadLogs(context, owner)
+                                        }
+                                        logs = updatedLogs
+                                    }
                                 },
                                 modifier = Modifier.size(48.dp).semantics { contentDescription = deleteLabel },
                             ) {

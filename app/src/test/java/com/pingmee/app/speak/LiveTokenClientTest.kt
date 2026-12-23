@@ -125,4 +125,22 @@ class LiveTokenClientTest {
             assertEquals(1, bodies.size)
         }
     }
+
+    @Test fun timeoutFailureDoesNotRetryTokenRequest() {
+        var attempts = 0
+        val http = OkHttpClient.Builder().addInterceptor {
+            attempts += 1
+            throw java.net.SocketTimeoutException("timeout")
+        }.build()
+        try {
+            val client = LiveTokenClient("https://example.invalid", "public", http) { true }
+            val identity = LiveTokenClient.Identity(owner, "session") { true }
+            assertThrows(java.net.SocketTimeoutException::class.java) {
+                runBlocking { client.take(identity, zone, Locale.US, true) }
+            }
+            assertEquals(1, attempts)
+        } finally {
+            http.dispatcher.executorService.shutdown()
+        }
+    }
 }

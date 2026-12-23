@@ -58,13 +58,20 @@ internal data class FocusTimerState(
             ?: remainingMs.coerceIn(0L, preset.durationMs)
 
     fun onAppBackground(nowEpochMs: Long, screenInteractive: Boolean): FocusTimerState {
-        if (endTimeEpochMs == null || !screenInteractive || awayStartedAt != null) return this
+        val end = endTimeEpochMs ?: return this
+        if (nowEpochMs >= end || !screenInteractive || awayStartedAt != null) return this
         return copy(awayStartedAt = nowEpochMs)
     }
 
     fun onAppForeground(nowEpochMs: Long): FocusTimerState {
         val started = awayStartedAt ?: return this
-        val deltaSec = (nowEpochMs - started).coerceAtLeast(0L) / 1000L
+        // Drop skewed future awayStartedAt timestamps instead of recording phantom leaves.
+        if (nowEpochMs < started) return copy(awayStartedAt = null)
+        val maxAwayMs = endTimeEpochMs
+            ?.let { (it - started).coerceAtLeast(0L) }
+            ?.coerceAtMost(preset.durationMs)
+            ?: preset.durationMs
+        val deltaSec = (nowEpochMs - started).coerceIn(0L, maxAwayMs) / 1000L
         return copy(
             awayStartedAt = null,
             awaySeconds = awaySeconds + deltaSec,
@@ -88,6 +95,14 @@ internal data class FocusTimerState(
         val duration = remainingAt(nowEpochMs).takeIf { it > 0L } ?: preset.durationMs
         return copy(remainingMs = duration, endTimeEpochMs = nowEpochMs + duration, runId = id, awayStartedAt = null)
     }
+}
+
+internal enum class FocusRestoreAction { NONE, RESCHEDULE, DELIVER_OVERDUE }
+
+internal fun classifyFocusRestore(state: FocusTimerState, nowEpochMs: Long): FocusRestoreAction {
+    val end = state.endTimeEpochMs ?: return FocusRestoreAction.NONE
+    if (state.runId == null) return FocusRestoreAction.NONE
+    return if (end > nowEpochMs) FocusRestoreAction.RESCHEDULE else FocusRestoreAction.DELIVER_OVERDUE
 }
 
 internal fun focusRemainingMillis(endTimeEpochMs: Long, nowEpochMs: Long): Long =
@@ -131,6 +146,7 @@ internal object FocusTimerStore {
         }.getOrDefault(FocusTimerState())
     }
 
+    @Synchronized
     fun loadLogs(context: Context, owner: String): List<FocusSessionLog> {
         val raw = prefs(context).getString(logKey(owner), null) ?: return emptyList()
         return runCatching {
@@ -279,33 +295,51 @@ internal object FocusTimerStore {
     suspend fun restoreActiveFuture(context: Context) {
         val settings = (context.applicationContext as? PingMeeApp)?.prefs?.settings?.first() ?: return
         val owner = settings.activeAuthId ?: GUEST_OWNER
-        synchronized(this) {
+        val overdueRunId = synchronized(this) {
             val now = System.currentTimeMillis()
             if (owner == GUEST_OWNER && settings.guestTrialEndsAt?.let { it <= now } == true) return
             val state = load(context, owner)
-            if (state.runId == null || state.endTimeEpochMs?.let { it > now } != true) return
-            cancelDelivery(context, owner)
-            scheduleDelivery(context, owner, state)
+            when (classifyFocusRestore(state, now)) {
+                FocusRestoreAction.NONE -> null
+                FocusRestoreAction.RESCHEDULE -> {
+                    cancelDelivery(context, owner)
+                    scheduleDelivery(context, owner, state)
+                    null
+                }
+                FocusRestoreAction.DELIVER_OVERDUE -> state.runId
+            }
+        }
+        if (overdueRunId != null) {
+            deliverWithSettings(context, owner, overdueRunId, settings.activeAuthId, settings.guestTrialEndsAt, settings.languageTag)
         }
     }
 
     suspend fun deliver(context: Context, owner: String, runId: String): FocusDelivery {
         val settings = (context.applicationContext as? PingMeeApp)?.prefs?.settings?.first()
             ?: return FocusDelivery.DISCARDED
-        return synchronized(this) {
-            val now = System.currentTimeMillis()
-            if (!focusOwnerCanDeliver(owner, settings.activeAuthId, settings.guestTrialEndsAt, now)) {
-                return@synchronized FocusDelivery.DISCARDED
-            }
-            if (!finishIfDue(context, owner, runId, now)) {
-                return@synchronized if (load(context, owner).runId == runId) FocusDelivery.RETRY else FocusDelivery.DISCARDED
-            }
-            val posted = NotificationHelper.showFocusCompletion(context, owner, settings.languageTag)
-            if (posted && NotificationHelper.audioAllowed(context)) {
-                playFocusCompletionChime()
-                FocusDelivery.CHIME
-            } else FocusDelivery.FINISHED
+        return deliverWithSettings(context, owner, runId, settings.activeAuthId, settings.guestTrialEndsAt, settings.languageTag)
+    }
+
+    private fun deliverWithSettings(
+        context: Context,
+        owner: String,
+        runId: String,
+        activeAuthId: String?,
+        guestTrialEndsAt: Long?,
+        languageTag: String,
+    ): FocusDelivery = synchronized(this) {
+        val now = System.currentTimeMillis()
+        if (!focusOwnerCanDeliver(owner, activeAuthId, guestTrialEndsAt, now)) {
+            return@synchronized FocusDelivery.DISCARDED
         }
+        if (!finishIfDue(context, owner, runId, now)) {
+            return@synchronized if (load(context, owner).runId == runId) FocusDelivery.RETRY else FocusDelivery.DISCARDED
+        }
+        val posted = NotificationHelper.showFocusCompletion(context, owner, languageTag)
+        if (posted && focusChimeAllowed(context)) {
+            playFocusCompletionChime()
+            FocusDelivery.CHIME
+        } else FocusDelivery.FINISHED
     }
 
     private fun logFor(state: FocusTimerState, id: String, minutes: Int, completedAt: Long) =
@@ -368,6 +402,11 @@ internal object FocusTimerStore {
             WorkManager.getInstance(context).enqueueUniqueWork(workName(owner), ExistingWorkPolicy.REPLACE, work)
         }
     }
+}
+
+internal fun focusChimeAllowed(context: Context): Boolean {
+    val audio = context.getSystemService(AudioManager::class.java) ?: return false
+    return audio.ringerMode == AudioManager.RINGER_MODE_NORMAL && NotificationHelper.ttsAudioAllowed(context)
 }
 
 internal fun playFocusCompletionChime(): Long {

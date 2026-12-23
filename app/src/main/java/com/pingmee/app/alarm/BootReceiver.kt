@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.ui.utilities.FocusTimerStore
 
@@ -18,33 +19,38 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in ALLOWED_ACTIONS) return
         val pending = goAsync()
+        val wakeLock = acquireBoundedWakeLock(context, "pingmee:boot-restore")
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val app = context.applicationContext as PingMeeApp
-                // Restore sender checks independently of normal reminder/permission recovery.
-                try {
-                    app.prefs.settings.first().activeAuthId?.let { FamilySenderChecks.restore(app, it) }
-                } catch (failure: CancellationException) {
-                    throw failure
-                } catch (failure: Exception) {
-                    AppLog.w("BootReceiver", "restoreSenderChecks", failure)
-                    // A sender-check failure must not prevent normal reminder restoration.
+                val completed = withTimeoutOrNull(RECEIVER_TIMEOUT_MS) {
+                    val app = context.applicationContext as PingMeeApp
+                    // Restore sender checks independently of normal reminder/permission recovery.
+                    try {
+                        app.prefs.settings.first().activeAuthId?.let { FamilySenderChecks.restore(app, it) }
+                    } catch (failure: CancellationException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        AppLog.w("BootReceiver", "restoreSenderChecks", failure)
+                        // A sender-check failure must not prevent normal reminder restoration.
+                    }
+                    try {
+                        FocusTimerStore.restoreActiveFuture(app)
+                    } catch (failure: CancellationException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        AppLog.w("BootReceiver", "restoreFocus", failure)
+                        // Focus recovery must not prevent normal reminder restoration.
+                    }
+                    app.restoreAlarms()
                 }
-                try {
-                    FocusTimerStore.restoreActiveFuture(app)
-                } catch (failure: CancellationException) {
-                    throw failure
-                } catch (failure: Exception) {
-                    AppLog.w("BootReceiver", "restoreFocus", failure)
-                    // Focus recovery must not prevent normal reminder restoration.
-                }
-                app.restoreAlarms()
+                if (completed == null) AppLog.w("BootReceiver", "restoreAlarms timed out", java.util.concurrent.TimeoutException())
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
                 AppLog.w("BootReceiver", "restoreAlarms", failure)
                 // Prevent unhandled boot receiver crash.
             } finally {
+                if (wakeLock?.isHeld == true) runCatching { wakeLock.release() }
                 pending.finish()
             }
         }
@@ -53,7 +59,6 @@ class BootReceiver : BroadcastReceiver() {
     companion object {
         private val ALLOWED_ACTIONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_LOCKED_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,

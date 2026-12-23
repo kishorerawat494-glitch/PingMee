@@ -1,11 +1,13 @@
 package com.pingmee.app.alarm
 
+import com.pingmee.app.MainActivity
 import com.pingmee.app.util.AppLog
 
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 
 enum class AlarmScheduleReceipt {
@@ -14,8 +16,11 @@ enum class AlarmScheduleReceipt {
 
 class AlarmScheduler(private val alarms: AlarmManager) {
     // A separate intent leaves the next calendar occurrence intact.
-    fun repeatAlert(delivery: PendingIntent) =
-        schedule(System.currentTimeMillis() + 60_000L, delivery, alertsAllowed = true)
+    fun repeatAlert(
+        delivery: PendingIntent,
+        alertsAllowed: Boolean,
+        showAlarm: PendingIntent? = null,
+    ) = schedule(System.currentTimeMillis() + 60_000L, delivery, alertsAllowed = alertsAllowed, showAlarm = showAlarm)
 
     fun schedule(
         dueAtMillis: Long,
@@ -56,11 +61,11 @@ class AlarmScheduler(private val alarms: AlarmManager) {
 
     internal fun scheduleFamilySender(context: Context, check: FamilySenderCheck) {
         val now = System.currentTimeMillis()
-        if (check.dueAt <= now) return
+        val windowStart = familySenderWindowStart(check.dueAt, now) ?: return
         val delivery = familySenderIntent(context, check, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
         try {
             // Target the 15-minute window ending 15 minutes before due. Android can defer it.
-            alarms.setWindow(AlarmManager.RTC_WAKEUP, check.dueAt - 30 * 60_000L, 15 * 60_000L, delivery)
+            alarms.setWindow(AlarmManager.RTC_WAKEUP, windowStart, 15 * 60_000L, delivery)
         } catch (failure: RuntimeException) {
             AppLog.w("AlarmScheduler", "scheduleSenderCheck", failure)
             delivery.cancel()
@@ -83,5 +88,20 @@ class AlarmScheduler(private val alarms: AlarmManager) {
     fun cancel(delivery: PendingIntent) {
         alarms.cancel(delivery)
         delivery.cancel()
+    }
+
+    companion object {
+        internal const val SENDER_CHECK_LEAD_MS = 30 * 60_000L
+
+        internal fun familySenderWindowStart(dueAt: Long, now: Long): Long? =
+            (dueAt - SENDER_CHECK_LEAD_MS).takeIf { it > now }
+
+        internal fun showAlarmIntent(context: Context, target: Uri): PendingIntent =
+            PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java).setData(target),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
     }
 }

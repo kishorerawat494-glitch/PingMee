@@ -428,6 +428,16 @@ class GeminiLiveVoiceDatasetTest {
         }
     }
 
+    @Test fun resultSheetEndsOnlyVerifiedReminderCreationTurns() {
+        assertTrue(shouldFinishSpeakAfterCreation("create_tasks", "committed", 2))
+        assertTrue(shouldFinishSpeakAfterCreation("assign_family_reminder", "committed", 0))
+        assertFalse(shouldFinishSpeakAfterCreation("create_tasks", "committed", 0))
+        assertFalse(shouldFinishSpeakAfterCreation("create_tasks", "needs_review", 0))
+        assertFalse(shouldFinishSpeakAfterCreation("assign_family_reminder", "rejected", 0))
+        assertFalse(shouldFinishSpeakAfterCreation("get_upcoming_tasks", "schedule", 4))
+        assertFalse(shouldFinishSpeakAfterCreation("update_task", "committed", 1))
+    }
+
     @Test fun silenceGuardClearsAfterWelcomeTurnCompleteWithoutLoudLocalRms() {
         val silence = SpeakSilence()
         assertEquals(SpeakSilence.Action.WAIT, silence.next(1_500L, 0L))

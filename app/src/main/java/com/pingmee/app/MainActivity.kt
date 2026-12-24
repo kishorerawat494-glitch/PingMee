@@ -23,7 +23,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import com.pingmee.app.ui.navigation.FloatingSpeakButton
+import com.pingmee.app.ui.navigation.FloatingSpeakOverlay
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -385,6 +385,8 @@ class MainActivity : ComponentActivity() {
                             androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                         }
                         var speakOrigin by rememberSaveable(owner) { mutableStateOf(Page.REMINDERS) }
+                        var speakX by rememberSaveable(owner) { mutableStateOf(1f) }
+                        var speakY by rememberSaveable(owner) { mutableStateOf(1f) }
                         BackHandler(!guestExpired && !needsGuestChoice && destination != Page.REMINDERS) {
                             if (!working) page.value = if (destination == Page.SPEAK) speakOrigin else Page.REMINDERS
                         }
@@ -521,6 +523,9 @@ class MainActivity : ComponentActivity() {
                                     expenseCloud = expenseCloud,
                                     speakActive = speakActive,
                                     onStopSpeak = { backend?.speak?.requestStop() },
+                                    speakX = speakX,
+                                    speakY = speakY,
+                                    onSpeakPositionChanged = { x, y -> speakX = x; speakY = y },
                                 )
                             }
                         } else {
@@ -781,20 +786,18 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 if (destination in listOf(Page.SETTINGS, Page.PROFILE, Page.FAMILY)) {
-                                    androidx.compose.foundation.layout.Box(
-                                        Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
-                                            .padding(end = 20.dp, bottom = 14.dp),
-                                    ) {
-                                        FloatingSpeakButton(
-                                            onClick = {
-                                                speakOrigin = destination
-                                                if (!speakActive) speakTapOwner = owner
-                                                page.value = Page.SPEAK
-                                            },
-                                            active = speakActive,
-                                            onStop = { backend?.speak?.requestStop() },
-                                        )
-                                    }
+                                    FloatingSpeakOverlay(
+                                        x = speakX,
+                                        y = speakY,
+                                        onPositionChanged = { x, y -> speakX = x; speakY = y },
+                                        onClick = {
+                                            speakOrigin = destination
+                                            if (!speakActive) speakTapOwner = owner
+                                            page.value = Page.SPEAK
+                                        },
+                                        active = speakActive,
+                                        onStop = { backend?.speak?.requestStop() },
+                                    )
                                 }
                                 }
                             }

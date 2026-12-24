@@ -1,5 +1,9 @@
 package com.pingmee.app.speak
 
+internal fun shouldFinishSpeakAfterCreation(tool: String, status: String, saved: Int): Boolean =
+    status == "committed" &&
+        (tool == "assign_family_reminder" || (tool == "create_tasks" && saved > 0))
+
 /** Elapsed time only. Microphone observations include speech buffered before socket setup. */
 internal class SpeakSilence {
     enum class Action { WAIT, WELCOME, STOP }

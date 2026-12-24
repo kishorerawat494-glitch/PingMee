@@ -54,6 +54,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -81,13 +82,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -308,7 +309,7 @@ fun SpeakScreen(
     }
 
     val showResult = !sessionRunning && !connecting && !capturing && shift == null &&
-        (showDrafts || batch != null || unsaved.isNotEmpty() || completedDraft != null) &&
+        (showDrafts || batch != null || unsaved.isNotEmpty() || completedDraft != null || receipt?.isFamily == true) &&
         (draftRepository == null || activeDraftOwner == owner)
     fun dismissResult() {
         showDrafts = false
@@ -317,18 +318,37 @@ fun SpeakScreen(
         session?.clearNotice()
     }
     if (showResult && selectedDraft == null) {
-        ModalBottomSheet(onDismissRequest = ::dismissResult) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val locale = LocalConfiguration.current.locales[0]
+        val use24Hour = resolveReminder24Hour(context, timeFormatMode)
+        val clock = remember(locale, use24Hour) { reminderClockFormatter(locale, use24Hour) }
+        val dateFormat = remember(locale) {
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                .withLocale(locale).withDecimalStyle(DecimalStyle.of(locale))
+        }
+        ModalBottomSheet(onDismissRequest = ::dismissResult, sheetState = sheetState) {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState())
                     .padding(20.dp).testTag("speak_result_sheet"),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(R.string.speak_result_title), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.speak_result_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() },
+                )
                 val saved = batch?.saved.orEmpty() + listOfNotNull(completedDraft)
                 if (saved.isNotEmpty()) {
-                    Text(stringResource(R.string.voice_receipt_saved, saved.size), style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                                Glyph("Check", modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                        Text(stringResource(R.string.voice_receipt_saved, saved.size), style = MaterialTheme.typography.titleMedium)
+                    }
                     saved.forEach { row ->
-                        Text(row.title, style = MaterialTheme.typography.titleSmall)
                         val alert = when (row.alert) {
                             AlarmScheduleReceipt.EXACT, AlarmScheduleReceipt.ALARM_CLOCK ->
                                 stringResource(R.string.alarm_exact_saved)
@@ -337,7 +357,25 @@ fun SpeakScreen(
                                 stringResource(R.string.speak_result_no_alert)
                             null -> stringResource(R.string.speak_result_alert_unverified)
                         }
-                        Text(alert, style = MaterialTheme.typography.bodySmall)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                row.dueAt?.let { millis ->
+                                    val due = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+                                    Text("${due.format(dateFormat)} · ${due.format(clock)}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Text(
+                                    alert,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (row.alert == AlarmScheduleReceipt.BLOCKED || row.alert == AlarmScheduleReceipt.FAILED)
+                                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
                 if (drafts.isNotEmpty() || (includeGuest && guestDrafts.isNotEmpty())) {
@@ -378,7 +416,7 @@ fun SpeakScreen(
                         },
                     )
                 }
-                TextButton(onClick = ::dismissResult) {
+                Button(onClick = ::dismissResult, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.speak_result_dismiss))
                 }
             }
@@ -675,7 +713,7 @@ fun SpeakScreen(
             }
         }
 
-        if (receipt != null && batch == null && unsaved.isEmpty()) {
+        if (!showResult && receipt != null && batch == null && unsaved.isEmpty()) {
             SpeakReceiptCard(
                 receipt = receipt,
                 onDismiss = { session.clearNotice() },
@@ -688,7 +726,7 @@ fun SpeakScreen(
                     .fillMaxWidth()
                     .testTag("speak_receipt_card"),
             )
-        } else if (batch == null && unsaved.isEmpty()) {
+        } else if (!showResult && batch == null && unsaved.isEmpty()) {
             notice?.let { receiptText ->
                 SpeakReceiptCard(
                     receipt = GeminiLiveSession.SpeakReceipt(
@@ -1045,14 +1083,14 @@ private fun GeminiVoiceOrb(
         )
     } else null
     val ringColors = remember(colors.primary, colors.tertiary, colors.secondary) {
-        listOf(colors.primary, colors.tertiary, colors.secondary, colors.primary)
+        listOf(colors.primary, colors.tertiary, colors.secondary)
     }
 
     Box(
-        modifier = Modifier.size(156.dp),
+        modifier = Modifier.size(172.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(156.dp)) {
+        Canvas(Modifier.size(172.dp)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseRadius = size.minDimension / 2f
             val amp = amplitude.value
@@ -1077,14 +1115,29 @@ private fun GeminiVoiceOrb(
                 center = center,
             )
 
-            if (animated && orbitAngle != null) {
-                val ringRadius = baseRadius * (0.64f + if (listening) amp * 0.08f else 0.03f)
-                rotate(degrees = orbitAngle.value, pivot = center) {
-                    drawCircle(
-                        brush = Brush.sweepGradient(colors = ringColors, center = center),
-                        radius = ringRadius,
-                        center = center,
-                        style = Stroke(width = if (listening) 4.dp.toPx() else 3.dp.toPx()),
+            val phase = orbitAngle?.value ?: 0f
+            for (index in ringColors.indices) {
+                val ringColor = ringColors[index]
+                val ripple = if (animated) sin((phase + index * 120f) * PI.toFloat() / 180f) else 0f
+                val motion = if (listening) (0.016f + amp * 0.025f) * ripple else if (connecting) 0.012f * ripple else 0f
+                val ringRadius = baseRadius * (0.60f + 0.135f * index + motion)
+                val stroke = (if (index == 0) 2.5.dp else 1.5.dp).toPx()
+                drawCircle(
+                    color = ringColor.copy(alpha = if (animated) 0.22f else 0.12f),
+                    radius = ringRadius,
+                    center = center,
+                    style = Stroke(width = stroke),
+                )
+                if (animated) {
+                    val direction = if (index % 2 == 0) 1f else -1f
+                    drawArc(
+                        color = ringColor.copy(alpha = if (listening) 0.70f + 0.25f * amp else 0.65f),
+                        startAngle = direction * phase + index * 120f,
+                        sweepAngle = if (listening) 100f + 65f * amp else 75f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - ringRadius, center.y - ringRadius),
+                        size = Size(ringRadius * 2f, ringRadius * 2f),
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
                     )
                 }
             }

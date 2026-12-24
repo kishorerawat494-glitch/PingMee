@@ -18,3 +18,8 @@ verify_jwt = false
 # Uses internal JWT verification via _shared/account-access.mjs for R2 presigned media URLs.
 [functions.pingmee-media-url]
 verify_jwt = false
+
+# Preserve the separately deployed legacy website form route for rollback.
+# Do not redeploy or retire it as part of the Android Edge rollout.
+[functions.pingmee-website-forms]
+verify_jwt = true

@@ -1,5 +1,6 @@
 package com.pingmee.app
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,6 +17,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import com.pingmee.app.data.UserPrefs
 import kotlinx.coroutines.flow.first
@@ -143,7 +146,18 @@ class GuestJourneyTest {
         // Utilities calculator check
         findTag("nav_tab_home").performClick()
         findTag("home_tile_utilities").performScrollTo().performClick()
+        findTag("utilities_bottom_sheet").assertIsDisplayed()
         findTag("util_menu_calculator").performClick()
+        find(R.string.util_units).assertIsDisplayed()
+
+        // A drag moves Speak without opening it; a subsequent tap still opens the screen.
+        val beforeDrag = findTag("nav_tab_speak").fetchSemanticsNode().boundsInRoot
+        findTag("nav_tab_speak").performTouchInput {
+            swipe(center, center + Offset(-100f, -140f), durationMillis = 450L)
+        }
+        val afterDrag = findTag("nav_tab_speak").fetchSemanticsNode().boundsInRoot
+        assertTrue("Speak must move upward when dragged", afterDrag.top < beforeDrag.top)
+        assertTrue("Speak must move left when dragged", afterDrag.left < beforeDrag.left)
         find(R.string.util_units).assertIsDisplayed()
 
         // Speak manual fallback check

@@ -9,10 +9,12 @@ import com.pingmee.app.ui.theme.reminderBackdrop
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -51,6 +54,8 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -67,14 +72,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -86,8 +96,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.R
 import com.pingmee.app.alarm.AlarmScheduleReceipt
@@ -120,6 +132,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -151,6 +164,9 @@ fun NavGraph(
     expenseCloud: ExpenseCloudGateway? = null,
     speakActive: Boolean = false,
     onStopSpeak: () -> Unit = {},
+    speakX: Float = 1f,
+    speakY: Float = 1f,
+    onSpeakPositionChanged: (Float, Float) -> Unit = { _, _ -> },
 ) {
     val reminderFlow = remember(repository, owner) { repository.reminders(owner) }
     val loadedReminders by reminderFlow.collectAsStateWithLifecycle(null)
@@ -327,41 +343,13 @@ fun NavGraph(
     BackHandler(screen != "Home") { navigateBack() }
 
     val isDualActionRow = screen in listOf("Notes", "Tasks", "Planner")
+    var floatingSpeakWidth by remember { mutableStateOf(58.dp) }
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
-            // Keep Tasks/Planner/Notes side-by-side so content stops cleanly above both buttons
-            // (GuestJourneyTest contract). On all other tabs, float Speak transparently over content.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (isDualActionRow) {
-                    Box(
-                        Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            val notesMode = screen == "Notes"
-                            val label = if (!notesMode) "Add task" else if (checklistOnly) "Add checklist" else "Add note"
-                            Box(Modifier.weight(1f)) {
-                                ExtendedFloatingActionButton(
-                                    modifier = Modifier.testTag(if (notesMode) "notes_add_fab" else "main_add_fab"),
-                                    shape = CircleShape,
-                                    containerColor = MaterialTheme.colorScheme.secondary,
-                                    contentColor = MaterialTheme.colorScheme.onSecondary,
-                                    text = { Text(reminderLabel(label), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                                    icon = { CatalogIcon(PingMeeIcons.Add, contentDescription = null) },
-                                    onClick = { if (notesMode) editingNote = "" else addTask() },
-                                )
-                            }
-                            FloatingSpeakButton(onClick = onOpenSpeak, active = speakActive, onStop = onStopSpeak)
-                        }
-                    }
-                }
                 PingMeeBottomBar(
                     activeTab = screen,
                     onSelectTab = { name ->
@@ -376,9 +364,10 @@ fun NavGraph(
             Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().testTag("page_content"),
+                modifier = Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().testTag("page_content"),
                 contentPadding = PaddingValues(
                     start = 20.dp,
                     end = 20.dp,
@@ -666,67 +655,64 @@ fun NavGraph(
                     }
                 }
             }
-            if (!isDualActionRow) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 20.dp, bottom = 14.dp),
-                ) {
-                    FloatingSpeakButton(onClick = onOpenSpeak, active = speakActive, onStop = onStopSpeak)
+                if (isDualActionRow) {
+                    Row(
+                        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        val notesMode = screen == "Notes"
+                        val label = if (!notesMode) "Add task" else if (checklistOnly) "Add checklist" else "Add note"
+                        Box(Modifier.weight(1f)) {
+                            ExtendedFloatingActionButton(
+                                modifier = Modifier.testTag(if (notesMode) "notes_add_fab" else "main_add_fab"),
+                                shape = CircleShape,
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary,
+                                text = { Text(reminderLabel(label), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                icon = { CatalogIcon(PingMeeIcons.Add, contentDescription = null) },
+                                onClick = { if (notesMode) editingNote = "" else addTask() },
+                            )
+                        }
+                        // The default Speak position shares this row; dragging never moves Add.
+                        Spacer(Modifier.width(floatingSpeakWidth))
+                    }
                 }
             }
+            FloatingSpeakOverlay(
+                x = speakX, y = speakY, onPositionChanged = onSpeakPositionChanged,
+                onClick = onOpenSpeak, active = speakActive, onStop = onStopSpeak,
+                bottomMargin = if (isDualActionRow) 8.dp else 14.dp,
+                onWidthChanged = { floatingSpeakWidth = it },
+            )
         }
     }
 
     if (utilitiesVisible) {
-        Dialog(onDismissRequest = { utilitiesVisible = false }) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        IconButton(onClick = { utilitiesVisible = false }) {
-                            CatalogIcon(
-                                PingMeeIcons.Close,
-                                contentDescription = stringResource(R.string.pm_cancel),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                    }
-                    UtilitiesMenu(
-                        onNotes = ::showNotes,
-                        onCalculator = {
-                            utilitiesVisible = false
-                            openSubScreen("Calculator")
-                        },
-                        onHabits = {
-                            utilitiesVisible = false
-                            openSubScreen("Habits")
-                        },
-                        onFocus = {
-                            utilitiesVisible = false
-                            openSubScreen("Focus")
-                        },
-                        onExpenses = {
-                            utilitiesVisible = false
-                            openSubScreen("Expenses")
-                        },
-                    )
-                }
-            }
+        ModalBottomSheet(
+            onDismissRequest = { utilitiesVisible = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            modifier = Modifier.testTag("utilities_bottom_sheet"),
+        ) {
+            UtilitiesMenu(
+                onNotes = ::showNotes,
+                onCalculator = {
+                    utilitiesVisible = false
+                    openSubScreen("Calculator")
+                },
+                onHabits = {
+                    utilitiesVisible = false
+                    openSubScreen("Habits")
+                },
+                onFocus = {
+                    utilitiesVisible = false
+                    openSubScreen("Focus")
+                },
+                onExpenses = {
+                    utilitiesVisible = false
+                    openSubScreen("Expenses")
+                },
+            )
         }
     }
 
@@ -900,10 +886,63 @@ private fun ReminderSearch(query: String, onChange: (String) -> Unit) {
 }
 
 @Composable
+internal fun FloatingSpeakOverlay(
+    x: Float,
+    y: Float,
+    onPositionChanged: (Float, Float) -> Unit,
+    onClick: () -> Unit,
+    active: Boolean = false,
+    onStop: (() -> Unit)? = null,
+    bottomMargin: Dp = 14.dp,
+    onWidthChanged: (Dp) -> Unit = {},
+) {
+    val density = LocalDensity.current
+    val initialSize = with(density) { 58.dp.roundToPx() }
+    var controlSize by remember(initialSize) { mutableStateOf(IntSize(initialSize, initialSize)) }
+    val currentPosition by rememberUpdatedState(x to y)
+    val move by rememberUpdatedState(onPositionChanged)
+    BoxWithConstraints(
+        Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomMargin),
+        contentAlignment = AbsoluteAlignment.TopLeft,
+    ) {
+        val travelX = (constraints.maxWidth - controlSize.width).coerceAtLeast(0).toFloat()
+        val travelY = (constraints.maxHeight - controlSize.height).coerceAtLeast(0).toFloat()
+        Box(
+            Modifier.absoluteOffset {
+                IntOffset((travelX * x.coerceIn(0f, 1f)).roundToInt(), (travelY * y.coerceIn(0f, 1f)).roundToInt())
+            }.onSizeChanged { size ->
+                controlSize = size
+                onWidthChanged(with(density) { size.width.toDp() })
+            },
+        ) {
+            FloatingSpeakButton(
+                onClick = onClick, active = active, onStop = onStop,
+                modifier = Modifier.pointerInput(travelX, travelY) {
+                    var dragX = currentPosition.first
+                    var dragY = currentPosition.second
+                    detectDragGestures(
+                        onDragStart = {
+                            dragX = currentPosition.first
+                            dragY = currentPosition.second
+                        },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        if (travelX > 0f) dragX = (dragX + dragAmount.x / travelX).coerceIn(0f, 1f)
+                        if (travelY > 0f) dragY = (dragY + dragAmount.y / travelY).coerceIn(0f, 1f)
+                        move(dragX, dragY)
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
 internal fun FloatingSpeakButton(
     onClick: () -> Unit,
     active: Boolean = false,
     onStop: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val label = stringResource(if (active) R.string.voice_listening else R.string.nav_speak)
     val stopLabel = stringResource(R.string.voice_stop)
@@ -943,7 +982,7 @@ internal fun FloatingSpeakButton(
             containerColor = if (active) colors.secondary else colors.primary,
             contentColor = if (active) colors.onSecondary else colors.onPrimary,
             elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
-            modifier = Modifier.size(58.dp).testTag("nav_tab_speak")
+            modifier = modifier.size(58.dp).testTag("nav_tab_speak")
                 .semantics { contentDescription = label },
         ) {
             Glyph("Speak", Modifier.size(28.dp), if (active) colors.onSecondary else colors.onPrimary)

@@ -491,6 +491,7 @@ class GeminiLiveSession(
             val displayedBatches = mutableSetOf<String>()
             val connectedAt = SystemClock.elapsedRealtime()
             val closingAfterTurn = AtomicBoolean(false)
+            val receiptCloseStarted = AtomicLong(-1L)
             val endedCleanly = AtomicBoolean(false)
             val toolsInFlight = AtomicInteger(0)
             val audioAllowed = AtomicBoolean(true)
@@ -525,6 +526,15 @@ class GeminiLiveSession(
             val inactivityWatcher = launch {
                 while (true) {
                     delay(250L)
+                    val receiptClosingAt = receiptCloseStarted.get()
+                    if (receiptClosingAt >= 0L && toolsInFlight.get() == 0 && mutableShift.value == null &&
+                        SystemClock.elapsedRealtime() - receiptClosingAt >= 6_000L
+                    ) {
+                        // A committed result must not wait indefinitely for a missing model turn-end.
+                        endedCleanly.set(true)
+                        incoming.close()
+                        break
+                    }
                     if (mutableState.value != State.Listening ||
                         mutableShift.value != null ||
                         toolsInFlight.get() > 0 ||
@@ -560,6 +570,8 @@ class GeminiLiveSession(
                         val calls = batch.calls
                         val responses = JSONArray()
                         var safeResponse = calls.length() in 1..8
+                        var createdReminder = false
+                        var awaitingClarification = false
                         for (index in 0 until calls.length().coerceAtMost(8)) {
                             val call = calls.optJSONObject(index) ?: continue
                             val id = (call.opt("id") as? String)?.takeIf { it.isNotBlank() && it.length <= 128 } ?: continue
@@ -580,6 +592,8 @@ class GeminiLiveSession(
                                     (name == "get_family_members" && status == "matches")
                                 )
                             val saved = response.optJSONArray("tasks")?.length() ?: 0
+                            createdReminder = createdReminder || shouldFinishSpeakAfterCreation(name, status, saved)
+                            awaitingClarification = awaitingClarification || status == "awaiting_user"
                             val unresolved = response.optJSONArray("unresolved_items")?.length() ?: 0
                             val failed = response.optJSONArray("failed_items")?.length() ?: 0
                             val limited = response.optJSONArray("guest_limit_items")
@@ -695,6 +709,12 @@ class GeminiLiveSession(
                         if (responses.length() == 0 ||
                             !webSocket.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
                         ) throw IOException("Speak tool reply unavailable")
+                        if (createdReminder && !awaitingClarification && mutableShift.value == null) {
+                            // Deliver the verified result to Gemini before closing after its confirmation turn.
+                            receiptCloseStarted.set(SystemClock.elapsedRealtime())
+                        } else if (awaitingClarification || mutableShift.value != null) {
+                            receiptCloseStarted.set(-1L)
+                        }
                         silence.reply(SystemClock.elapsedRealtime())
                         audioAllowed.set(safeResponse && responses.length() == calls.length())
                     } finally {
@@ -788,7 +808,9 @@ class GeminiLiveSession(
                     if (content?.optBoolean("turnComplete") == true) {
                         if (toolsInFlight.get() == 0) audioAllowed.set(true)
                         silence.turnComplete(SystemClock.elapsedRealtime())
-                        if (closingAfterTurn.get() || endedCleanly.get()) {
+                        val receiptTurnFinished = receiptCloseStarted.get() >= 0L &&
+                            toolsInFlight.get() == 0 && mutableShift.value == null
+                        if (closingAfterTurn.get() || endedCleanly.get() || receiptTurnFinished) {
                             endedCleanly.set(true)
                             break
                         }

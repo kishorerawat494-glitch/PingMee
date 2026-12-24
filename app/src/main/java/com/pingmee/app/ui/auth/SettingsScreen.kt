@@ -114,6 +114,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onTimeFormatChanged: (String) -> Unit = {},
+    onSpeakVoiceChanged: (String) -> Unit = {},
+    voiceSessionActive: Boolean = false,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -122,6 +124,13 @@ fun SettingsScreen(
     var showAlarmsDialog by rememberSaveable { mutableStateOf(false) }
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     var showTimeFormatDialog by rememberSaveable { mutableStateOf(false) }
+    var showVoiceDialog by rememberSaveable { mutableStateOf(false) }
+    if (showVoiceDialog && settings.voiceConsentGranted && !voiceSessionActive) {
+        com.pingmee.app.ui.speak.SpeakVoicePicker(settings.speakVoice, { choice ->
+            showVoiceDialog = false
+            onSpeakVoiceChanged(choice)
+        }, { showVoiceDialog = false })
+    }
 
     val resolved24Hour = resolveReminder24Hour(context, settings.timeFormatMode)
     val timeFormatDisplay = stringResource(timeFormatDisplayRes(settings.timeFormatMode))
@@ -297,6 +306,13 @@ fun SettingsScreen(
                     Text(stringResource(R.string.setup_a_voice), style = MaterialTheme.typography.bodySmall)
                 }
                 if (settings.voiceConsentGranted) {
+                    SettingsMenuRow(
+                        title = stringResource(R.string.speak_voice_selector),
+                        value = com.pingmee.app.ui.speak.speakVoiceLabel(settings.speakVoice),
+                        icon = { Glyph("Speak", Modifier.size(22.dp)) },
+                        onClick = { showVoiceDialog = true },
+                        enabled = !voiceSessionActive,
+                    )
                     SettingsMenuRow(
                         title = stringResource(R.string.setup_mic_title),
                         value = permissionLabel(micAccess),
@@ -491,13 +507,14 @@ private fun SettingsMenuRow(
     value: String? = null,
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

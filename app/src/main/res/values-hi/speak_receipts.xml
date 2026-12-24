@@ -20,10 +20,16 @@
     <string name="speak_result_item_unverified">सेव होने की पुष्टि नहीं हुई। फिर कोशिश करने से पहले Tasks देखें।</string>
     <string name="speak_result_no_details">काम की कोई जानकारी वापस नहीं मिली</string>
     <string name="speak_result_dismiss">बंद करें</string>
-    <string name="speak_review_drafts">Speak ड्राफ़्ट देखें</string>
+    <string name="speak_result_view">परिणाम देखें</string>
+    <string name="speak_review_drafts">ड्राफ़्ट देखें</string>
     <string name="speak_guest_draft_import_hint">सेव करने पर यह Guest ड्राफ़्ट आपके खाते में रिमाइंडर बन जाएगा।</string>
     <string name="speak_badge_saved">सेव किया गया</string>
     <string name="speak_badge_schedule">शेड्यूल</string>
     <string name="speak_badge_cancelled">रद्द</string>
     <string name="speak_badge_review">समीक्षा</string>
+    <string name="speak_voice_selector">आवाज़</string>
+    <string name="speak_voice_auto">स्वचालित</string>
+    <string name="speak_voice_speaking">बोल रहा है</string>
+    <string name="speak_voice_availability">कुछ आवाज़ों के लिए सेवा अपडेट की ज़रूरत है। स्वचालित विकल्प डिफ़ॉल्ट है।</string>
+    <string name="speak_voice_try_auto">चुनी हुई आवाज़ उपलब्ध न हो तो स्वचालित विकल्प आज़माएँ।</string>
 </resources>

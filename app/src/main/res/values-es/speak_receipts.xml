@@ -20,10 +20,16 @@
     <string name="speak_result_item_unverified">No se pudo verificar el guardado. Revisa Tareas antes de reintentar.</string>
     <string name="speak_result_no_details">No hay detalles recuperables de la tarea</string>
     <string name="speak_result_dismiss">Cerrar</string>
-    <string name="speak_review_drafts">Revisar borradores de voz</string>
+    <string name="speak_result_view">Ver resultado</string>
+    <string name="speak_review_drafts">Revisar borradores</string>
     <string name="speak_guest_draft_import_hint">Al guardar, este borrador de invitado pasa a tu cuenta como recordatorio.</string>
     <string name="speak_badge_saved">Guardado</string>
     <string name="speak_badge_schedule">Agenda</string>
     <string name="speak_badge_cancelled">Cancelado</string>
     <string name="speak_badge_review">Revisar</string>
+    <string name="speak_voice_selector">Voz</string>
+    <string name="speak_voice_auto">Automática</string>
+    <string name="speak_voice_speaking">Hablando</string>
+    <string name="speak_voice_availability">Algunas voces requieren una actualización del servicio. La opción automática es la predeterminada.</string>
+    <string name="speak_voice_try_auto">Prueba la opción automática si la voz elegida no está disponible.</string>
 </resources>

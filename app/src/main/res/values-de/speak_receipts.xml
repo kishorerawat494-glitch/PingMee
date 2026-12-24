@@ -20,10 +20,16 @@
     <string name="speak_result_item_unverified">Speichern nicht bestätigt. Prüfe die Aufgaben vor einem neuen Versuch.</string>
     <string name="speak_result_no_details">Keine wiederherstellbaren Aufgabendetails</string>
     <string name="speak_result_dismiss">Schließen</string>
-    <string name="speak_review_drafts">Sprachentwürfe prüfen</string>
+    <string name="speak_result_view">Ergebnis ansehen</string>
+    <string name="speak_review_drafts">Entwürfe prüfen</string>
     <string name="speak_guest_draft_import_hint">Beim Speichern wird der Gastentwurf als Erinnerung in dein Konto übernommen.</string>
     <string name="speak_badge_saved">Gespeichert</string>
     <string name="speak_badge_schedule">Zeitplan</string>
     <string name="speak_badge_cancelled">Abgebrochen</string>
     <string name="speak_badge_review">Prüfen</string>
+    <string name="speak_voice_selector">Stimme</string>
+    <string name="speak_voice_auto">Automatisch</string>
+    <string name="speak_voice_speaking">Spricht</string>
+    <string name="speak_voice_availability">Einige Stimmen erfordern ein Dienstupdate. Automatisch ist die Standardeinstellung.</string>
+    <string name="speak_voice_try_auto">Versuche Automatisch, wenn die gewählte Stimme nicht verfügbar ist.</string>
 </resources>

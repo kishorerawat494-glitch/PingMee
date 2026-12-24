@@ -20,10 +20,16 @@
     <string name="speak_result_item_unverified">Сохранение не подтверждено. Перед повтором проверьте задачи.</string>
     <string name="speak_result_no_details">Нет данных задачи для восстановления</string>
     <string name="speak_result_dismiss">Закрыть</string>
-    <string name="speak_review_drafts">Проверить голосовые черновики</string>
+    <string name="speak_result_view">Посмотреть результат</string>
+    <string name="speak_review_drafts">Проверить черновики</string>
     <string name="speak_guest_draft_import_hint">При сохранении гостевой черновик станет напоминанием в вашем аккаунте.</string>
     <string name="speak_badge_saved">Сохранено</string>
     <string name="speak_badge_schedule">Расписание</string>
     <string name="speak_badge_cancelled">Отменено</string>
     <string name="speak_badge_review">Проверить</string>
+    <string name="speak_voice_selector">Голос</string>
+    <string name="speak_voice_auto">Автоматически</string>
+    <string name="speak_voice_speaking">Говорит</string>
+    <string name="speak_voice_availability">Для некоторых голосов требуется обновление сервиса. Автоматический выбор используется по умолчанию.</string>
+    <string name="speak_voice_try_auto">Если выбранный голос недоступен, попробуйте автоматический выбор.</string>
 </resources>

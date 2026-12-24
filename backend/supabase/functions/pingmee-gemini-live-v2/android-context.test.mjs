@@ -16,6 +16,62 @@ function prompt(body, instant) {
   return setup.systemInstruction.parts[0].text;
 }
 
+test("Gemini 4 Live keeps supported MINIMAL audio and VAD configuration", () => {
+  const session = parseSession(android, new Date("2027-01-01T08:30:00Z"));
+  const { model, setup } = makeSetup(session);
+  assert.equal(model, "gemini-4-live");
+  assert.deepEqual(setup.generationConfig.responseModalities, ["AUDIO"]);
+  assert.deepEqual(setup.generationConfig.thinkingConfig, { thinkingLevel: "MINIMAL" });
+  assert.deepEqual(setup.realtimeInputConfig.automaticActivityDetection, {
+    endOfSpeechSensitivity: "END_SENSITIVITY_HIGH", silenceDurationMs: 650,
+  });
+  assert.deepEqual(setup.inputAudioTranscription, {});
+  assert.equal("outputAudioTranscription" in setup, false);
+  assert.doesNotMatch(JSON.stringify(setup), /enableAffectiveDialog|enable_affective_dialog/);
+});
+
+test("Voice presets preserve legacy request aliases and accept six explicit names", () => {
+  const now = new Date("2027-01-01T08:30:00Z");
+  const styles = { Auto: "Kore", Female: "Kore", Male: "Puck", Kore: "Kore",
+    Zephyr: "Zephyr", Leda: "Leda", Aoede: "Aoede", Puck: "Puck", Charon: "Charon" };
+  for (const [style, voice] of Object.entries(styles)) {
+    const session = parseSession({ ...android, style }, now);
+    assert.equal(session.voice, voice);
+    assert.equal(makeSetup(session).setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, voice);
+  }
+  assert.equal(parseSession(android, now).voice, "Kore");
+  assert.throws(() => parseSession({ ...android, style: "arbitrary_voice" }, now), /invalid_voice_style/);
+});
+
+test("Natural confirmations retain factual accuracy and machine receipts are not spoken aloud", () => {
+  const text = prompt(android, "2027-01-01T08:30:00Z");
+  assert.match(text, /latest user turn's language, regional dialect and language mix/);
+  assert.match(text, /Do not read ISO strings, seconds, years or timezone identifiers aloud/);
+  assert.match(text, /Never read internal IDs, tool codes or technical state labels aloud/);
+  assert.match(text, /Wait for fresh explicit user intent/);
+  assert.match(text, /Only status "committed" for that tool call authorizes a claim/);
+  assert.match(text, /never promise exact delivery for the whole batch unless every task is exactly scheduled/);
+  assert.match(text, /Use scheduled_local_datetime from the save receipt/);
+  assert.match(text, /not general assistant chat/);
+  assert.match(text, /past_time.*invalid_time.*not_found.*multiple_matches.*missing_announcement.*timezone_mismatch.*invalid_input.*stale_state/);
+  assert.match(text, /Never invent a reason absent from the receipt/);
+  assert.match(text, /rename or update changing what is announced, return updated_language and updated_announcement_text together/);
+});
+
+test("Calendar parameters preserve next_occurrence only for relative-calendar clients", () => {
+  const now = new Date("2027-01-01T08:30:00Z");
+  const { calendar_version, ...baseline } = android;
+  for (const [body, expected] of [[android, true], [baseline, false]]) {
+    const { setup } = makeSetup({ ...parseSession(body, now), familyEnabled: true });
+    const tools = setup.tools[0].functionDeclarations;
+    const date = tools.find(t => t.name === "create_tasks").parameters.properties.tasks.items.properties.due_date;
+    const familyDate = tools.find(t => t.name === "assign_family_reminder").parameters.properties.date;
+    assert.equal(date.description.includes("next_occurrence"), expected);
+    assert.equal(familyDate.description.includes("next_occurrence"), expected);
+    const update = tools.find(t => t.name === "update_or_cancel_task");
+    assert.match(update.parameters.properties.updated_title.description, /requires both updated_announcement_text and updated_language/);
+  }
+});
 test("Android Speak uses current local midnight and noon, ignoring stale device date", () => {
   const midnight = prompt(android, "2026-12-31T18:30:00Z");
   assert.match(midnight, /Friday.*2027-01-01.*12:00:00 AM.*\+05:30/);

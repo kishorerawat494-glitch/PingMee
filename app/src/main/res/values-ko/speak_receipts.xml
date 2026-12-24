@@ -20,10 +20,16 @@
     <string name="speak_result_item_unverified">저장을 확인할 수 없습니다. 다시 시도하기 전에 할 일을 확인하세요.</string>
     <string name="speak_result_no_details">복구할 수 있는 할 일 정보가 없습니다</string>
     <string name="speak_result_dismiss">닫기</string>
-    <string name="speak_review_drafts">음성 초안 확인</string>
+    <string name="speak_result_view">결과 보기</string>
+    <string name="speak_review_drafts">초안 검토</string>
     <string name="speak_guest_draft_import_hint">저장하면 이 게스트 초안이 계정의 알림 항목으로 이동합니다.</string>
     <string name="speak_badge_saved">저장됨</string>
     <string name="speak_badge_schedule">일정</string>
     <string name="speak_badge_cancelled">취소됨</string>
     <string name="speak_badge_review">검토</string>
+    <string name="speak_voice_selector">음성</string>
+    <string name="speak_voice_auto">자동</string>
+    <string name="speak_voice_speaking">말하는 중</string>
+    <string name="speak_voice_availability">일부 음성은 서비스 업데이트가 필요합니다. 자동이 기본 설정입니다.</string>
+    <string name="speak_voice_try_auto">선택한 음성을 사용할 수 없으면 자동을 시도하세요.</string>
 </resources>

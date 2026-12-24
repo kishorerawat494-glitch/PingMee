@@ -36,6 +36,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GeminiLiveVoiceDatasetTest {
+    @Test
+    fun visualMeterRespondsToQuietAlternatingPcmWithoutChangingInput() {
+        val meter = SpeakVisualLevel()
+        val quiet = ShortArray(320) { if (it % 2 == 0) 65 else -65 }
+        val original = quiet.copyOf()
+        val level = meter.frame(quiet)
+        assertTrue("quiet PCM must be visible immediately", level > 0.08f)
+        assertTrue("frame bytes must be unchanged", quiet.contentEquals(original))
+        assertTrue(meter.frame(ShortArray(320) { if (it % 2 == 0) 1_000 else -1_000 }) > level)
+    }
+
+    @Test
+    fun visualMeterSuppressesSilenceDcBiasAndBelowFloorNoise() {
+        val meter = SpeakVisualLevel()
+        assertEquals(0f, meter.frame(ShortArray(320)), 0f)
+        assertEquals(0f, meter.frame(ShortArray(320) { 300 }), 0f)
+        assertEquals(0f, meter.frame(ShortArray(320) { if (it % 2 == 0) 15 else -15 }), 0f)
+    }
+
+    @Test
+    fun visualMeterDecaysToRestAfterInputAndClampsLoudAudio() {
+        val meter = SpeakVisualLevel()
+        repeat(8) { assertTrue(meter.frame(ShortArray(320) { if (it % 2 == 0) Short.MAX_VALUE else Short.MIN_VALUE }) in 0f..1f) }
+        val previous = meter.frame(ShortArray(320))
+        assertTrue(previous > 0f)
+        assertTrue(meter.frame(ShortArray(320)) < previous)
+        repeat(30) { meter.frame(ShortArray(320)) }
+        assertEquals(0f, meter.frame(ShortArray(320)), 0f)
+    }
+
     private val owner = "12345678-90ab-4def-8234-567890abcdef"
 
     private class FakeStore(ownerId: String) : SpeakReminderStore {
@@ -442,29 +472,60 @@ class GeminiLiveVoiceDatasetTest {
         assertFalse(shouldFinishSpeakAfterMutation("update_task", "committed", 1))
     }
 
-    @Test fun silenceGuardClearsAfterWelcomeTurnCompleteWithoutLoudLocalRms() {
+    @Test fun silenceNeverInjectsWelcomeAndAllowsOnlyObservedSessionActivity() {
         val silence = SpeakSilence()
         assertEquals(SpeakSilence.Action.WAIT, silence.next(1_500L, 0L))
-        assertEquals(SpeakSilence.Action.WELCOME, silence.next(2_000L, 0L))
-        assertTrue(silence.waitingForUser)
+        assertEquals(SpeakSilence.Action.WAIT, silence.next(2_000L, 0L))
+        assertFalse(silence.allowsToolCall(finishing = false))
         silence.turnComplete(3_000L)
-        assertFalse(silence.waitingForUser)
+        assertFalse(silence.allowsToolCall(finishing = false))
         assertFalse(silence.hasSpeechOrTranscript)
+        silence.reply(11_900L)
+        assertEquals(SpeakSilence.Action.STOP, silence.next(12_000L, 0L))
         silence.transcript(3_500L)
-        assertTrue(silence.hasSpeechOrTranscript)
+        assertTrue(silence.allowsToolCall(finishing = false))
+        assertFalse(silence.allowsToolCall(finishing = true))
     }
 
-    @Test fun quietMicSpeechPreventsSyntheticWelcomeButSingleTransientDoesNot() {
+    @Test fun quietMicSpeechAllowsToolsButSingleTransientDoesNot() {
         val quiet = SpeakSilence()
         repeat(3) { quiet.frame(0.02f, 20L * it) }
         assertTrue(quiet.hasSpeechOrTranscript)
+        assertTrue(quiet.allowsToolCall(finishing = false))
         assertEquals(SpeakSilence.Action.WAIT, quiet.next(2_000L, 0L))
+        assertEquals(SpeakSilence.Action.STOP, quiet.next(12_040L, 0L))
 
         val transient = SpeakSilence()
         transient.frame(0.02f, 0L)
         transient.frame(0f, 20L)
         assertFalse(transient.hasSpeechOrTranscript)
-        assertEquals(SpeakSilence.Action.WELCOME, transient.next(2_000L, 0L))
+        assertFalse(transient.allowsToolCall(finishing = false))
+        assertEquals(SpeakSilence.Action.WAIT, transient.next(2_000L, 0L))
+        assertEquals(SpeakSilence.Action.STOP, transient.next(12_000L, 0L))
+    }
+
+    @Test fun confirmationFallbackAllowsActiveReplyButHasHardDeadline() {
+        assertFalse(SpeakCompletionBudget.replyTimedOut(50_000L, -1L, -1L))
+        assertFalse(SpeakCompletionBudget.replyTimedOut(7_999L, 2_000L, -1L))
+        assertTrue(SpeakCompletionBudget.replyTimedOut(8_000L, 2_000L, -1L))
+        assertFalse(SpeakCompletionBudget.replyTimedOut(10_000L, 2_000L, 9_900L))
+        assertTrue(SpeakCompletionBudget.replyTimedOut(17_000L, 2_000L, 16_999L))
+        assertTrue(SpeakCompletionBudget.PLAYBACK_DRAIN_MS > 750L)
+    }
+
+    @Test fun toolOnlyTurnCompleteCannotCloseBeforeTheSpokenReceipt() {
+        assertFalse(SpeakCompletionBudget.confirmationCanFinish(-1L, true, 0, false))
+        assertFalse(SpeakCompletionBudget.confirmationCanFinish(2_000L, false, 0, false))
+        assertFalse(SpeakCompletionBudget.confirmationCanFinish(2_000L, true, 1, false))
+        assertFalse(SpeakCompletionBudget.confirmationCanFinish(2_000L, true, 0, true))
+        assertTrue(SpeakCompletionBudget.confirmationCanFinish(2_000L, true, 0, false))
+    }
+
+    @Test fun audioTrackDrainUsesUnsignedFramesIncludingCounterWrap() {
+        assertEquals(0L, SpeakCompletionBudget.framesPlayed(24_000, 24_000))
+        assertEquals(24_000L, SpeakCompletionBudget.framesPlayed(24_000, 48_000))
+        assertEquals(2L, SpeakCompletionBudget.framesPlayed(-1, 1))
+        assertEquals(2L, SpeakCompletionBudget.framesPlayed(Int.MAX_VALUE, Int.MIN_VALUE + 1))
     }
 
     @Test fun guestSessionsWithReusedCallIdDoNotCollideAcrossDifferentItems() = runBlocking {

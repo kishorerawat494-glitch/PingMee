@@ -20,10 +20,16 @@
     <string name="speak_result_item_unverified">Enregistrement non vérifié. Consultez les tâches avant de réessayer.</string>
     <string name="speak_result_no_details">Aucun détail de tâche récupérable</string>
     <string name="speak_result_dismiss">Fermer</string>
-    <string name="speak_review_drafts">Vérifier les brouillons vocaux</string>
+    <string name="speak_result_view">Voir le résultat</string>
+    <string name="speak_review_drafts">Examiner les brouillons</string>
     <string name="speak_guest_draft_import_hint">Enregistrer transfère le brouillon invité dans votre compte comme rappel.</string>
     <string name="speak_badge_saved">Enregistré</string>
     <string name="speak_badge_schedule">Programme</string>
     <string name="speak_badge_cancelled">Annulé</string>
     <string name="speak_badge_review">Vérifier</string>
+    <string name="speak_voice_selector">Voix</string>
+    <string name="speak_voice_auto">Automatique</string>
+    <string name="speak_voice_speaking">Parle</string>
+    <string name="speak_voice_availability">Certaines voix nécessitent une mise à jour du service. Le choix automatique est la valeur par défaut.</string>
+    <string name="speak_voice_try_auto">Essaie le choix automatique si la voix sélectionnée est indisponible.</string>
 </resources>

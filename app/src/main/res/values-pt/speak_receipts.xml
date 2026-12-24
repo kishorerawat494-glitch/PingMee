@@ -20,10 +20,16 @@
     <string name="speak_result_item_unverified">Não foi possível verificar o salvamento. Confira as tarefas antes de tentar novamente.</string>
     <string name="speak_result_no_details">Nenhum detalhe da tarefa pôde ser recuperado</string>
     <string name="speak_result_dismiss">Fechar</string>
-    <string name="speak_review_drafts">Revisar rascunhos de voz</string>
+    <string name="speak_result_view">Ver resultado</string>
+    <string name="speak_review_drafts">Revisar rascunhos</string>
     <string name="speak_guest_draft_import_hint">Ao salvar, este rascunho de visitante passa para sua conta como lembrete.</string>
     <string name="speak_badge_saved">Salvo</string>
     <string name="speak_badge_schedule">Agenda</string>
     <string name="speak_badge_cancelled">Cancelado</string>
     <string name="speak_badge_review">Revisar</string>
+    <string name="speak_voice_selector">Voz</string>
+    <string name="speak_voice_auto">Automática</string>
+    <string name="speak_voice_speaking">A falar</string>
+    <string name="speak_voice_availability">Algumas vozes requerem uma atualização do serviço. A opção automática é a predefinida.</string>
+    <string name="speak_voice_try_auto">Experimente a opção automática se a voz selecionada não estiver disponível.</string>
 </resources>

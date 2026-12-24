@@ -22,7 +22,7 @@ class LiveTokenClientTest {
     private var active = true
     private val bodies = mutableListOf<JSONObject>()
 
-    private fun issue(reply: () -> Pair<Int, String>): LiveTokenClient.Token {
+    private fun issue(style: String = "Auto", reply: () -> Pair<Int, String>): LiveTokenClient.Token {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val req = chain.request()
             check(req.url.toString() == "https://example.invalid/functions/v1/pingmee-gemini-live-v2")
@@ -37,7 +37,7 @@ class LiveTokenClientTest {
         try {
             val client = LiveTokenClient("https://example.invalid", "public", http) { true }
             val identity = LiveTokenClient.Identity(owner, "session") { active }
-            return runBlocking { client.take(identity, zone, Locale.forLanguageTag("hi-IN"), false) }
+            return runBlocking { client.take(identity, zone, Locale.forLanguageTag("hi-IN"), false, style) }
         } finally {
             http.dispatcher.executorService.shutdown()
         }
@@ -50,6 +50,17 @@ class LiveTokenClientTest {
         assertEquals("relative-v1", body.getString("calendar_version"))
         assertEquals("hi-IN", body.getString("locale"))
         assertEquals("+05:30", OffsetDateTime.parse(body.getString("current_datetime")).offset.id)
+    }
+
+    @Test fun selectedVoiceStyleIsSentAndInvalidVoiceDoesNotMint() {
+        for (style in listOf("Auto", "Kore", "Zephyr", "Leda", "Aoede", "Puck", "Charon", "Female", "Male")) {
+            bodies.clear()
+            issue(style) { 200 to success }
+            assertEquals(style, bodies.single().getString("style"))
+        }
+        bodies.clear()
+        assertThrows(IllegalArgumentException::class.java) { issue("unexpected") { 200 to success } }
+        assertTrue(bodies.isEmpty())
     }
 
     @Test fun unsupportedContextFailsClosedWithoutDowngradingAuthenticatedV2() {

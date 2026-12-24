@@ -48,10 +48,12 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
         val timeFormatMode: String = "12h",
         val termsNoticeVersion: Int = CURRENT_NOTICE_VERSION,
         val voiceNoticeVersion: Int = CURRENT_NOTICE_VERSION,
+        val speakVoice: String = "Auto",
     )
 
     private val languageTag = stringPreferencesKey("language_tag")
     private val speakEnabled = booleanPreferencesKey("speak_enabled")
+    private val speakVoice = stringPreferencesKey("speak_voice")
     private val spokenAlertsEnabled = booleanPreferencesKey("spoken_alerts_enabled")
     private val privateOnLockScreen = booleanPreferencesKey("private_on_lock_screen")
     private val activeUserId = longPreferencesKey("active_profile_user_id")
@@ -110,6 +112,7 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
                 timeFormatMode = values[timeFormatMode] ?: "12h",
                 termsNoticeVersion = values[termsVersion] ?: CURRENT_NOTICE_VERSION,
                 voiceNoticeVersion = values[voiceConsentVersion] ?: CURRENT_NOTICE_VERSION,
+                speakVoice = values[speakVoice]?.takeIf { it in SPEAK_VOICES } ?: "Auto",
             )
         }
 
@@ -242,6 +245,7 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
         const val CURRENT_ONBOARDING_VERSION = 2
         const val CURRENT_NOTICE_VERSION = 1
         const val ITEMISED_NOTICE_VERSION = 2
+        val SPEAK_VOICES = listOf("Auto", "Kore", "Zephyr", "Leda", "Aoede", "Puck", "Charon")
     }
 
     suspend fun setDarkMode(enabled: Boolean) {
@@ -251,6 +255,11 @@ class UserPrefs internal constructor(private val store: DataStore<Preferences>) 
     suspend fun setTimeFormatMode(mode: String) {
         require(mode in setOf("system", "12h", "24h"))
         store.edit { it[timeFormatMode] = mode }
+    }
+
+    suspend fun setSpeakVoice(style: String) {
+        require(style in SPEAK_VOICES)
+        store.edit { it[speakVoice] = style }
     }
 
     suspend fun setSpeakEnabled(enabled: Boolean) {

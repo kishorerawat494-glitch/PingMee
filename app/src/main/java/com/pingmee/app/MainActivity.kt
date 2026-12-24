@@ -391,6 +391,7 @@ class MainActivity : ComponentActivity() {
                             androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                         }
                         var speakOrigin by rememberSaveable(owner) { mutableStateOf(Page.REMINDERS) }
+                        var speakEditTarget by remember(owner) { mutableStateOf<String?>(null) }
                         var speakX by rememberSaveable(owner) { mutableStateOf(1f) }
                         var speakY by rememberSaveable(owner) { mutableStateOf(1f) }
                         BackHandler(!guestExpired && !needsGuestChoice && destination != Page.REMINDERS) {
@@ -532,6 +533,8 @@ class MainActivity : ComponentActivity() {
                                     speakX = speakX,
                                     speakY = speakY,
                                     onSpeakPositionChanged = { x, y -> speakX = x; speakY = y },
+                                    requestedEditReminder = speakEditTarget,
+                                    onConsumeRequestedEditReminder = { speakEditTarget = null },
                                 )
                             }
                         } else {
@@ -609,6 +612,10 @@ class MainActivity : ComponentActivity() {
                                                     app.prefs.setDarkMode(dark)
                                                 }
                                             },
+                                            voiceSessionActive = speakActive,
+                                            onSpeakVoiceChanged = { style ->
+                                                accountAction(localized.getString(R.string.error_save_speak)) { app.prefs.setSpeakVoice(style) }
+                                            },
                                             onSpeakChanged = { enabled ->
                                                 accountAction(localized.getString(R.string.error_save_speak)) {
                                                     app.prefs.setSpeakEnabled(enabled)
@@ -641,6 +648,16 @@ class MainActivity : ComponentActivity() {
                                         )
                                         Page.SPEAK -> SpeakScreen(
                                             timeFormatMode = preferences.timeFormatMode,
+                                            voiceStyle = preferences.speakVoice,
+                                            onSpeakVoiceChanged = { style ->
+                                                accountAction(localized.getString(R.string.error_save_speak)) { app.prefs.setSpeakVoice(style) }
+                                            },
+                                            onEditReminder = { id ->
+                                                speakEditTarget = id
+                                                manualAdd.value = false
+                                                speakTapOwner = null
+                                                page.value = Page.REMINDERS
+                                            },
                                             onSignIn = ::openAccount,
                                             session = backend?.speak?.takeIf { preferences.speakEnabled && preferences.voiceConsentGranted },
                                             owner = owner,
@@ -812,10 +829,11 @@ class MainActivity : ComponentActivity() {
                         if (destination != Page.SPEAK) {
                             if (speakShift != null) {
                                 com.pingmee.app.ui.speak.SpeakConfirmDialog(speakShift)
-                            } else if (backend != null) {
+                            } else if (backend != null && preferences.speakEnabled && preferences.voiceConsentGranted &&
+                                !guestExpired && !needsGuestChoice && destination in listOf(Page.REMINDERS, Page.SETTINGS, Page.PROFILE, Page.FAMILY)) {
                                 com.pingmee.app.ui.speak.GlobalSpeakResultHost(
-                                    backend.speak, owner, app.reminders, preferences.timeFormatMode,
-                                    onReviewDrafts = { speakTapOwner = null; speakOrigin = destination; page.value = Page.SPEAK },
+                                    backend.speak, owner, app.reminders,
+                                    onViewResult = { speakTapOwner = null; speakOrigin = destination; page.value = Page.SPEAK },
                                 )
                             }
                         }

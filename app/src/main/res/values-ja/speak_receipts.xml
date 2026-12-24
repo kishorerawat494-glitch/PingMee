@@ -20,10 +20,16 @@
     <string name="speak_result_item_unverified">保存を確認できませんでした。再試行前にタスクを確認してください。</string>
     <string name="speak_result_no_details">復元できるタスクの詳細がありません</string>
     <string name="speak_result_dismiss">閉じる</string>
-    <string name="speak_review_drafts">音声入力の下書きを確認</string>
+    <string name="speak_result_view">結果を見る</string>
+    <string name="speak_review_drafts">下書きを確認</string>
     <string name="speak_guest_draft_import_hint">保存すると、このゲストの下書きがアカウントのリマインダーになります。</string>
     <string name="speak_badge_saved">保存済み</string>
     <string name="speak_badge_schedule">予定</string>
     <string name="speak_badge_cancelled">キャンセル</string>
     <string name="speak_badge_review">確認</string>
+    <string name="speak_voice_selector">音声</string>
+    <string name="speak_voice_auto">自動</string>
+    <string name="speak_voice_speaking">応答中</string>
+    <string name="speak_voice_availability">一部の音声にはサービス更新が必要です。既定は自動です。</string>
+    <string name="speak_voice_try_auto">選択した音声が利用できない場合は自動をお試しください。</string>
 </resources>

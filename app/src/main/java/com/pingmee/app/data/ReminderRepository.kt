@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+internal fun completedSpeakDraftReminderId(active: String, draftId: String): String =
+    UUID.nameUUIDFromBytes("speak-draft:$active:$draftId".toByteArray(Charsets.UTF_8)).toString()
+
 internal fun Reminder.nextAfter(now: Long) = if (advanceDays > 0 && repeatRule == "Yearly") {
     WallClockCalculator.eventAlert(anchorAt, advanceDays, zone, now, annual = true)
 } else WallClockCalculator.next(anchorAt, repeatRule, zone, now)
@@ -154,7 +157,7 @@ class ReminderRepository(
         val due = time.toInstant(offset).toEpochMilli()
         require(due > System.currentTimeMillis())
         // Distinct, deterministic reminder identity makes completion replay-safe.
-        val id = UUID.nameUUIDFromBytes("speak-draft:$active:${draft.id}".toByteArray(Charsets.UTF_8)).toString()
+        val id = completedSpeakDraftReminderId(active, draft.id)
         val item = Reminder(
             id, title, due, due, zone.id, "Other", "Normal", "Once",
             notesText, sanitizeAnnouncementText(title), sanitizeLanguageTag(draft.languageTag, settings.languageTag), owner = active,

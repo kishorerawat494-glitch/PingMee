@@ -168,6 +168,8 @@ fun NavGraph(
     speakX: Float = 1f,
     speakY: Float = 1f,
     onSpeakPositionChanged: (Float, Float) -> Unit = { _, _ -> },
+    requestedEditReminder: String? = null,
+    onConsumeRequestedEditReminder: () -> Unit = {},
 ) {
     val reminderFlow = remember(repository, owner) { repository.reminders(owner) }
     val loadedReminders by reminderFlow.collectAsStateWithLifecycle(null)
@@ -243,6 +245,17 @@ fun NavGraph(
         editingId = null
         pendingHabit = null
         reminderTitle = ""
+    }
+    LaunchedEffect(requestedEditReminder, loadedReminders, owner) {
+        val requested = requestedEditReminder ?: return@LaunchedEffect
+        if (loadedReminders == null) return@LaunchedEffect
+        if (reminders.any { it.id == requested && it.owner == owner && !it.done }) {
+            editingId = requested
+            quickAdd = false
+            pendingHabit = null
+            reminderTitle = ""
+        } else scope.launch { snack.showSnackbar(context.getString(R.string.reminder_no_longer_available)) }
+        onConsumeRequestedEditReminder()
     }
     LaunchedEffect(manualAdd) {
         if (manualAdd) {

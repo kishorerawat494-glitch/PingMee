@@ -44,11 +44,13 @@ class LiveTokenClient(
     }
 
     // Minting consumes a quota hold. Never cache, prefetch or retry a token.
-    internal suspend fun take(identity: Identity, zone: ZoneId, locale: Locale, use24HourClock: Boolean): Token {
+    internal suspend fun take(identity: Identity, zone: ZoneId, locale: Locale, use24HourClock: Boolean, voiceStyle: String = "Auto"): Token {
+        require(voiceStyle in VOICE_STYLES) { "Unsupported Speak voice" }
         requireAdmission(identity)
         val started = System.nanoTime()
         val body = JSONObject()
             .put("mode", "reminder")
+            .put("style", voiceStyle)
             .put("owner", identity.userId)
             .put("timezone", zone.id)
             .put("current_datetime", ZonedDateTime.now(zone).toOffsetDateTime().toString())
@@ -129,6 +131,7 @@ class LiveTokenClient(
 
     private companion object {
         const val MAX_ERROR_BYTES = 4_096L
+        val VOICE_STYLES = setOf("Auto", "Kore", "Zephyr", "Leda", "Aoede", "Puck", "Charon", "Female", "Male")
         val MODEL_PATTERN = java.util.regex.Pattern.compile("gemini-[A-Za-z0-9._-]{1,64}")
         val TOKEN = java.util.regex.Pattern.compile("auth_tokens/[A-Za-z0-9._~+%=-]{1,4070}")
     }

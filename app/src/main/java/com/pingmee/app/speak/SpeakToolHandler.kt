@@ -48,6 +48,44 @@ import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal enum class SpeakReviewReason(val code: String) {
+    PAST_TIME("past_time"), NOT_FOUND("not_found"), MULTIPLE_MATCHES("multiple_matches"),
+    MISSING_ANNOUNCEMENT("missing_announcement"), TIMEZONE_MISMATCH("timezone_mismatch"),
+    INVALID_TIME("invalid_time"), INVALID_INPUT("invalid_input"), STALE_STATE("stale_state"),
+}
+
+internal data class SpeakTargetMatch(val reminder: Reminder?, val reason: SpeakReviewReason?)
+
+internal fun matchSpeakTarget(reminders: List<Reminder>, owner: String, query: String): SpeakTargetMatch {
+    val active = reminders.filter { it.owner == owner && !it.done }
+    val normalized = query.trim()
+    val fillerWords = setOf("my", "reminder", "alarm", "task")
+    val stripped = normalized.split(Regex("\\s+")).dropWhile { it.lowercase(Locale.ROOT) in fillerWords }
+        .dropLastWhile { it.lowercase(Locale.ROOT) in fillerWords }.joinToString(" ")
+    fun matches(value: String): List<Reminder> {
+        if (value.isBlank()) return emptyList()
+        val exact = active.filter { it.title.equals(value, ignoreCase = true) }
+        return exact.ifEmpty { if (value.length >= 3) active.filter { it.title.contains(value, ignoreCase = true) } else emptyList() }
+    }
+    val found = matches(normalized).ifEmpty {
+        if (stripped != normalized && stripped.length >= 3)
+            active.filter { it.title.contains(stripped, ignoreCase = true) } else emptyList()
+    }
+    return when (found.size) {
+        0 -> SpeakTargetMatch(null, SpeakReviewReason.NOT_FOUND)
+        1 -> SpeakTargetMatch(found.single(), null)
+        else -> SpeakTargetMatch(null, SpeakReviewReason.MULTIPLE_MATCHES)
+    }
+}
+
+internal fun speakDueReason(day: String?, at: LocalTime?, reference: ZonedDateTime): SpeakReviewReason? {
+    at ?: return SpeakReviewReason.INVALID_TIME
+    val date = SpokenDate.resolve(day, reference, at) ?: return SpeakReviewReason.INVALID_TIME
+    val local = LocalDateTime.of(date, at)
+    val offset = reference.zone.rules.getValidOffsets(local).singleOrNull() ?: return SpeakReviewReason.INVALID_TIME
+    return if (local.toInstant(offset) <= reference.toInstant()) SpeakReviewReason.PAST_TIME else null
+}
+
 internal interface SpeakReminderStore {
     val activeOwner: Flow<String>
     fun reminders(owner: String): Flow<List<Reminder>>
@@ -341,9 +379,9 @@ class SpeakToolHandler internal constructor(
         try {
             val session = familyGateway.verifiedSession()?.takeIf { it.authUserId == owner } ?: return status("rejected")
             if (name == "get_family_members") {
-                val query = args.text("query", 60) ?: return status("needs_review")
+                val query = args.text("query", 60) ?: return review(SpeakReviewReason.INVALID_INPUT)
                 val groupQuery = args.text("group_query", 60)
-                if (args.hasValue("group_query") && groupQuery == null) return status("needs_review")
+                if (args.hasValue("group_query") && groupQuery == null) return review(SpeakReviewReason.INVALID_INPUT)
                 val normalizedQuery = canonicalRelation(query)
                 val matchAll = normalizedQuery in setOf("everyone", "all", "family")
                 val groups = familyGateway.familyGroups(session)
@@ -399,15 +437,15 @@ class SpeakToolHandler internal constructor(
                 }
                 return status("matches").put("members", results)
             }
-            val primaryTarget = recipients[args.text("recipient", 36) ?: return status("needs_review")]
-                ?: return status("needs_review")
+            val primaryTarget = recipients[args.text("recipient", 36) ?: return review(SpeakReviewReason.INVALID_INPUT)]
+                ?: return review(SpeakReviewReason.NOT_FOUND)
             val rawExtraAssignees = strictRefList(args, "additional_recipients", primaryTarget.group.id)
-                ?: return status("needs_review")
+                ?: return review(SpeakReviewReason.INVALID_INPUT)
             val extraAssignees = rawExtraAssignees.filter { it.member.id != primaryTarget.member.id }
             val allAssignees = (listOf(primaryTarget) + extraAssignees).distinctBy { it.member.id }
             val assigneeIds = allAssignees.map { it.member.id }.toSet()
             val rawNotifyTargets = strictRefList(args, "notify_recipients", primaryTarget.group.id)
-                ?: return status("needs_review")
+                ?: return review(SpeakReviewReason.INVALID_INPUT)
             val notifyTargets = rawNotifyTargets
                 .filter { it.member.id !in assigneeIds }
                 .distinctBy { it.member.id }
@@ -415,15 +453,17 @@ class SpeakToolHandler internal constructor(
                 "everyone" -> FamilyCompletionMode.EVERYONE
                 else -> FamilyCompletionMode.ANY_ONE
             }
-            val title = args.text("title", 120) ?: return status("needs_review")
+            val title = args.text("title", 120) ?: return review(SpeakReviewReason.INVALID_INPUT)
             val announcement = if (args.hasValue("announcement_text") || args.hasValue("language")) {
-                val sentence = args.text("announcement_text", 240) ?: return status("needs_review")
-                val tag = language(args.text("language", 64)) ?: return status("needs_review")
+                val sentence = args.text("announcement_text", 240) ?: return review(SpeakReviewReason.MISSING_ANNOUNCEMENT)
+                val tag = language(args.text("language", 64)) ?: return review(SpeakReviewReason.MISSING_ANNOUNCEMENT)
                 PersonalTaskAnnouncement(tag, sentence)
             } else null
             val recipientZone = primaryTarget.member.timeZone ?: zone
-            val instant = due(args.text("date", 24), args.text("time", 5), ZonedDateTime.ofInstant(clock(), recipientZone))
-                ?.let(Instant::ofEpochMilli) ?: return status("needs_review")
+            val reference = ZonedDateTime.ofInstant(clock(), recipientZone)
+            speakDueReason(args.text("date", 24), time(args.text("time", 5)), reference)?.let { return review(it) }
+            val instant = due(args.text("date", 24), args.text("time", 5), reference)
+                ?.let(Instant::ofEpochMilli) ?: return review(SpeakReviewReason.INVALID_TIME)
             val assigneeNames = allAssignees.joinToString(", ") { sanitizePreview(it.member.displayName) }
             val notifyLine = notifyTargets.takeIf { it.isNotEmpty() }
                 ?.joinToString(", ") { sanitizePreview(it.member.displayName) }
@@ -445,10 +485,10 @@ class SpeakToolHandler internal constructor(
             if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
             val latestMembers = familyGateway.familyMembers(session, primaryTarget.group.id)
             val assignableSet = latestMembers.filter { it.iCanAssign }.map { it.id }.toSet()
-            if (instant <= clock() ||
-                allAssignees.any { it.member.id !in assignableSet } ||
+            if (instant <= clock()) return review(SpeakReviewReason.PAST_TIME)
+            if (allAssignees.any { it.member.id !in assignableSet } ||
                 notifyTargets.any { it.member.id !in assignableSet }
-            ) return status("needs_review")
+            ) return review(SpeakReviewReason.INVALID_INPUT)
             val validAssignees = allAssignees
             val validNotify = notifyTargets
             if (validAssignees.size == 1 && validNotify.isEmpty()) {
@@ -486,7 +526,7 @@ class SpeakToolHandler internal constructor(
             throw failure
         } catch (failure: Exception) {
             AppLog.w("SpeakToolHandler", "assignFamily", failure)
-            return status("needs_review")
+            return review(SpeakReviewReason.INVALID_INPUT)
         }
     }
 
@@ -495,6 +535,8 @@ class SpeakToolHandler internal constructor(
             ?: return status("rejected")
         val saved = JSONArray()
         val unclear = JSONArray()
+        val reviewItems = JSONArray()
+        var firstReviewReason: SpeakReviewReason? = null
         val failed = JSONArray()
         val limited = JSONArray()
         val reference = ZonedDateTime.ofInstant(clock(), zone)
@@ -531,6 +573,9 @@ class SpeakToolHandler internal constructor(
                 val linkedNote = if (task == null || !hasLinkedNote) null else note(item?.optJSONObject("linked_note"), task)
                 if (task == null || (hasLinkedNote && linkedNote == null)) {
                     unclear.put(index + 1)
+                    val reason = parseReviewReason(item, reference) ?: SpeakReviewReason.INVALID_INPUT
+                    if (firstReviewReason == null) firstReviewReason = reason
+                    reviewItems.put(JSONObject().put("index", index + 1).put("reason", reason.code))
                     recover(index)
                     continue
                 }
@@ -563,6 +608,7 @@ class SpeakToolHandler internal constructor(
             else -> "rejected"
         }
         val result = status(outcome).put("tasks", saved).put("unresolved_items", unclear).put("failed_items", failed)
+        firstReviewReason?.let { result.put("reason", it.code).put("review_items", reviewItems) }
         if (limited.length() > 0) {
             // Include failed writes and incomplete items in the visible list as well.
             // Keep the quota subset separate so only those items are attributed to the cap.
@@ -606,32 +652,34 @@ class SpeakToolHandler internal constructor(
 
     private suspend fun schedule(args: JSONObject, shift: Boolean): JSONObject {
         val reference = ZonedDateTime.ofInstant(clock(), zone)
-        val day = SpokenDate.resolve(args.text("date", 24), reference) ?: return status("needs_review")
-        val from = time(args.text("from_time", 5)) ?: return status("needs_review")
+        val day = SpokenDate.resolve(args.text("date", 24), reference) ?: return review(SpeakReviewReason.INVALID_TIME)
+        val from = time(args.text("from_time", 5)) ?: return review(SpeakReviewReason.INVALID_TIME)
         val until = args.text("before_time", 5)
-        val end = if (until == "24:00") LocalTime.MAX else time(until) ?: return status("needs_review")
-        if (from >= end) return status("needs_review")
+        val end = if (until == "24:00") LocalTime.MAX else time(until) ?: return review(SpeakReviewReason.INVALID_INPUT)
+        if (from >= end) return review(SpeakReviewReason.INVALID_INPUT)
         val now = clock().toEpochMilli()
         val matches = repository.reminders(owner).first().mapNotNull { task ->
-            if (task.done || task.notified || task.missed || task.dueAt <= now) return@mapNotNull null
+            if (task.owner != owner || task.done || task.notified || task.missed || task.dueAt <= now) return@mapNotNull null
             val at = Instant.ofEpochMilli(task.dueAt).atZone(zone)
             val local = at.toLocalTime()
             if (at.toLocalDate() == day && local >= from && local < end) task to local.toString().take(5) else null
         }
-        if (!isCurrentIdentity()) return status("rejected")
+        if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
         if (!shift) {
             val entries = JSONArray()
             for ((task, at) in matches.take(20)) entries.put(JSONObject().put("title", task.title).put("time", at))
             return status("schedule").put("date", day.toString()).put("count", matches.size).put("entries", entries)
         }
-        val target = SpokenDate.resolve(args.text("target_date", 24), reference) ?: return status("needs_review")
-        if (target == day || matches.size !in 1..20) return status("needs_review")
+        val target = SpokenDate.resolve(args.text("target_date", 24), reference) ?: return review(SpeakReviewReason.INVALID_INPUT)
+        if (matches.isEmpty()) return review(SpeakReviewReason.NOT_FOUND)
+        if (target == day || matches.size > 20) return review(SpeakReviewReason.INVALID_INPUT)
         val edits = matches.map { (task, at) ->
             // Editing a repeating series, event, or snooze would change more than this occurrence.
             if (task.zone != zone.id || task.repeatRule != "Once" || task.dueAt != task.anchorAt ||
                 task.eventCategory != null || task.category in setOf("Event", "Birthday", "Anniversary")
-            ) return status("needs_review")
-            val epoch = due(target.toString(), at) ?: return status("needs_review")
+            ) return review(SpeakReviewReason.INVALID_INPUT)
+            speakDueReason(target.toString(), time(at), reference)?.let { return review(it) }
+            val epoch = due(target.toString(), at, reference) ?: return review(SpeakReviewReason.INVALID_TIME)
             task.copy(dueAt = epoch, anchorAt = epoch)
         }
         val preview = formatter.formatShiftPreview(day, target, zone.id) +
@@ -661,8 +709,17 @@ class SpeakToolHandler internal constructor(
                 failed.put(index + 1)
             }
         }
-        return status(if (saved.length() > 0) "committed" else "needs_review")
+        return (if (saved.length() > 0) status("committed") else review(SpeakReviewReason.STALE_STATE))
             .put("action", "shift").put("tasks", saved).put("failed_items", failed)
+    }
+
+    private fun parseReviewReason(task: JSONObject?, reference: ZonedDateTime): SpeakReviewReason? {
+        task ?: return SpeakReviewReason.INVALID_INPUT
+        if (task.text("timezone", 96) != zone.id) return SpeakReviewReason.TIMEZONE_MISMATCH
+        speakDueReason(task.text("due_date", 24), time(task.text("due_time", 5)), reference)?.let { return it }
+        if (language(task.text("language", 64)) == null || task.text("announcement_text", 240) == null)
+            return SpeakReviewReason.MISSING_ANNOUNCEMENT
+        return null
     }
 
     private fun parse(task: JSONObject?, id: String, reference: ZonedDateTime): Reminder? {
@@ -695,16 +752,11 @@ class SpeakToolHandler internal constructor(
     }
 
     private suspend fun update(args: JSONObject): JSONObject {
-        val action = args.text("action", 12) ?: return status("needs_review")
-        val query = args.text("target_query", 120) ?: return status("needs_review")
-        val activeReminders = repository.reminders(owner).first().filter { !it.done }
-        val exact = activeReminders.filter { it.title.equals(query, ignoreCase = true) }
-        val exactMatch = exact.singleOrNull()
-        val original = exactMatch
-            ?: if (query.length >= 3) activeReminders.filter { it.title.contains(query, ignoreCase = true) }.singleOrNull()
-            else null
-        original ?: return status("needs_review")
-        if (!isCurrentIdentity()) return status("rejected")
+        val action = args.text("action", 12) ?: return review(SpeakReviewReason.INVALID_INPUT)
+        val query = args.text("target_query", 120) ?: return review(SpeakReviewReason.INVALID_INPUT)
+        val match = matchSpeakTarget(repository.reminders(owner).first(), owner, query)
+        val original = match.reminder ?: return review(match.reason ?: SpeakReviewReason.NOT_FOUND)
+        if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
         if (action == "cancel" || action == "complete") {
             if (action == "cancel") {
                 val targetZone = runCatching { ZoneId.of(original.zone) }.getOrElse { zone }
@@ -717,7 +769,7 @@ class SpeakToolHandler internal constructor(
             return try {
                 val committed = if (action == "cancel") repository.cancel(original.id, original.revision)
                     else repository.finish(original.id, original.revision, snooze = false)
-                if (!committed) status("needs_review")
+                if (!committed) review(SpeakReviewReason.STALE_STATE)
                 else {
                     onMutationResult(original, null, action)
                     status("committed").put("action", action).put("title", original.title)
@@ -731,8 +783,8 @@ class SpeakToolHandler internal constructor(
                 status("rejected")
             }
         }
-        if (action != "update") return status("needs_review")
-        if (original.zone != zone.id) return status("needs_review")
+        if (action != "update") return review(SpeakReviewReason.INVALID_INPUT)
+        if (original.zone != zone.id) return review(SpeakReviewReason.TIMEZONE_MISMATCH)
         val hasDate = args.hasValue("updated_due_date")
         val hasTime = args.hasValue("updated_due_time")
         val hasTitle = args.hasValue("updated_title")
@@ -743,19 +795,20 @@ class SpeakToolHandler internal constructor(
         val title = args.text("updated_title", 120)
         val language = language(args.text("updated_language", 64))
         val announcement = args.text("updated_announcement_text", 240)
-        if ((hasDate && date == null) || (hasTime && time == null) ||
-            (hasTitle && title == null) || (hasLanguage && language == null) ||
-            (hasAnnouncement && announcement == null)
-        ) {
-            return status("needs_review")
-        }
-        if ((language == null) != (announcement == null)) return status("needs_review")
-        if (title != null && announcement == null) return status("needs_review")
-        if (date == null && time == null && title == null && announcement == null) return status("needs_review")
+        if ((hasDate && date == null) || (hasTime && time == null)) return review(SpeakReviewReason.INVALID_TIME)
+        if (hasTitle && title == null) return review(SpeakReviewReason.INVALID_INPUT)
+        if ((hasLanguage && language == null) || (hasAnnouncement && announcement == null))
+            return review(SpeakReviewReason.MISSING_ANNOUNCEMENT)
+        if ((language == null) != (announcement == null)) return review(SpeakReviewReason.MISSING_ANNOUNCEMENT)
+        if (title != null && announcement == null) return review(SpeakReviewReason.MISSING_ANNOUNCEMENT)
+        if (date == null && time == null && title == null && announcement == null) return review(SpeakReviewReason.INVALID_INPUT)
         val previous = Instant.ofEpochMilli(original.dueAt).atZone(zone)
+        val dateReason = speakDueReason(date ?: previous.toLocalDate().toString(),
+            if (time == null) previous.toLocalTime() else this.time(time), ZonedDateTime.ofInstant(clock(), zone))
+        if (dateReason != null) return review(dateReason)
         val at = if (date != null || time != null) {
             due(date ?: previous.toLocalDate().toString(), time ?: previous.toLocalTime().toString().take(5))
-                ?: return status("needs_review")
+                ?: return review(SpeakReviewReason.INVALID_INPUT)
         } else original.dueAt
         val edited = original.copy(
             title = title ?: original.title,
@@ -774,7 +827,7 @@ class SpeakToolHandler internal constructor(
         if (!confirmShift(preview)) return status("declined")
         if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
         return try {
-            val alarm = repository.edit(edited) ?: return status("needs_review")
+            val alarm = repository.edit(edited) ?: return review(SpeakReviewReason.STALE_STATE)
             onMutationResult(edited, alarm, "update")
             status("committed").put("action", "update").put("tasks", JSONArray().put(receipt(edited, alarm)))
         } catch (failure: CancellationException) {
@@ -844,6 +897,8 @@ class SpeakToolHandler internal constructor(
         if (codePointCount(0, length) <= limit) return this
         return substring(0, offsetByCodePoints(0, limit))
     }
+
+    private fun review(reason: SpeakReviewReason) = status("needs_review").put("reason", reason.code)
 
     private fun status(value: String) = JSONObject().put("status", value)
 

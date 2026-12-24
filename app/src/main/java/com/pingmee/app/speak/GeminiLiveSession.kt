@@ -95,6 +95,7 @@ class GeminiLiveSession(
     private val repository: ReminderRepository,
     private val auth: com.pingmee.app.data.AuthManager,
     private val rpc: com.pingmee.app.data.SupabaseRpc,
+    private val consentPrefs: UserPrefs,
 ) {
     private val transport = http.liveTransport()
 
@@ -153,15 +154,27 @@ class GeminiLiveSession(
     private class GuestSignInUnavailable : IOException()
     private class PlaybackPacket(val pcm: ByteArray, val epoch: Int)
     private class PendingToolBatch(val calls: JSONArray)
+    private class IncomingMessage(val sequence: Long, val text: String)
 
     private val app = context.applicationContext
-    private val consentPrefs = UserPrefs(app)
+    // Shared app preferences avoid a second DataStore instance.
     private val consentActive = AtomicBoolean(true)
     private val sessionHadActivity = AtomicBoolean(false)
     private val mutableState = MutableStateFlow(State.Idle)
     val state = mutableState.asStateFlow()
     private val mutableLevel = MutableStateFlow(0f)
     val level = mutableLevel.asStateFlow()
+    private val mutableOutputLevel = MutableStateFlow(0f)
+    val outputLevel = mutableOutputLevel.asStateFlow()
+    private val mutableSpeaking = MutableStateFlow(false)
+    private val outputEnabled = AtomicBoolean(false)
+    private val outputLock = Any()
+    val isSpeaking = mutableSpeaking.asStateFlow()
+
+    private fun resetOutputLevel() = synchronized(outputLock) {
+        mutableOutputLevel.value = 0f
+        mutableSpeaking.value = false
+    }
     private val mutableNotice = MutableStateFlow<String?>(null)
     val notice = mutableNotice.asStateFlow()
     private val mutableResultOwner = MutableStateFlow<String?>(null)
@@ -201,12 +214,13 @@ class GeminiLiveSession(
         languageTag: String,
         currentIdentity: suspend () -> LiveTokenClient.Identity?,
         timeFormatMode: String = "12h",
+        voiceStyle: String = "Auto",
     ) {
         if (active != null || mutableRunning.value) return
         mutableStartupFailed.value = false
         sessionScope.launch {
             try {
-                listen(owner, languageTag, currentIdentity, timeFormatMode)
+                listen(owner, languageTag, currentIdentity, timeFormatMode, voiceStyle)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -217,6 +231,8 @@ class GeminiLiveSession(
     }
 
     fun requestStop() {
+        outputEnabled.set(false)
+        resetOutputLevel()
         active?.cancel()
     }
 
@@ -226,13 +242,15 @@ class GeminiLiveSession(
         val locale: Locale,
         timeFormatMode: String = "12h",
         currentIdentity: suspend () -> LiveTokenClient.Identity?,
+        voiceStyle: String,
     ) {
         val zone: ZoneId = ZoneId.systemDefault()
         val use24HourClock: Boolean = resolveReminder24Hour(app, timeFormatMode)
         private val started = SystemClock.elapsedRealtime()
         private val clock = ZonedDateTime.now(zone)
         private var identity: LiveTokenClient.Identity? = null
-        val incoming = Channel<String>(24)
+        val incoming = Channel<IncomingMessage>(24)
+        val receivedSequence = AtomicLong()
         var socket: WebSocket? = null
             private set
 
@@ -268,14 +286,14 @@ class GeminiLiveSession(
                 // Overlap the cold handshake with the one allowed token request.
                 val warmup = transport.warmLiveConnection(ENDPOINT)
                 val token = try {
-                    tokens.take(user, zone, locale, use24HourClock)
+                    tokens.take(user, zone, locale, use24HourClock, voiceStyle)
                 } finally {
                     warmup.cancel()
                 }
                 speakDiagnostic("token_received")
                 ensureActive()
                 if (repository.activeOwner.first() != owner || !validContext()) return@async null
-                socket = connect(token, incoming)
+                socket = connect(token, incoming, receivedSequence)
                 val setupReady = withTimeoutOrNull(12_000L) {
                     var complete = false
                     while (!complete) {
@@ -284,7 +302,7 @@ class GeminiLiveSession(
                             speakDiagnostic("socket_closed_before_setup")
                             return@withTimeoutOrNull false
                         }
-                        val event = JSONObject(message)
+                        val event = withContext(Dispatchers.Default) { JSONObject(message.text) }
                         if (event.has("error") || event.has("goAway")) {
                             speakDiagnostic("provider_setup_rejected")
                             return@withTimeoutOrNull false
@@ -309,6 +327,7 @@ class GeminiLiveSession(
                     is LiveTokenClient.TrialExpired -> State.TrialExpired
                     is LiveTokenClient.QuotaReached -> State.QuotaReached
                     is LiveTokenClient.ServiceDisabled -> State.ServiceDisabled
+                    is LiveTokenClient.AdmissionException -> if (failure.statusCode == 400 || failure.statusCode == 403) State.ServiceDisabled else null
                     else -> null
                 }
                 null
@@ -324,6 +343,8 @@ class GeminiLiveSession(
 
 
     suspend fun stop() = withContext(Dispatchers.Main.immediate) {
+        outputEnabled.set(false)
+        resetOutputLevel()
         active?.cancelAndJoin()
         clearNotice()
         mutableState.value = State.Idle
@@ -341,10 +362,13 @@ class GeminiLiveSession(
         languageTag: String,
         currentIdentity: suspend () -> LiveTokenClient.Identity?,
         timeFormatMode: String = "12h",
+        voiceStyle: String = "Auto",
     ) = withContext(Dispatchers.Main.immediate) {
         if (active != null) return@withContext
         active = coroutineContext.job
         mutableRunning.value = true
+        outputEnabled.set(true)
+        resetOutputLevel()
         mutableStartupFailed.value = false
         sessionHadActivity.set(false)
         consentActive.set(true)
@@ -359,7 +383,7 @@ class GeminiLiveSession(
             if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 throw MicUnavailable()
             }
-            stream(owner, Locale.forLanguageTag(languageTag), currentIdentity, timeFormatMode)
+            stream(owner, Locale.forLanguageTag(languageTag), currentIdentity, timeFormatMode, voiceStyle)
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: GuestSignInUnavailable) {
@@ -409,6 +433,8 @@ class GeminiLiveSession(
             active = null
             mutableRunning.value = false
             mutableLevel.value = 0f
+            outputEnabled.set(false)
+            resetOutputLevel()
             if (mutableState.value in setOf(State.Starting, State.Listening, State.Buffering)) mutableState.value = State.Idle
         }
     }
@@ -418,6 +444,7 @@ class GeminiLiveSession(
         locale: Locale,
         currentIdentity: suspend () -> LiveTokenClient.Identity?,
         timeFormatMode: String = "12h",
+        voiceStyle: String = "Auto",
     ): Unit = coroutineScope {
         // Bounded, in-memory first words: cover the complete token + socket setup budget.
         // Never evict the opening or persist raw audio. Cancellation wipes queued frames.
@@ -426,7 +453,7 @@ class GeminiLiveSession(
         val playbackEpoch = AtomicInteger()
         val silence = SpeakSilence()
         val capture = launch(Dispatchers.IO) { record(mic, silence) }
-        val connection = Connection(this, owner, locale, timeFormatMode, currentIdentity)
+        val connection = Connection(this, owner, locale, timeFormatMode, currentIdentity, voiceStyle)
         try {
             val identity = withTimeoutOrNull(SpeakTransportBudget.CONNECT_TIMEOUT_MS) {
                 connection.ready.await()
@@ -516,7 +543,11 @@ class GeminiLiveSession(
             }
             val player = launch(Dispatchers.IO) {
                 try {
-                    play(playback, playbackEpoch) { audioFocusLost.complete(Unit) }
+                    play(playback, playbackEpoch, canPlay = {
+                        consentActive.get() &&
+                            app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+                            identity.isCurrent()
+                    }) { audioFocusLost.complete(Unit) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (interrupted: AudioInterrupted) {
@@ -530,10 +561,25 @@ class GeminiLiveSession(
             val connectedAt = SystemClock.elapsedRealtime()
             val closingAfterTurn = AtomicBoolean(false)
             val receiptCloseStarted = AtomicLong(-1L)
+            var receiptAudioObserved = false
             val endedCleanly = AtomicBoolean(false)
             val toolsInFlight = AtomicInteger(0)
             val audioAllowed = AtomicBoolean(true)
+            val audioAfterSequence = AtomicLong(0L)
             val toolQueue = Channel<PendingToolBatch>(8)
+            fun rejectToolCalls(calls: JSONArray, reason: String) {
+                val ignored = JSONArray()
+                for (index in 0 until calls.length().coerceAtMost(8)) {
+                    val call = calls.optJSONObject(index) ?: continue
+                    val id = (call.opt("id") as? String)?.takeIf { it.isNotBlank() && it.length <= 128 } ?: continue
+                    val name = call.optString("name").takeIf { it.length in 1..64 } ?: continue
+                    ignored.put(JSONObject().put("id", id).put("name", name)
+                        .put("response", JSONObject().put("status", "rejected").put("reason", reason)))
+                }
+                if (ignored.length() > 0 &&
+                    !webSocket.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", ignored)).toString())
+                ) throw IOException("Speak tool reply unavailable")
+            }
             val sending = launch(Dispatchers.IO) {
                 for (frame in mic) {
                     try {
@@ -565,10 +611,11 @@ class GeminiLiveSession(
                 while (true) {
                     delay(250L)
                     val receiptClosingAt = receiptCloseStarted.get()
-                    if (receiptClosingAt >= 0L && toolsInFlight.get() == 0 && mutableShift.value == null &&
-                        SystemClock.elapsedRealtime() - receiptClosingAt >= 6_000L
+                    if (toolsInFlight.get() == 0 && mutableShift.value == null &&
+                        SpeakCompletionBudget.replyTimedOut(SystemClock.elapsedRealtime(), receiptClosingAt, silence.latestReply)
                     ) {
                         // A committed result must not wait indefinitely for a missing model turn-end.
+                        speakDiagnostic("confirmation_turn_timeout")
                         endedCleanly.set(true)
                         incoming.close()
                         break
@@ -580,19 +627,6 @@ class GeminiLiveSession(
                     ) continue
                     when (silence.next(SystemClock.elapsedRealtime(), connectedAt)) {
                         SpeakSilence.Action.WAIT -> Unit
-                        SpeakSilence.Action.WELCOME -> {
-                            val welcomeIssue = connection.contextIssue()
-                            if (welcomeIssue == "clock_changed") throw ClockChanged()
-                            if (welcomeIssue != null) throw IOException("Speak context changed")
-                            val greeting = strings.getString(R.string.setup_welcome_title) + ". " +
-                                strings.getString(R.string.voice_prompt)
-                            val part = JSONObject().put("text", "Say only this welcome aloud, without calling tools: $greeting")
-                            val turn = JSONObject().put("role", "user").put("parts", JSONArray().put(part))
-                            val input = JSONObject().put("turns", JSONArray().put(turn)).put("turnComplete", true)
-                            if (!webSocket.send(JSONObject().put("clientContent", input).toString())) {
-                                throw IOException("Speak welcome unavailable")
-                            }
-                        }
                         SpeakSilence.Action.STOP -> {
                             endedCleanly.set(true)
                             incoming.close()
@@ -603,8 +637,13 @@ class GeminiLiveSession(
             }
             val toolWorker = launch {
                 for (batch in toolQueue) {
-                    toolsInFlight.incrementAndGet()
+                    var counted = true
                     try {
+                        // A queued batch cannot extend a completed session or replace its receipt.
+                        if (receiptCloseStarted.get() >= 0L || closingAfterTurn.get()) {
+                            rejectToolCalls(batch.calls, "session_finishing")
+                            continue
+                        }
                         val calls = batch.calls
                         val responses = JSONArray()
                         var safeResponse = calls.length() in 1..8
@@ -614,7 +653,9 @@ class GeminiLiveSession(
                             val call = calls.optJSONObject(index) ?: continue
                             val id = (call.opt("id") as? String)?.takeIf { it.isNotBlank() && it.length <= 128 } ?: continue
                             val name = call.optString("name").takeIf { it.length in 1..64 } ?: continue
-                            val response = tools.execute(name, id, call.optJSONObject("args") ?: JSONObject())
+                            val response = withContext(Dispatchers.IO) {
+                                tools.execute(name, id, call.optJSONObject("args") ?: JSONObject())
+                            }
                             val status = response.optString("status")
                             if (status == "committed") hasCommittedMutation.set(true)
                             if (name == "end_session" && status == "closing") {
@@ -767,19 +808,32 @@ class GeminiLiveSession(
                             }
                             responses.put(JSONObject().put("id", id).put("name", name).put("response", reply))
                         }
-                        if (responses.length() == 0 ||
-                            !webSocket.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())
-                        ) throw IOException("Speak tool reply unavailable")
-                        if (committedMutation && !awaitingClarification && mutableShift.value == null) {
-                            // Deliver the verified result to Gemini before closing after its confirmation turn.
-                            receiptCloseStarted.set(SystemClock.elapsedRealtime())
+                        if (responses.length() == 0) throw IOException("Speak tool reply unavailable")
+                        if ((committedMutation && !awaitingClarification && mutableShift.value == null) || closingAfterTurn.get()) {
+                            // The requested action is finished. Stop capture before model playback
+                            // so the assistant's own confirmation cannot trigger a new user turn.
+                            if (receiptCloseStarted.compareAndSet(-1L, SystemClock.elapsedRealtime())) {
+                                capture.cancel()
+                                sending.cancel()
+                                mic.cancel()
+                                mutableLevel.value = 0f
+                            }
                         } else if (awaitingClarification || mutableShift.value != null) {
                             receiptCloseStarted.set(-1L)
                         }
                         silence.reply(SystemClock.elapsedRealtime())
+                        // Arm verified response audio before dispatch. Drop any old PCM already
+                        // received before the receipt was verified; never replay unverified speech.
+                        audioAfterSequence.set(connection.receivedSequence.get())
                         audioAllowed.set(safeResponse && responses.length() == calls.length())
-                    } finally {
                         toolsInFlight.decrementAndGet()
+                        counted = false
+                        if (!webSocket.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString())) {
+                            audioAllowed.set(false)
+                            throw IOException("Speak tool reply unavailable")
+                        }
+                    } finally {
+                        if (counted) toolsInFlight.decrementAndGet()
                     }
                 }
             }
@@ -795,7 +849,7 @@ class GeminiLiveSession(
                     } else if (issue != null) {
                         throw IOException("Speak context changed")
                     }
-                    val event = JSONObject(message)
+                    val event = withContext(Dispatchers.Default) { JSONObject(message.text) }
                     if (event.has("goAway") || event.has("error")) {
                         speakDiagnostic("provider_stream_ended")
                         throw IOException("Speak connection ended")
@@ -808,30 +862,28 @@ class GeminiLiveSession(
                     if (content?.has("modelTurn") == true) silence.reply(SystemClock.elapsedRealtime())
                     if (content?.optBoolean("interrupted") == true) {
                         playbackEpoch.incrementAndGet()
+                        resetOutputLevel()
                         while (true) (playback.tryReceive().getOrNull() ?: break).pcm.fill(0)
                     }
                     val calls = event.optJSONObject("toolCall")?.optJSONArray("functionCalls")
                     if (calls != null) {
-                        // A welcome is never authorization for a reminder action; reject safely without killing the socket.
-                        if (silence.waitingForUser) {
-                            val ignored = JSONArray()
-                            for (index in 0 until calls.length().coerceAtMost(8)) {
-                                val call = calls.optJSONObject(index) ?: continue
-                                val id = (call.opt("id") as? String)?.takeIf { it.isNotBlank() && it.length <= 128 } ?: continue
-                                val name = call.optString("name").takeIf { it.length in 1..64 } ?: continue
-                                ignored.put(
-                                    JSONObject().put("id", id).put("name", name)
-                                        .put("response", JSONObject().put("status", "rejected").put("reason", "welcome_in_flight")),
-                                )
-                            }
-                            if (ignored.length() > 0 &&
-                                !webSocket.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", ignored)).toString())
-                            ) throw IOException("Speak tool reply unavailable")
+                        // No synthetic welcome is sent. Require real session activity before any
+                        // tool call, and reject late calls after the final verified receipt.
+                        val finishing = receiptCloseStarted.get() >= 0L || closingAfterTurn.get()
+                        if (!silence.allowsToolCall(finishing)) {
+                            if (!finishing) audioAllowed.set(false)
+                            speakDiagnostic(if (finishing) "tool_after_confirmation" else "tool_without_user_activity")
+                            rejectToolCalls(calls, if (finishing) "session_finishing" else "no_user_activity")
                         } else if (mutableState.value !in setOf(State.Buffering, State.Listening)) {
                             throw IOException("Unexpected Speak command")
                         } else {
                             sessionHadActivity.set(true)
+                            // Count queued and executing batches before dispatch. A server audio
+                            // chunk must not slip through before the matching client tool receipt.
+                            audioAllowed.set(false)
+                            toolsInFlight.incrementAndGet()
                             if (!toolQueue.trySend(PendingToolBatch(calls)).isSuccess) {
+                                toolsInFlight.decrementAndGet()
                                 val busyReplies = JSONArray()
                                 for (index in 0 until calls.length().coerceAtMost(8)) {
                                     val call = calls.optJSONObject(index) ?: continue
@@ -848,7 +900,10 @@ class GeminiLiveSession(
                             }
                         }
                     }
-                    if (audioAllowed.get() && toolsInFlight.get() == 0 && content?.optBoolean("interrupted") != true) {
+                    if (silence.hasSpeechOrTranscript && speakAudioPermitted(
+                            audioAllowed.get(), toolsInFlight.get(), message.sequence, audioAfterSequence.get(),
+                        ) && calls == null && content?.optBoolean("interrupted") != true
+                    ) {
                         val parts = content?.optJSONObject("modelTurn")?.optJSONArray("parts")
                         for (index in 0 until (parts?.length() ?: 0)) {
                             val data = parts?.optJSONObject(index)?.optJSONObject("inlineData") ?: continue
@@ -859,29 +914,53 @@ class GeminiLiveSession(
                                 encoded.length !in 1..98_304
                             ) continue
                             // Malformed audio must not crash or erase already committed task receipts.
-                            val bytes = try {
-                                Base64.decode(encoded, Base64.DEFAULT)
-                            } catch (_: IllegalArgumentException) {
-                                continue
+                            val bytes = withContext(Dispatchers.Default) {
+                                try {
+                                    Base64.decode(encoded, Base64.DEFAULT)
+                                } catch (_: IllegalArgumentException) {
+                                    null
+                                }
+                            } ?: continue
+                            if (bytes.size % 2 != 0 || !speakAudioPermitted(
+                                    audioAllowed.get(), toolsInFlight.get(), message.sequence, audioAfterSequence.get(),
+                                ) || !connection.validContext()
+                            ) bytes.fill(0)
+                            else if (!playback.trySend(PlaybackPacket(bytes, playbackEpoch.get())).isSuccess) {
+                                bytes.fill(0)
+                                speakDiagnostic("playback_buffer_full")
+                            } else if (receiptCloseStarted.get() >= 0L) {
+                                receiptAudioObserved = true
                             }
-                            if (bytes.size % 2 != 0 || !playback.trySend(PlaybackPacket(bytes, playbackEpoch.get())).isSuccess) bytes.fill(0)
                         }
                     }
                     if (content?.optBoolean("turnComplete") == true) {
                         if (toolsInFlight.get() == 0) audioAllowed.set(true)
                         silence.turnComplete(SystemClock.elapsedRealtime())
-                        val receiptTurnFinished = receiptCloseStarted.get() >= 0L &&
-                            toolsInFlight.get() == 0 && mutableShift.value == null
-                        if (closingAfterTurn.get() || endedCleanly.get() || receiptTurnFinished) {
+                        // A tool-call turn can end before the following spoken confirmation
+                        // begins. Do not mistake that boundary for a completed audio reply.
+                        val receiptTurnFinished = SpeakCompletionBudget.confirmationCanFinish(
+                            receiptCloseStarted.get(), receiptAudioObserved, toolsInFlight.get(), mutableShift.value != null,
+                        )
+                        if (endedCleanly.get() || receiptTurnFinished) {
                             endedCleanly.set(true)
                             break
                         }
                     }
                 }
                 if (endedCleanly.get()) {
-                    // Let queued goodbye speech finish instead of clipping it immediately.
+                    // Never keep the microphone running during the final audio drain.
+                    capture.cancel()
+                    sending.cancel()
+                    mic.cancel()
+                    mutableLevel.value = 0f
+                    // turnComplete describes generated audio, not audio already played.
+                    // Drain the queued receipt/goodbye with a bounded cancellation-aware wait.
                     playback.close()
-                    withTimeoutOrNull(750L) { player.join() }
+                    val drained = withTimeoutOrNull(SpeakCompletionBudget.PLAYBACK_DRAIN_MS) {
+                        player.join()
+                        true
+                    } ?: false
+                    if (!drained) speakDiagnostic("confirmation_playback_timeout")
                 }
                 if (!endedCleanly.get()) throw IOException("Speak connection ended")
             } finally {
@@ -908,7 +987,7 @@ class GeminiLiveSession(
         }
     }
 
-    private fun connect(token: LiveTokenClient.Token, events: Channel<String>): WebSocket {
+    private fun connect(token: LiveTokenClient.Token, events: Channel<IncomingMessage>, sequence: AtomicLong): WebSocket {
         val request = Request.Builder().url(ENDPOINT).header("Authorization", "Token ${token.value}").build()
         return transport
             .newWebSocket(request, object : WebSocketListener() {
@@ -940,7 +1019,7 @@ class GeminiLiveSession(
                     events.close()
                 }
                 private fun receive(socket: WebSocket, text: String) {
-                    if (text.length > 262_144 || !events.trySend(text).isSuccess) socket.cancel()
+                    if (text.length > 262_144 || !events.trySend(IncomingMessage(sequence.incrementAndGet(), text)).isSuccess) socket.cancel()
                 }
             })
     }
@@ -963,6 +1042,7 @@ class GeminiLiveSession(
         val readBuf = ShortArray(SpeakTransportBudget.FRAME_SAMPLES)
         val frame = ShortArray(SpeakTransportBudget.FRAME_SAMPLES)
         var filled = 0
+        val visualMeter = SpeakVisualLevel()
         val audio = app.getSystemService(AudioManager::class.java)
         fun callActive(): Boolean = audio?.mode in setOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL,
             AudioManager.MODE_IN_COMMUNICATION)
@@ -1006,9 +1086,11 @@ class GeminiLiveSession(
                 if (filled < frame.size) continue
                 filled = 0
                 val peak = frame.maxOf { abs(it.toInt()) }
-                // Suppress meter noise only. Quiet syllables still go to the server.
-                mutableLevel.value = if (peak < 280) 0f else peak / 32_768f
-                silence.frame(mutableLevel.value, SystemClock.elapsedRealtime())
+                // Visual sensitivity is deliberately separate from the existing intent/activity gate.
+                // Neither the original PCM nor the threshold used for accepting tool activity changes.
+                val intentLevel = if (peak < 280) 0f else peak / 32_768f
+                mutableLevel.value = visualMeter.frame(frame)
+                silence.frame(intentLevel, SystemClock.elapsedRealtime())
                 if (silence.hasSpeechOrTranscript) sessionHadActivity.set(true)
                 mutableState.compareAndSet(State.Starting, State.Buffering)
                 val chunk = frame.copyOf()
@@ -1026,6 +1108,7 @@ class GeminiLiveSession(
             AppLog.w(TAG, "capture", failure)
             throw MicUnavailable()
         } finally {
+            mutableLevel.value = 0f
             readBuf.fill(0)
             frame.fill(0)
             // Release failures must never mask the actual microphone/transport error.
@@ -1036,10 +1119,10 @@ class GeminiLiveSession(
     }
 
     private suspend fun play(packets: Channel<PlaybackPacket>, epoch: AtomicInteger,
+                             canPlay: () -> Boolean,
                              interrupted: () -> Unit): Unit = withContext(Dispatchers.IO) {
         val audio = app.getSystemService(AudioManager::class.java) ?: throw AudioInterrupted()
-        // Use USAGE_MEDIA for speech output so Android skips narrowband telecom/VoIP DSP
-        // that makes Gemini 24 kHz voices sound metallic or robotic.
+        // 24 kHz mono PCM through the ordinary media path, not telecom/low-latency DSP.
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         val buffer = AudioTrack.getMinBufferSize(OUTPUT_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -1049,52 +1132,100 @@ class GeminiLiveSession(
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setSampleRate(OUTPUT_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
             .setBufferSizeInBytes(maxOf(buffer * 3, OUTPUT_RATE / 2))
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_NONE)
             .build()
-        // Buffer 80 ms before starting so cellular jitter cannot cause robotic micro-stutters.
-        if (Build.VERSION.SDK_INT >= 31) {
-            try {
-                val frames = OUTPUT_RATE * 80 / 1_000
-                track.setStartThresholdInFrames(frames.coerceAtMost(track.bufferSizeInFrames).coerceAtLeast(1))
-            } catch (failure: IllegalStateException) {
-                AppLog.w(TAG, "playbackThreshold", failure)
-            }
-        }
         val focusHandler = Handler(Looper.getMainLooper())
         var activeFocus: AudioFocusRequest? = null
         var playbackEpoch = epoch.get()
+        var startHead = 0
+        var writtenBytes = 0L
+        var lastPacketAt = 0L
+        var normalThreshold = 1
+        var displayedOutput = 0f
+        data class LevelSpan(val endFrame: Long, val level: Float)
+        // Only scalar meter metadata is retained, never a second PCM buffer.
+        val spans = ArrayDeque<LevelSpan>()
+
+        fun setThreshold(frames: Int) {
+            if (Build.VERSION.SDK_INT >= 31) {
+                runCatching { track.setStartThresholdInFrames(frames.coerceAtLeast(1).coerceAtMost(track.bufferSizeInFrames.coerceAtLeast(1))) }
+                    .onFailure { AppLog.w(TAG, "playbackThreshold", it) }
+            }
+        }
+        fun reportOutput() {
+            val played = SpeakCompletionBudget.framesPlayed(startHead, track.playbackHeadPosition)
+            while (spans.firstOrNull()?.endFrame?.let { it <= played } == true) spans.removeFirst()
+            val audible = activeFocus != null && played > 0 && played < writtenBytes / 2
+            val target = if (audible) spans.firstOrNull()?.level ?: 0f else 0f
+            displayedOutput = if (audible) displayedOutput + (target - displayedOutput) * 0.65f else 0f
+            synchronized(outputLock) {
+                if (!outputEnabled.get() || playbackEpoch != epoch.get() || !canPlay()) {
+                    mutableOutputLevel.value = 0f
+                    mutableSpeaking.value = false
+                } else {
+                    mutableOutputLevel.value = displayedOutput
+                    mutableSpeaking.value = audible
+                }
+            }
+        }
         fun park(drain: Boolean = false) {
             if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                if (drain) {
-                    track.stop()
-                } else {
+                if (drain) track.stop() else {
                     track.pause()
                     track.flush()
                 }
             }
             activeFocus?.let { audio.abandonAudioFocusRequest(it) }
             activeFocus = null
+            writtenBytes = 0L
+            spans.clear()
+            displayedOutput = 0f
+            resetOutputLevel()
+        }
+        suspend fun drainTrack(): Boolean {
+            if (activeFocus == null || writtenBytes == 0L) return true
+            // A short final utterance may never meet the streaming start threshold.
+            // Lower it only for this terminal/idle drain, restoring 160ms next playback.
+            val threshold = speakShortClipThreshold(normalThreshold, writtenBytes / 2)
+            if (threshold < normalThreshold) setThreshold(threshold)
+            return withTimeoutOrNull(SpeakCompletionBudget.AUDIO_TRACK_DRAIN_MS) {
+                while (SpeakCompletionBudget.framesPlayed(startHead, track.playbackHeadPosition) < writtenBytes / 2) {
+                    ensureActive()
+                    if (!canPlay()) throw AudioInterrupted()
+                    if (playbackEpoch != epoch.get()) return@withTimeoutOrNull false
+                    reportOutput()
+                    delay(20L)
+                }
+                true
+            } ?: false
         }
         try {
             while (true) {
                 ensureActive()
+                if (!canPlay()) throw AudioInterrupted()
                 val currentEpoch = epoch.get()
                 if (playbackEpoch != currentEpoch) {
                     park(drain = false)
                     playbackEpoch = currentEpoch
                 }
+                // Poll the real playback head while audio is queued; the waveform is
+                // not marked Speaking merely because PCM arrived from the provider.
                 val received = if (activeFocus == null) packets.receiveCatching()
-                    else withTimeoutOrNull(PLAYBACK_SILENCE_PARK_MS.toLong()) { packets.receiveCatching() }
+                    else withTimeoutOrNull(40L) { packets.receiveCatching() }
                 val packet = received?.getOrNull()
                 if (packet == null) {
+                    if (activeFocus != null) reportOutput()
                     if (received?.isClosed == true) {
-                        if (activeFocus != null) {
-                            delay(350L)
-                            park(drain = true)
-                        }
+                        val played = drainTrack()
+                        if (!played) speakDiagnostic("audio_track_drain_timeout")
+                        park(drain = played)
                         break
                     }
-                    park(drain = true)
+                    if (activeFocus != null && SystemClock.elapsedRealtime() - lastPacketAt >= PLAYBACK_SILENCE_PARK_MS) {
+                        val played = drainTrack()
+                        if (!played) speakDiagnostic("audio_track_drain_timeout")
+                        park(drain = played)
+                    }
                     continue
                 }
                 try {
@@ -1107,35 +1238,54 @@ class GeminiLiveSession(
                                     change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
                                 ) {
                                     epoch.incrementAndGet()
+                                    resetOutputLevel()
                                     interrupted()
                                 }
                             }, focusHandler)
                             .build()
                         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw AudioInterrupted()
                         activeFocus = focus
+                        startHead = track.playbackHeadPosition
+                        writtenBytes = 0L
+                        normalThreshold = (OUTPUT_RATE * 160 / 1_000).coerceAtMost(track.bufferSizeInFrames).coerceAtLeast(1)
+                        setThreshold(normalThreshold)
                         track.play()
                     }
                     var offset = 0
                     var zeroWriteMs = 0
                     while (offset < packet.pcm.size && playbackEpoch == epoch.get()) {
                         ensureActive()
+                        if (!canPlay()) throw AudioInterrupted()
                         val written = track.write(packet.pcm, offset, packet.pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
                         if (written < 0) throw AudioInterrupted()
                         if (written == 0) {
                             zeroWriteMs += 10
                             if (zeroWriteMs >= 2_000) throw AudioInterrupted()
+                            reportOutput()
                             delay(10L)
                         } else {
                             zeroWriteMs = 0
+                            // Track scalar RMS levels for consecutive 20 ms PCM windows.
+                            var used = 0
+                            while (used < written) {
+                                val count = minOf(OUTPUT_RATE * 2 / 50, written - used)
+                                spans.addLast(LevelSpan((writtenBytes + used + count) / 2,
+                                    speakPcmOutputLevel(packet.pcm, offset + used, count)))
+                                used += count
+                            }
                             offset += written
+                            writtenBytes += written.toLong()
+                            reportOutput()
                         }
                     }
+                    lastPacketAt = SystemClock.elapsedRealtime()
                 } finally {
                     packet.pcm.fill(0)
                 }
             }
         } finally {
             runCatching { park(drain = false) }
+            resetOutputLevel()
             runCatching { track.release() }
         }
     }
@@ -1167,6 +1317,63 @@ class GeminiLiveSession(
     // operation labels and numeric protocol status codes; never log audio,
     // token values, IDs, provider payloads, exception messages or transcript text.
     private fun speakDiagnostic(stage: String, code: Int? = null) {
-        runCatching { android.util.Log.i(TAG, if (code == null) stage else "$stage ($code)") }
+        // Release R8 strips Log.i; fixed stages contain no customer data.
+        runCatching { android.util.Log.w(TAG, if (code == null) stage else "$stage ($code)") }
     }
+}
+
+/** A display-only amplitude meter. Never use this level as evidence of spoken intent. */
+internal class SpeakVisualLevel {
+    private var displayed = 0f
+
+    fun frame(samples: ShortArray): Float {
+        // Remove DC offset before computing RMS. This keeps quiet, stationary microphone
+        // bias flat while detecting soft alternating input from the already-captured PCM.
+        val rms = if (samples.isEmpty()) 0.0 else {
+            var sum = 0.0
+            var squares = 0.0
+            for (sample in samples) {
+                val x = sample.toDouble()
+                sum += x
+                squares += x * x
+            }
+            val mean = sum / samples.size
+            kotlin.math.sqrt((squares / samples.size - mean * mean).coerceAtLeast(0.0))
+        }
+        // Compress softly voiced input for visibility, retaining a conservative noise floor.
+        val target = kotlin.math.sqrt(((rms - 25.0) / 1_400.0).coerceIn(0.0, 1.0)).toFloat()
+        val response = if (target > displayed) 0.72f else 0.32f
+        displayed += (target - displayed) * response
+        if (target == 0f && displayed < 0.006f) displayed = 0f
+        return displayed.coerceIn(0f, 1f)
+    }
+}
+
+/** Incoming sequence watermark blocks PCM received before verified tool-response dispatch. */
+internal fun speakAudioPermitted(allowed: Boolean, pendingTools: Int, sequence: Long, boundary: Long): Boolean =
+    allowed && pendingTools == 0 && sequence > boundary
+
+/** The last clip can be shorter than the normal jitter cushion. */
+internal fun speakShortClipThreshold(normalThreshold: Int, framesWritten: Long): Int =
+    minOf(normalThreshold.toLong().coerceAtLeast(1), framesWritten.coerceAtLeast(1)).toInt()
+
+/** RMS on existing 16-bit little-endian PCM only; no recording or extra audio retention. */
+internal fun speakPcmOutputLevel(bytes: ByteArray, offset: Int, count: Int): Float {
+    if (offset < 0 || count < 2 || offset > bytes.size - count) return 0f
+    var sum = 0.0
+    var squares = 0.0
+    var samples = 0
+    var i = offset
+    val end = offset + count - 1
+    while (i < end) {
+        val x = ((bytes[i].toInt() and 255) or (bytes[i + 1].toInt() shl 8)).toShort().toDouble()
+        sum += x
+        squares += x * x
+        samples++
+        i += 2
+    }
+    if (samples == 0) return 0f
+    val mean = sum / samples
+    val rms = kotlin.math.sqrt((squares / samples - mean * mean).coerceAtLeast(0.0))
+    return kotlin.math.sqrt(((rms - 25.0) / 4_000.0).coerceIn(0.0, 1.0)).toFloat()
 }

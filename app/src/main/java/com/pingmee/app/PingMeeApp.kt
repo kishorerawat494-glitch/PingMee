@@ -183,6 +183,6 @@ class PingMeeApp : Application() {
                 app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
                     android.content.pm.PackageManager.PERMISSION_GRANTED
         }
-        val speak = GeminiLiveSession(app, http, liveTokens, repository, auth, rpc)
+        val speak = GeminiLiveSession(app, http, liveTokens, repository, auth, rpc, app.prefs)
     }
 }

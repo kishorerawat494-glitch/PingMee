@@ -20,10 +20,16 @@
     <string name="speak_result_item_unverified">A save could not be verified. Check Tasks before retrying.</string>
     <string name="speak_result_no_details">No recoverable task details</string>
     <string name="speak_result_dismiss">Dismiss</string>
-    <string name="speak_review_drafts">Review Speak drafts</string>
+    <string name="speak_result_view">View result</string>
+    <string name="speak_review_drafts">Review drafts</string>
     <string name="speak_guest_draft_import_hint">Saving moves this guest draft to your account as a reminder.</string>
     <string name="speak_badge_saved">Saved</string>
     <string name="speak_badge_schedule">Schedule</string>
     <string name="speak_badge_cancelled">Cancelled</string>
     <string name="speak_badge_review">Review</string>
+    <string name="speak_voice_selector">Voice</string>
+    <string name="speak_voice_auto">Automatic</string>
+    <string name="speak_voice_speaking">Speaking</string>
+    <string name="speak_voice_availability">Some voices require a service update. Automatic is the default.</string>
+    <string name="speak_voice_try_auto">Try Automatic if the selected voice is unavailable.</string>
 </resources>

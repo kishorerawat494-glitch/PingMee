@@ -144,4 +144,18 @@ class GuestAccessTest {
         assertTrue(prefs.settings.first().pendingWithdrawals.isEmpty())
         assertFalse(prefs.settings.first().consentSyncPending)
     }
+
+    @Test fun voiceChoiceIsValidatedPersistedAndDoesNotGrantConsent() = runBlocking {
+        val store = Store()
+        val prefs = UserPrefs(store)
+        assertEquals("Auto", prefs.settings.first().speakVoice)
+        UserPrefs.SPEAK_VOICES.forEach { style ->
+            prefs.setSpeakVoice(style)
+            assertEquals(style, UserPrefs(store).settings.first().speakVoice)
+        }
+        val bad = runCatching { prefs.setSpeakVoice("unknown") }
+        assertTrue(bad.isFailure)
+        assertEquals("Charon", prefs.settings.first().speakVoice)
+        assertFalse(prefs.settings.first().voiceConsentGranted)
+    }
 }

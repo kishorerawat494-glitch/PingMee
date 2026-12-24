@@ -20,10 +20,16 @@
     <string name="speak_result_item_unverified">சேமிப்பை உறுதிசெய்ய முடியவில்லை. மீண்டும் முயலும் முன் பணிகளைப் பார்க்கவும்.</string>
     <string name="speak_result_no_details">மீட்டெடுக்கக்கூடிய பணி விவரங்கள் இல்லை</string>
     <string name="speak_result_dismiss">மூடு</string>
-    <string name="speak_review_drafts">குரல் வரைவுகளைப் பார்க்கவும்</string>
+    <string name="speak_result_view">முடிவைப் பார்க்கவும்</string>
+    <string name="speak_review_drafts">வரைவுகளைப் பரிசீலிக்கவும்</string>
     <string name="speak_guest_draft_import_hint">சேமித்தால் இந்த விருந்தினர் வரைவு உங்கள் கணக்கில் நினைவூட்டலாக மாறும்.</string>
     <string name="speak_badge_saved">சேமிக்கப்பட்டது</string>
     <string name="speak_badge_schedule">அட்டவணை</string>
     <string name="speak_badge_cancelled">ரத்து செய்யப்பட்டது</string>
     <string name="speak_badge_review">சரிபார்</string>
+    <string name="speak_voice_selector">குரல்</string>
+    <string name="speak_voice_auto">தானாக</string>
+    <string name="speak_voice_speaking">பேசுகிறது</string>
+    <string name="speak_voice_availability">சில குரல்களுக்கு சேவைப் புதுப்பிப்பு தேவை. தானியங்கி தேர்வு இயல்புநிலையாகும்.</string>
+    <string name="speak_voice_try_auto">தேர்ந்தெடுக்கப்பட்ட குரல் கிடைக்காவிட்டால் தானியங்கி தேர்வை முயற்சிக்கவும்.</string>
 </resources>

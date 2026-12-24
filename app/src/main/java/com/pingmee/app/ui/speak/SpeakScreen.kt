@@ -15,6 +15,11 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -25,6 +30,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,12 +39,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -53,8 +59,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.HorizontalDivider
+
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -85,9 +91,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
@@ -113,6 +117,8 @@ import com.pingmee.app.alarm.AlarmScheduleReceipt
 import com.pingmee.app.data.GUEST_OWNER
 import com.pingmee.app.data.ReminderRepository
 import com.pingmee.app.data.SpeakDraft
+import com.pingmee.app.data.UserPrefs
+import com.pingmee.app.data.completedSpeakDraftReminderId
 import com.pingmee.app.speak.GeminiLiveSession
 import com.pingmee.app.speak.LiveTokenClient
 import com.pingmee.app.ui.navigation.reminderClockFormatter
@@ -130,10 +136,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.pingmee.app.util.AppLog
@@ -155,6 +159,9 @@ fun SpeakScreen(
     micWasRequested: Boolean = false,
     onMicRequested: () -> Unit = {},
     timeFormatMode: String = "12h",
+    onEditReminder: ((String) -> Unit)? = null,
+    voiceStyle: String = "Auto",
+    onSpeakVoiceChanged: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -173,12 +180,13 @@ fun SpeakScreen(
     }
     var settingsUnavailable by rememberSaveable(owner) { mutableStateOf(false) }
     // Permission results must belong to this tap, screen instance and owner.
-    var requesting by remember(session, owner, languageTag, voiceConsentGranted, timeFormatMode) { mutableStateOf(false) }
+    var requesting by remember(session, owner, languageTag, voiceConsentGranted, timeFormatMode, voiceStyle) { mutableStateOf(false) }
     var reportingResponse by rememberSaveable(owner) { mutableStateOf(false) }
     var reportSaved by rememberSaveable(owner) { mutableStateOf(false) }
     var draftSavingId by remember(owner) { mutableStateOf<String?>(null) }
     var draftSaveError by remember(owner) { mutableIntStateOf(0) }
     val sessionRunning = session?.isRunning?.collectAsStateWithLifecycle()?.value == true
+    val speaking = session?.isSpeaking?.collectAsStateWithLifecycle()?.value == true
     val startupFailure = session?.startupFailed?.collectAsStateWithLifecycle()?.value == true
     val state = session?.state?.collectAsStateWithLifecycle()?.value ?: GeminiLiveSession.State.Idle
     val resultOwner = session?.resultOwner?.collectAsStateWithLifecycle()?.value
@@ -186,7 +194,7 @@ fun SpeakScreen(
     val receipt = session?.receipt?.collectAsStateWithLifecycle()?.value?.takeIf { resultOwner == owner }
     val unsaved = session?.guestUnsaved?.collectAsStateWithLifecycle()?.value.orEmpty().takeIf { resultOwner == owner }.orEmpty()
     val shift = session?.shift?.collectAsStateWithLifecycle()?.value?.takeIf { resultOwner == owner }
-    val batch = session?.batchResult?.collectAsStateWithLifecycle()?.value?.takeIf { it.owner == owner }
+    val batch = session?.batchResult?.collectAsStateWithLifecycle()?.value?.takeIf { it.owner == owner && resultOwner == owner }
     val activeDraftOwner = draftRepository?.activeOwner?.collectAsStateWithLifecycle(initialValue = null)?.value
     val draftFlow = remember(owner, draftRepository) { draftRepository?.observeSpeakDrafts(owner) }
     val guestFlow = remember(owner, draftRepository) {
@@ -198,16 +206,37 @@ fun SpeakScreen(
     val guestDrafts = androidx.compose.runtime.key(owner) {
         guestFlow?.collectAsStateWithLifecycle(initialValue = emptyList())?.value.orEmpty()
     }.filter { it.ownerId == GUEST_OWNER && activeDraftOwner == owner }
-    var showDrafts by remember(owner) { mutableStateOf(false) }
-    var includeGuest by remember(owner) { mutableStateOf(false) }
-    var selectedDraft by remember(owner) { mutableStateOf<SpeakDraft?>(null) }
-    var completedDraft by remember(owner) { mutableStateOf<GeminiLiveSession.ResultRow?>(null) }
+    val reminderFlow = remember(owner, draftRepository) { draftRepository?.reminders(owner) }
+    val editableIds = androidx.compose.runtime.key(owner) {
+        reminderFlow?.collectAsStateWithLifecycle(initialValue = emptyList())?.value.orEmpty()
+    }.filter { it.owner == owner && !it.done && activeDraftOwner == owner }.mapTo(mutableSetOf()) { it.id }
+    var showDrafts by rememberSaveable(owner) { mutableStateOf(false) }
+    var includeGuest by rememberSaveable(owner) { mutableStateOf(false) }
+    var selectedDraftId by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    val selectedDraft = (drafts + if (includeGuest) guestDrafts else emptyList()).firstOrNull { it.id == selectedDraftId }
+    var completedDraftData by rememberSaveable(owner) { mutableStateOf<ArrayList<String>?>(null) }
+    val completedDraft = completedDraftData?.takeIf { it.size == 5 && it[0] == owner }?.let {
+        GeminiLiveSession.ResultRow(it[1], it[2], runCatching { AlarmScheduleReceipt.valueOf(it[3]) }.getOrNull(), it[4].toLongOrNull())
+    }
+    fun rememberCompletedDraft(row: GeminiLiveSession.ResultRow?) {
+        completedDraftData = row?.let { arrayListOf(owner, it.id, it.title, it.alert?.name.orEmpty(), it.dueAt?.toString().orEmpty()) }
+    }
+    var showVoicePicker by rememberSaveable(owner) { mutableStateOf(false) }
+    LaunchedEffect(sessionRunning, voiceConsentGranted, owner) {
+        if (sessionRunning || !voiceConsentGranted) showVoicePicker = false
+    }
+    if (showVoicePicker && !sessionRunning && voiceConsentGranted) {
+        SpeakVoicePicker(voiceStyle, { style ->
+            showVoicePicker = false
+            onSpeakVoiceChanged(style)
+        }, { showVoicePicker = false })
+    }
 
     // The first audio frame is already captured while the socket opens.
     // The microphone can buffer opening words before Gemini acknowledges setup.
     // Do not advertise a connected listening session until frames can be sent.
     val listening = state == GeminiLiveSession.State.Listening
-    val connecting = !listening && (state == GeminiLiveSession.State.Starting || sessionRunning)
+    val connecting = !listening && !speaking && (state == GeminiLiveSession.State.Starting || sessionRunning)
     val capturing = listening || state == GeminiLiveSession.State.Buffering
     val signInBlocked = state == GeminiLiveSession.State.SignInRequired ||
         state == GeminiLiveSession.State.TrialExpired ||
@@ -219,12 +248,12 @@ fun SpeakScreen(
     val retry = connectionRetry
 
     fun start() {
-        completedDraft = null
+        rememberCompletedDraft(null)
         if (sessionRunning || session == null || !voiceConsentGranted ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         ) return
-        session.start(owner, languageTag, identity, timeFormatMode)
+        session.start(owner, languageTag, identity, timeFormatMode, voiceStyle = voiceStyle)
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -311,52 +340,30 @@ fun SpeakScreen(
         }
     }
 
-    val showResult = !sessionRunning && !connecting && !capturing && shift == null &&
-        (showDrafts || batch != null || unsaved.isNotEmpty() || completedDraft != null || receipt != null) &&
+    var dismissWhenStopped by rememberSaveable(owner) { mutableStateOf(false) }
+    LaunchedEffect(sessionRunning, dismissWhenStopped) {
+        if (!sessionRunning && dismissWhenStopped) {
+            session?.clearNotice()
+            dismissWhenStopped = false
+        }
+    }
+    val showResult = !dismissWhenStopped && !sessionRunning && !connecting && !capturing && shift == null &&
+        (batch != null || unsaved.isNotEmpty() || completedDraft != null || receipt != null) &&
         (draftRepository == null || activeDraftOwner == owner)
     fun dismissResult() {
         showDrafts = false
         includeGuest = false
-        completedDraft = null
+        rememberCompletedDraft(null)
+        reportSaved = false
         session?.clearNotice()
     }
-    if (showResult && selectedDraft == null) {
-        SpeakResultSheet(
-            saved = batch?.saved.orEmpty() + listOfNotNull(completedDraft),
-            receipt = receipt,
-            timeFormatMode = timeFormatMode,
-            onDismiss = ::dismissResult,
-            reportSaved = reportSaved,
-            onReport = { reportSaved = false; reportingResponse = true },
-        ) {
-                if (drafts.isNotEmpty() || (includeGuest && guestDrafts.isNotEmpty())) {
-                    Text(stringResource(R.string.speak_local_drafts), style = MaterialTheme.typography.titleMedium)
-                    (drafts + if (includeGuest) guestDrafts else emptyList()).forEach { draft ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(draft.title, Modifier.weight(1f))
-                            TextButton(onClick = { selectedDraft = draft }) {
-                                Text(stringResource(R.string.pm_edit))
-                            }
-                        }
-                    }
-                }
-                if (guestDrafts.isNotEmpty() && !includeGuest) {
-                    OutlinedButton(onClick = { includeGuest = true }) {
-                        Text(stringResource(R.string.speak_review_guest_drafts))
-                    }
-                }
-                val missing = batch?.unsaved.orEmpty().map { (_, title) ->
-                    title ?: stringResource(R.string.speak_result_no_details)
-                } + unsaved
-                if (missing.isNotEmpty()) {
-                    Text(stringResource(R.string.guest_voice_unsaved), style = MaterialTheme.typography.titleMedium)
-                    missing.distinct().forEach { Text(it) }
-                }
-                if (batch?.unverified == true) Text(stringResource(R.string.speak_result_item_unverified))
-                if (unsaved.isNotEmpty()) {
-                    Text(stringResource(R.string.guest_voice_limit), style = MaterialTheme.typography.bodySmall)
-                }
-        }
+    fun dismissDraftReview() {
+        showDrafts = false
+        includeGuest = false
+    }
+    BackHandler(voiceConsentGranted && shift == null && selectedDraft == null &&
+        !reportingResponse && !sessionRunning && (showDrafts || showResult)) {
+        if (showDrafts) dismissDraftReview() else dismissResult()
     }
     val editing = selectedDraft
     if (editing != null && draftRepository != null && activeDraftOwner == owner) {
@@ -369,7 +376,7 @@ fun SpeakScreen(
             onClearError = { draftSaveError = 0 },
             onDismiss = {
                 draftSaveError = 0
-                selectedDraft = null
+                selectedDraftId = null
             },
             onSave = { name, notesText, whenLocal ->
                 draftSavingId = editing.id
@@ -380,9 +387,10 @@ fun SpeakScreen(
                             owner, editing, name, notesText, whenLocal,
                             importGuest = editing.ownerId != owner,
                         )
-                        completedDraft = completedSpeakDraftRow(editing.id, name, alarm, whenLocal)
-                        selectedDraft = null
-                        showDrafts = true
+                        session?.clearNotice()
+                        rememberCompletedDraft(completedSpeakDraftRow(completedSpeakDraftReminderId(owner, editing.id), name, alarm, whenLocal))
+                        selectedDraftId = null
+                        dismissDraftReview()
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: com.pingmee.app.data.GuestVoiceLimit) {
@@ -489,6 +497,52 @@ fun SpeakScreen(
         }
         return
     }
+    if (showDrafts && !sessionRunning && activeDraftOwner == owner) {
+        SpeakDraftReviewPanel(
+            drafts = drafts,
+            guestDrafts = guestDrafts,
+            includeGuest = includeGuest,
+            onReviewGuest = { includeGuest = true },
+            onEditDraft = { selectedDraftId = it.id },
+            onDismiss = ::dismissDraftReview,
+            modifier = modifier,
+        )
+        return
+    }
+    if (showResult) {
+        SpeakResultSheet(
+            saved = batch?.saved.orEmpty() + listOfNotNull(completedDraft),
+            receipt = receipt,
+            timeFormatMode = timeFormatMode,
+            onDismiss = ::dismissResult,
+            reportSaved = reportSaved,
+            onReport = { reportSaved = false; reportingResponse = true },
+            modifier = modifier,
+            editableIds = editableIds,
+            onEditReminder = onEditReminder?.let { open -> { id: String ->
+                dismissResult()
+                open(id)
+            } },
+            onReviewDrafts = if (drafts.isNotEmpty() || guestDrafts.isNotEmpty()) {
+                { showDrafts = true }
+            } else null,
+        ) {
+            val missing = batch?.unsaved.orEmpty().map { (_, title) ->
+                title ?: stringResource(R.string.speak_result_no_details)
+            } + unsaved
+            if (missing.isNotEmpty()) {
+                Text(stringResource(R.string.guest_voice_unsaved), style = MaterialTheme.typography.titleMedium)
+                missing.distinct().forEach { Text(it) }
+            }
+            if (batch?.unverified == true) Text(stringResource(R.string.speak_result_item_unverified))
+            if (unsaved.isNotEmpty()) Text(stringResource(R.string.guest_voice_limit), style = MaterialTheme.typography.bodySmall)
+            if (batch != null && batch.saved.isEmpty() && batch.unsaved.isEmpty() &&
+                !batch.unverified && receipt == null && completedDraft == null && drafts.isNotEmpty()) {
+                Text(stringResource(R.string.voice_receipt_more), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        return
+    }
     val statusPill = stringResource(when {
         session == null -> R.string.speak_unavailable
         permissionsDenied || micEverDenied -> R.string.speak_mic
@@ -497,6 +551,7 @@ fun SpeakScreen(
         state == GeminiLiveSession.State.QuotaReached || state == GeminiLiveSession.State.GuestDailyLimit -> R.string.speak_limit
         state == GeminiLiveSession.State.ServiceDisabled -> R.string.speak_paused
         state == GeminiLiveSession.State.ClockChanged -> R.string.voice_retry
+        speaking -> R.string.speak_voice_speaking
         listening -> R.string.voice_listening
         connecting -> R.string.speak_connecting
         startupFailure || state == GeminiLiveSession.State.ManualOnly -> R.string.speak_offline
@@ -509,7 +564,6 @@ fun SpeakScreen(
         permissionsDenied -> stringResource(R.string.voice_denied)
         micEverDenied -> stringResource(R.string.voice_permission)
         requesting -> stringResource(R.string.voice_permission)
-        startupFailure -> stringResource(R.string.voice_offline)
         state == GeminiLiveSession.State.BufferFull -> stringResource(R.string.voice_slow)
         state == GeminiLiveSession.State.MicUnavailable -> stringResource(R.string.voice_mic_error)
         state == GeminiLiveSession.State.ClockChanged -> stringResource(R.string.voice_receipt_review)
@@ -524,8 +578,9 @@ fun SpeakScreen(
             stringResource(R.string.speak_voice_quota_reached)
         state == GeminiLiveSession.State.ServiceDisabled ->
             stringResource(R.string.speak_voice_service_disabled)
-        state == GeminiLiveSession.State.ManualOnly -> stringResource(R.string.voice_offline)
+        startupFailure || state == GeminiLiveSession.State.ManualOnly -> stringResource(R.string.voice_offline)
         state == GeminiLiveSession.State.Buffering -> stringResource(R.string.voice_connecting)
+        speaking -> stringResource(R.string.speak_voice_speaking)
         listening -> stringResource(R.string.voice_listening)
         connecting -> stringResource(R.string.speak_connecting)
         else -> stringResource(R.string.voice_prompt)
@@ -549,29 +604,22 @@ fun SpeakScreen(
         horizontalAlignment = Alignment.Start,
     ) {
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.nav_speak),
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (sessionRunning) Arrangement.Center else Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            if (!sessionRunning) {
+                OutlinedButton(onClick = { showVoicePicker = true }, enabled = !requesting && session != null,
+                    modifier = Modifier.weight(1f, fill = false).testTag("speak_voice_selector")) {
+                    Text(stringResource(R.string.speak_voice_selector) + ": " + speakVoiceLabel(voiceStyle))
+                }
             }
             StatusBadge(
                 label = statusPill,
-                active = listening || connecting,
-                modifier = Modifier.weight(1f, fill = false).testTag("speak_status_badge"),
+                active = listening || speaking || connecting,
+                speaking = speaking,
+                announceStatus = (listening || speaking) && summary == statusPill,
+                modifier = Modifier.testTag("speak_status_badge"),
             )
         }
-
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -580,7 +628,8 @@ fun SpeakScreen(
             color = colors.surfaceContainer,
             border = BorderStroke(
                 width = 1.dp,
-                color = if (listening || connecting) colors.secondary.copy(alpha = 0.45f)
+                color = if (speaking) colors.tertiary.copy(alpha = 0.65f)
+                else if (listening || connecting) colors.secondary.copy(alpha = 0.45f)
                 else colors.outlineVariant.copy(alpha = 0.65f),
             ),
         ) {
@@ -596,8 +645,8 @@ fun SpeakScreen(
                         session = session,
                         active = sessionRunning,
                         connecting = connecting,
-                        listening = listening,
                         capturing = capturing,
+                        speaking = speaking,
                         enabled = !requesting && (!quotaBlocked || sessionRunning),
                         showActionLabel = !requesting && !(connectionRetry && !sessionRunning),
                         actionLabel = if (shift != null) stringResource(R.string.voice_review) else action,
@@ -613,7 +662,7 @@ fun SpeakScreen(
                     )
                 }
 
-                Surface(
+                if (!(listening || speaking) || summary != statusPill) Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = colors.surface,
                     border = BorderStroke(1.dp, colors.outlineVariant),
@@ -630,6 +679,9 @@ fun SpeakScreen(
                         color = colors.onSurfaceVariant,
                     )
                 }
+                if (state == GeminiLiveSession.State.ServiceDisabled && voiceStyle != "Auto" && !sessionRunning) {
+                    Text(stringResource(R.string.speak_voice_try_auto), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
                 if (connectionRetry && !sessionRunning && voiceConsentGranted && !permissionsDenied) {
                     Button(onClick = ::requestCapture, modifier = Modifier.testTag("speak_retry_button")) {
                         Text(stringResource(R.string.voice_retry))
@@ -643,44 +695,32 @@ fun SpeakScreen(
             }
         }
 
-        if (drafts.isNotEmpty() || guestDrafts.isNotEmpty()) {
-            OutlinedButton(onClick = { showDrafts = true }, enabled = !sessionRunning) {
+        if (!sessionRunning && (drafts.isNotEmpty() || guestDrafts.isNotEmpty())) {
+            OutlinedButton(onClick = { showDrafts = true }) {
                 Text(stringResource(R.string.speak_review_drafts))
             }
         }
 
-        if (!showResult && receipt != null) {
+        if (sessionRunning && !dismissWhenStopped && shift == null &&
+            (batch?.saved.orEmpty().isNotEmpty() || receipt?.committed == true)) {
+            SpeakResultSheet(
+                saved = batch?.saved.orEmpty(),
+                receipt = receipt,
+                timeFormatMode = timeFormatMode,
+                embedded = true,
+                onDismiss = {
+                    dismissWhenStopped = true
+                    session?.requestStop()
+                },
+            )
+        } else if (!showResult && receipt != null && !dismissWhenStopped) {
             SpeakReceiptCard(
                 receipt = receipt,
-                onDismiss = { session.clearNotice() },
-                onReport = {
-                    reportSaved = false
-                    reportingResponse = true
-                },
+                onDismiss = { session?.clearNotice() },
+                onReport = { reportSaved = false; reportingResponse = true },
                 reportSaved = reportSaved,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("speak_receipt_card"),
+                modifier = Modifier.fillMaxWidth().testTag("speak_receipt_card"),
             )
-        } else if (!showResult && batch == null && unsaved.isEmpty()) {
-            notice?.let { receiptText ->
-                SpeakReceiptCard(
-                    receipt = GeminiLiveSession.SpeakReceipt(
-                        badge = stringResource(R.string.nav_speak),
-                        headline = receiptText.lineSequence().firstOrNull().orEmpty(),
-                        items = receiptText.lineSequence().drop(1).filter { it.isNotBlank() }.toList(),
-                    ),
-                    onDismiss = { session.clearNotice() },
-                    onReport = {
-                        reportSaved = false
-                        reportingResponse = true
-                    },
-                    reportSaved = reportSaved,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("speak_receipt_card"),
-                )
-            }
         }
 
         if (receipt == null && shift == null && session != null && state == GeminiLiveSession.State.Idle && !sessionRunning && !permissionsDenied && notice == null) {
@@ -714,7 +754,10 @@ internal fun completedSpeakDraftRow(id: String, title: String, alarm: AlarmSched
     return GeminiLiveSession.ResultRow(id, title, alarm, whenLocal.toInstant(offset).toEpochMilli())
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Compatibility name for existing tests. This is an in-page, bottom-entering result panel,
+ * not a ModalBottomSheet. Keep actual committed rows separate from fallback receipts.
+ */
 @Composable
 internal fun SpeakResultSheet(
     saved: List<GeminiLiveSession.ResultRow>,
@@ -723,76 +766,205 @@ internal fun SpeakResultSheet(
     onDismiss: () -> Unit,
     reportSaved: Boolean = false,
     onReport: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    editableIds: Set<String> = emptySet(),
+    onEditReminder: ((String) -> Unit)? = null,
+    onReviewDrafts: (() -> Unit)? = null,
+    embedded: Boolean = false,
     extraContent: @Composable () -> Unit = {},
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
-    val use24Hour = resolveReminder24Hour(context, timeFormatMode)
-    val clock = remember(locale, use24Hour) { reminderClockFormatter(locale, use24Hour) }
+    val clock = remember(locale, resolveReminder24Hour(context, timeFormatMode)) {
+        reminderClockFormatter(locale, resolveReminder24Hour(context, timeFormatMode))
+    }
     val dateFormat = remember(locale) {
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withDecimalStyle(DecimalStyle.of(locale))
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState())
-                .padding(20.dp).testTag("speak_result_sheet"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    val rows = saved.distinctBy { it.id }
+    val fallback = receipt?.takeIf { rows.isEmpty() || it.isFamily }
+    val (verifiedBg, verifiedInk) = speakVerifiedColors()
+    val reveal = remember { MutableTransitionState(false).apply { targetState = true } }
+    Box(if (embedded) modifier.fillMaxWidth() else modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(
+            visibleState = reveal,
+            enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(300, easing = FastOutSlowInEasing)) + fadeIn(tween(220)),
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
         ) {
-            Text(stringResource(R.string.speak_result_title), style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-            val creates = saved.count { it.action == "create" }
-            if (creates > 0) Text(stringResource(R.string.voice_receipt_saved, creates), style = MaterialTheme.typography.titleMedium)
-            saved.forEach { row ->
-                val actionLabel = when (row.action) {
-                    "cancel" -> stringResource(R.string.voice_receipt_cancelled)
-                    "complete" -> stringResource(R.string.voice_receipt_completed)
-                    "update" -> stringResource(R.string.voice_receipt_updated)
-                    "shift" -> stringResource(R.string.voice_receipt_moved, 1)
-                    else -> null
-                }
-                val alert = when (row.alert) {
-                    AlarmScheduleReceipt.EXACT, AlarmScheduleReceipt.ALARM_CLOCK -> stringResource(R.string.alarm_exact_saved)
-                    AlarmScheduleReceipt.INEXACT -> stringResource(R.string.alarm_inexact)
-                    AlarmScheduleReceipt.BLOCKED, AlarmScheduleReceipt.FAILED -> stringResource(R.string.speak_result_no_alert)
-                    null -> if (row.action in setOf("cancel", "complete")) null else stringResource(R.string.speak_result_alert_unverified)
-                }
-                Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        row.dueAt?.let { millis ->
-                            val due = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
-                            Text("${due.format(dateFormat)} · ${due.format(clock)}", style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.testTag("speak_result_due"))
+            Column(
+                Modifier.fillMaxWidth().then(if (embedded) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                    .padding(horizontal = if (embedded) 0.dp else 20.dp, vertical = 18.dp).testTag("speak_result_sheet"),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (rows.isNotEmpty()) {
+                    val committedLabel = when (rows.map { it.action }.distinct().singleOrNull()) {
+                        "create" -> stringResource(R.string.voice_receipt_saved, rows.size)
+                        "cancel" -> stringResource(R.string.voice_receipt_cancelled)
+                        "complete" -> stringResource(R.string.voice_receipt_completed)
+                        "update" -> stringResource(R.string.voice_receipt_updated)
+                        "shift" -> stringResource(R.string.voice_receipt_moved, rows.size)
+                        else -> stringResource(R.string.done)
+                    }
+                    Surface(shape = RoundedCornerShape(24.dp), color = verifiedBg) {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Glyph("Check", Modifier.size(18.dp), verifiedInk)
+                            Text(
+                                committedLabel, style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold, color = verifiedInk,
+                                modifier = Modifier.testTag("speak_verified_status").semantics { heading() },
+                            )
                         }
-                        actionLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        alert?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                            color = if (row.alert in setOf(AlarmScheduleReceipt.BLOCKED, AlarmScheduleReceipt.FAILED))
-                                MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("speak_result_alarm")) }
+                    }
+                    rows.forEach { row ->
+                        val actionLabel = when (row.action) {
+                            "cancel" -> stringResource(R.string.voice_receipt_cancelled)
+                            "complete" -> stringResource(R.string.voice_receipt_completed)
+                            "update" -> stringResource(R.string.voice_receipt_updated)
+                            "shift" -> stringResource(R.string.voice_receipt_moved, 1)
+                            else -> null
+                        }
+                        val alert = if (row.action in setOf("cancel", "complete")) null else when (row.alert) {
+                            AlarmScheduleReceipt.EXACT, AlarmScheduleReceipt.ALARM_CLOCK -> stringResource(R.string.alarm_exact_saved)
+                            AlarmScheduleReceipt.INEXACT -> stringResource(R.string.alarm_inexact)
+                            AlarmScheduleReceipt.BLOCKED, AlarmScheduleReceipt.FAILED -> stringResource(R.string.speak_result_no_alert)
+                            null -> stringResource(R.string.speak_result_alert_unverified)
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = colors.surface,
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(1.dp, colors.outlineVariant),
+                        ) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.dueAt?.let { millis ->
+                                    val due = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+                                    Column(
+                                        Modifier.testTag("speak_result_due").semantics(mergeDescendants = true) {},
+                                    ) {
+                                        Text(due.format(clock), style = MaterialTheme.typography.displaySmall,
+                                            fontWeight = FontWeight.Bold, color = colors.onSurface)
+                                        Text(due.format(dateFormat), style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.onSurfaceVariant)
+                                    }
+                                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.outlineVariant)
+                                }
+                                Text(row.title, style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                                if (rows.size > 1) actionLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                alert?.let {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Glyph("Clock", Modifier.size(18.dp), colors.onSurfaceVariant)
+                                        Text(it, style = MaterialTheme.typography.bodySmall,
+                                            color = if (row.alert in setOf(AlarmScheduleReceipt.BLOCKED, AlarmScheduleReceipt.FAILED))
+                                                colors.error else colors.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f).testTag("speak_result_alarm"))
+                                    }
+                                }
+                                if (onEditReminder != null && row.id in editableIds &&
+                                    row.action in setOf("create", "update", "shift")) {
+                                    OutlinedButton(
+                                        onClick = { onEditReminder(row.id) },
+                                        modifier = Modifier.fillMaxWidth().testTag("speak_result_edit"),
+                                        shape = RoundedCornerShape(14.dp),
+                                    ) { Text(stringResource(R.string.pm_edit_reminder)) }
+                                }
+                            }
+                        }
                     }
                 }
-            }
-            extraContent()
-            if (receipt != null) {
-                SpeakReceiptCard(receipt = receipt, onDismiss = null, reportSaved = reportSaved, onReport = onReport)
-            }
-            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().testTag("speak_result_dismiss")) {
-                Text(stringResource(R.string.speak_result_dismiss))
+                if (fallback != null) {
+                    SpeakReceiptCard(receipt = fallback, onDismiss = null,
+                        modifier = Modifier.fillMaxWidth().testTag("speak_receipt_card"))
+                } else if (receipt != null) {
+                    // Structured rows already include titles and alarm outcomes; preserve only
+                    // separate receipt notices, including an independently confirmed linked note.
+                    val linkedLabel = stringResource(R.string.voice_receipt_linked)
+                    if (receipt.committed && receipt.items.any { item ->
+                            rows.any { row -> item.startsWith(row.title + " · ") && item.endsWith(" · " + linkedLabel) }
+                        }) Text(linkedLabel, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    receipt.note?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                }
+                if (rows.isEmpty() && fallback == null) {
+                    Text(stringResource(R.string.speak_badge_review), style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() })
+                }
+                extraContent()
+                onReviewDrafts?.let { review ->
+                    OutlinedButton(onClick = review, modifier = Modifier.fillMaxWidth().testTag("speak_review_drafts_button")) {
+                        Text(stringResource(R.string.speak_review_drafts))
+                    }
+                }
+                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().testTag("speak_result_dismiss"),
+                    shape = RoundedCornerShape(14.dp)) {
+                    Text(stringResource(R.string.done))
+                }
+                if (reportSaved) Text(stringResource(R.string.speak_report_saved),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                onReport?.let { report ->
+                    TextButton(onClick = report, modifier = Modifier.align(Alignment.CenterHorizontally)
+                        .heightIn(min = 48.dp).testTag("speak_report_button")) {
+                        Text(stringResource(R.string.speak_report_action), color = colors.onSurfaceVariant)
+                    }
+                }
             }
         }
     }
 }
 
-/** Shared host for a finalized Speak session on a page other than Speak. */
+@Composable
+internal fun SpeakDraftReviewPanel(
+    drafts: List<SpeakDraft>,
+    guestDrafts: List<SpeakDraft>,
+    includeGuest: Boolean,
+    onReviewGuest: () -> Unit,
+    onEditDraft: (SpeakDraft) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(20.dp).testTag("speak_draft_review"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.speak_local_drafts), style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+        (drafts + if (includeGuest) guestDrafts else emptyList()).forEach { draft ->
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Row(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(draft.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    TextButton(onClick = { onEditDraft(draft) }) { Text(stringResource(R.string.pm_edit)) }
+                }
+            }
+        }
+        if (guestDrafts.isNotEmpty() && !includeGuest) {
+            OutlinedButton(onClick = onReviewGuest, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.speak_review_guest_drafts))
+            }
+        }
+        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().testTag("speak_draft_review_done")) {
+            Text(stringResource(R.string.done))
+        }
+    }
+}
+
+/** On other destinations, never expose reminder titles or force a result navigation. */
 @Composable
 internal fun GlobalSpeakResultHost(
     session: GeminiLiveSession,
     owner: String,
     repository: ReminderRepository,
-    timeFormatMode: String,
-    onReviewDrafts: () -> Unit,
+    onViewResult: () -> Unit,
 ) {
     val resultOwner = session.resultOwner.collectAsStateWithLifecycle().value
     val activeOwner = repository.activeOwner.collectAsStateWithLifecycle(initialValue = null).value
@@ -801,26 +973,40 @@ internal fun GlobalSpeakResultHost(
     val batch = session.batchResult.collectAsStateWithLifecycle().value?.takeIf { it.owner == owner }
     val receipt = session.receipt.collectAsStateWithLifecycle().value
     val unsaved = session.guestUnsaved.collectAsStateWithLifecycle().value
-    val drafts = remember(repository, owner) { repository.observeSpeakDrafts(owner) }
-        .collectAsStateWithLifecycle(initialValue = emptyList()).value.filter { it.ownerId == owner }
     if (resultOwner != owner || activeOwner != owner || running || shift != null ||
         (batch == null && receipt == null && unsaved.isEmpty())) return
-    SpeakResultSheet(batch?.saved.orEmpty(), receipt, timeFormatMode, onDismiss = session::clearNotice) {
-        val missing = batch?.unsaved.orEmpty().map { (_, title) -> title ?: stringResource(R.string.speak_result_no_details) } + unsaved
-        if (missing.isNotEmpty()) {
-            Text(stringResource(R.string.guest_voice_unsaved), style = MaterialTheme.typography.titleMedium)
-            missing.distinct().forEach { Text(it) }
-        }
-        if (batch?.unverified == true) Text(stringResource(R.string.speak_result_item_unverified))
-        if (unsaved.isNotEmpty()) Text(stringResource(R.string.guest_voice_limit))
-        if (drafts.isNotEmpty()) {
-            Text(stringResource(R.string.speak_local_drafts), style = MaterialTheme.typography.titleMedium)
-            drafts.forEach { Text(it.title) }
-            OutlinedButton(onClick = onReviewDrafts) { Text(stringResource(R.string.speak_review_drafts)) }
+    SpeakViewResultBanner(onViewResult, onDismiss = { session.clearNotice() })
+}
+
+@Composable
+internal fun SpeakViewResultBanner(onViewResult: () -> Unit, onDismiss: () -> Unit) {
+    val dismissLabel = stringResource(R.string.speak_result_dismiss)
+    val reveal = remember { MutableTransitionState(false).apply { targetState = true } }
+    Box(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, bottom = 84.dp),
+        contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(visibleState = reveal, enter = slideInVertically { it } + fadeIn()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Glyph("Events", Modifier.size(22.dp), MaterialTheme.colorScheme.primary)
+                    TextButton(onClick = onViewResult, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("speak_view_result_banner")) {
+                        Text(stringResource(R.string.speak_result_view), style = MaterialTheme.typography.titleMedium)
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp).testTag("speak_result_banner_dismiss")
+                        .semantics { contentDescription = dismissLabel }) {
+                        Text("×", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
         }
     }
 }
-
 @Composable
 fun SpeakConfirmDialog(request: GeminiLiveSession.ShiftConfirmation) {
     val colors = MaterialTheme.colorScheme
@@ -1015,12 +1201,44 @@ internal fun SpeakDraftEditor(
 }
 
 @Composable
+internal fun speakVoiceLabel(style: String): String =
+    if (style == "Auto") stringResource(R.string.speak_voice_auto) else style
+
+@Composable
+internal fun SpeakVoicePicker(selected: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.speak_voice_selector)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.speak_voice_availability), style = MaterialTheme.typography.bodySmall)
+                UserPrefs.SPEAK_VOICES.forEach { style ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onSelect(style) }.testTag("speak_voice_option_$style"),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = selected == style, onClick = null)
+                        Text(speakVoiceLabel(style), modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.pm_cancel)) } },
+    )
+}
+
+@Composable
+private fun speakVerifiedColors(): Pair<Color, Color> {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return if (dark) Color(0xFF1F382E) to Color(0xFF90DFB9) else Color(0xFFE3F5ED) to Color(0xFF1D6F4E)
+}
+
+@Composable
 private fun SpeakVoiceVisuals(
     session: GeminiLiveSession,
     active: Boolean,
     connecting: Boolean,
-    listening: Boolean,
     capturing: Boolean,
+    speaking: Boolean,
     enabled: Boolean,
     showActionLabel: Boolean,
     actionLabel: String,
@@ -1029,40 +1247,68 @@ private fun SpeakVoiceVisuals(
 ) {
     val colors = MaterialTheme.colorScheme
     val rawLevel by session.level.collectAsStateWithLifecycle()
+    val outputLevel by session.outputLevel.collectAsStateWithLifecycle()
     val smoothLevel = animateFloatAsState(
-        targetValue = if (capturing) rawLevel.coerceIn(0f, 1f) else 0f,
-        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+        targetValue = if (speaking) outputLevel.coerceIn(0f, 1f) else if (capturing) rawLevel.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 65, easing = LinearEasing),
         label = "speak_voice_level",
     )
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        GeminiVoiceOrb(
-            active = active,
-            connecting = connecting,
-            listening = listening,
-            amplitude = smoothLevel,
+    if (active) {
+        // No decorative rotating/pulsing orb while listening: motion reflects only captured audio.
+        Surface(
+            color = (if (speaking) colors.tertiaryContainer else colors.primaryContainer).copy(alpha = 0.5f),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(shape = CircleShape, color = if (speaking) colors.tertiaryContainer else colors.primaryContainer, modifier = Modifier.size(48.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Glyph("Speak", modifier = Modifier.size(24.dp), color = if (speaking) colors.onTertiaryContainer else colors.onPrimaryContainer)
+                    }
+                }
+                GeminiVoiceWaveform(
+                    amplitude = smoothLevel,
+                    connecting = connecting,
+                    speaking = speaking,
+                    modifier = Modifier.fillMaxWidth().height(80.dp).testTag("speak_waveform"),
+                )
+            }
+        }
+        Button(
             enabled = enabled,
-            actionLabel = buttonDescription,
             onClick = onClick,
-        )
-    }
-    if (showActionLabel) {
-        Text(
-            text = actionLabel,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = colors.onSurface,
-            textAlign = TextAlign.Center,
-        )
-    }
-    if (capturing) {
-        GeminiVoiceWaveform(
-            amplitude = smoothLevel,
-            connecting = connecting,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("speak_waveform"),
-        )
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("speak_mic_button")
+                .semantics { contentDescription = buttonDescription },
+        ) {
+            Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+        }
+    } else {
+        // Preserve the existing idle/start affordance and permission/retry flow.
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            GeminiVoiceOrb(
+                active = false,
+                connecting = false,
+                listening = false,
+                amplitude = smoothLevel,
+                enabled = enabled,
+                actionLabel = buttonDescription,
+                onClick = onClick,
+            )
+        }
+        if (showActionLabel) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -1070,24 +1316,15 @@ private fun SpeakVoiceVisuals(
 private fun StatusBadge(
     label: String,
     active: Boolean,
+    announceStatus: Boolean = false,
+    speaking: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val dotAlpha: State<Float>? = if (active) {
-        rememberInfiniteTransition(label = "status_dot").animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "dot_alpha",
-        )
-    } else null
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = if (active) colors.primaryContainer else colors.surfaceVariant,
+        color = if (speaking) colors.tertiaryContainer else if (active) colors.primaryContainer else colors.surfaceVariant,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1096,14 +1333,16 @@ private fun StatusBadge(
         ) {
             Canvas(Modifier.size(8.dp)) {
                 drawCircle(
-                    color = if (active) colors.primary.copy(alpha = dotAlpha?.value ?: 1f) else colors.outline,
+                    color = if (speaking) colors.tertiary else if (active) colors.primary else colors.outline,
                 )
             }
             Text(
                 text = label,
+                modifier = if (announceStatus) Modifier.testTag("speak_status_text")
+                    .semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                color = if (speaking) colors.onTertiaryContainer else if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
             )
         }
     }
@@ -1225,102 +1464,32 @@ private fun GeminiVoiceOrb(
 private fun GeminiVoiceWaveform(
     amplitude: State<Float>,
     connecting: Boolean,
+    speaking: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val phase = rememberInfiniteTransition(label = "gemini_waveform").animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "wave_phase",
-    )
-    val paths = remember { Array(3) { Path() } }
-    val brushes = remember(colors.primary, colors.secondary, colors.tertiary) {
-        arrayOf(
-            Brush.horizontalGradient(
-                listOf(
-                    colors.secondary.copy(alpha = 0.15f),
-                    colors.tertiary.copy(alpha = 0.55f),
-                    colors.secondary.copy(alpha = 0.15f),
-                ),
-            ),
-            Brush.horizontalGradient(
-                listOf(
-                    colors.primary.copy(alpha = 0.2f),
-                    colors.secondary.copy(alpha = 0.8f),
-                    colors.tertiary.copy(alpha = 0.8f),
-                    colors.primary.copy(alpha = 0.2f),
-                ),
-            ),
-            Brush.horizontalGradient(
-                listOf(
-                    colors.tertiary.copy(alpha = 0.25f),
-                    colors.primary,
-                    colors.tertiary,
-                    colors.primary.copy(alpha = 0.25f),
-                ),
-            ),
-        )
-    }
-
     Canvas(modifier) {
-        val width = size.width
-        val midY = size.height / 2f
         val effectiveAmp = amplitude.value.coerceIn(0f, 1f)
-        val currentPhase = phase.value
-        val maxHeight = size.height * 0.44f * effectiveAmp
-        val steps = 64
-
-        val barCount = 24
-        val slotWidth = width / barCount
-        val barWidth = (slotWidth * 0.42f).coerceIn(3.dp.toPx(), 7.dp.toPx())
+        val midY = size.height / 2f
+        val barCount = 29
+        val slotWidth = size.width / barCount
+        val barWidth = minOf(slotWidth * 0.48f, 3.5.dp.toPx())
+        // A fixed profile shapes the bars; amplitude alone drives their motion.
+        // With a silent microphone all bars stay at a small, stable baseline.
         for (idx in 0 until barCount) {
             val fraction = (idx + 0.5f) / barCount
             val envelope = sin(fraction * PI).toFloat()
-            val harmonic = 0.45f + 0.55f * abs(sin(currentPhase * 1.4f + idx * 0.52f)).toFloat()
-            val barHalf = (maxHeight * harmonic * envelope).coerceAtLeast(1.dp.toPx())
-            val x = idx * slotWidth + slotWidth / 2f
+            val accent = if (idx % 3 == 1) 1f else if (idx % 3 == 2) 0.71f else 0.52f
+            val barHalf = 1.dp.toPx() + size.height * 0.42f * effectiveAmp * envelope * accent
+            val x = slotWidth * (idx + 0.5f)
             drawLine(
-                color = if (connecting) colors.secondary.copy(alpha = 0.45f)
-                else colors.primary.copy(alpha = 0.28f + 0.48f * effectiveAmp),
+                color = (if (speaking) colors.onTertiaryContainer else colors.onPrimaryContainer).copy(alpha = if (connecting) 0.55f else 0.85f),
                 start = Offset(x, midY - barHalf),
                 end = Offset(x, midY + barHalf),
                 strokeWidth = barWidth,
                 cap = StrokeCap.Round,
             )
         }
-
-        fun drawWave(
-            path: Path,
-            frequency: Float,
-            phaseShift: Float,
-            heightScale: Float,
-            strokeWidthPx: Float,
-            brush: Brush,
-        ) {
-            path.reset()
-            for (i in 0..steps) {
-                val fraction = i / steps.toFloat()
-                val x = fraction * width
-                // Taper ends smoothly so the ribbon floats gracefully inside the card.
-                val envelope = sin(fraction * PI).toFloat()
-                val angle = (fraction * frequency * 2f * PI.toFloat()) + currentPhase + phaseShift
-                val y = midY + sin(angle) * maxHeight * heightScale * envelope
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            drawPath(
-                path = path,
-                brush = brush,
-                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-        }
-
-        drawWave(paths[0], frequency = 1.6f, phaseShift = 1.8f, heightScale = 0.65f, strokeWidthPx = 2.5.dp.toPx(), brush = brushes[0])
-        drawWave(paths[1], frequency = 2.2f, phaseShift = 0.9f, heightScale = 0.85f, strokeWidthPx = 3.5.dp.toPx(), brush = brushes[1])
-        drawWave(paths[2], frequency = 1.9f, phaseShift = 0f, heightScale = 1.0f, strokeWidthPx = 4.5.dp.toPx(), brush = brushes[2])
     }
 }
 
@@ -1334,9 +1503,7 @@ private fun SpeakReceiptCard(
     reportSaved: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.background.luminance() < 0.5f
-    val mintBg = if (isDark) Color(0xFF1F382E) else Color(0xFFE3F5ED)
-    val mintInk = if (isDark) Color(0xFF90DFB9) else Color(0xFF1D6F4E)
+    val (mintBg, mintInk) = speakVerifiedColors()
     Surface(
         modifier = modifier,
         color = colors.surface,
@@ -1370,7 +1537,7 @@ private fun SpeakReceiptCard(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Glyph(
-                                if (receipt.isFamily) "Family" else if (receipt.committed) "Check" else "Speak",
+                                if (receipt.isFamily) "Family" else if (receipt.committed) "Check" else "Events",
                                 modifier = Modifier.size(18.dp),
                                 color = if (receipt.isFamily || !receipt.committed) colors.primary else mintInk,
                             )

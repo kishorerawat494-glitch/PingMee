@@ -81,4 +81,24 @@
     <string name="util_toggle_sign">Сменить знак</string>
     <string name="util_duration_sec">%1$s с</string>
     <string name="util_duration_min_sec">%1$s мин %2$s с</string>
+    <string name="util_minus">Вычесть</string>
+    <string name="util_multiply">Умножить</string>
+    <string name="util_divide">Разделить</string>
+    <string name="util_expense_spent">Потрачено</string>
+    <string name="util_expense_remaining">Осталось</string>
+    <string name="util_expense_over_budget">Бюджет превышен</string>
+    <string name="util_expense_retry_sync">Повторить синхронизацию</string>
+    <string name="habit_today_progress">Прогресс за сегодня</string>
+    <string name="habit_linked_reminder">Связанное напоминание</string>
+    <string name="habit_save_failed">Не удалось сохранить изменения привычки. Повторите попытку.</string>
+    <string name="util_note_copy_draft">Копировать черновик</string>
+    <string name="util_note_reload_latest">Загрузить последнюю версию</string>
+    <string name="util_note_title_required">Введите название списка.</string>
+    <string name="util_note_char_limit">%1$s / 500 символов</string>
+    <string name="util_note_sync_rejected">Синхронизация отклонена. Проверьте и измените или повторите попытку.</string>
+    <string name="util_note_retry_sync">Повторить синхронизацию</string>
+    <string name="util_focus_discard_title">Отменить текущий сеанс?</string>
+    <string name="util_focus_discard_body">Прогресс таймера и данные об отсутствии будут потеряны.</string>
+    <string name="util_focus_delete_session">Удалить этот сеанс?</string>
+    <string name="util_show_more">Показать ещё</string>
 </resources>

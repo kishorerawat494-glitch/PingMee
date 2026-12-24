@@ -273,6 +273,7 @@ class SpeakToolHandler internal constructor(
     )
     // Local UI callbacks are never serialized into Gemini tool responses.
     internal var onBatchSaved: (Reminder, AlarmScheduleReceipt) -> Unit = { _, _ -> }
+    internal var onMutationResult: (Reminder, AlarmScheduleReceipt?, String) -> Unit = { _, _, _ -> }
     internal var onBatchUnresolved: suspend (String, String?, String, String?) -> Unit = { _, _, _, _ -> }
 
     private val conversation = UUID.randomUUID()
@@ -477,7 +478,7 @@ class SpeakToolHandler internal constructor(
                     announcement = announcement,
                 )
             }
-            return status("committed").put("action", "assign_family").put("delivery", "pending")
+            return status("committed").put("action", "assign_family").put("delivery", "pending").put("title", title)
                 .put("assigned_count", validAssignees.size)
                 .put("notified_count", validNotify.size)
                 .put("scheduled_local_datetime", instant.atZone(recipientZone).toOffsetDateTime().toString())
@@ -649,7 +650,10 @@ class SpeakToolHandler internal constructor(
             }
             try {
                 val result = repository.edit(task)
-                if (result == null) failed.put(index + 1) else saved.put(receipt(task, result))
+                if (result == null) failed.put(index + 1) else {
+                    onMutationResult(task, result, "shift")
+                    saved.put(receipt(task, result))
+                }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
@@ -714,9 +718,12 @@ class SpeakToolHandler internal constructor(
                 val committed = if (action == "cancel") repository.cancel(original.id, original.revision)
                     else repository.finish(original.id, original.revision, snooze = false)
                 if (!committed) status("needs_review")
-                else status("committed").put("action", action).put("title", original.title)
-                    .put("local_save", if (action == "cancel") "cancelled" else "completed")
-                    .put("cloud_sync", if (owner == GUEST_OWNER) "not_requested" else "pending")
+                else {
+                    onMutationResult(original, null, action)
+                    status("committed").put("action", action).put("title", original.title)
+                        .put("local_save", if (action == "cancel") "cancelled" else "completed")
+                        .put("cloud_sync", if (owner == GUEST_OWNER) "not_requested" else "pending")
+                }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
@@ -768,6 +775,7 @@ class SpeakToolHandler internal constructor(
         if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
         return try {
             val alarm = repository.edit(edited) ?: return status("needs_review")
+            onMutationResult(edited, alarm, "update")
             status("committed").put("action", "update").put("tasks", JSONArray().put(receipt(edited, alarm)))
         } catch (failure: CancellationException) {
             throw failure

@@ -130,9 +130,9 @@ class GuestJourneyTest {
         }
         rule.onNodeWithText("Guest Note").assertDoesNotExist()
 
-        // To-do checklist create + toggle via Utilities menu
-        findTag("nav_tab_home").performClick()
-        findTag("home_tile_utilities").performScrollTo().performClick()
+        // Switch directly from Notes to To-do without opening Home.
+        findTag("utility_switcher").assertIsDisplayed().performClick()
+        findTag("utilities_bottom_sheet").assertIsDisplayed()
         findTag("util_menu_todo").performClick()
         findTag("notes_add_fab").assertIsDisplayed().assertIsEnabled().performClick()
         findTag("util_note_editor_title").performTextInput("Shopping List")
@@ -143,9 +143,8 @@ class GuestJourneyTest {
         }
         rule.onNodeWithText("Milk").performClick()
 
-        // Utilities calculator check
-        findTag("nav_tab_home").performClick()
-        findTag("home_tile_utilities").performScrollTo().performClick()
+        // Direct switch from To-do to Calculator.
+        findTag("utility_switcher").assertIsDisplayed().performClick()
         findTag("utilities_bottom_sheet").assertIsDisplayed()
         findTag("util_menu_calculator").performClick()
         find(R.string.util_units).assertIsDisplayed()

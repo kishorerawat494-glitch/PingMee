@@ -1,5 +1,8 @@
 package com.pingmee.app.ui.utilities
 
+import java.math.BigDecimal
+import java.util.Locale
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +20,32 @@ class UtilityMathTest {
         assertEquals("Error", evaluate("4 ÷ 0 ="))
         assertEquals("7", evaluate("4 ÷ 0 = 7"))
         assertEquals("0", evaluate("2 + 3 AC"))
+    }
+
+    @Test fun arithmeticPreservesDecimalPrecisionAndChaining() {
+        assertEquals("1000000000000001", evaluate("9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 + 2 ="))
+        assertEquals("0.02", evaluate("0 . 1 × 0 . 2 ="))
+        assertEquals("0.3", evaluate("0 . 1 + 0 . 2 ="))
+        assertEquals("0.1", evaluate("0 . 3 − 0 . 2 ="))
+        assertEquals("Error", evaluate("4 ÷ 0 ="))
+        assertEquals(BigDecimal("0.02"), multiplyExactCurrency(BigDecimal("0.1"), BigDecimal("0.2")))
+        assertEquals("1000000000000000.1", displayExactDecimal(BigDecimal("1000000000000000.1")))
+        assertNull(multiplyExactCurrency(BigDecimal("1E+308"), BigDecimal.TEN))
+        assertNull(parseExactDecimal("1e2147483647"))
+    }
+
+    @Test fun normalizedPastesPreserveGroupingAndDecimalDigits() {
+        assertEquals("1200.50", normalizeDecimalInput("1,200.50", Locale.US))
+        assertEquals("1200.50", normalizeDecimalInput("1.200,50", Locale.GERMANY))
+        assertEquals("120000.50", normalizeDecimalInput("1,20,000.50", Locale.US))
+        assertEquals("1200.50", normalizeDecimalInput("1\u202f200,50", Locale.FRANCE))
+        assertEquals("1.2", normalizeDecimalInput("1,2", Locale.GERMANY))
+        assertEquals("1200", normalizeDecimalInput("1,200", Locale.US))
+        assertEquals("-1.25", normalizeDecimalInput("−١٫٢٥", Locale.forLanguageTag("ar")))
+        assertEquals("1200.50", normalizeDecimalInput("١٬٢٠٠٫٥٠", Locale.forLanguageTag("ar")))
+        assertNull(parseExactDecimal(normalizeDecimalInput("1,2,3.4", Locale.US)))
+        assertNull(parseExactDecimal(normalizeDecimalInput("1 2", Locale.FRANCE)))
+        assertNull(parseExactDecimal(normalizeDecimalInput("1".repeat(129), Locale.US)))
     }
 
     @Test fun conversionsRespectUnitsAndBounds() {

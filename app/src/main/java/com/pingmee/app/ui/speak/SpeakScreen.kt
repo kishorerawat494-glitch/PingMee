@@ -181,10 +181,11 @@ fun SpeakScreen(
     val sessionRunning = session?.isRunning?.collectAsStateWithLifecycle()?.value == true
     val startupFailure = session?.startupFailed?.collectAsStateWithLifecycle()?.value == true
     val state = session?.state?.collectAsStateWithLifecycle()?.value ?: GeminiLiveSession.State.Idle
-    val notice = session?.notice?.collectAsStateWithLifecycle()?.value
-    val receipt = session?.receipt?.collectAsStateWithLifecycle()?.value
-    val unsaved = session?.guestUnsaved?.collectAsStateWithLifecycle()?.value.orEmpty()
-    val shift = session?.shift?.collectAsStateWithLifecycle()?.value
+    val resultOwner = session?.resultOwner?.collectAsStateWithLifecycle()?.value
+    val notice = session?.notice?.collectAsStateWithLifecycle()?.value?.takeIf { resultOwner == owner }
+    val receipt = session?.receipt?.collectAsStateWithLifecycle()?.value?.takeIf { resultOwner == owner }
+    val unsaved = session?.guestUnsaved?.collectAsStateWithLifecycle()?.value.orEmpty().takeIf { resultOwner == owner }.orEmpty()
+    val shift = session?.shift?.collectAsStateWithLifecycle()?.value?.takeIf { resultOwner == owner }
     val batch = session?.batchResult?.collectAsStateWithLifecycle()?.value?.takeIf { it.owner == owner }
     val activeDraftOwner = draftRepository?.activeOwner?.collectAsStateWithLifecycle(initialValue = null)?.value
     val draftFlow = remember(owner, draftRepository) { draftRepository?.observeSpeakDrafts(owner) }
@@ -203,9 +204,11 @@ fun SpeakScreen(
     var completedDraft by remember(owner) { mutableStateOf<GeminiLiveSession.ResultRow?>(null) }
 
     // The first audio frame is already captured while the socket opens.
-    val listening = state == GeminiLiveSession.State.Listening || state == GeminiLiveSession.State.Buffering
+    // The microphone can buffer opening words before Gemini acknowledges setup.
+    // Do not advertise a connected listening session until frames can be sent.
+    val listening = state == GeminiLiveSession.State.Listening
     val connecting = !listening && (state == GeminiLiveSession.State.Starting || sessionRunning)
-    val capturing = listening
+    val capturing = listening || state == GeminiLiveSession.State.Buffering
     val signInBlocked = state == GeminiLiveSession.State.SignInRequired ||
         state == GeminiLiveSession.State.TrialExpired ||
         state == GeminiLiveSession.State.GuestSignInUnavailable
@@ -309,7 +312,7 @@ fun SpeakScreen(
     }
 
     val showResult = !sessionRunning && !connecting && !capturing && shift == null &&
-        (showDrafts || batch != null || unsaved.isNotEmpty() || completedDraft != null || receipt?.isFamily == true) &&
+        (showDrafts || batch != null || unsaved.isNotEmpty() || completedDraft != null || receipt != null) &&
         (draftRepository == null || activeDraftOwner == owner)
     fun dismissResult() {
         showDrafts = false
@@ -318,66 +321,14 @@ fun SpeakScreen(
         session?.clearNotice()
     }
     if (showResult && selectedDraft == null) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val locale = LocalConfiguration.current.locales[0]
-        val use24Hour = resolveReminder24Hour(context, timeFormatMode)
-        val clock = remember(locale, use24Hour) { reminderClockFormatter(locale, use24Hour) }
-        val dateFormat = remember(locale) {
-            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-                .withLocale(locale).withDecimalStyle(DecimalStyle.of(locale))
-        }
-        ModalBottomSheet(onDismissRequest = ::dismissResult, sheetState = sheetState) {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState())
-                    .padding(20.dp).testTag("speak_result_sheet"),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    stringResource(R.string.speak_result_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.semantics { heading() },
-                )
-                val saved = batch?.saved.orEmpty() + listOfNotNull(completedDraft)
-                if (saved.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                                Glyph("Check", modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            }
-                        }
-                        Text(stringResource(R.string.voice_receipt_saved, saved.size), style = MaterialTheme.typography.titleMedium)
-                    }
-                    saved.forEach { row ->
-                        val alert = when (row.alert) {
-                            AlarmScheduleReceipt.EXACT, AlarmScheduleReceipt.ALARM_CLOCK ->
-                                stringResource(R.string.alarm_exact_saved)
-                            AlarmScheduleReceipt.INEXACT -> stringResource(R.string.alarm_inexact)
-                            AlarmScheduleReceipt.BLOCKED, AlarmScheduleReceipt.FAILED ->
-                                stringResource(R.string.speak_result_no_alert)
-                            null -> stringResource(R.string.speak_result_alert_unverified)
-                        }
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                row.dueAt?.let { millis ->
-                                    val due = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
-                                    Text("${due.format(dateFormat)} · ${due.format(clock)}", style = MaterialTheme.typography.bodyMedium)
-                                }
-                                Text(
-                                    alert,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (row.alert == AlarmScheduleReceipt.BLOCKED || row.alert == AlarmScheduleReceipt.FAILED)
-                                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
+        SpeakResultSheet(
+            saved = batch?.saved.orEmpty() + listOfNotNull(completedDraft),
+            receipt = receipt,
+            timeFormatMode = timeFormatMode,
+            onDismiss = ::dismissResult,
+            reportSaved = reportSaved,
+            onReport = { reportSaved = false; reportingResponse = true },
+        ) {
                 if (drafts.isNotEmpty() || (includeGuest && guestDrafts.isNotEmpty())) {
                     Text(stringResource(R.string.speak_local_drafts), style = MaterialTheme.typography.titleMedium)
                     (drafts + if (includeGuest) guestDrafts else emptyList()).forEach { draft ->
@@ -405,21 +356,6 @@ fun SpeakScreen(
                 if (unsaved.isNotEmpty()) {
                     Text(stringResource(R.string.guest_voice_limit), style = MaterialTheme.typography.bodySmall)
                 }
-                if (receipt != null && (batch == null || receipt.isFamily)) {
-                    SpeakReceiptCard(
-                        receipt = receipt,
-                        onDismiss = null,
-                        reportSaved = reportSaved,
-                        onReport = {
-                            reportSaved = false
-                            reportingResponse = true
-                        },
-                    )
-                }
-                Button(onClick = ::dismissResult, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.speak_result_dismiss))
-                }
-            }
         }
     }
     val editing = selectedDraft
@@ -444,7 +380,7 @@ fun SpeakScreen(
                             owner, editing, name, notesText, whenLocal,
                             importGuest = editing.ownerId != owner,
                         )
-                        completedDraft = GeminiLiveSession.ResultRow(editing.id, name, alarm)
+                        completedDraft = completedSpeakDraftRow(editing.id, name, alarm, whenLocal)
                         selectedDraft = null
                         showDrafts = true
                     } catch (cancelled: CancellationException) {
@@ -713,7 +649,7 @@ fun SpeakScreen(
             }
         }
 
-        if (!showResult && receipt != null && batch == null && unsaved.isEmpty()) {
+        if (!showResult && receipt != null) {
             SpeakReceiptCard(
                 receipt = receipt,
                 onDismiss = { session.clearNotice() },
@@ -769,6 +705,119 @@ fun SpeakScreen(
             outlined = true,
             modifier = Modifier.testTag("speak_manual_button"),
         )
+    }
+}
+
+internal fun completedSpeakDraftRow(id: String, title: String, alarm: AlarmScheduleReceipt, whenLocal: LocalDateTime): GeminiLiveSession.ResultRow {
+    val zone = ZoneId.systemDefault()
+    val offset = requireNotNull(zone.rules.getValidOffsets(whenLocal).singleOrNull())
+    return GeminiLiveSession.ResultRow(id, title, alarm, whenLocal.toInstant(offset).toEpochMilli())
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SpeakResultSheet(
+    saved: List<GeminiLiveSession.ResultRow>,
+    receipt: GeminiLiveSession.SpeakReceipt?,
+    timeFormatMode: String,
+    onDismiss: () -> Unit,
+    reportSaved: Boolean = false,
+    onReport: (() -> Unit)? = null,
+    extraContent: @Composable () -> Unit = {},
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val use24Hour = resolveReminder24Hour(context, timeFormatMode)
+    val clock = remember(locale, use24Hour) { reminderClockFormatter(locale, use24Hour) }
+    val dateFormat = remember(locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withDecimalStyle(DecimalStyle.of(locale))
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 490.dp).verticalScroll(rememberScrollState())
+                .padding(20.dp).testTag("speak_result_sheet"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.speak_result_title), style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            val creates = saved.count { it.action == "create" }
+            if (creates > 0) Text(stringResource(R.string.voice_receipt_saved, creates), style = MaterialTheme.typography.titleMedium)
+            saved.forEach { row ->
+                val actionLabel = when (row.action) {
+                    "cancel" -> stringResource(R.string.voice_receipt_cancelled)
+                    "complete" -> stringResource(R.string.voice_receipt_completed)
+                    "update" -> stringResource(R.string.voice_receipt_updated)
+                    "shift" -> stringResource(R.string.voice_receipt_moved, 1)
+                    else -> null
+                }
+                val alert = when (row.alert) {
+                    AlarmScheduleReceipt.EXACT, AlarmScheduleReceipt.ALARM_CLOCK -> stringResource(R.string.alarm_exact_saved)
+                    AlarmScheduleReceipt.INEXACT -> stringResource(R.string.alarm_inexact)
+                    AlarmScheduleReceipt.BLOCKED, AlarmScheduleReceipt.FAILED -> stringResource(R.string.speak_result_no_alert)
+                    null -> if (row.action in setOf("cancel", "complete")) null else stringResource(R.string.speak_result_alert_unverified)
+                }
+                Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        row.dueAt?.let { millis ->
+                            val due = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+                            Text("${due.format(dateFormat)} · ${due.format(clock)}", style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.testTag("speak_result_due"))
+                        }
+                        actionLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        alert?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                            color = if (row.alert in setOf(AlarmScheduleReceipt.BLOCKED, AlarmScheduleReceipt.FAILED))
+                                MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("speak_result_alarm")) }
+                    }
+                }
+            }
+            extraContent()
+            if (receipt != null) {
+                SpeakReceiptCard(receipt = receipt, onDismiss = null, reportSaved = reportSaved, onReport = onReport)
+            }
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().testTag("speak_result_dismiss")) {
+                Text(stringResource(R.string.speak_result_dismiss))
+            }
+        }
+    }
+}
+
+/** Shared host for a finalized Speak session on a page other than Speak. */
+@Composable
+internal fun GlobalSpeakResultHost(
+    session: GeminiLiveSession,
+    owner: String,
+    repository: ReminderRepository,
+    timeFormatMode: String,
+    onReviewDrafts: () -> Unit,
+) {
+    val resultOwner = session.resultOwner.collectAsStateWithLifecycle().value
+    val activeOwner = repository.activeOwner.collectAsStateWithLifecycle(initialValue = null).value
+    val running = session.isRunning.collectAsStateWithLifecycle().value
+    val shift = session.shift.collectAsStateWithLifecycle().value
+    val batch = session.batchResult.collectAsStateWithLifecycle().value?.takeIf { it.owner == owner }
+    val receipt = session.receipt.collectAsStateWithLifecycle().value
+    val unsaved = session.guestUnsaved.collectAsStateWithLifecycle().value
+    val drafts = remember(repository, owner) { repository.observeSpeakDrafts(owner) }
+        .collectAsStateWithLifecycle(initialValue = emptyList()).value.filter { it.ownerId == owner }
+    if (resultOwner != owner || activeOwner != owner || running || shift != null ||
+        (batch == null && receipt == null && unsaved.isEmpty())) return
+    SpeakResultSheet(batch?.saved.orEmpty(), receipt, timeFormatMode, onDismiss = session::clearNotice) {
+        val missing = batch?.unsaved.orEmpty().map { (_, title) -> title ?: stringResource(R.string.speak_result_no_details) } + unsaved
+        if (missing.isNotEmpty()) {
+            Text(stringResource(R.string.guest_voice_unsaved), style = MaterialTheme.typography.titleMedium)
+            missing.distinct().forEach { Text(it) }
+        }
+        if (batch?.unverified == true) Text(stringResource(R.string.speak_result_item_unverified))
+        if (unsaved.isNotEmpty()) Text(stringResource(R.string.guest_voice_limit))
+        if (drafts.isNotEmpty()) {
+            Text(stringResource(R.string.speak_local_drafts), style = MaterialTheme.typography.titleMedium)
+            drafts.forEach { Text(it.title) }
+            OutlinedButton(onClick = onReviewDrafts) { Text(stringResource(R.string.speak_review_drafts)) }
+        }
     }
 }
 
@@ -843,7 +892,7 @@ fun SpeakConfirmDialog(request: GeminiLiveSession.ShiftConfirmation) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SpeakDraftEditor(
+internal fun SpeakDraftEditor(
     draft: SpeakDraft,
     owner: String,
     timeFormatMode: String,
@@ -852,6 +901,7 @@ private fun SpeakDraftEditor(
     onClearError: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, LocalDateTime) -> Unit,
+    initialDateTime: LocalDateTime? = null,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -864,8 +914,8 @@ private fun SpeakDraftEditor(
     }
     var title by rememberSaveable(draft.id) { mutableStateOf(draft.title) }
     var notes by rememberSaveable(draft.id) { mutableStateOf(draft.notes) }
-    var dateEpochDay by rememberSaveable(draft.id) { mutableStateOf<Long?>(null) }
-    var timeMinuteOfDay by rememberSaveable(draft.id) { mutableStateOf<Int?>(null) }
+    var dateEpochDay by rememberSaveable(draft.id) { mutableStateOf(initialDateTime?.toLocalDate()?.toEpochDay()) }
+    var timeMinuteOfDay by rememberSaveable(draft.id) { mutableStateOf(initialDateTime?.let { it.hour * 60 + it.minute }) }
     var localError by rememberSaveable(draft.id) { mutableIntStateOf(0) }
     var showDatePicker by rememberSaveable(draft.id) { mutableStateOf(false) }
     var showTimePicker by rememberSaveable(draft.id) { mutableStateOf(false) }
@@ -958,7 +1008,7 @@ private fun SpeakDraftEditor(
                 localError = 0
                 onClearError()
                 onSave(title.trim(), notes.trim(), whenLocal)
-            }) { Text(stringResource(R.string.pm_save)) }
+            }, modifier = Modifier.testTag("speak_draft_save")) { Text(stringResource(R.string.pm_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.pm_cancel)) } },
     )
@@ -1316,26 +1366,26 @@ private fun SpeakReceiptCard(
                     Surface(
                         modifier = Modifier.size(38.dp),
                         shape = RoundedCornerShape(12.dp),
-                        color = if (receipt.isFamily) colors.primaryContainer else mintBg,
+                        color = if (receipt.isFamily || !receipt.committed) colors.primaryContainer else mintBg,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Glyph(
-                                if (receipt.isFamily) "Family" else "Check",
+                                if (receipt.isFamily) "Family" else if (receipt.committed) "Check" else "Speak",
                                 modifier = Modifier.size(18.dp),
-                                color = if (receipt.isFamily) colors.primary else mintInk,
+                                color = if (receipt.isFamily || !receipt.committed) colors.primary else mintInk,
                             )
                         }
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (receipt.isFamily) colors.primaryContainer else mintBg,
+                        color = if (receipt.isFamily || !receipt.committed) colors.primaryContainer else mintBg,
                     ) {
                         Text(
                             receipt.badge,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (receipt.isFamily) colors.onPrimaryContainer else mintInk,
+                            color = if (receipt.isFamily || !receipt.committed) colors.onPrimaryContainer else mintInk,
                         )
                     }
                 }

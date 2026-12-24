@@ -97,6 +97,15 @@ internal data class FocusTimerState(
     }
 }
 
+/** A running or partially completed session needs explicit confirmation before losing progress. */
+internal fun FocusTimerState.hasUnloggedProgress(nowEpochMs: Long): Boolean =
+    endTimeEpochMs != null || remainingAt(nowEpochMs) in 1L until preset.durationMs
+
+/** Confirm only the session originally presented, never a newly started run. */
+internal fun FocusTimerState.sameSessionAs(other: FocusTimerState): Boolean =
+    preset == other.preset && runId == other.runId &&
+        endTimeEpochMs == other.endTimeEpochMs && remainingMs == other.remainingMs
+
 internal enum class FocusRestoreAction { NONE, RESCHEDULE, DELIVER_OVERDUE }
 
 internal fun classifyFocusRestore(state: FocusTimerState, nowEpochMs: Long): FocusRestoreAction {
@@ -292,7 +301,7 @@ internal object FocusTimerStore {
         check(saved) { "Could not clear local utilities" }
     }
 
-    suspend fun restoreActiveFuture(context: Context) {
+    suspend fun restoreActive(context: Context) {
         val settings = (context.applicationContext as? PingMeeApp)?.prefs?.settings?.first() ?: return
         val owner = settings.activeAuthId ?: GUEST_OWNER
         val overdueRunId = synchronized(this) {
@@ -310,14 +319,34 @@ internal object FocusTimerStore {
             }
         }
         if (overdueRunId != null) {
-            deliverWithSettings(context, owner, overdueRunId, settings.activeAuthId, settings.guestTrialEndsAt, settings.languageTag)
+            val delivery = deliverWithSettings(
+                context, owner, overdueRunId, settings.activeAuthId,
+                settings.guestTrialEndsAt, settings.languageTag,
+            )
+            if (delivery == FocusDelivery.CHIME) delay(350L)
+            // A temporary persistence failure during boot must retain a durable retry.
+            if (delivery == FocusDelivery.RETRY) synchronized(this) {
+                val current = load(context, owner)
+                if (current.runId == overdueRunId) {
+                    cancelDelivery(context, owner)
+                    scheduleDelivery(context, owner, current)
+                }
+            }
         }
     }
 
-    suspend fun deliver(context: Context, owner: String, runId: String): FocusDelivery {
+    suspend fun deliver(
+        context: Context,
+        owner: String,
+        runId: String,
+        inForeground: Boolean = false,
+    ): FocusDelivery {
         val settings = (context.applicationContext as? PingMeeApp)?.prefs?.settings?.first()
             ?: return FocusDelivery.DISCARDED
-        return deliverWithSettings(context, owner, runId, settings.activeAuthId, settings.guestTrialEndsAt, settings.languageTag)
+        return deliverWithSettings(
+            context, owner, runId, settings.activeAuthId,
+            settings.guestTrialEndsAt, settings.languageTag, inForeground,
+        )
     }
 
     private fun deliverWithSettings(
@@ -327,6 +356,7 @@ internal object FocusTimerStore {
         activeAuthId: String?,
         guestTrialEndsAt: Long?,
         languageTag: String,
+        inForeground: Boolean = false,
     ): FocusDelivery = synchronized(this) {
         val now = System.currentTimeMillis()
         if (!focusOwnerCanDeliver(owner, activeAuthId, guestTrialEndsAt, now)) {
@@ -336,8 +366,7 @@ internal object FocusTimerStore {
             return@synchronized if (load(context, owner).runId == runId) FocusDelivery.RETRY else FocusDelivery.DISCARDED
         }
         val posted = NotificationHelper.showFocusCompletion(context, owner, languageTag)
-        if (posted && focusChimeAllowed(context)) {
-            playFocusCompletionChime()
+        if ((posted || inForeground) && focusChimeAllowed(context) && playFocusCompletionChime() > 0L) {
             FocusDelivery.CHIME
         } else FocusDelivery.FINISHED
     }

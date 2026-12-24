@@ -15,7 +15,7 @@ import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
 
-data class CurrencyQuote(val base: String, val quote: String, val rate: Double, val date: LocalDate?)
+data class CurrencyQuote(val base: String, val quote: String, val rate: BigDecimal, val date: LocalDate?)
 data class CurrencyCachedQuote(val quote: CurrencyQuote, val fetchedAtMillis: Long, val stale: Boolean)
 
 interface CurrencyRateCache {
@@ -64,15 +64,16 @@ class CurrencyRateClient(
         .callTimeout(8, TimeUnit.SECONDS)
         .build()
 
-    fun cached(base: String, quote: String): CurrencyCachedQuote? {
+    fun cached(base: String, quote: String, allowInverse: Boolean = true): CurrencyCachedQuote? {
         require(base in supported && quote in supported)
         val currentMs = nowMillis()
         val currentDay = today()
-        if (base == quote) return CurrencyCachedQuote(CurrencyQuote(base, quote, 1.0, null), currentMs, stale = false)
+        if (base == quote) return CurrencyCachedQuote(CurrencyQuote(base, quote, BigDecimal.ONE, null), currentMs, stale = false)
         val store = cache ?: return null
         store.read(base, quote)?.let { (direct, fetchedAt) ->
             return CurrencyCachedQuote(direct, fetchedAt, isRateStale(direct.date, fetchedAt, currentDay, currentMs))
         }
+        if (!allowInverse) return null
         store.read(quote, base)?.let { (inverse, fetchedAt) ->
             val invertedRate = invertRate(inverse.rate) ?: return null
             val derived = CurrencyQuote(base, quote, invertedRate, inverse.date)
@@ -86,7 +87,7 @@ class CurrencyRateClient(
 
     suspend fun latest(base: String, quote: String): CurrencyQuote {
         require(base in supported && quote in supported)
-        if (base == quote) return CurrencyQuote(base, quote, 1.0, null)
+        if (base == quote) return CurrencyQuote(base, quote, BigDecimal.ONE, null)
         val request = Request.Builder()
             .url("https://api.frankfurter.dev/v2/rate/$base/$quote")
             .header("Cache-Control", "no-store")
@@ -125,11 +126,11 @@ class CurrencyRateClient(
             "NZD", "ZAR", "KRW", "THB", "IDR", "MYR", "SEK", "NOK", "DKK", "BRL", "MXN", "PLN", "TRY",
         )
 
-        fun invertRate(rate: Double): Double? {
-            if (!rate.isFinite() || rate <= 0.0) return null
+        fun invertRate(rate: BigDecimal): BigDecimal? {
+            if (rate.signum() <= 0) return null
             return runCatching {
-                BigDecimal.ONE.divide(BigDecimal.valueOf(rate), MathContext(12)).toDouble()
-            }.getOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+                BigDecimal.ONE.divide(rate, MathContext.DECIMAL128)
+            }.getOrNull()?.takeIf { it.signum() > 0 }
         }
 
         fun isRateStale(
@@ -151,8 +152,9 @@ class CurrencyRateClient(
         fun parse(base: String, quote: String, json: String): CurrencyQuote {
             val row = JSONObject(json)
             require(row.opt("base") == base && row.opt("quote") == quote)
-            val rate = (row.opt("rate") as? Number)?.toDouble()
-            require(rate != null && rate.isFinite() && rate > 0)
+            val rate = (row.opt("rate") as? Number)?.toString()?.toBigDecimalOrNull()
+            require(rate != null && rate.signum() > 0)
+            require(rate.precision().toLong() - rate.scale() - 1L in -308L..308L)
             val date = LocalDate.parse(row.getString("date"))
             require(date.year in 1..9999)
             return CurrencyQuote(base, quote, rate, date)

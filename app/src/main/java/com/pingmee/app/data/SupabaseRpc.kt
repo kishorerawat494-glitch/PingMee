@@ -277,9 +277,9 @@ class SupabaseRpc(private val client: SupabaseClient, private val auth: AuthMana
                         JSONObject().put("p_op", operation).put("p_data", data)) as JSONObject
                 } catch (e: SupabaseHttpException) {
                     if (e.status !in setOf(400, 413, 422)) throw e
-                    // Keep the rejection bounded without flipping pending=true indefinitely.
-                    dao.acknowledge(change, change.serverStamp)
-                    complete = false
+                    // Validation failure is not an acknowledgement. Retain local data and
+                    // quarantine this submitted version until the user edits or explicitly retries.
+                    dao.reject(change)
                     continue
                 }
                 if (result.optBoolean("conflict")) {

@@ -282,6 +282,26 @@ class ExpenseTaskLogicTest {
         assertEquals(mapOf("evicted-id" to "mut-1"), res.remainingPending.upserts)
     }
 
+    @Test fun currencySurvivesCloudRoundTripAndDefaultChanges() {
+        val expense = ExpenseRecord("id", 10.0, "Coffee", "Food", "2026-12-31", currencyCode = "USD")
+        val cloud = expense.toCloudItem("INR")
+        assertEquals("USD", cloud.currencyCode)
+        assertEquals(expense, cloud.toExpenseRecord())
+        assertEquals("USD", extractExpenseCandidate(reminder("usd", "Pay USD 20"), "INR")?.currencyCode)
+        assertEquals("INR", extractExpenseCandidate(reminder("inr", "Pay INR 20"), "USD")?.currencyCode)
+        val totals = expenseTotalsByCurrency(listOf(
+            expense.copy(amount = 0.1), expense.copy(id = "id2", amount = 0.2),
+            expense.copy(id = "id3", amount = 100.0, currencyCode = "INR"),
+        ))
+        assertEquals(0, totals.getValue("USD").compareTo(java.math.BigDecimal("0.3")))
+        assertEquals(0, totals.getValue("INR").compareTo(java.math.BigDecimal("100")))
+    }
+
+    @Test fun syncWindowIncludesFirstDayOf31DayMonth() {
+        assertEquals(LocalDate.of(2026, 12, 1), expenseSyncWindowStart(LocalDate.of(2026, 12, 31)))
+        assertEquals(LocalDate.of(2026, 11, 5), expenseSyncWindowStart(LocalDate.of(2026, 12, 5)))
+    }
+
     private fun reminder(
         id: String,
         title: String,

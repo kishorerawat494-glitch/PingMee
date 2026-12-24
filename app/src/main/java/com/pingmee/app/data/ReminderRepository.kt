@@ -218,7 +218,7 @@ class ReminderRepository(
             if (voice) require(current.title == reminder.title && current.anchorAt == reminder.anchorAt)
             return if (current.done || current.notified || current.missed) {
                 AlarmScheduleReceipt.BLOCKED
-            } else schedule(current)
+            } else runCatching { schedule(current) }.getOrDefault(AlarmScheduleReceipt.FAILED)
         }
         require(reminder.title.isNotBlank() && reminder.title.codePointCount(0, reminder.title.length) <= 120)
         require(reminder.notes.codePointCount(0, reminder.notes.length) <= 1000)
@@ -242,8 +242,11 @@ class ReminderRepository(
                 runCatching { schedule(sanitized) }.getOrDefault(AlarmScheduleReceipt.FAILED)
             }
         }
-        persist(sanitized, insert = true, linkedNote = linkedNote)
-        return schedule(sanitized)
+        persist(sanitized, insert = true, linkedNote = linkedNote, enqueue = false)
+        return withContext(NonCancellable) {
+            if (sanitized.owner != GUEST_OWNER) runCatching { PersonalSyncWorker.enqueue(context, sanitized.owner) }
+            runCatching { schedule(sanitized) }.getOrDefault(AlarmScheduleReceipt.FAILED)
+        }
     }
 
     override suspend fun edit(updated: Reminder): AlarmScheduleReceipt? = lock.withLock {
@@ -263,13 +266,16 @@ class ReminderRepository(
             advanceDays = if (sameCategory && current.anchorAt == updated.anchorAt) current.advanceDays else 0,
             cloudAlarm = current.cloudAlarm?.copy(followupAt = 0, snoozedUntil = 0),
         )
-        persist(next)
-        clear(current)
-        clearEventNotice(current)
-        if (current.anchorAt != next.anchorAt || current.repeatRule != next.repeatRule) {
-            eventNotices.edit().remove(next.id).apply()
+        persist(next, enqueue = false)
+        withContext(NonCancellable) {
+            if (next.owner != GUEST_OWNER) runCatching { PersonalSyncWorker.enqueue(context, next.owner) }
+            runCatching { clear(current) }
+            runCatching { clearEventNotice(current) }
+            if (current.anchorAt != next.anchorAt || current.repeatRule != next.repeatRule) {
+                runCatching { eventNotices.edit().remove(next.id).apply() }
+            }
+            runCatching { schedule(next) }.getOrDefault(AlarmScheduleReceipt.FAILED)
         }
-        schedule(next)
     }
 
     suspend fun fire(id: String, revision: Long): Unit = lock.withLock {

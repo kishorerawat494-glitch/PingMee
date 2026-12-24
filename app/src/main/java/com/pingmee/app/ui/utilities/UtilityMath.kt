@@ -2,6 +2,8 @@ package com.pingmee.app.ui.utilities
 
 import java.math.BigDecimal
 import java.math.MathContext
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 import kotlin.math.abs
 
 internal val converterUnits = linkedMapOf(
@@ -69,18 +71,90 @@ internal fun displayNumber(value: Double): String {
     return if (abs(value) in 0.000001..999999999999.0) rounded.toPlainString() else rounded.toString()
 }
 
+/** Canonical decimal syntax for exact calculator/currency arithmetic. Bounds prevent giant exponents. */
+internal fun parseExactDecimal(raw: String): BigDecimal? {
+    val trimmed = raw.trim()
+    if (trimmed.length > 128 || !DECIMAL_INPUT_REGEX.matches(trimmed)) return null
+    val number = trimmed.toBigDecimalOrNull() ?: return null
+    if (number.signum() == 0) return BigDecimal.ZERO
+    val adjustedExponent = number.precision().toLong() - number.scale() - 1L
+    return number.takeIf { adjustedExponent in -308L..308L }
+}
+
+/** Normalize a localized paste without treating every grouping comma as a decimal point. */
+internal fun normalizeDecimalInput(raw: String, locale: Locale): String {
+    val symbols = DecimalFormatSymbols.getInstance(locale)
+    var clean = raw.trim().map { ch ->
+        when {
+            ch == '\u2212' -> '-'
+            ch == '\u066b' -> '.'
+            ch == '\u066c' -> ','
+            else -> ch.digitToIntOrNull()?.digitToChar() ?: ch
+        }
+    }.joinToString("")
+    fun validGrouping(integer: String, delimiter: Char): Boolean {
+        val parts = integer.removePrefix("+").removePrefix("-").split(delimiter)
+        if (parts.size < 2 || parts.first().length !in 1..3) return false
+        if (parts.any { it.isEmpty() || !it.all(Char::isDigit) }) return false
+        // Western grouping or Indian 3,2,2... grouping; never guess malformed separators.
+        return parts.drop(1).all { it.length == 3 } ||
+            (parts.last().length == 3 && parts.drop(1).dropLast(1).all { it.length == 2 })
+    }
+    // Whitespace grouping is valid only in the integer portion, in supported group sizes.
+    clean = clean.replace('\u00a0', ' ').replace('\u202f', ' ')
+    if (' ' in clean) {
+        val integer = clean.substringBefore('.').substringBefore(',')
+        if (validGrouping(integer, ' ') && clean.drop(integer.length).none { it == ' ' }) {
+            clean = clean.replace(" ", "")
+        }
+    }
+    if ('.' in clean && ',' in clean) {
+        val decimal = if (clean.lastIndexOf('.') > clean.lastIndexOf(',')) '.' else ','
+        val grouping = if (decimal == '.') ',' else '.'
+        val integer = clean.substringBeforeLast(decimal)
+        val fraction = clean.substringAfterLast(decimal)
+        if (fraction.all(Char::isDigit) && validGrouping(integer, grouping)) {
+            clean = integer.replace(grouping.toString(), "") + "." + fraction
+        }
+    } else if (',' in clean) {
+        clean = if (symbols.decimalSeparator == ',' && clean.count { it == ',' } == 1) {
+            clean.replace(',', '.')
+        } else if (validGrouping(clean, ',')) {
+            clean.replace(",", "")
+        } else if (clean.count { it == ',' } == 1) {
+            // Accept a decimal comma on international keyboards as well.
+            clean.replace(',', '.')
+        } else clean
+    } else if (clean.count { it == '.' } > 1 && validGrouping(clean, '.')) {
+        clean = clean.replace(".", "")
+    }
+    return clean.take(129)
+}
+
+internal fun displayExactDecimal(value: BigDecimal): String {
+    if (value.signum() == 0) return "0"
+    val rounded = value.round(MathContext.DECIMAL128).stripTrailingZeros()
+    val exponent = rounded.precision().toLong() - rounded.scale() - 1L
+    if (exponent !in -308L..308L) return "Error"
+    return if (exponent in -6L..15L) rounded.toPlainString() else rounded.toString()
+}
+
+internal fun multiplyExactCurrency(value: BigDecimal, rate: BigDecimal): BigDecimal? =
+    runCatching { value.multiply(rate, MathContext.DECIMAL128) }.getOrNull()
+        ?.takeIf { displayExactDecimal(it) != "Error" }
+
 internal data class Calculation(
     val display: String = "0",
     val expression: String = "",
-    val left: Double? = null,
+    val left: BigDecimal? = null,
     val operator: String = "",
-    val right: Double? = null,
+    val right: BigDecimal? = null,
     val fresh: Boolean = true,
 ) {
     fun press(key: String): Calculation {
         if (key == "AC") return Calculation()
         val digit = key.length == 1 && (key[0].isDigit() || key == ".")
-        val number = display.toDoubleOrNull() ?: return if (digit) Calculation().press(key) else Calculation()
+        val number = parseExactDecimal(display) ?: return if (digit) Calculation().press(key) else Calculation()
         if (digit) {
             if (fresh) {
                 val initial = if (left == null) Calculation() else this
@@ -92,31 +166,38 @@ internal data class Calculation(
         }
         if (key == "DEL") {
             if (fresh || 'E' in display) return this
-            return copy(display = display.dropLast(1).takeIf { it.toDoubleOrNull() != null } ?: "0")
+            return copy(display = display.dropLast(1).takeIf { parseExactDecimal(it) != null } ?: "0")
         }
         if (key == "±" || key == "%") {
-            val value = displayNumber(if (key == "±") -number else number / 100)
+            val value = displayExactDecimal(if (key == "±") number.negate() else number.movePointLeft(2))
             return (if (left == null) Calculation() else this).copy(display = value, fresh = false)
         }
         val a = left ?: number
         val b = right ?: number
-        val result = when (operator) {
-            "+" -> a + b
-            "−" -> a - b
-            "×" -> a * b
-            "÷" -> if (b == 0.0) Double.NaN else a / b
-            else -> number
-        }
+        val result = runCatching {
+            when (operator) {
+                "+" -> a.add(b, MathContext.DECIMAL128)
+                "−" -> a.subtract(b, MathContext.DECIMAL128)
+                "×" -> a.multiply(b, MathContext.DECIMAL128)
+                "÷" -> a.divide(b, MathContext.DECIMAL128)
+                else -> number
+            }
+        }.getOrNull()
         if (key == "=") {
             if (operator.isEmpty()) return this
-            return Calculation(displayNumber(result), "${displayNumber(a)} $operator ${displayNumber(b)} =", operator = operator, right = b)
+            return Calculation(
+                result?.let(::displayExactDecimal) ?: "Error",
+                "${displayExactDecimal(a)} $operator ${displayExactDecimal(b)} =",
+                operator = operator, right = b,
+            )
         }
-        val base = if (left != null && !fresh) result else a
-        if (!base.isFinite()) return Calculation("Error")
-        return Calculation(displayNumber(base), "${displayNumber(base)} $key", base, key)
+        if (key !in setOf("+", "−", "×", "÷")) return this
+        val base = if (left != null && !fresh) result ?: return Calculation("Error") else a
+        val formatted = displayExactDecimal(base)
+        if (formatted == "Error") return Calculation("Error")
+        return Calculation(formatted, "$formatted $key", base, key)
     }
 }
-
 // Repeated labels match in occurrence order, so moving one item never checks a different item.
 internal fun reorderedChecks(previous: String, checked: Set<Int>, content: String): String {
     val positions = mutableMapOf<String, ArrayDeque<Int>>()

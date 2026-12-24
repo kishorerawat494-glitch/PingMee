@@ -81,4 +81,24 @@
     <string name="util_toggle_sign">Cambiar signo</string>
     <string name="util_duration_sec">%1$s s</string>
     <string name="util_duration_min_sec">%1$s min %2$s s</string>
+    <string name="util_minus">Restar</string>
+    <string name="util_multiply">Multiplicar</string>
+    <string name="util_divide">Dividir</string>
+    <string name="util_expense_spent">Gastado</string>
+    <string name="util_expense_remaining">Restante</string>
+    <string name="util_expense_over_budget">Presupuesto superado</string>
+    <string name="util_expense_retry_sync">Reintentar sincronización</string>
+    <string name="habit_today_progress">Progreso de hoy</string>
+    <string name="habit_linked_reminder">Recordatorio vinculado</string>
+    <string name="habit_save_failed">No se pudieron guardar los cambios del hábito. Inténtalo de nuevo.</string>
+    <string name="util_note_copy_draft">Copiar borrador</string>
+    <string name="util_note_reload_latest">Cargar última versión</string>
+    <string name="util_note_title_required">Introduce un nombre de lista.</string>
+    <string name="util_note_char_limit">%1$s / 500 caracteres</string>
+    <string name="util_note_sync_rejected">Sincronización rechazada. Revisa y edita o vuelve a intentarlo.</string>
+    <string name="util_note_retry_sync">Reintentar sincronización</string>
+    <string name="util_focus_discard_title">¿Descartar la sesión actual?</string>
+    <string name="util_focus_discard_body">Se perderán el progreso del temporizador y los datos del tiempo de ausencia.</string>
+    <string name="util_focus_delete_session">¿Eliminar esta sesión?</string>
+    <string name="util_show_more">Mostrar más</string>
 </resources>

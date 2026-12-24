@@ -81,4 +81,24 @@
     <string name="util_toggle_sign">Vorzeichen wechseln</string>
     <string name="util_duration_sec">%1$s s</string>
     <string name="util_duration_min_sec">%1$s Min. %2$s s</string>
+    <string name="util_minus">Minus</string>
+    <string name="util_multiply">Multiplizieren</string>
+    <string name="util_divide">Dividieren</string>
+    <string name="util_expense_spent">Ausgegeben</string>
+    <string name="util_expense_remaining">Verbleibend</string>
+    <string name="util_expense_over_budget">Budget überschritten</string>
+    <string name="util_expense_retry_sync">Erneut synchronisieren</string>
+    <string name="habit_today_progress">Heutiger Fortschritt</string>
+    <string name="habit_linked_reminder">Verknüpfte Erinnerung</string>
+    <string name="habit_save_failed">Gewohnheitsänderungen konnten nicht gespeichert werden. Erneut versuchen.</string>
+    <string name="util_note_copy_draft">Entwurf kopieren</string>
+    <string name="util_note_reload_latest">Neueste Version laden</string>
+    <string name="util_note_title_required">Gib einen Listennamen ein.</string>
+    <string name="util_note_char_limit">%1$s / 500 Zeichen</string>
+    <string name="util_note_sync_rejected">Synchronisierung abgelehnt. Prüfen und bearbeiten oder erneut versuchen.</string>
+    <string name="util_note_retry_sync">Erneut synchronisieren</string>
+    <string name="util_focus_discard_title">Aktuelle Sitzung verwerfen?</string>
+    <string name="util_focus_discard_body">Timerfortschritt und Abwesenheitsdaten gehen verloren.</string>
+    <string name="util_focus_delete_session">Diese Sitzung löschen?</string>
+    <string name="util_show_more">Mehr anzeigen</string>
 </resources>

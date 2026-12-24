@@ -81,4 +81,24 @@
     <string name="util_toggle_sign">குறியை மாற்று</string>
     <string name="util_duration_sec">%1$s வி.</string>
     <string name="util_duration_min_sec">%1$s நி. %2$s வி.</string>
+    <string name="util_minus">கழித்தல்</string>
+    <string name="util_multiply">பெருக்கல்</string>
+    <string name="util_divide">வகுத்தல்</string>
+    <string name="util_expense_spent">செலவிட்டது</string>
+    <string name="util_expense_remaining">மீதம்</string>
+    <string name="util_expense_over_budget">பட்ஜெட்டை மீறியது</string>
+    <string name="util_expense_retry_sync">மீண்டும் ஒத்திசை</string>
+    <string name="habit_today_progress">இன்றைய முன்னேற்றம்</string>
+    <string name="habit_linked_reminder">இணைக்கப்பட்ட நினைவூட்டல்</string>
+    <string name="habit_save_failed">பழக்க மாற்றங்களைச் சேமிக்க முடியவில்லை. மீண்டும் முயலவும்.</string>
+    <string name="util_note_copy_draft">வரைவை நகலெடு</string>
+    <string name="util_note_reload_latest">சமீபத்திய பதிப்பை ஏற்று</string>
+    <string name="util_note_title_required">பட்டியல் பெயரை உள்ளிடவும்.</string>
+    <string name="util_note_char_limit">%1$s / 500 எழுத்துகள்</string>
+    <string name="util_note_sync_rejected">ஒத்திசைவு நிராகரிக்கப்பட்டது. சரிபார்த்துத் திருத்தவும் அல்லது மீண்டும் முயலவும்.</string>
+    <string name="util_note_retry_sync">மீண்டும் ஒத்திசை</string>
+    <string name="util_focus_discard_title">தற்போதைய அமர்வை கைவிடவா?</string>
+    <string name="util_focus_discard_body">டைமர் முன்னேற்றமும் விலகியிருந்த நேர விவரங்களும் இழக்கப்படும்.</string>
+    <string name="util_focus_delete_session">இந்த அமர்வை நீக்கவா?</string>
+    <string name="util_show_more">மேலும் காட்டு</string>
 </resources>

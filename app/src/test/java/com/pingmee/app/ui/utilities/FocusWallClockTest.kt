@@ -3,6 +3,8 @@ package com.pingmee.app.ui.utilities
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class FocusWallClockTest {
@@ -86,6 +88,29 @@ class FocusWallClockTest {
         assertEquals(FocusRestoreAction.RESCHEDULE, classifyFocusRestore(running, end - 1L))
         assertEquals(FocusRestoreAction.DELIVER_OVERDUE, classifyFocusRestore(running, end))
         assertEquals(FocusRestoreAction.DELIVER_OVERDUE, classifyFocusRestore(running, end + 300_000L))
+    }
+
+    @Test
+    fun destructiveActionsProtectRunningAndPausedProgress() {
+        val idle = FocusTimerState()
+        assertFalse(idle.hasUnloggedProgress(100L))
+        val running = idle.start(100L, "run-a")
+        assertTrue(running.hasUnloggedProgress(100L))
+        val paused = running.pause(1500L)
+        assertTrue(paused.hasUnloggedProgress(5000L))
+        val finished = requireNotNull(running.completedRun("run-a", running.endTimeEpochMs!!))
+        assertFalse(finished.hasUnloggedProgress(5000L))
+    }
+
+    @Test
+    fun discardConfirmationCannotTargetReplacementOrCompletedRun() {
+        val active = FocusTimerState().start(100L, "run-a")
+        val updatedAway = active.onAppBackground(500L, true)
+        assertTrue(active.sameSessionAs(updatedAway))
+        val completed = requireNotNull(active.completedRun("run-a", active.endTimeEpochMs!!))
+        assertFalse(active.sameSessionAs(completed))
+        val replacement = active.pause(500L).start(800L, "run-b")
+        assertFalse(active.sameSessionAs(replacement))
     }
 
     @Test

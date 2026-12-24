@@ -81,4 +81,24 @@
     <string name="util_toggle_sign">चिह्न बदलें</string>
     <string name="util_duration_sec">%1$s से.</string>
     <string name="util_duration_min_sec">%1$s मि. %2$s से.</string>
+    <string name="util_minus">घटाना</string>
+    <string name="util_multiply">गुणा करना</string>
+    <string name="util_divide">भाग देना</string>
+    <string name="util_expense_spent">खर्च</string>
+    <string name="util_expense_remaining">शेष</string>
+    <string name="util_expense_over_budget">बजट से अधिक</string>
+    <string name="util_expense_retry_sync">फिर सिंक करें</string>
+    <string name="habit_today_progress">आज की प्रगति</string>
+    <string name="habit_linked_reminder">जुड़ा रिमाइंडर</string>
+    <string name="habit_save_failed">आदत में बदलाव सहेजे नहीं जा सके। फिर से प्रयास करें।</string>
+    <string name="util_note_copy_draft">ड्राफ़्ट कॉपी करें</string>
+    <string name="util_note_reload_latest">नवीनतम संस्करण लोड करें</string>
+    <string name="util_note_title_required">सूची का नाम दर्ज करें।</string>
+    <string name="util_note_char_limit">%1$s / 500 अक्षर</string>
+    <string name="util_note_sync_rejected">सिंक अस्वीकृत। जाँचकर बदलाव करें या फिर प्रयास करें।</string>
+    <string name="util_note_retry_sync">फिर सिंक करें</string>
+    <string name="util_focus_discard_title">वर्तमान सत्र हटाएँ?</string>
+    <string name="util_focus_discard_body">टाइमर की प्रगति और दूर रहने के समय का विवरण खो जाएगा।</string>
+    <string name="util_focus_delete_session">यह सत्र हटाएँ?</string>
+    <string name="util_show_more">और दिखाएँ</string>
 </resources>

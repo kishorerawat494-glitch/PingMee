@@ -674,18 +674,29 @@ private fun formatLanguageName(languageTag: String, locale: Locale): String? {
 fun GuestImportScreen(
     reminders: List<Reminder>,
     notes: List<QuickNote>,
-    onContinue: (Set<String>, Set<String>) -> Unit,
+    onContinue: (Set<String>, Set<String>, Set<String>) -> Unit,
     onSkip: () -> Unit,
     busy: Boolean,
     modifier: Modifier = Modifier,
+    utilityCounts: Map<String, Int> = emptyMap(),
 ) {
     val noteType = stringResource(R.string.account_ui_note)
     val todoType = stringResource(R.string.account_ui_todo)
-    val items = remember(reminders, notes, noteType, todoType) {
+    val utilitiesLocale = LocalConfiguration.current.locales[0]
+    val utilityNumbers = remember(utilitiesLocale) { NumberFormat.getIntegerInstance(utilitiesLocale) }
+    val utilityLabels = mapOf(
+        "expenses" to stringResource(R.string.ui_expenses),
+        "habits" to stringResource(R.string.ui_habits),
+        "focus_logs" to stringResource(R.string.ui_recent_sessions),
+    )
+    val utilityItems = utilityLabels.mapNotNull { (kind, label) ->
+        utilityCounts[kind]?.takeIf { it > 0 }?.let { "utility:$kind" to "$label (${utilityNumbers.format(it)})" }
+    }
+    val items = remember(reminders, notes, noteType, todoType, utilityItems) {
         reminders.map { it.id to it.title } + notes.map {
             "note:${it.id}" to (if (it.checklist) todoType else noteType) + " · " +
                 it.title.ifBlank { it.content.lineSequence().firstOrNull().orEmpty().take(80) }
-        }
+        } + utilityItems
     }
     val allIds = remember(items) { items.map { it.first } }
     var deselected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -734,7 +745,7 @@ fun GuestImportScreen(
                     )
                     TextButton(
                         onClick = {
-                            deselected = if (allSelected) ArrayList(allIds.take(200)) else arrayListOf()
+                            deselected = if (allSelected) ArrayList(allIds) else arrayListOf()
                         },
                         enabled = !busy,
                     ) {
@@ -750,6 +761,9 @@ fun GuestImportScreen(
                 val itemGlyph = when (id) {
                     in todoIds -> "Tasks"
                     in noteIds -> "Notes"
+                    "utility:expenses" -> "Expenses"
+                    "utility:habits" -> "Habit"
+                    "utility:focus_logs" -> "Focus"
                     else -> "Planner"
                 }
                 Surface(
@@ -809,6 +823,7 @@ fun GuestImportScreen(
                     onContinue(
                         reminders.filter { it.id in selected }.map { it.id }.toSet(),
                         notes.filter { "note:${it.id}" in selected }.map { it.id }.toSet(),
+                        utilityCounts.keys.filter { "utility:$it" in selected }.toSet(),
                     )
                 },
             )

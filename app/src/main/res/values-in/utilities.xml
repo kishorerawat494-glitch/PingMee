@@ -81,4 +81,24 @@
     <string name="util_toggle_sign">Ubah tanda</string>
     <string name="util_duration_sec">%1$s dtk</string>
     <string name="util_duration_min_sec">%1$s mnt %2$s dtk</string>
+    <string name="util_minus">Kurangi</string>
+    <string name="util_multiply">Kalikan</string>
+    <string name="util_divide">Bagi</string>
+    <string name="util_expense_spent">Terpakai</string>
+    <string name="util_expense_remaining">Tersisa</string>
+    <string name="util_expense_over_budget">Melebihi anggaran</string>
+    <string name="util_expense_retry_sync">Ulangi sinkronisasi</string>
+    <string name="habit_today_progress">Progres hari ini</string>
+    <string name="habit_linked_reminder">Pengingat tertaut</string>
+    <string name="habit_save_failed">Perubahan kebiasaan tidak dapat disimpan. Coba lagi.</string>
+    <string name="util_note_copy_draft">Salin draf</string>
+    <string name="util_note_reload_latest">Muat versi terbaru</string>
+    <string name="util_note_title_required">Masukkan nama daftar.</string>
+    <string name="util_note_char_limit">%1$s / 500 karakter</string>
+    <string name="util_note_sync_rejected">Sinkronisasi ditolak. Tinjau dan edit atau coba lagi.</string>
+    <string name="util_note_retry_sync">Ulangi sinkronisasi</string>
+    <string name="util_focus_discard_title">Batalkan sesi saat ini?</string>
+    <string name="util_focus_discard_body">Progres timer dan detail waktu meninggalkan aplikasi akan hilang.</string>
+    <string name="util_focus_delete_session">Hapus sesi ini?</string>
+    <string name="util_show_more">Tampilkan lebih banyak</string>
 </resources>

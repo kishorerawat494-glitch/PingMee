@@ -428,14 +428,18 @@ class GeminiLiveVoiceDatasetTest {
         }
     }
 
-    @Test fun resultSheetEndsOnlyVerifiedReminderCreationTurns() {
-        assertTrue(shouldFinishSpeakAfterCreation("create_tasks", "committed", 2))
-        assertTrue(shouldFinishSpeakAfterCreation("assign_family_reminder", "committed", 0))
-        assertFalse(shouldFinishSpeakAfterCreation("create_tasks", "committed", 0))
-        assertFalse(shouldFinishSpeakAfterCreation("create_tasks", "needs_review", 0))
-        assertFalse(shouldFinishSpeakAfterCreation("assign_family_reminder", "rejected", 0))
-        assertFalse(shouldFinishSpeakAfterCreation("get_upcoming_tasks", "schedule", 4))
-        assertFalse(shouldFinishSpeakAfterCreation("update_task", "committed", 1))
+    @Test fun resultSheetEndsOnlyVerifiedMutationTurns() {
+        assertTrue(shouldFinishSpeakAfterMutation("update_or_cancel_task", "committed", 0))
+        assertTrue(shouldFinishSpeakAfterMutation("shift_tasks", "committed", 2))
+        assertFalse(shouldFinishSpeakAfterMutation("update_or_cancel_task", "declined", 0))
+        assertFalse(shouldFinishSpeakAfterMutation("ask_clarification", "awaiting_user", 0))
+        assertTrue(shouldFinishSpeakAfterMutation("create_tasks", "committed", 2))
+        assertTrue(shouldFinishSpeakAfterMutation("assign_family_reminder", "committed", 0))
+        assertFalse(shouldFinishSpeakAfterMutation("create_tasks", "committed", 0))
+        assertFalse(shouldFinishSpeakAfterMutation("create_tasks", "needs_review", 0))
+        assertFalse(shouldFinishSpeakAfterMutation("assign_family_reminder", "rejected", 0))
+        assertFalse(shouldFinishSpeakAfterMutation("get_upcoming_tasks", "schedule", 4))
+        assertFalse(shouldFinishSpeakAfterMutation("update_task", "committed", 1))
     }
 
     @Test fun silenceGuardClearsAfterWelcomeTurnCompleteWithoutLoudLocalRms() {
@@ -448,6 +452,19 @@ class GeminiLiveVoiceDatasetTest {
         assertFalse(silence.hasSpeechOrTranscript)
         silence.transcript(3_500L)
         assertTrue(silence.hasSpeechOrTranscript)
+    }
+
+    @Test fun quietMicSpeechPreventsSyntheticWelcomeButSingleTransientDoesNot() {
+        val quiet = SpeakSilence()
+        repeat(3) { quiet.frame(0.02f, 20L * it) }
+        assertTrue(quiet.hasSpeechOrTranscript)
+        assertEquals(SpeakSilence.Action.WAIT, quiet.next(2_000L, 0L))
+
+        val transient = SpeakSilence()
+        transient.frame(0.02f, 0L)
+        transient.frame(0f, 20L)
+        assertFalse(transient.hasSpeechOrTranscript)
+        assertEquals(SpeakSilence.Action.WELCOME, transient.next(2_000L, 0L))
     }
 
     @Test fun guestSessionsWithReusedCallIdDoNotCollideAcrossDifferentItems() = runBlocking {

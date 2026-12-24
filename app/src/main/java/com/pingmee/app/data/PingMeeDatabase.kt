@@ -150,6 +150,14 @@ data class NoteSync(
     @Embedded(prefix = "remote_") val remote: QuickNote? = null,
 )
 
+// A reserved local-only marker in the existing text column. It is never submitted to RPC.
+internal const val NOTE_SYNC_REJECTED = "rejected"
+internal val NoteSync.isRejected: Boolean get() = mutationId == NOTE_SYNC_REJECTED
+
+internal fun NoteSync.afterValidationRejection(current: QuickNote?): NoteSync =
+    if (current != sent) copy(mutationId = null, sent = null, remote = null, pending = true)
+    else copy(mutationId = NOTE_SYNC_REJECTED, pending = true)
+
 @Dao
 abstract class QuickNoteDao {
     @Query("SELECT * FROM quick_notes WHERE owner = :owner ORDER BY updatedAt DESC, id")
@@ -199,6 +207,7 @@ abstract class QuickNoteDao {
         LEFT JOIN quick_notes n ON n.owner = s.owner AND n.id = s.noteId
         LEFT JOIN personal_sync p ON p.owner = s.owner AND p.reminderId = n.reminderId
         WHERE s.owner = :owner AND s.pending = 1 AND s.conflictStamp IS NULL AND s.noteId > :after
+          AND (s.mutationId IS NULL OR s.mutationId != 'rejected')
           AND (s.mutationId IS NOT NULL OR n.reminderId IS NULL OR p.cloudRevision > 0)
         ORDER BY s.noteId LIMIT 50
     """)
@@ -239,7 +248,7 @@ abstract class QuickNoteDao {
         require(note.content.isNotBlank() && note.content.codePointCount(0, note.content.length) <= 500)
         require(note.title.codePointCount(0, note.title.length) <= 120)
         val lines = if (note.checklist) note.content.lines() else null
-        if (lines != null) require(lines.size <= 100 && lines.none(String::isBlank))
+        if (lines != null) require(note.title.isNotBlank() && lines.size in 1..100 && lines.none(String::isBlank))
         if (note.reminderId != null) require(ownsReminder(note.owner, note.reminderId))
         val normalizedChecked = if (lines != null) {
             note.checkedItems.split(',').mapNotNull(String::toIntOrNull)
@@ -262,7 +271,10 @@ abstract class QuickNoteDao {
 
     private suspend fun queue(note: QuickNote, previous: NoteSync?) {
         if (note.owner == GUEST_OWNER) return
-        track((previous ?: NoteSync(note.owner, note.id)).copy(pending = true))
+        val next = previous ?: NoteSync(note.owner, note.id)
+        // Editing a rejected note makes the new version eligible for sync again.
+        track(if (next.isRejected) next.copy(pending = true, mutationId = null, sent = null, remote = null)
+            else next.copy(pending = true))
     }
 
     @Transaction
@@ -300,6 +312,19 @@ abstract class QuickNoteDao {
     }
 
     @Transaction
+    open suspend fun reject(change: NoteSync) {
+        if (state(change.owner, change.noteId) != change) return
+        val current = findForOwner(change.owner, change.noteId)
+        track(change.afterValidationRejection(current))
+    }
+
+    @Transaction
+    open suspend fun retryRejected(change: NoteSync) {
+        check(change.isRejected && state(change.owner, change.noteId) == change)
+        track(change.copy(mutationId = null, sent = null, remote = null, pending = true))
+    }
+
+    @Transaction
     open suspend fun unlinkStaleReminder(change: NoteSync) {
         if (state(change.owner, change.noteId) != change) return
         val current = findForOwner(change.owner, change.noteId)
@@ -327,6 +352,12 @@ abstract class QuickNoteDao {
                     complete = false
                     continue
                 }
+            }
+            if (old?.isRejected == true) {
+                // A rejected mutation is still unsynced local work, not a server acknowledgement.
+                // Retain the local image (or tombstone); expose the remote image for a rejected deletion.
+                if (old.remote != note) track(old.copy(remote = note))
+                continue
             }
             if (old?.pending == true) {
                 // Do not mistake an unacknowledged write for a concurrent remote change.

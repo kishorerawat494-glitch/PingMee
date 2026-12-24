@@ -24,6 +24,15 @@ test("Android Speak uses current local midnight and noon, ignoring stale device 
   assert.match(prompt(android, "2027-01-01T06:30:00Z"), /12:00:00 PM/);
 });
 
+test("Committed mutations receive a short confirmation without a follow-up; clarification stays open", () => {
+  const text = prompt(android, "2027-01-01T08:30:00Z");
+  assert.match(text, /After a committed mutation receipt, speak one short natural confirmation, without asking whether the user needs anything else/);
+  assert.match(text, /Keep the session open for clarification, task listings and family lookups/);
+  assert.match(text, /Never ask for an on-screen confirmation unless the app has actually requested one/);
+  assert.match(text, /explicitly says goodbye or asks to stop, call end_session/);
+  assert.doesNotMatch(text, /briefly ask if the user needs anything else/);
+});
+
 test("Speak prompts retain the target offset through daylight saving changes", () => {
   const phone = { ...android, timezone: "America/New_York", locale: "es", clock_format: "24h" };
   assert.match(prompt(phone, "2027-03-14T06:59:59Z"), /01:59:59.*-05:00/);

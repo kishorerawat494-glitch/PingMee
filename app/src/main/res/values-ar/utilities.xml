@@ -81,4 +81,24 @@
     <string name="util_toggle_sign">تبديل الإشارة</string>
     <string name="util_duration_sec">%1$s ث</string>
     <string name="util_duration_min_sec">%1$s د %2$s ث</string>
+    <string name="util_minus">طرح</string>
+    <string name="util_multiply">ضرب</string>
+    <string name="util_divide">قسمة</string>
+    <string name="util_expense_spent">المنفق</string>
+    <string name="util_expense_remaining">المتبقي</string>
+    <string name="util_expense_over_budget">تجاوز الميزانية</string>
+    <string name="util_expense_retry_sync">إعادة المزامنة</string>
+    <string name="habit_today_progress">تقدّم اليوم</string>
+    <string name="habit_linked_reminder">تذكير مرتبط</string>
+    <string name="habit_save_failed">تعذّر حفظ تغييرات العادة. حاول مرة أخرى.</string>
+    <string name="util_note_copy_draft">نسخ المسودة</string>
+    <string name="util_note_reload_latest">تحميل أحدث نسخة</string>
+    <string name="util_note_title_required">أدخل اسم القائمة.</string>
+    <string name="util_note_char_limit">%1$s / 500 حرف</string>
+    <string name="util_note_sync_rejected">رُفضت المزامنة. راجع وعدّل أو أعد المحاولة.</string>
+    <string name="util_note_retry_sync">إعادة المزامنة</string>
+    <string name="util_focus_discard_title">هل تريد إلغاء الجلسة الحالية؟</string>
+    <string name="util_focus_discard_body">سيتم فقدان تقدّم المؤقت وبيانات وقت الغياب.</string>
+    <string name="util_focus_delete_session">هل تريد حذف هذه الجلسة؟</string>
+    <string name="util_show_more">عرض المزيد</string>
 </resources>

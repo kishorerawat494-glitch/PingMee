@@ -1,6 +1,7 @@
 package com.pingmee.app.ui.utilities
 
 import android.content.Context
+import kotlinx.coroutines.withContext
 
 /** Exact keys only: never match an arbitrary owner suffix or clear the whole store. */
 internal fun utilityKeysForOwner(owner: String): Set<String> {
@@ -17,5 +18,5 @@ internal fun utilityKeysForOwner(owner: String): Set<String> {
     )
 }
 
-internal fun clearUtilitiesForOwner(context: Context, owner: String) =
-    FocusTimerStore.clearOwner(context, owner)
+internal suspend fun clearUtilitiesForOwner(context: Context, owner: String) =
+    withContext(UtilitiesIo.dispatcher) { FocusTimerStore.clearOwner(context, owner) }

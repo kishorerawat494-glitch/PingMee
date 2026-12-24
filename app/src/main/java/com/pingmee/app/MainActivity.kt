@@ -78,6 +78,9 @@ import com.pingmee.app.ui.utilities.ExpenseCloudGateway
 import com.pingmee.app.ui.utilities.ExpenseRecord
 import com.pingmee.app.ui.utilities.FocusTimerStore
 import com.pingmee.app.ui.utilities.clearUtilitiesForOwner
+import com.pingmee.app.ui.utilities.guestUtilityCounts
+import com.pingmee.app.ui.utilities.importGuestUtilities
+import com.pingmee.app.ui.utilities.UtilitiesIo
 import com.pingmee.app.ui.utilities.runExpenseCloudCall
 import com.pingmee.app.ui.utilities.runExpenseCloudCallValue
 import com.pingmee.app.ui.utilities.toCloudItem
@@ -90,6 +93,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private enum class Page { REMINDERS, SETTINGS, SPEAK, ACCOUNT, RECOVERY, IMPORT, PROFILE, FAMILY }
@@ -104,6 +108,7 @@ class MainActivity : ComponentActivity() {
     private val busy = MutableStateFlow(false)
     private val status = MutableStateFlow<String?>(null)
     private val account = MutableStateFlow<Account?>(null)
+    private val guestUtilities = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val profile = MutableStateFlow<AuthManager.Profile?>(null)
     private val profileEmail = MutableStateFlow<String?>(null)
     private val deletionRefresh = MutableStateFlow(0)
@@ -194,7 +199,8 @@ class MainActivity : ComponentActivity() {
                         val owner = preferences.activeAuthId ?: GUEST_OWNER
                         val backend = app.backend
                         val speakActive = backend?.speak?.isRunning?.collectAsStateWithLifecycle()?.value == true
-                        val speakShift = backend?.speak?.shift?.collectAsStateWithLifecycle()?.value
+                        val speakResultOwner = backend?.speak?.resultOwner?.collectAsStateWithLifecycle()?.value
+                        val speakShift = backend?.speak?.shift?.collectAsStateWithLifecycle()?.value?.takeIf { speakResultOwner == owner }
                         val guest = owner == GUEST_OWNER
                         val trialEndsAt = preferences.guestTrialEndsAt
                         // Persist the Guest choice with its deadline, not in the onboarding page state.
@@ -753,9 +759,10 @@ class MainActivity : ComponentActivity() {
                                                 .collectAsStateWithLifecycle(emptyList())
                                             val guestNotes by remember { app.notes.observeAll(GUEST_OWNER) }
                                                 .collectAsStateWithLifecycle(emptyList())
+                                            val utilityCounts by guestUtilities.collectAsStateWithLifecycle()
                                             GuestImportScreen(guestReminders, guestNotes, ::activateAccount, {
-                                                activateAccount(emptySet(), emptySet())
-                                            }, working)
+                                                activateAccount(emptySet(), emptySet(), emptySet())
+                                            }, working, utilityCounts = utilityCounts)
                                         }
                                         Page.FAMILY -> if (backend != null) {
                                             FamilyScreen(
@@ -802,8 +809,15 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        if (destination != Page.SPEAK && speakShift != null) {
-                            com.pingmee.app.ui.speak.SpeakConfirmDialog(speakShift)
+                        if (destination != Page.SPEAK) {
+                            if (speakShift != null) {
+                                com.pingmee.app.ui.speak.SpeakConfirmDialog(speakShift)
+                            } else if (backend != null) {
+                                com.pingmee.app.ui.speak.GlobalSpeakResultHost(
+                                    backend.speak, owner, app.reminders, preferences.timeFormatMode,
+                                    onReviewDrafts = { speakTapOwner = null; speakOrigin = destination; page.value = Page.SPEAK },
+                                )
+                            }
                         }
                     }
                     message?.let {
@@ -963,23 +977,29 @@ class MainActivity : ComponentActivity() {
         val loadedProfile = requireNotNull(auth.readProfile())
         check(auth.isCurrentVerifiedSession(session))
         account.value = Account(session, loadedProfile)
-        val hasGuestData = app.prefs.settings.first().activeAuthId == null &&
-            (app.reminders.reminders(GUEST_OWNER).first().isNotEmpty() || app.notes.observeAll(GUEST_OWNER).first().isNotEmpty())
+        val wasGuest = app.prefs.settings.first().activeAuthId == null
+        guestUtilities.value = if (wasGuest) withContext(UtilitiesIo.dispatcher) { guestUtilityCounts(app) } else emptyMap()
+        val hasGuestData = wasGuest &&
+            (app.reminders.reminders(GUEST_OWNER).first().isNotEmpty() || app.notes.observeAll(GUEST_OWNER).first().isNotEmpty() || guestUtilities.value.isNotEmpty())
         if (hasGuestData) page.value = Page.IMPORT
         else finishAccount(emptySet(), emptySet())
     }
 
-    private fun activateAccount(importIds: Set<String>, noteIds: Set<String>) {
-        accountAction(localizedString(R.string.error_switch_accounts)) { finishAccount(importIds, noteIds) }
+    private fun activateAccount(importIds: Set<String>, noteIds: Set<String>, utilities: Set<String>) {
+        accountAction(localizedString(R.string.error_switch_accounts)) { finishAccount(importIds, noteIds, utilities) }
     }
 
-    private suspend fun finishAccount(importIds: Set<String>, noteIds: Set<String>) {
+    private suspend fun finishAccount(importIds: Set<String>, noteIds: Set<String>, utilities: Set<String> = emptySet()) {
         val pending = requireNotNull(account.value)
         check(app.backend?.auth?.isCurrentVerifiedSession(pending.session) == true)
         app.backend?.speak?.stop()
         speakTapOwner = null
         if (app.prefs.settings.first().activeAuthId == null) {
             FocusTimerStore.cancelForSignOut(app, GUEST_OWNER)
+            check(app.backend?.auth?.isCurrentVerifiedSession(pending.session) == true)
+            importGuestUtilities(app, pending.session.authUserId, utilities, importIds)
+        } else {
+            check(utilities.isEmpty())
         }
         app.reminders.switchOwner(pending.session.authUserId, pending.profile.userId, importIds, pending.profile.displayName, noteIds)
         app.queueFamilySync(pending.session.authUserId)

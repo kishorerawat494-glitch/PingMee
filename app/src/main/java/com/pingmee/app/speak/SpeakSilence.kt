@@ -1,8 +1,9 @@
 package com.pingmee.app.speak
 
-internal fun shouldFinishSpeakAfterCreation(tool: String, status: String, saved: Int): Boolean =
+internal fun shouldFinishSpeakAfterMutation(tool: String, status: String, saved: Int): Boolean =
     status == "committed" &&
-        (tool == "assign_family_reminder" || (tool == "create_tasks" && saved > 0))
+        (tool in setOf("assign_family_reminder", "update_or_cancel_task", "shift_tasks") ||
+            (tool == "create_tasks" && saved > 0))
 
 /** Elapsed time only. Microphone observations include speech buffered before socket setup. */
 internal class SpeakSilence {
@@ -16,7 +17,10 @@ internal class SpeakSilence {
 
     // Recorder thread only. Ignore isolated clicks; never filter the audio sent to Gemini.
     fun frame(level: Float, now: Long) {
-        loudFrames = if (level > 0.04f) loudFrames + 1 else 0
+        // MIC capture may have a much lower peak than VOICE_COMMUNICATION.
+        // Three consecutive frames still reject a single transient, while quiet
+        // speech must prevent the automatic welcome from interrupting the user.
+        loudFrames = if (level > 0.015f) loudFrames + 1 else 0
         if (loudFrames >= 3) lastSpeech = now
     }
 

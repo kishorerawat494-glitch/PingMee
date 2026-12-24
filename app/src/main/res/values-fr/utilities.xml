@@ -81,4 +81,24 @@
     <string name="util_toggle_sign">Changer le signe</string>
     <string name="util_duration_sec">%1$s s</string>
     <string name="util_duration_min_sec">%1$s min %2$s s</string>
+    <string name="util_minus">Soustraire</string>
+    <string name="util_multiply">Multiplier</string>
+    <string name="util_divide">Diviser</string>
+    <string name="util_expense_spent">Dépensé</string>
+    <string name="util_expense_remaining">Restant</string>
+    <string name="util_expense_over_budget">Budget dépassé</string>
+    <string name="util_expense_retry_sync">Relancer la synchronisation</string>
+    <string name="habit_today_progress">Progression du jour</string>
+    <string name="habit_linked_reminder">Rappel associé</string>
+    <string name="habit_save_failed">Impossible d’enregistrer les modifications de l’habitude. Réessayez.</string>
+    <string name="util_note_copy_draft">Copier le brouillon</string>
+    <string name="util_note_reload_latest">Recharger la dernière version</string>
+    <string name="util_note_title_required">Saisissez un nom de liste.</string>
+    <string name="util_note_char_limit">%1$s / 500 caractères</string>
+    <string name="util_note_sync_rejected">Synchronisation refusée. Vérifiez, modifiez ou réessayez.</string>
+    <string name="util_note_retry_sync">Relancer la synchronisation</string>
+    <string name="util_focus_discard_title">Abandonner la session actuelle ?</string>
+    <string name="util_focus_discard_body">La progression du minuteur et les données d’absence seront perdues.</string>
+    <string name="util_focus_delete_session">Supprimer cette session ?</string>
+    <string name="util_show_more">Afficher plus</string>
 </resources>

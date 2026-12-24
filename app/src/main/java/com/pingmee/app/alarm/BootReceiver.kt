@@ -24,6 +24,15 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 val completed = withTimeoutOrNull(RECEIVER_TIMEOUT_MS) {
                     val app = context.applicationContext as PingMeeApp
+                    // Recover expired local Focus runs first, before any remote sender-check work.
+                    try {
+                        FocusTimerStore.restoreActive(app)
+                    } catch (failure: CancellationException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        AppLog.w("BootReceiver", "restoreFocus", failure)
+                        // Focus recovery must not prevent normal reminder restoration.
+                    }
                     // Restore sender checks independently of normal reminder/permission recovery.
                     try {
                         app.prefs.settings.first().activeAuthId?.let { FamilySenderChecks.restore(app, it) }
@@ -32,14 +41,6 @@ class BootReceiver : BroadcastReceiver() {
                     } catch (failure: Exception) {
                         AppLog.w("BootReceiver", "restoreSenderChecks", failure)
                         // A sender-check failure must not prevent normal reminder restoration.
-                    }
-                    try {
-                        FocusTimerStore.restoreActiveFuture(app)
-                    } catch (failure: CancellationException) {
-                        throw failure
-                    } catch (failure: Exception) {
-                        AppLog.w("BootReceiver", "restoreFocus", failure)
-                        // Focus recovery must not prevent normal reminder restoration.
                     }
                     app.restoreAlarms()
                 }

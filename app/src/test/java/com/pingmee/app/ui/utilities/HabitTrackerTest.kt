@@ -12,6 +12,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HabitTrackerTest {
+    @Test fun selectingTodayFollowsMidnightButHistoricalDayRemainsSelected() {
+        val day = LocalDate.of(2026, 12, 24)
+        val next = day.plusDays(1)
+        assertEquals(next.toString(), selectedHabitDayAfterDateChange(day.toString(), day, next))
+        assertEquals(day.minusDays(2).toString(), selectedHabitDayAfterDateChange(day.minusDays(2).toString(), day, next))
+        assertEquals(next.minusDays(6).toString(), selectedHabitDayAfterDateChange(day.minusDays(6).toString(), day, next))
+        assertEquals(next.toString(), selectedHabitDayAfterDateChange("invalid", day, next))
+    }
+
+    @Test fun habitSnapshotCacheOnlyReusesExactOwnerAndRawContents() {
+        val cache = HabitSnapshotCache()
+        val items = listOf(HabitItem("id", "Walk", "Fitness", emptySet()))
+        cache.remember("owner-a", "raw-a", items)
+        assertTrue(cache.current("owner-a", "raw-a") === items)
+        assertEquals(null, cache.current("owner-a", "external-update"))
+        assertEquals(null, cache.current("owner-b", "raw-a"))
+        assertEquals(null, cache.current("owner-a", null))
+        cache.remember("owner-a", null, emptyList())
+        assertEquals(emptyList<HabitItem>(), cache.current("owner-a", null))
+        cache.remember("owner-b", "raw-a", items)
+        assertEquals(null, cache.current("owner-a", "raw-a"))
+    }
+
+    @Test fun progressCountsOnlyTodayAndHandlesEmptyHabits() {
+        val day = LocalDate.of(2026, 12, 24)
+        val items = listOf(
+            HabitItem("a", "Walk", "Fitness", setOf(day.toString())),
+            HabitItem("b", "Read", "Study", setOf(day.minusDays(1).toString())),
+            HabitItem("c", "Water", "Health", emptySet()),
+        )
+        assertEquals(1, completedHabitsOn(items, day))
+        assertEquals(1, completedHabitsOn(items, day.minusDays(1)))
+        assertEquals(0, completedHabitsOn(emptyList(), day))
+    }
+
+
     @Test fun linkedTaskTicksOnlyMatchingHabitsAndIsIdempotent() {
         val first = HabitItem("a", "Walk", "Fitness", emptySet(), "reminder")
         val second = HabitItem("b", "Read", "Study", emptySet(), "other")

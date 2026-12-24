@@ -3,6 +3,7 @@ package com.pingmee.app.ui.utilities
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.data.SupabaseHttpException
 import com.pingmee.app.data.SupabaseRpc
+import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Currency
@@ -49,18 +50,31 @@ internal fun filterLast30Days(
     }
 }
 
-internal fun formatExpenseCurrency(amount: Double, currencyCode: String, locale: Locale): String =
+internal fun formatExpenseCurrency(amount: Number, currencyCode: String, locale: Locale): String =
     NumberFormat.getCurrencyInstance(locale).apply {
         currency = Currency.getInstance(normalizeExpenseCurrency(currencyCode))
         minimumFractionDigits = 0
         maximumFractionDigits = 2
     }.format(amount)
 
+internal fun expenseTotalsByCurrency(items: List<ExpenseRecord>): Map<String, BigDecimal> =
+    items.filter { normalizeExpenseAmount(it.amount) != null }
+        .groupBy { normalizeExpenseCurrency(it.currencyCode) }
+        .mapValues { (_, rows) ->
+            rows.fold(BigDecimal.ZERO) { sum, row ->
+                sum.add(BigDecimal.valueOf(requireNotNull(normalizeExpenseAmount(row.amount))))
+            }
+        }
+
+internal fun expenseSyncWindowStart(today: LocalDate): LocalDate =
+    minOf(today.minusDays(30), today.withDayOfMonth(1))
+
 internal data class ExpenseCandidate(
     val sourceReminderId: String,
     val amount: Double?,
     val note: String,
     val category: String,
+    val currencyCode: String,
 )
 
 internal val EXPENSE_CATEGORIES = listOf(
@@ -93,7 +107,7 @@ private fun currencyAmountRegex(currencyCode: String): Regex {
             runCatching { Currency.getInstance(code).getSymbol(Locale.US) }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::add)
             runCatching { Currency.getInstance(code).getSymbol(Locale.ROOT) }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::add)
         }.map { Regex.escape(it) }
-        val tokens = (baseCurrencyTokens + extras).distinct().joinToString("|")
+        val tokens = ((if (code == "INR") baseCurrencyTokens else emptyList()) + extras).distinct().joinToString("|")
         Regex("(?<![\\p{L}\\p{N}-])(?:$tokens)\\s*($decimalAmount)$end", RegexOption.IGNORE_CASE)
     }
 }
@@ -128,16 +142,26 @@ internal fun extractExpenseCandidate(
     if (reminder.isOccasion() || reminder.id.isBlank()) return null
     val explicitCategory = EXPENSE_CATEGORIES.firstOrNull { it.equals(reminder.category, ignoreCase = true) }
     val expenseText = "${reminder.title}\n${reminder.notes}".normalizeExpenseDigits()
-    val amount = sequenceOf(currencyAmountRegex(currencyCode), bareAmount, contextualAmount)
-        .flatMap { it.findAll(expenseText) }
-        .mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }
-        .firstOrNull { it.isFinite() && it > 0.0 && it <= 999_999_999.99 }
+    val defaultCurrency = normalizeExpenseCurrency(currencyCode)
+    fun validAmount(match: MatchResult): Double? =
+        match.groupValues[1].replace(",", "").toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it > 0.0 && it <= 999_999_999.99 }
+    // Explicit currency always wins over a default currency preference.
+    val explicit = (listOf(defaultCurrency) + SUPPORTED_EXPENSE_CURRENCIES).distinct()
+        .asSequence()
+        .mapNotNull { code ->
+            currencyAmountRegex(code).findAll(expenseText).mapNotNull(::validAmount)
+                .firstOrNull()?.let { amount -> code to amount }
+        }.firstOrNull()
+    val amount = explicit?.second ?: sequenceOf(bareAmount, contextualAmount)
+        .flatMap { it.findAll(expenseText) }.mapNotNull(::validAmount).firstOrNull()
     if (explicitCategory !in taskExpenseCategories && amount == null) return null
     return ExpenseCandidate(
         sourceReminderId = reminder.id,
         amount = amount,
         note = reminder.title.trim().ifEmpty { reminder.notes.trim() }.take(100),
         category = explicitCategory ?: autoDetectCategory(expenseText),
+        currencyCode = explicit?.first ?: defaultCurrency,
     )
 }
 
@@ -273,7 +297,7 @@ internal fun ExpenseRecord.toCloudItem(currencyCode: String): SupabaseRpc.Expens
         amount = amount,
         note = note.trim().ifEmpty { category }.take(120),
         category = category.trim().ifEmpty { "Other" }.take(32),
-        currencyCode = normalizeExpenseCurrency(currencyCode),
+        currencyCode = normalizeExpenseCurrency(this.currencyCode.ifBlank { currencyCode }),
         dateIso = dateIso,
         sourceReminderId = sourceReminderId?.takeIf { it.isNotBlank() }?.take(128),
     )
@@ -286,6 +310,7 @@ internal fun SupabaseRpc.ExpenseCloudItem.toExpenseRecord(): ExpenseRecord =
         category = category,
         dateIso = dateIso,
         sourceReminderId = sourceReminderId,
+        currencyCode = normalizeExpenseCurrency(currencyCode),
     )
 
 internal fun mergeExpensesFromCloud(
@@ -360,7 +385,7 @@ internal suspend fun syncExpensesWindow(
             remainingUpserts.remove(id)
             continue
         }
-        when (gateway.upsert(record.copy(amount = validAmount), currencyCode, mutationId)) {
+        when (gateway.upsert(record.copy(amount = validAmount), normalizeExpenseCurrency(record.currencyCode.ifBlank { currencyCode }), mutationId)) {
             is ExpenseCloudOutcome.Ok -> remainingUpserts.remove(id)
             ExpenseCloudOutcome.Unavailable -> return unavailable()
             ExpenseCloudOutcome.Failed -> Unit

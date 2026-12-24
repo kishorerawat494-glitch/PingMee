@@ -67,6 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -224,12 +225,7 @@ fun NavGraph(
         if (missingLink) linkedReminderId = null
         if (missingEditor || missingLink) scope.launch { snack.showSnackbar(context.getString(R.string.reminder_no_longer_available)) }
     }
-    LaunchedEffect(loadedNotes, editingNote) {
-        if (loadedNotes != null && !editingNote.isNullOrEmpty() && allNotes.none { it.id == editingNote }) {
-            editingNote = null
-            scope.launch { snack.showSnackbar(context.getString(R.string.note_no_longer_available)) }
-        }
-    }
+
     LaunchedEffect(openNotesFor) {
         if (openNotesFor != null) {
             openSubScreen("Notes")
@@ -365,7 +361,44 @@ fun NavGraph(
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            LazyColumn(
+            if (screen in setOf("Notes", "Habits", "Expenses")) {
+                PingMeeBrandBar(
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                    onBack = ::navigateBack,
+                    trailing = {
+                        val utilitiesLabel = stringResource(R.string.pm_utilities)
+                        IconButton(onClick = { utilitiesVisible = true }, modifier = Modifier.testTag("utility_switcher").semantics { contentDescription = utilitiesLabel }) {
+                            Glyph("Utilities", modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (onOpenProfile != null) {
+                            val profileLabel = stringResource(R.string.account_ui_profile)
+                            IconButton(onClick = onOpenProfile, modifier = Modifier.testTag("nav_profile_button").semantics { contentDescription = profileLabel }) {
+                                Glyph("Profile", modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("nav_settings_button")) {
+                            CatalogIcon(PingMeeIcons.Settings, contentDescription = stringResource(R.string.open_settings), tint = MaterialTheme.colorScheme.onBackground)
+                        }
+                    },
+                )
+                Box(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = if (isDualActionRow) 0.dp else 76.dp).testTag("page_content")) {
+                    key(screen, owner) {
+                        when (screen) {
+                            "Notes" -> NotesScreen(
+                                notes, owner, allNotes, reminders, checklistOnly, linkedReminderId,
+                                onShowAll = { linkedReminderId = null }, onEdit = { editingNote = it },
+                                loading = loadedNotes == null, modifier = Modifier.fillMaxSize(),
+                            )
+                            "Habits" -> HabitTrackerScreen(owner, reminders = reminders, onCreateDailyReminder = { habit, title ->
+                                pendingHabit = habit
+                                reminderTitle = title
+                                addTask()
+                            }, modifier = Modifier.fillMaxSize())
+                            "Expenses" -> ExpensesManagerScreen(owner, reminders, expenseCloud = expenseCloud, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            } else LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().testTag("page_content"),
                 contentPadding = PaddingValues(
@@ -394,7 +427,7 @@ fun NavGraph(
                                 "Family" -> onFamily()
                                 "Utilities" -> utilitiesVisible = true
                                 "Quick add" -> addTask(quick = true)
-                                "To-do lists" -> showNotes(true)
+
                                 "Add task" -> addTask()
                                 "Events", "Birthdays" -> {
                                     occasionCategory = if (action == "Birthdays") "Birthday" else "All"
@@ -435,6 +468,12 @@ fun NavGraph(
                         PingMeeBrandBar(
                             onBack = ::navigateBack,
                             trailing = {
+                                if (screen in setOf("Calculator", "Focus")) {
+                                    val utilitiesLabel = stringResource(R.string.pm_utilities)
+                                    IconButton(onClick = { utilitiesVisible = true }, modifier = Modifier.testTag("utility_switcher").semantics { contentDescription = utilitiesLabel }) {
+                                        Glyph("Utilities", modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
                                 if (onOpenProfile != null) {
                                     val profileLabel = stringResource(R.string.account_ui_profile)
                                     IconButton(onClick = onOpenProfile, modifier = Modifier.testTag("nav_profile_button").semantics { contentDescription = profileLabel }) {
@@ -457,6 +496,12 @@ fun NavGraph(
                         PingMeeBrandBar(
                             onBack = if (isSubPage) ::navigateBack else null,
                             trailing = {
+                                if (screen in setOf("Calculator", "Focus")) {
+                                    val utilitiesLabel = stringResource(R.string.pm_utilities)
+                                    IconButton(onClick = { utilitiesVisible = true }, modifier = Modifier.testTag("utility_switcher").semantics { contentDescription = utilitiesLabel }) {
+                                        Glyph("Utilities", modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
                                 if (onOpenProfile != null) {
                                     val profileLabel = stringResource(R.string.account_ui_profile)
                                     IconButton(onClick = onOpenProfile, modifier = Modifier.testTag("nav_profile_button").semantics { contentDescription = profileLabel }) {
@@ -552,23 +597,10 @@ fun NavGraph(
                     }
                 }
 
-                if (screen == "Notes") item {
-                    NotesScreen(
-                        notes, owner, allNotes, reminders, checklistOnly, linkedReminderId,
-                        onShowAll = { linkedReminderId = null }, onEdit = { editingNote = it }, loading = loadedNotes == null,
-                    )
-                } else if (screen == "Calculator") item {
+                if (screen == "Calculator") item {
                     CalculatorScreen()
-                } else if (screen == "Habits") item {
-                    HabitTrackerScreen(owner, reminders = reminders, onCreateDailyReminder = { habit, title ->
-                        pendingHabit = habit
-                        reminderTitle = title
-                        addTask()
-                    })
                 } else if (screen == "Focus") item {
                     FocusPomodoroScreen(owner)
-                } else if (screen == "Expenses") item {
-                    ExpensesManagerScreen(owner, reminders, expenseCloud = expenseCloud)
                 } else if (loadedReminders == null) item {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 } else if (visible.isEmpty()) item {
@@ -793,10 +825,11 @@ fun NavGraph(
 
     editingNote?.let { id ->
         val existing = allNotes.firstOrNull { it.id == id }
-        if (id.isEmpty() || existing != null) {
+        key(owner, id) {
             NoteEditor(
                 existing, reminders, linkedReminderId, owner, notes, checklistOnly,
                 timeFormatMode = timeFormatMode,
+                editingNoteId = id.takeIf { it.isNotEmpty() },
                 onCreateReminder = { title ->
                     reminderTitle = title
                     addTask()

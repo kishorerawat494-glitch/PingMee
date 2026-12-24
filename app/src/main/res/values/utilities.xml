@@ -81,4 +81,24 @@
     <string name="util_toggle_sign">Toggle sign</string>
     <string name="util_duration_sec">%1$ss</string>
     <string name="util_duration_min_sec">%1$sm %2$ss</string>
+    <string name="util_minus">Minus</string>
+    <string name="util_multiply">Multiply</string>
+    <string name="util_divide">Divide</string>
+    <string name="util_expense_spent">Spent</string>
+    <string name="util_expense_remaining">Remaining</string>
+    <string name="util_expense_over_budget">Over budget</string>
+    <string name="util_expense_retry_sync">Retry sync</string>
+    <string name="habit_today_progress">Today\'s progress</string>
+    <string name="habit_linked_reminder">Linked reminder</string>
+    <string name="habit_save_failed">Could not save habit changes. Try again.</string>
+    <string name="util_note_copy_draft">Copy draft</string>
+    <string name="util_note_reload_latest">Reload latest</string>
+    <string name="util_note_title_required">Enter a checklist name.</string>
+    <string name="util_note_char_limit">%1$s / 500 characters</string>
+    <string name="util_note_sync_rejected">Sync rejected. Review and edit or retry.</string>
+    <string name="util_note_retry_sync">Retry sync</string>
+    <string name="util_focus_discard_title">Discard current session?</string>
+    <string name="util_focus_discard_body">The timer progress and away-time details will be lost.</string>
+    <string name="util_focus_delete_session">Delete this session?</string>
+    <string name="util_show_more">Show more</string>
 </resources>

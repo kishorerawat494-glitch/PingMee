@@ -136,6 +136,20 @@ internal interface SpeakPromptFormatter {
         return if (zoneId.isBlank()) "$title · $local" else "$title · $local ($zoneId)"
     }
 
+    fun formatUpdatePreview(
+        oldTitle: String,
+        oldDateTime: LocalDateTime,
+        newTitle: String,
+        newDateTime: LocalDateTime,
+        zoneId: String,
+    ): String {
+        val locale = displayLocale()
+        val before = formatSpeakSendDateTime(oldDateTime, locale, use24HourClock = true)
+        val after = formatSpeakSendDateTime(newDateTime, locale, use24HourClock = true)
+        val suffix = if (zoneId.isBlank()) "" else " ($zoneId)"
+        return "$oldTitle · $before$suffix → $newTitle · $after$suffix"
+    }
+
     fun displayLocale(): Locale = Locale.getDefault()
 }
 
@@ -191,7 +205,21 @@ class SpeakToolHandler internal constructor(
                 val locale = displayLocale()
                 val local = formatSpeakSendDateTime(localDateTime, locale, use24HourClock)
                 val suffix = if (zoneId.isBlank()) "" else " ($zoneId)"
-                return "${strings.getString(R.string.voice_receipt_cancelled)}\n$title · $local$suffix"
+                return "${strings.getString(R.string.pm_delete)}\n$title · $local$suffix"
+            }
+
+            override fun formatUpdatePreview(
+                oldTitle: String,
+                oldDateTime: LocalDateTime,
+                newTitle: String,
+                newDateTime: LocalDateTime,
+                zoneId: String,
+            ): String {
+                val locale = displayLocale()
+                val before = formatSpeakSendDateTime(oldDateTime, locale, use24HourClock)
+                val after = formatSpeakSendDateTime(newDateTime, locale, use24HourClock)
+                val suffix = if (zoneId.isBlank()) "" else " ($zoneId)"
+                return "${strings.getString(R.string.pm_edit)}\n$oldTitle · $before$suffix\n→\n$newTitle · $after$suffix"
             }
 
             override fun displayLocale(): Locale = strings.resources.configuration.locales[0]
@@ -729,6 +757,15 @@ class SpeakToolHandler internal constructor(
             announcementText = announcement ?: original.announcementText,
             languageTag = language ?: original.languageTag,
         )
+        val preview = formatter.formatUpdatePreview(
+            oldTitle = sanitizePreview(original.title),
+            oldDateTime = previous.toLocalDateTime(),
+            newTitle = sanitizePreview(edited.title),
+            newDateTime = Instant.ofEpochMilli(edited.dueAt).atZone(zone).toLocalDateTime(),
+            zoneId = "",
+        )
+        if (!confirmShift(preview)) return status("declined")
+        if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
         return try {
             val alarm = repository.edit(edited) ?: return status("needs_review")
             status("committed").put("action", "update").put("tasks", JSONArray().put(receipt(edited, alarm)))

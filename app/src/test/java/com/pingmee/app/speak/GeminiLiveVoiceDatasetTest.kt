@@ -673,4 +673,49 @@ class GeminiLiveVoiceDatasetTest {
         assertNotEquals(firstClock, replay.getJSONObject("device_clock").getString("current_datetime"))
         assertEquals(1, store.created.size)
     }
+
+    @Test fun updateRequiresBeforeAfterPreviewAndConfirmation() = runBlocking {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val now = Instant.parse("2026-12-14T06:00:00Z")
+        val originalDue = now.plusSeconds(3600).toEpochMilli()
+        val store = FakeStore(owner)
+        store.createVoice(
+            Reminder(
+                "r-upd", "Morning walk", originalDue, originalDue, zone.id,
+                "Fitness", "Normal", "Once", "", "Time for walk", "en-US", owner = owner,
+            ),
+        )
+        val previews = mutableListOf<String>()
+        var confirmResult = false
+        val handler = SpeakToolHandler(formatter, store, zone, owner, { true }, FakeFamilyGateway(), false, { now }) { preview ->
+            previews += preview
+            confirmResult
+        }
+        val args = JSONObject()
+            .put("action", "update")
+            .put("target_query", "Morning walk")
+            .put("updated_title", "Evening walk")
+            .put("updated_due_time", "18:30")
+            .put("updated_language", "en-US")
+            .put("updated_announcement_text", "Time for evening walk")
+
+        assertEquals("declined", handler.execute("update_or_cancel_task", "upd-deny", args).getString("status"))
+        assertEquals(1, previews.size)
+        assertTrue(previews.single().contains("Morning walk"))
+        assertTrue(previews.single().contains("→"))
+        assertTrue(previews.single().contains("Evening walk"))
+        assertEquals("Morning walk", store.created.single().first.title)
+        assertEquals(originalDue, store.created.single().first.dueAt)
+
+        confirmResult = true
+        val accepted = handler.execute("update_or_cancel_task", "upd-allow", args)
+        assertEquals("committed", accepted.getString("status"))
+        assertEquals("update", accepted.getString("action"))
+        assertEquals("Evening walk", store.created.single().first.title)
+        assertEquals(LocalTime.of(18, 30), Instant.ofEpochMilli(store.created.single().first.dueAt).atZone(zone).toLocalTime())
+
+        val cancelPreview = formatter.formatCancelPreview("Evening walk", LocalDateTime.of(2026, 12, 14, 18, 30), "")
+        assertTrue(cancelPreview.contains("Evening walk"))
+        assertFalse(cancelPreview.contains("cancelled", ignoreCase = true))
+    }
 }

@@ -41,6 +41,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -176,7 +177,45 @@ class GeminiLiveSession(
     val shift = mutableShift.asStateFlow()
 
     // Ownership transfers on Main, so setup cannot race a tap or start a second socket.
+    // Owned by the session (not SpeakScreen) so navigating across in-app screens keeps Speak live.
+    private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var active: Job? = null
+    private val mutableRunning = MutableStateFlow(false)
+    val isRunning = mutableRunning.asStateFlow()
+    private val mutableStartupFailed = MutableStateFlow(false)
+    val startupFailed = mutableStartupFailed.asStateFlow()
+    private var lastWarmAt = 0L
+
+    fun warmConnection() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastWarmAt < 30_000L) return
+        lastWarmAt = now
+        transport.warmLiveConnection(ENDPOINT)
+    }
+
+    fun start(
+        owner: String,
+        languageTag: String,
+        currentIdentity: suspend () -> LiveTokenClient.Identity?,
+        timeFormatMode: String = "12h",
+    ) {
+        if (active != null || mutableRunning.value) return
+        mutableStartupFailed.value = false
+        sessionScope.launch {
+            try {
+                listen(owner, languageTag, currentIdentity, timeFormatMode)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                AppLog.w(TAG, "start", failure)
+                mutableStartupFailed.value = true
+            }
+        }
+    }
+
+    fun requestStop() {
+        active?.cancel()
+    }
 
     private inner class Connection(
         scope: CoroutineScope,
@@ -280,6 +319,8 @@ class GeminiLiveSession(
     ) = withContext(Dispatchers.Main.immediate) {
         if (active != null) return@withContext
         active = coroutineContext.job
+        mutableRunning.value = true
+        mutableStartupFailed.value = false
         sessionHadActivity.set(false)
         consentActive.set(true)
         mutableState.value = State.Starting
@@ -333,6 +374,7 @@ class GeminiLiveSession(
             mutableState.value = State.ManualOnly
         } finally {
             active = null
+            mutableRunning.value = false
             mutableLevel.value = 0f
             if (mutableState.value in setOf(State.Starting, State.Listening, State.Buffering)) mutableState.value = State.Idle
         }
@@ -821,7 +863,7 @@ class GeminiLiveSession(
         val min = AudioRecord.getMinBufferSize(INPUT_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) throw MicUnavailable()
         val recorder = try {
-            AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, INPUT_RATE,
+            AudioRecord(MediaRecorder.AudioSource.MIC, INPUT_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 1_920))
         } catch (failure: Exception) {
             AppLog.w(TAG, "createMicrophone", failure)
@@ -896,7 +938,9 @@ class GeminiLiveSession(
     private suspend fun play(packets: Channel<PlaybackPacket>, epoch: AtomicInteger,
                              interrupted: () -> Unit): Unit = withContext(Dispatchers.IO) {
         val audio = app.getSystemService(AudioManager::class.java) ?: throw AudioInterrupted()
-        val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+        // Use USAGE_MEDIA for speech output so Android skips narrowband telecom/VoIP DSP
+        // that makes Gemini 24 kHz voices sound metallic or robotic.
+        val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         val buffer = AudioTrack.getMinBufferSize(OUTPUT_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (buffer <= 0) throw AudioInterrupted()
@@ -904,13 +948,13 @@ class GeminiLiveSession(
             .setAudioAttributes(attributes)
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setSampleRate(OUTPUT_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(buffer * 2)
+            .setBufferSizeInBytes(maxOf(buffer * 3, OUTPUT_RATE / 2))
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
-        // Start after one frame on supported devices, keeping the full underrun buffer.
+        // Buffer 80 ms before starting so cellular jitter cannot cause robotic micro-stutters.
         if (Build.VERSION.SDK_INT >= 31) {
             try {
-                val frames = OUTPUT_RATE * SpeakTransportBudget.FRAME_DURATION_MS / 1_000
+                val frames = OUTPUT_RATE * 80 / 1_000
                 track.setStartThresholdInFrames(frames.coerceAtMost(track.bufferSizeInFrames).coerceAtLeast(1))
             } catch (failure: IllegalStateException) {
                 AppLog.w(TAG, "playbackThreshold", failure)
@@ -919,7 +963,6 @@ class GeminiLiveSession(
         val focusHandler = Handler(Looper.getMainLooper())
         var activeFocus: AudioFocusRequest? = null
         var playbackEpoch = epoch.get()
-        var silenceMs = 0
         fun park(drain: Boolean = false) {
             if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
                 if (drain) {
@@ -941,7 +984,7 @@ class GeminiLiveSession(
                     playbackEpoch = currentEpoch
                 }
                 val received = if (activeFocus == null) packets.receiveCatching()
-                    else withTimeoutOrNull(40L) { packets.receiveCatching() }
+                    else withTimeoutOrNull(PLAYBACK_SILENCE_PARK_MS.toLong()) { packets.receiveCatching() }
                 val packet = received?.getOrNull()
                 if (packet == null) {
                     if (received?.isClosed == true) {
@@ -951,11 +994,9 @@ class GeminiLiveSession(
                         }
                         break
                     }
-                    silenceMs += 40
-                    if (silenceMs >= PLAYBACK_SILENCE_PARK_MS) park(drain = true)
+                    park(drain = true)
                     continue
                 }
-                silenceMs = 0
                 try {
                     if (packet.epoch != playbackEpoch || playbackEpoch != epoch.get()) continue
                     if (activeFocus == null) {

@@ -193,6 +193,8 @@ class MainActivity : ComponentActivity() {
                     settings?.let { preferences ->
                         val owner = preferences.activeAuthId ?: GUEST_OWNER
                         val backend = app.backend
+                        val speakActive = backend?.speak?.isRunning?.collectAsStateWithLifecycle()?.value == true
+                        val speakShift = backend?.speak?.shift?.collectAsStateWithLifecycle()?.value
                         val guest = owner == GUEST_OWNER
                         val trialEndsAt = preferences.guestTrialEndsAt
                         // Persist the Guest choice with its deadline, not in the onboarding page state.
@@ -502,7 +504,7 @@ class MainActivity : ComponentActivity() {
                             remindersState.SaveableStateProvider(owner) {
                                 NavGraph(
                                     app.reminders, app.notes, owner, preferences.languageTag, target, { notesTarget.value = null },
-                                    add, { manualAdd.value = false }, { speakOrigin = Page.REMINDERS; speakTapOwner = owner; page.value = Page.SPEAK },
+                                    add, { manualAdd.value = false }, { speakOrigin = Page.REMINDERS; if (!speakActive) speakTapOwner = owner; page.value = Page.SPEAK },
                                     { page.value = Page.SETTINGS }, ::enableAlerts, ::enableExactAlarms,
                                     preferences.displayName,
                                     {
@@ -517,6 +519,8 @@ class MainActivity : ComponentActivity() {
                                     onConsumeRequestedScreen = { requestedNavTab.value = null },
                                     timeFormatMode = preferences.timeFormatMode,
                                     expenseCloud = expenseCloud,
+                                    speakActive = speakActive,
+                                    onStopSpeak = { backend?.speak?.requestStop() },
                                 )
                             }
                         } else {
@@ -525,28 +529,20 @@ class MainActivity : ComponentActivity() {
                                 contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
                                 bottomBar = {
                                     if (destination in listOf(Page.SETTINGS, Page.PROFILE, Page.FAMILY, Page.SPEAK)) {
-                                        Column(Modifier.fillMaxWidth().imePadding(), horizontalAlignment = androidx.compose.ui.Alignment.End) {
-                                            if (destination != Page.SPEAK) {
-                                                androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                                                    FloatingSpeakButton {
-                                                        speakOrigin = destination
-                                                        speakTapOwner = owner
-                                                        page.value = Page.SPEAK
-                                                    }
-                                                }
-                                            }
-                                        com.pingmee.app.ui.theme.PingMeeBottomBar(
-                                            activeTab = null,
-                                            onSelectTab = { tab ->
-                                                requestedNavTab.value = tab
-                                                page.value = Page.REMINDERS
-                                            },
-                                        )
+                                        Column(Modifier.fillMaxWidth().imePadding()) {
+                                            com.pingmee.app.ui.theme.PingMeeBottomBar(
+                                                activeTab = null,
+                                                onSelectTab = { tab ->
+                                                    requestedNavTab.value = tab
+                                                    page.value = Page.REMINDERS
+                                                },
+                                            )
                                         }
                                     }
                                 },
                             ) { padding ->
-                                Column(Modifier.fillMaxSize().padding(padding)) {
+                                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(padding)) {
+                                Column(Modifier.fillMaxSize()) {
                                     if (destination == Page.SPEAK) {
                                         com.pingmee.app.ui.theme.PingMeeBrandBar(
                                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -784,7 +780,27 @@ class MainActivity : ComponentActivity() {
                                         Page.REMINDERS -> Unit
                                     }
                                 }
+                                if (destination in listOf(Page.SETTINGS, Page.PROFILE, Page.FAMILY)) {
+                                    androidx.compose.foundation.layout.Box(
+                                        Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
+                                            .padding(end = 20.dp, bottom = 14.dp),
+                                    ) {
+                                        FloatingSpeakButton(
+                                            onClick = {
+                                                speakOrigin = destination
+                                                if (!speakActive) speakTapOwner = owner
+                                                page.value = Page.SPEAK
+                                            },
+                                            active = speakActive,
+                                            onStop = { backend?.speak?.requestStop() },
+                                        )
+                                    }
+                                }
+                                }
                             }
+                        }
+                        if (destination != Page.SPEAK && speakShift != null) {
+                            com.pingmee.app.ui.speak.SpeakConfirmDialog(speakShift)
                         }
                     }
                     message?.let {
@@ -1038,6 +1054,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         speakTapOwner = null
+        if (!isChangingConfigurations) {
+            app.backend?.speak?.requestStop()
+        }
         super.onStop()
     }
 
@@ -1046,7 +1065,11 @@ class MainActivity : ComponentActivity() {
         permissionsChanged.value++
         checkDeletionCompletion()
         lifecycleScope.launch {
-            app.prefs.settings.first().activeAuthId?.let {
+            val prefs = app.prefs.settings.first()
+            if (prefs.voiceConsentGranted && prefs.speakEnabled) {
+                app.backend?.speak?.warmConnection()
+            }
+            prefs.activeAuthId?.let {
                 PersonalSyncWorker.enqueue(app, it)
                 if (FamilyPush.pendingUnbinds(app, it).isNotEmpty()) app.queueFamilySync(it)
             }

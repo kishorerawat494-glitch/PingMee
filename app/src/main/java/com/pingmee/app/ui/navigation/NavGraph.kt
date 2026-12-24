@@ -149,6 +149,8 @@ fun NavGraph(
     onConsumeRequestedScreen: () -> Unit = {},
     timeFormatMode: String = "12h",
     expenseCloud: ExpenseCloudGateway? = null,
+    speakActive: Boolean = false,
+    onStopSpeak: () -> Unit = {},
 ) {
     val reminderFlow = remember(repository, owner) { repository.reminders(owner) }
     val loadedReminders by reminderFlow.collectAsStateWithLifecycle(null)
@@ -324,20 +326,20 @@ fun NavGraph(
     }
     BackHandler(screen != "Home") { navigateBack() }
 
+    val isDualActionRow = screen in listOf("Notes", "Tasks", "Planner")
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
-            // Scaffold measures this entire bar, including wrapped localized actions.
-            // The list viewport ends above it, even while the user scrolls.
+            // Keep Tasks/Planner/Notes side-by-side so content stops cleanly above both buttons
+            // (GuestJourneyTest contract). On all other tabs, float Speak transparently over content.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    if (screen in listOf("Notes", "Tasks", "Planner")) {
-                        // Reserve the trailing edge for Speak even with long translated labels.
+                if (isDualActionRow) {
+                    Box(
+                        Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -356,9 +358,9 @@ fun NavGraph(
                                     onClick = { if (notesMode) editingNote = "" else addTask() },
                                 )
                             }
-                            FloatingSpeakButton(onOpenSpeak)
+                            FloatingSpeakButton(onClick = onOpenSpeak, active = speakActive, onStop = onStopSpeak)
                         }
-                    } else FloatingSpeakButton(onOpenSpeak)
+                    }
                 }
                 PingMeeBottomBar(
                     activeTab = screen,
@@ -377,7 +379,12 @@ fun NavGraph(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().testTag("page_content"),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 16.dp,
+                    bottom = if (isDualActionRow) 16.dp else 92.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (screen == "Home") {
@@ -659,6 +666,15 @@ fun NavGraph(
                     }
                 }
             }
+            if (!isDualActionRow) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 20.dp, bottom = 14.dp),
+                ) {
+                    FloatingSpeakButton(onClick = onOpenSpeak, active = speakActive, onStop = onStopSpeak)
+                }
+            }
         }
     }
 
@@ -884,18 +900,54 @@ private fun ReminderSearch(query: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-internal fun FloatingSpeakButton(onClick: () -> Unit) {
-    val label = stringResource(R.string.nav_speak)
-    FloatingActionButton(
-        onClick = onClick,
-        shape = CircleShape,
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),
-        modifier = Modifier.size(56.dp).testTag("nav_tab_speak")
-            .semantics { contentDescription = label },
+internal fun FloatingSpeakButton(
+    onClick: () -> Unit,
+    active: Boolean = false,
+    onStop: (() -> Unit)? = null,
+) {
+    val label = stringResource(if (active) R.string.voice_listening else R.string.nav_speak)
+    val stopLabel = stringResource(R.string.voice_stop)
+    val colors = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Glyph("Speak", Modifier.size(28.dp), MaterialTheme.colorScheme.onPrimary)
+        if (active && onStop != null) {
+            Surface(
+                onClick = onStop,
+                shape = CircleShape,
+                color = colors.errorContainer,
+                contentColor = colors.onErrorContainer,
+                shadowElevation = 4.dp,
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .semantics { contentDescription = stopLabel },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.voice_listening),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                    CatalogIcon(PingMeeIcons.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+        FloatingActionButton(
+            onClick = onClick,
+            shape = CircleShape,
+            containerColor = if (active) colors.secondary else colors.primary,
+            contentColor = if (active) colors.onSecondary else colors.onPrimary,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+            modifier = Modifier.size(58.dp).testTag("nav_tab_speak")
+                .semantics { contentDescription = label },
+        ) {
+            Glyph("Speak", Modifier.size(28.dp), if (active) colors.onSecondary else colors.onPrimary)
+        }
     }
 }
 

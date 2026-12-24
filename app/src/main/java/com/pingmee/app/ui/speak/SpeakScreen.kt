@@ -101,6 +101,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -131,7 +133,6 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.pingmee.app.util.AppLog
@@ -158,7 +159,6 @@ fun SpeakScreen(
     val activity = remember(context) { context.findActivity() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
-    var job by remember(session, owner) { mutableStateOf<Job?>(null) }
     val identity by rememberUpdatedState(currentIdentity)
     var micRequestedLocal by rememberSaveable(owner) { mutableStateOf(micWasRequested) }
     var micEverDenied by rememberSaveable(owner) {
@@ -173,11 +173,12 @@ fun SpeakScreen(
     var settingsUnavailable by rememberSaveable(owner) { mutableStateOf(false) }
     // Permission results must belong to this tap, screen instance and owner.
     var requesting by remember(session, owner, languageTag, voiceConsentGranted, timeFormatMode) { mutableStateOf(false) }
-    var startupFailure by remember(session, owner) { mutableStateOf(false) }
     var reportingResponse by rememberSaveable(owner) { mutableStateOf(false) }
     var reportSaved by rememberSaveable(owner) { mutableStateOf(false) }
     var draftSavingId by remember(owner) { mutableStateOf<String?>(null) }
     var draftSaveError by remember(owner) { mutableIntStateOf(0) }
+    val sessionRunning = session?.isRunning?.collectAsStateWithLifecycle()?.value == true
+    val startupFailure = session?.startupFailed?.collectAsStateWithLifecycle()?.value == true
     val state = session?.state?.collectAsStateWithLifecycle()?.value ?: GeminiLiveSession.State.Idle
     val notice = session?.notice?.collectAsStateWithLifecycle()?.value
     val receipt = session?.receipt?.collectAsStateWithLifecycle()?.value
@@ -202,7 +203,7 @@ fun SpeakScreen(
 
     // The first audio frame is already captured while the socket opens.
     val listening = state == GeminiLiveSession.State.Listening || state == GeminiLiveSession.State.Buffering
-    val connecting = !listening && (state == GeminiLiveSession.State.Starting || job != null)
+    val connecting = !listening && (state == GeminiLiveSession.State.Starting || sessionRunning)
     val capturing = listening
     val signInBlocked = state == GeminiLiveSession.State.SignInRequired ||
         state == GeminiLiveSession.State.TrialExpired ||
@@ -215,24 +216,11 @@ fun SpeakScreen(
 
     fun start() {
         completedDraft = null
-        if (job != null || session == null || !voiceConsentGranted ||
+        if (sessionRunning || session == null || !voiceConsentGranted ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         ) return
-        startupFailure = false
-        job = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                session.listen(owner, languageTag, identity, timeFormatMode)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                AppLog.w("SpeakScreen", "start", failure)
-                startupFailure = true
-            } finally {
-                job = null
-            }
-        }
-        job?.start()
+        session.start(owner, languageTag, identity, timeFormatMode)
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -266,7 +254,6 @@ fun SpeakScreen(
             } catch (failure: Exception) {
                 AppLog.w("SpeakScreen", "requestMic", failure)
                 requesting = false
-                startupFailure = true
             }
         }
     }
@@ -310,17 +297,17 @@ fun SpeakScreen(
             } else if (event == Lifecycle.Event.ON_STOP) {
                 startAfterConsent = false
                 requesting = false
-                job?.cancel()
             }
         }
         lifecycle.addObserver(observer)
         onDispose {
+            // Keep an active Speak session alive across in-app navigation; MainActivity.onStop()
+            // shuts off the mic when leaving the app.
             lifecycle.removeObserver(observer)
-            job?.cancel()
         }
     }
 
-    val showResult = job == null && !connecting && !capturing && shift == null &&
+    val showResult = !sessionRunning && !connecting && !capturing && shift == null &&
         (showDrafts || batch != null || unsaved.isNotEmpty() || completedDraft != null) &&
         (draftRepository == null || activeDraftOwner == owner)
     fun dismissResult() {
@@ -437,21 +424,7 @@ fun SpeakScreen(
     }
 
     shift?.let { request ->
-        AlertDialog(
-            onDismissRequest = { request.respond(false) },
-            title = { Text(stringResource(R.string.voice_review)) },
-            text = { Text(request.preview, Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = {
-                Button(onClick = { request.respond(true) }) {
-                    Text(stringResource(R.string.voice_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { request.respond(false) }) {
-                    Text(stringResource(R.string.voice_cancel))
-                }
-            },
-        )
+        SpeakConfirmDialog(request)
     }
 
     if (reportingResponse) {
@@ -585,7 +558,7 @@ fun SpeakScreen(
     }
 
     val action = stringResource(when {
-        job != null -> if (capturing) R.string.voice_stop else R.string.voice_cancel
+        sessionRunning -> if (capturing) R.string.voice_stop else R.string.voice_cancel
         quotaBlocked -> R.string.speak_limit
         permissionsDenied && !settingsUnavailable -> R.string.open_settings
         retry || settingsUnavailable -> R.string.voice_retry
@@ -647,17 +620,17 @@ fun SpeakScreen(
                 if (session != null && !signInBlocked) {
                     SpeakVoiceVisuals(
                         session = session,
-                        active = job != null,
+                        active = sessionRunning,
                         connecting = connecting,
                         listening = listening,
                         capturing = capturing,
-                        enabled = !requesting && (!quotaBlocked || job != null),
-                        showActionLabel = !requesting && !(connectionRetry && job == null),
+                        enabled = !requesting && (!quotaBlocked || sessionRunning),
+                        showActionLabel = !requesting && !(connectionRetry && !sessionRunning),
                         actionLabel = if (shift != null) stringResource(R.string.voice_review) else action,
                         buttonDescription = action,
                         onClick = {
                             when {
-                                job != null -> job?.cancel()
+                                sessionRunning -> session.requestStop()
                                 quotaBlocked -> Unit
                                 permissionsDenied -> openMicSettings()
                                 else -> requestCapture()
@@ -683,7 +656,7 @@ fun SpeakScreen(
                         color = colors.onSurfaceVariant,
                     )
                 }
-                if (connectionRetry && job == null && voiceConsentGranted && !permissionsDenied) {
+                if (connectionRetry && !sessionRunning && voiceConsentGranted && !permissionsDenied) {
                     Button(onClick = ::requestCapture, modifier = Modifier.testTag("speak_retry_button")) {
                         Text(stringResource(R.string.voice_retry))
                     }
@@ -697,7 +670,7 @@ fun SpeakScreen(
         }
 
         if (drafts.isNotEmpty() || guestDrafts.isNotEmpty()) {
-            OutlinedButton(onClick = { showDrafts = true }, enabled = job == null) {
+            OutlinedButton(onClick = { showDrafts = true }, enabled = !sessionRunning) {
                 Text(stringResource(R.string.speak_review_drafts))
             }
         }
@@ -736,7 +709,7 @@ fun SpeakScreen(
             }
         }
 
-        if (receipt == null && shift == null && session != null && state == GeminiLiveSession.State.Idle && job == null && !permissionsDenied && notice == null) {
+        if (receipt == null && shift == null && session != null && state == GeminiLiveSession.State.Idle && !sessionRunning && !permissionsDenied && notice == null) {
             SpeakExamplePrompts()
         }
 
@@ -744,7 +717,7 @@ fun SpeakScreen(
         if (signInBlocked || guestLimit) {
             PingMeeGradientPillButton(
                 text = stringResource(R.string.auth_login),
-                onClick = { job?.cancel(); onSignIn() },
+                onClick = { session?.requestStop(); onSignIn() },
                 modifier = Modifier.testTag("speak_sign_in_button"),
             )
         }
@@ -752,12 +725,81 @@ fun SpeakScreen(
         PingMeeSoftPillButton(
             text = stringResource(if (guestLimit) R.string.pm_add_task else R.string.voice_type),
             onClick = {
-                job?.cancel()
+                session?.requestStop()
                 onManualAdd()
             },
             outlined = true,
             modifier = Modifier.testTag("speak_manual_button"),
         )
+    }
+}
+
+@Composable
+fun SpeakConfirmDialog(request: GeminiLiveSession.ShiftConfirmation) {
+    val colors = MaterialTheme.colorScheme
+    Dialog(
+        onDismissRequest = { request.respond(false) },
+        properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).testTag("speak_confirm_dialog"),
+            shape = RoundedCornerShape(24.dp),
+            color = colors.surface,
+            contentColor = colors.onSurface,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    color = colors.primaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Glyph("Speak", modifier = Modifier.size(24.dp), color = colors.primary)
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.voice_review),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceContainerLow,
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                ) {
+                    Text(
+                        text = request.preview,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(14.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurface,
+                    )
+                }
+                PingMeeGradientPillButton(
+                    text = stringResource(R.string.fam_ui_accept),
+                    onClick = { request.respond(true) },
+                    modifier = Modifier.testTag("speak_confirm_accept"),
+                )
+                PingMeeSoftPillButton(
+                    text = stringResource(R.string.fam_ui_reject),
+                    onClick = { request.respond(false) },
+                    outlined = true,
+                    modifier = Modifier.testTag("speak_confirm_reject"),
+                )
+            }
+        }
     }
 }
 
@@ -1241,18 +1283,6 @@ private fun SpeakReceiptCard(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (receipt.isFamily) colors.onPrimaryContainer else mintInk,
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.secondaryContainer,
-                    ) {
-                        Text(
-                            stringResource(R.string.speak_ai_generated_badge),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.onSecondaryContainer,
                         )
                     }
                 }

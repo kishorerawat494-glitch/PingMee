@@ -2,9 +2,13 @@ import { createSessionHandler, readJson } from "./core.mjs";
 import { serviceHeaders, serviceKey } from "../_shared/account-access.mjs";
 
 const env = (name: string) => Deno.env.get(name);
+let cachedSpeakEnabled: { value: boolean; expiresAt: number } | null = null;
+const ENABLED_CACHE_MS = 30_000;
 
 async function enabled(signal: AbortSignal) {
   if (env("PINGMEE_SPEAK_ENABLED") === "false") return false;
+  const now = Date.now();
+  if (cachedSpeakEnabled && now < cachedSpeakEnabled.expiresAt) return cachedSpeakEnabled.value;
   const base = env("SUPABASE_URL");
   const key = serviceKey(env);
   if (!base || !key) {
@@ -26,7 +30,9 @@ async function enabled(signal: AbortSignal) {
     return false;
   }
   const row = await readJson(response, 1024, 3000, 503);
-  return row.key === "speak_enabled" && row.value === true;
+  const value = row.key === "speak_enabled" && row.value === true;
+  cachedSpeakEnabled = { value, expiresAt: now + ENABLED_CACHE_MS };
+  return value;
 }
 
 Deno.serve(createSessionHandler({ env, enabled }));

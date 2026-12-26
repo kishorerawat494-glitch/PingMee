@@ -15,6 +15,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import java.util.Locale
+import java.text.Normalizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -23,6 +25,22 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+internal class DuplicateReminderException : IllegalStateException("duplicate_reminder")
+
+private fun reminderTitleKey(title: String): String = Normalizer.normalize(title, Normalizer.Form.NFC)
+    .trim().replace(Regex("[\\s\\p{Z}]+"), " ").lowercase(Locale.ROOT)
+
+/** A true duplicate is only an identical active occurrence, not a time-slot collision. */
+internal fun isDuplicateReminder(existing: Reminder, candidate: Reminder): Boolean =
+    existing.id != candidate.id && existing.owner == candidate.owner &&
+        !existing.done && !existing.notified && !existing.missed &&
+        existing.dueAt == candidate.dueAt && existing.category == candidate.category &&
+        existing.eventCategory == candidate.eventCategory && existing.repeatRule == candidate.repeatRule &&
+        existing.zone == candidate.zone && existing.advanceDays == candidate.advanceDays &&
+        (existing.repeatRule == "Once" || existing.anchorAt == candidate.anchorAt) &&
+        existing.priority == candidate.priority && existing.notes.trim() == candidate.notes.trim() &&
+        reminderTitleKey(existing.title) == reminderTitleKey(candidate.title)
 
 internal fun completedSpeakDraftReminderId(active: String, draftId: String): String =
     UUID.nameUUIDFromBytes("speak-draft:$active:$draftId".toByteArray(Charsets.UTF_8)).toString()
@@ -98,6 +116,16 @@ class ReminderRepository(
     override fun reminders(owner: String) = dao.observeAll(owner)
     fun pendingSync(owner: String) = dao.pendingSync(owner)
 
+    // Called exclusively under the repository mutation lock. Keep the check and
+    // insert/update together; sync/import/restore intentionally retain remote IDs.
+    private suspend fun rejectDuplicate(item: Reminder, linkedNote: QuickNote? = null) {
+        if (linkedNote != null || notes.hasLinkedForOwner(item.owner, item.id)) return
+        for (existing in dao.pending(item.owner)) {
+            if (isDuplicateReminder(existing, item) && !notes.hasLinkedForOwner(item.owner, existing.id))
+                throw DuplicateReminderException()
+        }
+    }
+
     private suspend fun persist(item: Reminder, insert: Boolean = false, delete: Boolean = false,
                                 linkedNote: QuickNote? = null, enqueue: Boolean = true, guestVoice: Boolean = false) {
         database.withTransaction {
@@ -167,6 +195,7 @@ class ReminderRepository(
         database.withTransaction {
             check(speakDrafts.find(draft.ownerId, draft.id) == draft)
             check(dao.find(id) == null && dao.sync(active, id) == null)
+            rejectDuplicate(item)
             persist(item, insert = true, enqueue = false, guestVoice = guestVoice)
             speakDrafts.delete(draft.ownerId, draft.id)
         }
@@ -186,6 +215,15 @@ class ReminderRepository(
 
     suspend fun hasActiveAlert(id: String, revision: Long): Boolean = lock.withLock {
         current(id)?.let { it.revision == revision && it.notified && !it.done } == true
+    }
+
+    internal suspend fun fallbackSpokenAlert(owner: String, id: String, revision: Long) = lock.withLock {
+        val reminder = current(id)?.takeIf { it.owner == owner && it.revision == revision && it.notified && !it.done && !it.missed }
+            ?: return@withLock
+        val settings = prefs.settings.first()
+        if ((settings.activeAuthId ?: GUEST_OWNER) != reminder.owner) return@withLock
+        NotificationHelper.fallbackSpoken(context, reminder.id, "${reminder.id}:${reminder.revision}", settings.privateOnLockScreen,
+            reminder.languageTag.ifBlank { settings.languageTag })
     }
 
     suspend fun activeAlertTitle(id: String, revision: Long): String? = lock.withLock {
@@ -232,6 +270,9 @@ class ReminderRepository(
             announcementText = sanitizeAnnouncementText(reminder.announcementText),
             languageTag = sanitizeLanguageTag(reminder.languageTag, settings.languageTag),
         )
+        // The same UUID replay above remains idempotent. Different UUIDs
+        // with an identical pending occurrence must never schedule a second alarm.
+        rejectDuplicate(sanitized, linkedNote)
         if (voice && sanitized.owner == GUEST_OWNER) {
             resolvedLedger()
             persist(sanitized, insert = true, linkedNote = linkedNote, guestVoice = true)
@@ -269,6 +310,7 @@ class ReminderRepository(
             advanceDays = if (sameCategory && current.anchorAt == updated.anchorAt) current.advanceDays else 0,
             cloudAlarm = current.cloudAlarm?.copy(followupAt = 0, snoozedUntil = 0),
         )
+        rejectDuplicate(next)
         persist(next, enqueue = false)
         withContext(NonCancellable) {
             if (next.owner != GUEST_OWNER) runCatching { PersonalSyncWorker.enqueue(context, next.owner) }
@@ -311,14 +353,16 @@ class ReminderRepository(
             return@withLock
         }
         val settings = prefs.settings.first()
-        if (!NotificationHelper.show(context, reminder, notes.hasLinked(id), settings.privateOnLockScreen)) {
+        val spoken = NotificationHelper.shouldSpeak(context, settings.spokenAlertsEnabled)
+        if (!NotificationHelper.show(context, reminder, notes.hasLinked(id), settings.privateOnLockScreen, spoken)) {
             return@withLock
         }
         val delivered = reminder.copy(notified = true)
         persist(delivered)
         scheduleRepeat(delivered)
         rearmNotified(delivered, now)
-        if (settings.spokenAlertsEnabled) TtsEngine.enqueue(context, reminder)
+        if (spoken && !TtsEngine.enqueue(context, reminder))
+            NotificationHelper.fallbackSpoken(context, reminder.id, "${reminder.id}:${reminder.revision}", settings.privateOnLockScreen, reminder.languageTag.ifBlank { settings.languageTag })
     }
 
     private fun scheduleRepeat(reminder: Reminder) {
@@ -337,9 +381,11 @@ class ReminderRepository(
         val successor = reminder.nextAfter(reminder.dueAt)
         if (now < reminder.dueAt || (successor > 0 && now >= successor)) return@withLock
         val settings = prefs.settings.first()
-        if (NotificationHelper.show(context, reminder, notes.hasLinked(id), settings.privateOnLockScreen)) {
+        val spoken = NotificationHelper.shouldSpeak(context, settings.spokenAlertsEnabled)
+        if (NotificationHelper.show(context, reminder, notes.hasLinked(id), settings.privateOnLockScreen, spoken)) {
             scheduleRepeat(reminder)
-            if (settings.spokenAlertsEnabled) TtsEngine.enqueue(context, reminder)
+            if (spoken && !TtsEngine.enqueue(context, reminder))
+                NotificationHelper.fallbackSpoken(context, reminder.id, "${reminder.id}:${reminder.revision}", settings.privateOnLockScreen, reminder.languageTag.ifBlank { settings.languageTag })
         }
     }
 

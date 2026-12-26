@@ -1,4 +1,6 @@
 package com.pingmee.app.ui.navigation
+import com.pingmee.app.ui.theme.backdropForNavigation
+import com.pingmee.app.ui.theme.pingMeePageBackdrop
 import com.pingmee.app.ui.theme.EmptyState
 
 import com.pingmee.app.ui.theme.PingMeeIcons
@@ -370,7 +372,8 @@ fun NavGraph(
         },
     ) { padding ->
         Box(
-            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+                .pingMeePageBackdrop(backdropForNavigation(screen, checklistOnly)),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1031,7 +1034,7 @@ internal fun FloatingSpeakButton(
             modifier = modifier.size(58.dp).testTag("nav_tab_speak")
                 .semantics { contentDescription = label },
         ) {
-            Glyph("Speak", Modifier.size(28.dp), if (active) colors.onSecondary else colors.onPrimary)
+            CatalogIcon(PingMeeIcons.navigationAction("Speak"), null, Modifier.size(36.dp))
         }
     }
 }
@@ -1086,7 +1089,7 @@ private fun NextReminder(
                     Modifier.size(48.dp).background(Color.White.copy(alpha = 0.15f), RoundedCornerShape(15.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Glyph(reminder?.iconKey ?: "Check", Modifier.size(26.dp), Color.White)
+                    Glyph(reminder?.iconKey ?: "Check", Modifier.size(if (reminder == null) 26.dp else 38.dp), Color.White)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -1116,7 +1119,7 @@ private fun NextReminder(
 }
 
 private val Reminder.iconKey: String
-    get() = PingMeeIcons.reminderKey(category, eventCategory)
+    get() = PingMeeIcons.reminderKey(category, eventCategory, title)
 
 private fun Modifier.disclosure(expanded: Boolean, setExpanded: (Boolean) -> Unit) = semantics {
     if (expanded) collapse { setExpanded(false); true }

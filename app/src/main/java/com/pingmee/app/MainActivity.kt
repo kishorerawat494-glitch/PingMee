@@ -84,6 +84,8 @@ import com.pingmee.app.ui.utilities.UtilitiesIo
 import com.pingmee.app.ui.utilities.runExpenseCloudCall
 import com.pingmee.app.ui.utilities.runExpenseCloudCallValue
 import com.pingmee.app.ui.utilities.toCloudItem
+import com.pingmee.app.ui.theme.PageBackdrop
+import com.pingmee.app.ui.theme.pingMeePageBackdrop
 import com.pingmee.app.ui.theme.PingMeeTheme
 import com.pingmee.app.ui.theme.PingMeeBackdrop
 import kotlinx.coroutines.CancellationException
@@ -555,7 +557,17 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                             ) { padding ->
-                                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(padding)) {
+                                val backdrop = when (destination) {
+                                    Page.SETTINGS -> PageBackdrop.SETTINGS
+                                    Page.PROFILE -> PageBackdrop.PROFILE
+                                    Page.FAMILY -> PageBackdrop.FAMILY
+                                    Page.SPEAK -> PageBackdrop.VOICE
+                                    Page.ACCOUNT, Page.RECOVERY -> PageBackdrop.ACCOUNT
+                                    Page.IMPORT -> PageBackdrop.SETUP
+                                    Page.REMINDERS -> PageBackdrop.HOME
+                                }
+                                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(padding)
+                                    .pingMeePageBackdrop(backdrop)) {
                                 Column(Modifier.fillMaxSize()) {
                                     if (destination == Page.SPEAK) {
                                         com.pingmee.app.ui.theme.PingMeeBrandBar(

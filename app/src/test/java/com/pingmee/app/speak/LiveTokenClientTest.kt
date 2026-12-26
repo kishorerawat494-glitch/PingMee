@@ -28,6 +28,7 @@ class LiveTokenClientTest {
             check(req.url.toString() == "https://example.invalid/functions/v1/pingmee-gemini-live-v2")
             check(req.header("Authorization") == "Bearer session")
             val buffer = Buffer()
+            check(requireNotNull(req.body).isOneShot())
             requireNotNull(req.body).writeTo(buffer)
             bodies.add(JSONObject(buffer.readUtf8()))
             val (code, payload) = reply()
@@ -153,5 +154,79 @@ class LiveTokenClientTest {
         } finally {
             http.dispatcher.executorService.shutdown()
         }
+    }
+
+    @Test fun preWireRouteFailuresCanRecoverExactlyOnce() {
+        var attempts = 0
+        var recovery = 0
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            attempts++
+            if (attempts == 1) throw java.net.UnknownHostException("fixture first DNS failure")
+            Response.Builder().protocol(Protocol.HTTP_1_1).request(chain.request())
+                .message("fixture").code(200).body(success.toResponseBody()).build()
+        }.build()
+        try {
+            val client = LiveTokenClient("https://example.invalid", "public", http) { true }
+            val identity = LiveTokenClient.Identity(owner, "session") { true }
+            val token = runBlocking {
+                client.take(identity, zone, Locale.US, true, onPreflightRetry = { recovery++ })
+            }
+            assertEquals("auth_tokens/test", token.value)
+            assertEquals(2, attempts)
+            assertEquals(1, recovery)
+        } finally {
+            http.dispatcher.executorService.shutdown()
+        }
+    }
+
+    @Test fun preWireRetryIsBoundedAndConsentIsRechecked() {
+        var attempts = 0
+        var consent = true
+        val http = OkHttpClient.Builder().addInterceptor {
+            attempts++
+            throw java.net.ConnectException("fixture route failure")
+        }.build()
+        try {
+            val client = LiveTokenClient("https://example.invalid", "public", http) { consent }
+            val identity = LiveTokenClient.Identity(owner, "session") { true }
+            assertThrows(java.net.ConnectException::class.java) {
+                runBlocking { client.take(identity, zone, Locale.US, true) }
+            }
+            assertEquals(2, attempts)
+            attempts = 0
+            assertThrows(IOException::class.java) {
+                runBlocking {
+                    client.take(identity, zone, Locale.US, true, onPreflightRetry = { consent = false })
+                }
+            }
+            assertEquals(1, attempts)
+        } finally {
+            http.dispatcher.executorService.shutdown()
+        }
+    }
+
+    @Test fun retryPolicyNeverReplaysARequestThatMayHaveReachedServer() {
+        for (failure in listOf(
+            java.net.UnknownHostException(), java.net.ConnectException(), java.net.NoRouteToHostException(),
+        )) {
+            assertTrue(canRetryBeforeTokenRequest(failure, false))
+            assertFalse(canRetryBeforeTokenRequest(failure, true))
+        }
+        for (failure in listOf(
+            java.net.SocketTimeoutException(), java.io.EOFException(), javax.net.ssl.SSLException("fixture"),
+            LiveTokenClient.AdmissionException(503, "fixture"),
+        )) {
+            assertFalse(canRetryBeforeTokenRequest(failure, false))
+            assertFalse(canRetryBeforeTokenRequest(failure, true))
+        }
+    }
+
+    @Test fun startupDiagnosticsExposeOnlyFixedFailureCategories() {
+        assertEquals("dns", speakFailureCategory(java.net.UnknownHostException("private host")))
+        assertEquals("route", speakFailureCategory(java.net.ConnectException("private address")))
+        assertEquals("timeout", speakFailureCategory(java.net.SocketTimeoutException("private context")))
+        assertEquals("tls", speakFailureCategory(javax.net.ssl.SSLException("private hostname")))
+        assertEquals("http", speakFailureCategory(LiveTokenClient.AdmissionException(400, "private code")))
+        assertEquals("io", speakFailureCategory(IOException("private payload")))
     }
 }

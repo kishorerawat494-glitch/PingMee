@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+if(!process.argv[2])throw Error('Supply local PGlite dist/index.js');
+const {PGlite}=await import(pathToFileURL(process.argv[2]));
+const db=new PGlite();
+let count=0;
+const id=n=>'00000000-0000-4000-a000-'+String(n).padStart(12,'0');
+const eq=(a,b)=>{assert.deepEqual(a,b);count++};
+const denied=async(fn,code='42501')=>{await assert.rejects(fn,{code});count++};
+const q=async(sql,args=[])=>db.query(sql,args).then(r=>r.rows);
+const rpc=(call,args=[])=>q('select public.'+call+' result',args).then(r=>r[0].result);
+const auth=async(n,aal='aal2')=>{await db.exec('reset role;set role authenticated');await q("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id(n),session_id:id(n+10),aal,is_anonymous:false,user_metadata:{role:'super_admin'}})])};
+const access=()=>rpc('pingmee_admin_access_v1()');
+const create=(key='premium_plus')=>rpc('pingmee_admin_create_plan_v1($1,1,8)',[key]);
+const grant=(n=31,email='user3@example.test',plan='premium_plus')=>rpc("pingmee_admin_assign_package_v1($1,$2,$3,'annual')",[id(n),email,plan]);
+const coupon=(n=41,code='PROMO20',stamp=null,value=20)=>rpc("pingmee_admin_save_coupon_v1($1,$2,'percent',$3,array['family'],'2027-01-01','2027-02-01',100,false,$4)",[id(n),code,value,stamp]);
+try{
+ await db.exec(`
+ create role anon;create role authenticated;create role service_role bypassrls;
+ create schema auth;
+ create table auth.users(id uuid primary key,email text,deleted_at timestamptz,is_anonymous boolean not null default false,email_confirmed_at timestamptz default now());
+ create table auth.sessions(id uuid primary key,user_id uuid not null references auth.users(id) on delete cascade);
+ create table auth.mfa_factors(id uuid primary key,user_id uuid not null references auth.users(id) on delete cascade,status text,factor_type text);
+ create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{}'::jsonb)$$;
+ create function auth.uid() returns uuid language sql stable as $$select nullif(auth.jwt()->>'sub','')::uuid$$;
+ create table public.family_groups(family_id uuid primary key);
+ create table public.profiles(user_id uuid primary key,uuid uuid);
+ create table public.family_members(family_id uuid,relative_id uuid,status text);
+ `);
+ for(const f of ['027_billing_tracking_and_web_forms.sql','028_consolidate_user_subscriptions.sql','031_owner_admin_panel.sql','032_owner_catalog_controls.sql'])await db.exec(await readFile(new URL('../../migrations/'+f,import.meta.url),'utf8'));
+ for(let n=1;n<=5;n++){
+ await q('insert into auth.users(id,email) values($1,$2)',[id(n),'user'+n+'@example.test']);
+ await q('insert into auth.sessions values($1,$2)',[id(n+10),id(n)]);
+ await q("insert into auth.mfa_factors values($1,$2,'verified','totp')",[id(n+20),id(n)]);
+ }
+ await db.exec(await readFile(new URL('../../migrations/033_admin_rbac.sql',import.meta.url),'utf8'));
+ await q("insert into pingmee_admin_private.owners(user_auth_id,staff_role) values($1,'super_admin'),($2,'admin')",[id(1),id(2)]);
+ await auth(3);await denied(access);await denied(create);await denied(grant);await denied(coupon);
+ await auth(2,'aal1');eq(await access(),{role:'admin',ready:false});await denied(()=>rpc('pingmee_admin_dashboard_v1()'));
+ await auth(2);eq(await access(),{role:'admin',ready:true});await denied(create);await denied(grant);await denied(coupon);
+ const dash=await rpc('pingmee_admin_dashboard_v1()');eq(dash.plans.length,4);
+ const family=dash.plans.find(p=>p.plan_id==='family');
+ eq((await rpc("pingmee_admin_update_plan_v1('family',$1,1,6,'{}')",[family.updated_at])).changed,true);
+ const draft=id(50);eq((await rpc("pingmee_admin_save_price_draft_v1($1,'family','monthly','INR',1000,null)",[draft])).created,true);
+ eq((await rpc('pingmee_admin_publish_price_v1($1)',[draft])).published,true);
+ await auth(1,'aal1');eq(await access(),{role:'super_admin',ready:false});await denied(create);
+ await auth(1);eq(await access(),{role:'super_admin',ready:true});eq((await create()).ok,true);
+ eq((await rpc('pingmee_get_billing_catalog_v1()')).plans.some(p=>p.plan_id==='premium_plus'),false);
+ const c=await coupon();eq(c.ok,true);const list=await rpc('pingmee_admin_catalog_controls_v1()');const stamp=list.coupons[0].updated_at;
+ await auth(2);await denied(()=>coupon(42));await denied(()=>coupon(41,'OTHER20',stamp));eq((await coupon(41,'PROMO20',stamp,30)).ok,true);
+ await auth(1);await denied(()=>grant(32,'missing@example.test'),'22023');eq((await grant()).created,true);eq((await grant()).created,false);await denied(()=>grant(31,'user4@example.test'),'22023');await denied(()=>grant(32),'23505');
+ await auth(3);const ent=await rpc('pingmee_get_effective_entitlement_v1()');eq(ent.plan_id,'premium_plus');eq(ent.source,'owner');eq(ent.enforcement_enabled,false);eq(ent.free_launch_mode,true);await denied(access);
+ await db.exec('reset role');eq((await q("select count(*)::int n from pingmee_billing_private.billing_payment_events"))[0].n,0);
+ eq((await q("select count(*)::int n from pingmee_billing_private.billing_prices where price_id='manual_grant_premium_plus_12m' and amount_minor=0 and not is_active"))[0].n,1);
+ await q('update pingmee_admin_private.owners set is_active=false where user_auth_id=$1',[id(2)]);
+ await auth(2);await denied(access);await denied(()=>rpc('pingmee_admin_dashboard_v1()'));
+ await db.exec('reset role;set role anon');await denied(access);await denied(create);await denied(grant);
+ console.log('RBAC assertions passed:',count);
+}finally{await db.close()}

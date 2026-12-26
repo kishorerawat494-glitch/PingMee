@@ -141,6 +141,83 @@ class RepeatingAlertLogicTest {
         assertEquals(listOf(item.id to item.revision), h.shownNotifications)
     }
 
+    @Test fun spokenChannelAndFallbackRespectControls() {
+        assertTrue(NotificationHelper.canUseSpokenChannel(true, true, true, true))
+        assertFalse(NotificationHelper.canUseSpokenChannel(false, true, true, true))
+        assertFalse(NotificationHelper.canUseSpokenChannel(true, false, true, true))
+        assertFalse(NotificationHelper.canUseSpokenChannel(true, true, false, true))
+        assertFalse(NotificationHelper.canUseSpokenChannel(true, true, true, false))
+        assertTrue(NotificationHelper.shouldFallback(true, true, true))
+        assertFalse(NotificationHelper.shouldFallback(false, true, true))
+        assertFalse(NotificationHelper.shouldFallback(true, false, true))
+        assertFalse(NotificationHelper.shouldFallback(true, true, false))
+    }
+
+    @Test fun lockedPrivateSpeechUsesOnlyLocalizedGenericText() {
+        val generic = "रिमाइंडर का समय हो गया है"
+        val details = "Example: take medicine"
+        assertEquals(generic, TtsEngine.resolveAlarmSpeechText(TtsEngine.privateAlarmSpeech(true, true), details, generic))
+        assertEquals(details, TtsEngine.resolveAlarmSpeechText(TtsEngine.privateAlarmSpeech(true, false), details, generic))
+        assertEquals(details, TtsEngine.resolveAlarmSpeechText(TtsEngine.privateAlarmSpeech(false, true), details, generic))
+    }
+
+    @Test fun parsesAnnouncementToneAndPausesWithoutRawBrackets() {
+        assertEquals(AnnouncementScript("urgent", listOf("Call now", "Then send email")),
+            parseAnnouncement("  [URGENT] Call now [pause] [pause] Then send email [ignored]"))
+        assertEquals(AnnouncementScript(null, listOf("Take medicine")),
+            parseAnnouncement("[unknown] Take medicine [malformed"))
+        assertEquals(AnnouncementScript(null, emptyList()), parseAnnouncement("[unknown] [pause] [firm"))
+        assertEquals("Call now", stripSpeechTags("[calm] Call now [pause]"))
+        assertEquals("Call Mom now", stripSpeechTags("Call [firm]  Mom\t[unknown]    now"))
+        assertEquals("Call [firm]  Mom\t[unknown]    now",
+            announcementForEditorSave("Call [firm]  Mom\t[unknown]    now", "Call", "Call Mom now", "Call"))
+        assertEquals("[calm] Call now [pause]", announcementForEditorSave("[calm] Call now [pause]", "Call", "Call now", "New title"))
+        assertEquals("Call later", announcementForEditorSave("[calm] Call now", "Call", "Call later", "Call"))
+        assertEquals("New title", announcementForEditorSave("Old title", "Old title", "", "New title"))
+    }
+
+    @Test fun announcementProfilesApplyToneBeforePriorityAndCategory() {
+        assertEquals(AnnouncementProfile(0.85f, 0.96f, 1), announcementProfile("calm", "Work", "High", false))
+        assertEquals(AnnouncementProfile(0.93f, 1.03f, 2), announcementProfile("urgent", null, null, false))
+        assertEquals(AnnouncementProfile(0.90f, 1.05f, 1), announcementProfile("happy", null, null, false))
+        assertEquals(AnnouncementProfile(0.90f, 0.98f, 1), announcementProfile("firm", null, null, false))
+        assertEquals(AnnouncementProfile(0.92f, 1.02f, 2), announcementProfile(null, "Health", "High", false))
+        assertEquals(AnnouncementProfile(0.85f, 0.97f, 1), announcementProfile(null, "Health", null, false))
+        assertEquals(AnnouncementProfile(0.93f, 1.04f, 1), announcementProfile(null, "Fitness", "Normal", false))
+        assertEquals(AnnouncementProfile(0.86f, 1.03f, 1), announcementProfile(null, "Birthday", "Normal", false))
+        assertEquals(AnnouncementProfile(0.90f, 0.98f, 1), announcementProfile(null, "Bills", "Normal", false))
+        assertEquals(AnnouncementProfile(0.88f, 0.98f, 1), announcementProfile("urgent", "Health", "High", true))
+        assertEquals(AnnouncementProfile(0.88f, 0.98f, 1), announcementProfile(null, null, null, false))
+    }
+
+    @Test fun announcementQueueCompletesOnlyOnFinalSegment() {
+        val steps = planAlarmSpeechSteps("attempt", listOf("First", "Second"), 2)
+        assertEquals(listOf(350L, 400L, 1200L, 400L), steps.filter { it.text == null }.map { it.silenceMs })
+        assertEquals(listOf("First", "Second", "First", "Second"), steps.mapNotNull { it.text })
+        assertEquals("attempt", steps.last().id)
+        assertEquals(1, steps.count { it.id == "attempt" })
+        assertEquals(steps.size, steps.map { it.id }.distinct().size)
+        assertTrue(planAlarmSpeechSteps("attempt", emptyList(), 2).isEmpty())
+    }
+
+    @Test fun privateSpeechAndVoiceRanking() {
+        val hi = java.util.Locale.forLanguageTag("hi-IN")
+        val english = java.util.Locale.forLanguageTag("en-IN")
+        assertTrue(TtsEngine.privateAlarmSpeech(true, true))
+        assertFalse(TtsEngine.privateAlarmSpeech(true, false))
+        assertFalse(TtsEngine.privateAlarmSpeech(false, true))
+        assertTrue(TtsEngine.voiceEligible(hi, hi, false, false, true))
+        assertFalse(TtsEngine.voiceEligible(hi, hi, false, true, true))
+        assertTrue(TtsEngine.voiceEligible(hi, hi, true, true, true))
+        assertFalse(TtsEngine.voiceEligible(hi, english, true, true, true))
+        assertFalse(TtsEngine.voiceEligible(hi, hi, true, true, false))
+        assertTrue(TtsEngine.compareVoiceRank(hi, true, hi, false, 200, 100,
+            java.util.Locale.forLanguageTag("hi"), true, 400, 10) > 0)
+        assertTrue(TtsEngine.compareVoiceRank(hi, true, hi, true, 200, 100, hi, false, 400, 10) > 0)
+        assertTrue(TtsEngine.compareVoiceRank(hi, false, hi, false, 400, 100, hi, false, 200, 10) > 0)
+        assertTrue(TtsEngine.compareVoiceRank(hi, false, hi, false, 400, 10, hi, false, 400, 100) > 0)
+    }
+
     @Test fun initialDelivery() {
         val h = FakeHarness(now = 1_000_000L)
         h.store["r1"] = ReminderState("r1", 1L, dueAt = 1_000_000L)

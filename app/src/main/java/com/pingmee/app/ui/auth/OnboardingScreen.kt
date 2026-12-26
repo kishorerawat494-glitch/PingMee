@@ -1,5 +1,7 @@
 package com.pingmee.app.ui.auth
 
+import com.pingmee.app.ui.theme.PageBackdrop
+import com.pingmee.app.ui.theme.pingMeePageBackdrop
 import com.pingmee.app.ui.theme.PingMeeIcons
 
 import android.Manifest
@@ -167,7 +169,8 @@ fun OnboardingScreen(
         val links = LocalUriHandler.current
         val colors = MaterialTheme.colorScheme
         val scroll = androidx.compose.runtime.key(step) { rememberScrollState() }
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(modifier.fillMaxSize().pingMeePageBackdrop(if (step == 1) PageBackdrop.WELCOME else PageBackdrop.SETUP),
+            contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = 20.dp)) {
                 PingMeeBrandBar(
                     modifier = Modifier.padding(vertical = 8.dp),

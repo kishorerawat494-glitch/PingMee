@@ -67,9 +67,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.pingmee.app.R
+import com.pingmee.app.alarm.stripSpeechTags
+import com.pingmee.app.alarm.announcementForEditorSave
 import com.pingmee.app.data.Reminder
 import com.pingmee.app.ui.auth.ReminderLanguagePicker
 import com.pingmee.app.ui.reminderLabel
+import com.pingmee.app.ui.theme.PageBackdrop
+import com.pingmee.app.ui.theme.pingMeePageBackdrop
 import com.pingmee.app.ui.theme.CatalogIcon
 import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.Glyph
@@ -133,7 +137,7 @@ fun ReminderEditor(
     var title by rememberSaveable(existing?.id) { mutableStateOf(existing?.title ?: initialTitle) }
     var notes by rememberSaveable(existing?.id) { mutableStateOf(existing?.notes.orEmpty()) }
     var announcement by rememberSaveable(existing?.id) {
-        mutableStateOf(existing?.takeIf { it.announcementText != it.title }?.announcementText.orEmpty())
+        mutableStateOf(stripSpeechTags(existing?.takeIf { it.announcementText != it.title }?.announcementText.orEmpty()))
     }
     var spokenLanguage by rememberSaveable(existing?.id) { mutableStateOf(existing?.languageTag?.ifBlank { languageTag } ?: languageTag) }
     val revision = rememberSaveable(existing?.id) { existing?.revision ?: 1L }
@@ -167,7 +171,10 @@ fun ReminderEditor(
         containerColor = colors.surface,
     ) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            Modifier.fillMaxWidth().pingMeePageBackdrop(
+                if (EventRules.isEvent(storedCategory)) PageBackdrop.EVENTS else PageBackdrop.FORM,
+                colors.surface,
+            ).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -358,7 +365,7 @@ fun ReminderEditor(
             ) {
                 Column {
                     val categories = if (fromEvents && existing == null) EventRules.editorCategories else ALL_CATEGORIES
-                    val categoryIcon = PingMeeIcons.reminderKey(storedCategory, if (workAnniversary) "Work" else null)
+                    val categoryIcon = PingMeeIcons.reminderKey(storedCategory, if (workAnniversary) "Work" else null, title)
                     Choice("Category", categoryIcon, category, categories, editable) { option ->
                         if (category != option) {
                             val next = EventRules.categoryForEditor(option, fromEvents)
@@ -468,7 +475,7 @@ fun ReminderEditor(
                         priority = priority,
                         repeatRule = repeat,
                         notes = notes.trim(),
-                        announcementText = announcement.trim().ifBlank { title.trim() },
+                        announcementText = announcementForEditorSave(existing?.announcementText, existing?.title, announcement.trim(), title.trim()),
                         languageTag = spokenLanguage,
                         revision = revision,
                         owner = owner,
@@ -576,7 +583,7 @@ private fun Choice(
                             val key = when {
                                 value == current -> icon
                                 label == "Anniversary" -> PingMeeIcons.reminderKey("Anniversary", value)
-                                value == "Other" -> "Calendar"
+                                value == "Other" -> PingMeeIcons.reminderKey("Other")
                                 else -> PingMeeIcons.reminderKey(value)
                             }
                             Glyph(key, Modifier.size(20.dp))

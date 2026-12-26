@@ -94,6 +94,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.PingMeeBrandBar
 import com.pingmee.app.ui.theme.PingMeeChevron
 import com.pingmee.app.ui.theme.PingMeeGradientPillButton
@@ -1523,6 +1524,7 @@ private fun FamilyAssignmentCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Glyph(PingMeeIcons.reminderKey("Family", title = task.title), Modifier.size(32.dp))
             Text(
                 text = task.title,
                 modifier = Modifier.weight(1f),

@@ -277,7 +277,15 @@ private fun StatColumn(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Glyph(stat.key, Modifier.size(20.dp), if (stat.highlight) colors.onTertiaryContainer else colors.primary)
+                val categoryIcon = when (stat.key) {
+                    "Tasks" -> "task"
+                    "Events" -> "event"
+                    "Birthdays" -> "birthday"
+                    "Important" -> "important"
+                    else -> "task"
+                }
+                Glyph(PingMeeIcons.reminderKey(categoryIcon), Modifier.size(20.dp),
+                    if (stat.highlight) colors.onTertiaryContainer else colors.primary)
                 Text(stat.value, style = numberStyle)
             }
             Text(

@@ -1,5 +1,6 @@
 package com.pingmee.app.speak
 
+import com.pingmee.app.alarm.stripSpeechTags
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
@@ -14,6 +15,7 @@ import com.pingmee.app.data.FamilyParticipantSpec
 import com.pingmee.app.data.FamilyRole
 import com.pingmee.app.data.GUEST_OWNER
 import com.pingmee.app.data.EventRules
+import com.pingmee.app.data.DuplicateReminderException
 import com.pingmee.app.data.PersonalTaskAnnouncement
 import com.pingmee.app.data.QuickNote
 import com.pingmee.app.data.Reminder
@@ -480,7 +482,7 @@ class SpeakToolHandler internal constructor(
                 sanitizePreview(title),
                 instant.atZone(recipientZone).toLocalDateTime(),
                 zoneDisplay,
-            ) + notifyLine + (announcement?.let { "\n${sanitizePreview(it.text)}" } ?: "")
+            ) + notifyLine + (announcement?.let { "\n${sanitizePreview(stripSpeechTags(it.text))}" } ?: "")
             if (!confirmShift(preview)) return status("declined")
             if (!isCurrentIdentity() || repository.activeOwner.first() != owner) return status("rejected")
             val latestMembers = familyGateway.familyMembers(session, primaryTarget.group.id)
@@ -539,6 +541,7 @@ class SpeakToolHandler internal constructor(
         var firstReviewReason: SpeakReviewReason? = null
         val failed = JSONArray()
         val limited = JSONArray()
+        val duplicates = JSONArray()
         val reference = ZonedDateTime.ofInstant(clock(), zone)
         fun idFor(index: Int, item: JSONObject?): String =
             if (owner == GUEST_OWNER) guestMutationId(callId, index, item, reference.toLocalDate())
@@ -585,6 +588,10 @@ class SpeakToolHandler internal constructor(
                     val result = receipt(task, alarm)
                     if (linkedNote != null) result.put("linked_note", if (linkedNote.checklist) "checklist" else "note")
                     saved.put(result)
+                } catch (_: DuplicateReminderException) {
+                    // Existing alarm was not changed. Do not call onBatchSaved,
+                    // recover a draft, or count this as a new save.
+                    duplicates.put(index + 1)
                 } catch (_: com.pingmee.app.data.GuestVoiceLimit) {
                     limited.put(JSONObject().put("index", index + 1).put("title", task.title))
                     failed.put(index + 1)
@@ -605,9 +612,11 @@ class SpeakToolHandler internal constructor(
         val outcome = when {
             saved.length() > 0 -> "committed"
             unclear.length() > 0 -> "needs_review"
+            duplicates.length() > 0 && failed.length() == 0 -> "duplicate"
             else -> "rejected"
         }
         val result = status(outcome).put("tasks", saved).put("unresolved_items", unclear).put("failed_items", failed)
+        if (duplicates.length() > 0) result.put("duplicate_items", duplicates)
         firstReviewReason?.let { result.put("reason", it.code).put("review_items", reviewItems) }
         if (limited.length() > 0) {
             // Include failed writes and incomplete items in the visible list as well.
@@ -832,6 +841,8 @@ class SpeakToolHandler internal constructor(
             status("committed").put("action", "update").put("tasks", JSONArray().put(receipt(edited, alarm)))
         } catch (failure: CancellationException) {
             throw failure
+        } catch (_: DuplicateReminderException) {
+            status("duplicate")
         } catch (failure: Exception) {
             AppLog.w("SpeakToolHandler", "updateTask", failure)
             status("rejected")

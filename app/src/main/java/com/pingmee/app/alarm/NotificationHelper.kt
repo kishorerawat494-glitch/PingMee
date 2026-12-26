@@ -35,6 +35,7 @@ object NotificationHelper {
     private const val EVENT_DAY = "event-day-v1"
     private const val FOCUS_COMPLETION = "focus-completion-v1"
     private const val FAMILY_SENDER = "family-sender-status-v1"
+    private const val OCCURRENCE = "com.pingmee.app.SPOKEN_OCCURRENCE"
     internal const val ALERT_TITLE = "com.pingmee.app.ALERT_TITLE"
     private val cancellations = MutableSharedFlow<String>(extraBufferCapacity = 64)
     internal val dismissed = cancellations.asSharedFlow()
@@ -84,6 +85,52 @@ object NotificationHelper {
         return audio.mode == AudioManager.MODE_NORMAL && audioAllowed(context)
     }
 
+    internal fun canUseSpokenChannel(enabled: Boolean, audioAllowed: Boolean, quietSilent: Boolean, alarmAudible: Boolean): Boolean =
+        enabled && audioAllowed && quietSilent && alarmAudible
+
+    internal fun shouldSpeak(context: Context, enabled: Boolean): Boolean {
+        val nm = manager(context)
+        val quiet = nm.getNotificationChannel(QUIET)
+        val alarm = nm.getNotificationChannel(CHANNEL)
+        return canUseSpokenChannel(enabled, ttsAudioAllowed(context),
+            quiet != null && quiet.importance > NotificationManager.IMPORTANCE_NONE && quiet.sound == null,
+            alarm != null && alarm.importance > NotificationManager.IMPORTANCE_NONE && alarm.sound != null)
+    }
+
+    internal fun shouldFallback(spokenPending: Boolean, stillActive: Boolean, audioAllowed: Boolean): Boolean =
+        spokenPending && stillActive && audioAllowed
+
+    internal fun isSpokenPending(context: Context, tag: String, occurrence: String): Boolean =
+        manager(context).activeNotifications.firstOrNull { it.tag == tag && it.id == 1 }?.notification?.let {
+            it.channelId == QUIET && it.extras.getString(OCCURRENCE) == occurrence
+        } == true
+
+    internal fun fallbackSpoken(context: Context, tag: String, occurrence: String, privateOnLockScreen: Boolean, language: String) {
+        val nm = manager(context)
+        if (!audioAllowed(context) || !nm.areNotificationsEnabled() ||
+            nm.getNotificationChannel(CHANNEL)?.let { it.importance > NotificationManager.IMPORTANCE_NONE && it.sound != null } != true) return
+        val existing = nm.activeNotifications.firstOrNull { it.tag == tag && it.id == 1 }?.notification ?: return
+        if (!shouldFallback(existing.channelId == QUIET && existing.extras.getString(OCCURRENCE) == occurrence, true, audioAllowed(context))) return
+        val localized = context.alarmLanguage(language)
+        val builder = Notification.Builder.recoverBuilder(localized, existing)
+            .setChannelId(CHANNEL).setOnlyAlertOnce(false)
+            .setFullScreenIntent(null, false) // do not launch a second full-screen activity
+        if (privateOnLockScreen) {
+            builder.setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(notification(localized, channel = CHANNEL).setContentTitle(localized.getString(R.string.reminder_due)).build())
+            if (context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) {
+                builder.setContentTitle(localized.getString(R.string.reminder_due)).setContentText(null)
+            }
+        }
+        // Notification channels cannot reliably be reassigned on an in-place
+        // update. Replace the same occurrence/tag atomically from app perspective;
+        // do not emit dismissal, schedule another alarm, or add another active ID.
+        try {
+            nm.cancel(tag, 1)
+            nm.notify(tag, 1, builder.build())
+        } catch (_: SecurityException) { }
+    }
+
     internal fun pickAlertChannel(quiet: Boolean, quietEnabled: Boolean, alarmEnabled: Boolean): String = when {
         quiet && quietEnabled -> QUIET
         quiet && alarmEnabled -> CHANNEL
@@ -99,7 +146,7 @@ object NotificationHelper {
             NotificationManager.IMPORTANCE_NONE
     }
 
-    fun show(context: Context, reminder: Reminder, hasLinkedNotes: Boolean, privateOnLockScreen: Boolean): Boolean {
+    fun show(context: Context, reminder: Reminder, hasLinkedNotes: Boolean, privateOnLockScreen: Boolean, spoken: Boolean = false): Boolean {
         val localized = context.alarmLanguage(reminder.languageTag)
         val alertUri = Uri.Builder()
             .scheme("pingmee")
@@ -107,7 +154,7 @@ object NotificationHelper {
             .appendPath(reminder.id)
             .appendPath(reminder.revision.toString())
             .build()
-        val alert = alarmNotification(localized, reminder.title, privateOnLockScreen, alertUri) { action ->
+        val alert = alarmNotification(localized, reminder.title, privateOnLockScreen, alertUri, spoken, "${reminder.id}:${reminder.revision}") { action ->
             AlarmReceiver.intent(context, reminder, action)
         }
         if (hasLinkedNotes) {
@@ -137,11 +184,12 @@ object NotificationHelper {
         reminder: FamilyAlarm,
         privateOnLockScreen: Boolean,
         language: String = "",
+        spoken: Boolean = false,
     ): Boolean {
         val resolvedLanguage = resolveFamilyNotificationLanguage(language, reminder.announcementLanguage)
         val localized = if (resolvedLanguage.isNotBlank()) context.alarmLanguage(resolvedLanguage) else context
         val target = FamilyOccurrence.of(reminder)
-        val alert = alarmNotification(localized, reminder.title, privateOnLockScreen, target.uri()) { action ->
+        val alert = alarmNotification(localized, reminder.title, privateOnLockScreen, target.uri(), spoken, target.uri().toString()) { action ->
             AlarmReceiver.familyIntent(context, reminder, action)
         }
         return post(context, target.tag, alert.build())
@@ -152,6 +200,8 @@ object NotificationHelper {
         title: String,
         privateOnLockScreen: Boolean,
         target: Uri,
+        spoken: Boolean,
+        occurrence: String,
         actionIntent: (String) -> PendingIntent,
     ): Notification.Builder {
         val done = Notification.Action.Builder(
@@ -165,7 +215,8 @@ object NotificationHelper {
             actionIntent(AlarmActionReceiver.SNOOZE),
         ).build()
         val hidden = privateOnLockScreen && context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
-        val alert = notification(context)
+        val alert = notification(context, quiet = spoken || !audioAllowed(context))
+            .addExtras(android.os.Bundle().apply { if (spoken) putString(OCCURRENCE, occurrence) })
             .setContentTitle(if (hidden) context.getString(R.string.reminder_due) else title)
             .setVisibility(if (privateOnLockScreen) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_ALARM)

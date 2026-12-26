@@ -1,6 +1,8 @@
 package com.pingmee.app.ui.utilities
 
 import android.content.ClipData
+import com.pingmee.app.ui.theme.PageBackdrop
+import com.pingmee.app.ui.theme.pingMeePageBackdrop
 import com.pingmee.app.ui.theme.EmptyState
 
 import androidx.compose.foundation.BorderStroke
@@ -187,7 +189,8 @@ fun UtilitiesMenu(
     val colors = MaterialTheme.colorScheme
     val isDark = colors.background.luminance() < 0.5f
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().pingMeePageBackdrop(PageBackdrop.UTILITIES, colors.surface)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),

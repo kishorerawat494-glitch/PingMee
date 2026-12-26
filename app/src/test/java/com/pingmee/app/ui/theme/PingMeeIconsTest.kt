@@ -5,6 +5,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
+import com.pingmee.app.R
 import org.junit.Test
 
 class PingMeeIconsTest {
@@ -23,6 +25,26 @@ class PingMeeIconsTest {
         assertEquals(5, icons.toSet().size)
     }
 
+    @Test fun approvedNavigationArtworkIsFullColorAndSeparateFromControls() {
+        val expected = mapOf(
+            "Home" to R.drawable.pm_nav_home,
+            "Tasks" to R.drawable.pm_nav_tasks,
+            "Planner" to R.drawable.pm_nav_planner,
+            "Occasions" to R.drawable.pm_nav_events,
+            "Speak" to R.drawable.pm_nav_voice,
+        )
+        expected.forEach { (key, resource) ->
+            val icon = PingMeeIcons.navigationAction(key)
+            assertEquals(resource, icon.resource)
+            assertTrue(icon.fullColor)
+            assertNotSame(PingMeeIcons.action(key), icon)
+        }
+        assertSame(PingMeeIcons.navigationAction("Occasions"), PingMeeIcons.navigationAction("Events"))
+        assertEquals(5, expected.values.toSet().size)
+        assertEquals(R.drawable.pm_line_planner, PingMeeIcons.drawable("Date"))
+        assertEquals(R.drawable.pm_line_mic, PingMeeIcons.drawable("Microphone"))
+    }
+
     @Test fun aliasesUseTheSameArtwork() {
         for ((alias, key) in listOf("Microphone" to "Speak", "Event" to "Events",
             "Occasions" to "Events", "Checklists" to "Tasks")) {
@@ -30,15 +52,24 @@ class PingMeeIconsTest {
         }
     }
 
-    @Test fun eventRowsUseTheSameActionsAsTheirHomeAndEditorRepresentations() {
+    @Test fun eventRowsUseBundledFullColorArtworkWithoutChangingNavigation() {
         val catalog = PingMeeIcons
         fun row(category: String, kind: String? = null) = catalog.action(catalog.reminderKey(category, kind))
-        assertSame(catalog.action("Birthdays"), row("Birthday"))
-        assertSame(catalog.action("Work"), row("Anniversary", "Work"))
-        assertSame(catalog.action("Wedding Anniversary"), row("Anniversary", "Personal"))
-        assertSame(catalog.action("Date"), row("Event", "Other"))
+        assertEquals(R.drawable.pm_category_birthday, row("Birthday").resource)
+        assertEquals(R.drawable.pm_category_work_anniversary, row("Anniversary", "Work").resource)
+        assertEquals(R.drawable.pm_category_wedding_anniversary, row("Anniversary", "Personal").resource)
+        assertEquals(R.drawable.pm_category_event, row("Event", "Other").resource)
+        assertTrue(row("Birthday").fullColor)
         assertNotSame(catalog.action("Occasions"), row("Event"))
-        assertEquals(4, setOf(row("Birthday"), row("Anniversary"), row("Anniversary", "Work"), row("Event")).size)
+        assertEquals(4, setOf(row("Birthday").resource, row("Anniversary").resource,
+            row("Anniversary", "Work").resource, row("Event").resource).size)
+    }
+
+    @Test fun allBundledKeysHaveDistinctStaticResources() {
+        val icons = ReminderIconKeys.keys.map { PingMeeIcons.action("category:$it") }
+        icons.forEach { assertNotNull(it.resource); assertTrue(it.fullColor) }
+        assertEquals(100, icons.map { it.resource }.toSet().size)
+        assertEquals(R.drawable.pm_category_task, PingMeeIcons.drawable("category:unknown"))
     }
 
     @Test fun sharedControlsNeverSilentlyUseTheFallbackBell() {

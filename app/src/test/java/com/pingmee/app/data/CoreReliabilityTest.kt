@@ -65,6 +65,29 @@ class CoreReliabilityTest {
         assertEquals("", SupabaseRpc.truncateCodePoints(emoji, 0))
     }
 
+    @Test fun duplicateGuardPreservesDifferentTasksOwnersAndOccurrences() {
+        val first = Reminder(
+            "first", "Drink  Water", 1_800_000_000_000L, 1_800_000_000_000L,
+            "Asia/Kolkata", "Health", "Normal", "Once", "", "Drink water", "en",
+            owner = "owner-a",
+        )
+        val same = first.copy(id = "second", title = "  DRINK WATER ")
+        assertTrue(isDuplicateReminder(first, same))
+        assertFalse(isDuplicateReminder(first, same.copy(id = first.id)))
+        assertFalse(isDuplicateReminder(first, same.copy(owner = "owner-b")))
+        assertFalse(isDuplicateReminder(first, same.copy(title = "Take medicine")))
+        assertFalse(isDuplicateReminder(first, same.copy(category = "Other")))
+        assertFalse(isDuplicateReminder(first, same.copy(dueAt = first.dueAt + 60_000)))
+        assertFalse(isDuplicateReminder(first, same.copy(notes = "Different task context")))
+        assertFalse(isDuplicateReminder(first, same.copy(priority = "High")))
+        assertFalse(isDuplicateReminder(first, same.copy(repeatRule = "Daily")))
+        assertFalse(isDuplicateReminder(first.copy(done = true), same))
+        assertFalse(isDuplicateReminder(first.copy(notified = true), same))
+        assertFalse(isDuplicateReminder(first.copy(missed = true), same))
+        val recurring = first.copy(repeatRule = "Daily")
+        assertFalse(isDuplicateReminder(recurring, same.copy(repeatRule = "Daily", anchorAt = first.anchorAt - 86_400_000)))
+    }
+
     @Test fun sanitizeAnnouncementTextAndLanguageTag() {
         assertEquals("Drink water", sanitizeAnnouncementText("Drink\u0000 water\n"))
         assertEquals(240, sanitizeAnnouncementText("a".repeat(300)).length)

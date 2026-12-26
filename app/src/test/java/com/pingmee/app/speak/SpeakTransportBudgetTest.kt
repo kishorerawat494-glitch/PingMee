@@ -58,6 +58,34 @@ class SpeakTransportBudgetTest {
         assertEquals(992_000, SpeakTransportBudget.MIC_BUFFER_FRAMES * SpeakTransportBudget.FRAME_SAMPLES * 2)
     }
 
+    @Test fun playbackBurstRetainsLongRepliesWithinHardByteCap() {
+        val budget = SpeakPcmQueueBudget()
+        // Thirty seconds of 20ms packets, over 46x the old 32-packet queue.
+        repeat(1_500) { assertTrue(budget.reserve(960)) }
+        assertEquals(1_440_000, budget.pendingBytes)
+        assertTrue(budget.hasPending)
+        repeat(1_500) { budget.release(960) }
+        assertFalse(budget.hasPending)
+        assertEquals(0, budget.pendingBytes)
+        assertTrue(SpeakTransportBudget.PLAYBACK_PACKET_CAPACITY >= 1_500)
+    }
+
+    @Test fun playbackBudgetRejectsOverflowAndReusesReleasedSpace() {
+        val budget = SpeakPcmQueueBudget(1_920)
+        assertFalse(budget.reserve(0))
+        assertFalse(budget.reserve(3))
+        assertTrue(budget.reserve(960))
+        assertTrue(budget.reserve(960))
+        assertFalse(budget.reserve(2))
+        assertEquals(1_920, budget.pendingBytes)
+        budget.release(960)
+        assertTrue(budget.reserve(480))
+        assertEquals(1_440, budget.pendingBytes)
+        budget.release(960)
+        budget.release(480)
+        assertEquals(0, budget.pendingBytes)
+    }
+
     @Test fun recoverableSocketBacklogDrains() = runBlocking {
         var checks = 0
         assertTrue(SpeakTransportBudget.awaitSocketDrain(

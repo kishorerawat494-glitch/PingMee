@@ -281,10 +281,10 @@ internal fun PingMeeBottomBar(
                     selected = active,
                     onClick = { onSelectTab(name) },
                     icon = {
-                        Glyph(name, Modifier.size(24.dp), androidx.compose.material3.LocalContentColor.current)
+                        CatalogIcon(PingMeeIcons.navigationAction(name), null, Modifier.size(24.dp))
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                         selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -330,6 +330,6 @@ internal fun Art(name: String) {
         Modifier.size(44.dp).background(background, RoundedCornerShape(13.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Glyph(name, color = ink)
+        Glyph(name, modifier = Modifier.size(if (name.startsWith(ReminderIconKeys.PREFIX)) 36.dp else 24.dp), color = ink)
     }
 }

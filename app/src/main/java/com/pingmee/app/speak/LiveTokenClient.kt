@@ -1,20 +1,29 @@
 package com.pingmee.app.speak
 
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import org.json.JSONObject
 
 class LiveTokenClient(
@@ -43,8 +52,13 @@ class LiveTokenClient(
         currentCoroutineContext().ensureActive()
     }
 
-    // Minting consumes a quota hold. Never cache, prefetch or retry a token.
-    internal suspend fun take(identity: Identity, zone: ZoneId, locale: Locale, use24HourClock: Boolean, voiceStyle: String = "Auto"): Token {
+    // Minting consumes a quota hold. Never cache, prefetch, or retry a
+    // request that might have reached the server. Only a proven pre-wire
+    // route failure can get one bounded connection recovery.
+    internal suspend fun take(
+        identity: Identity, zone: ZoneId, locale: Locale, use24HourClock: Boolean,
+        voiceStyle: String = "Auto", onPreflightRetry: () -> Unit = {},
+    ): Token {
         require(voiceStyle in VOICE_STYLES) { "Unsupported Speak voice" }
         requireAdmission(identity)
         val started = System.nanoTime()
@@ -60,7 +74,23 @@ class LiveTokenClient(
             .put("protocol", "structured-v2")
             .put("announcement_version", "native-v1")
             .put("calendar_version", "relative-v1")
-        val token = requestToken(identity, body)
+        val requestHeadersStarted = AtomicBoolean(false)
+        val token = try {
+            requestToken(identity, body, requestHeadersStarted, TOKEN_TIMEOUT_MS)
+        } catch (failure: IOException) {
+            if (!canRetryBeforeTokenRequest(failure, requestHeadersStarted.get())) throw failure
+            // One retry only; still inside the original 16s budget, with
+            // fresh owner/consent admission and no possibility of a minted token.
+            requireAdmission(identity)
+            val remaining = TOKEN_TIMEOUT_MS - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+            if (remaining < 1_250L) throw failure
+            onPreflightRetry()
+            delay(250L)
+            requireAdmission(identity)
+            val retryBudget = TOKEN_TIMEOUT_MS - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+            if (retryBudget < 1_000L) throw failure
+            requestToken(identity, body, AtomicBoolean(false), retryBudget)
+        }
         requireAdmission(identity)
         if (System.nanoTime() - started >= 16_000_000_000L) throw IOException("Stale Speak admission")
         return token
@@ -73,15 +103,33 @@ class LiveTokenClient(
     internal class AdmissionException(val statusCode: Int, val errorCode: String?) :
         IOException("Speak admission failed (HTTP $statusCode${errorCode?.let { ": $it" } ?: ""})")
 
-    private suspend fun requestToken(identity: Identity, body: JSONObject): Token {
+    private suspend fun requestToken(
+        identity: Identity, body: JSONObject,
+        requestHeadersStarted: AtomicBoolean, timeoutMillis: Long,
+    ): Token {
+        val payload = body.toString().toRequestBody("application/json".toMediaType())
+        // Prevent OkHttp follow-ups (including Retry-After: 0 on 503)
+        // from resending a mint POST even when connection retry is disabled.
+        val oneShot = object : RequestBody() {
+            override fun contentType() = payload.contentType()
+            override fun contentLength() = payload.contentLength()
+            override fun isOneShot() = true
+            override fun writeTo(sink: BufferedSink) = payload.writeTo(sink)
+        }
         val request = Request.Builder().url(endpoint)
             .header("apikey", publicKey)
             .header("Authorization", "Bearer ${identity.accessToken}")
-            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            .post(oneShot)
             .build()
         val bounded = http.newBuilder().followRedirects(false).followSslRedirects(false)
             .retryOnConnectionFailure(false)
-            .callTimeout(16, java.util.concurrent.TimeUnit.SECONDS).build()
+            .eventListener(object : EventListener() {
+                override fun requestHeadersStart(call: Call) {
+                    // Conservatively fence before the first header byte.
+                    requestHeadersStarted.set(true)
+                }
+            })
+            .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS).build()
         val token = suspendCancellableCoroutine<Token> { continuation ->
             val call = bounded.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
@@ -130,9 +178,16 @@ class LiveTokenClient(
         }
 
     private companion object {
+        const val TOKEN_TIMEOUT_MS = 16_000L
         const val MAX_ERROR_BYTES = 4_096L
         val VOICE_STYLES = setOf("Auto", "Kore", "Zephyr", "Leda", "Aoede", "Puck", "Charon", "Female", "Male")
         val MODEL_PATTERN = java.util.regex.Pattern.compile("gemini-[A-Za-z0-9._-]{1,64}")
         val TOKEN = java.util.regex.Pattern.compile("auth_tokens/[A-Za-z0-9._~+%=-]{1,4070}")
     }
 }
+
+
+/** A response loss, HTTP rejection or timeout is never safe to mint again. */
+internal fun canRetryBeforeTokenRequest(failure: IOException, headersStarted: Boolean): Boolean =
+    !headersStarted && (failure is UnknownHostException ||
+        failure is ConnectException || failure is NoRouteToHostException)

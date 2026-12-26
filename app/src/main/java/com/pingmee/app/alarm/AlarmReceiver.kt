@@ -73,9 +73,10 @@ class AlarmReceiver : BroadcastReceiver() {
                         else app.reminders.fire(personal[0], revision)
                     } else {
                         val settings = app.prefs.settings.first()
+                        val spoken = NotificationHelper.shouldSpeak(context, settings.spokenAlertsEnabled)
                         var delivered: FamilyAlarm? = null
                         app.familyAlarms.fire(family.owner, family.id, family.revision, family.fireAt, repeatAlert) { alarm ->
-                            NotificationHelper.showFamily(context, alarm, settings.privateOnLockScreen, settings.languageTag).also {
+                            NotificationHelper.showFamily(context, alarm, settings.privateOnLockScreen, settings.languageTag, spoken).also {
                                 if (it) {
                                     app.scheduler.repeatAlert(
                                         familyIntent(context, alarm, REPEAT_ALERT),
@@ -86,8 +87,13 @@ class AlarmReceiver : BroadcastReceiver() {
                                 }
                             }
                         }
-                        if (settings.spokenAlertsEnabled) delivered?.let {
-                            TtsEngine.enqueueFamily(context, it, settings.languageTag)
+                        if (spoken) delivered?.let {
+                            if (!TtsEngine.enqueueFamily(context, it, settings.languageTag)) {
+                                val target = FamilyOccurrence.of(it)
+                                if (app.familyAlarms.hasActiveAlert(target.owner, target.id, target.revision, target.fireAt)) {
+                                    NotificationHelper.fallbackSpoken(context, target.tag, target.uri().toString(), settings.privateOnLockScreen, settings.languageTag)
+                                }
+                            }
                         }
                     }
                 }

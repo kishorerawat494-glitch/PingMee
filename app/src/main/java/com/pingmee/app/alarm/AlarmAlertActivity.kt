@@ -73,7 +73,10 @@ import com.pingmee.app.PingMeeApp
 import com.pingmee.app.R
 import com.pingmee.app.ui.navigation.reminderClockFormatter
 import com.pingmee.app.ui.navigation.resolveReminder24Hour
+import com.pingmee.app.ui.theme.PageBackdrop
+import com.pingmee.app.ui.theme.pingMeePageBackdrop
 import com.pingmee.app.ui.theme.Glyph
+import com.pingmee.app.ui.theme.PingMeeIcons
 import com.pingmee.app.ui.theme.PingMeeTheme
 import java.time.Instant
 import java.time.ZoneId
@@ -225,9 +228,6 @@ class AlarmAlertActivity : ComponentActivity() {
             ) LayoutDirection.Rtl else LayoutDirection.Ltr
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 PingMeeTheme(dark = true) {
-                    val alarmBgBrush = Brush.verticalGradient(
-                        listOf(Color(0xFF2B104B), Color(0xFF1F0A38), Color(0xFF18072C)),
-                    )
                     val alarmClockTint = Color(0xFFFFF1D6)
                     val alarmEyebrow = Color(0xFFDCC9FF)
                     val alarmPrimaryBtn = Brush.horizontalGradient(
@@ -239,7 +239,7 @@ class AlarmAlertActivity : ComponentActivity() {
                             isAppearanceLightNavigationBars = false
                         }
                     }
-                    Box(Modifier.fillMaxSize().background(alarmBgBrush)) {
+                    Box(Modifier.fillMaxSize().pingMeePageBackdrop(PageBackdrop.ALARM)) {
                         Column(
                             Modifier
                                 .fillMaxSize()
@@ -270,6 +270,12 @@ class AlarmAlertActivity : ComponentActivity() {
                                     letterSpacing = 1.8.sp,
                                     color = alarmEyebrow,
                                 )
+                            }
+
+                            // Never infer or display a private category on the lock screen.
+                            if (!currentPrefs.privateOnLockScreen && alertTitle != genericDueLabel) {
+                                Glyph(PingMeeIcons.reminderKey(if (target.family == null) "Personal" else "Family", title = alertTitle),
+                                    Modifier.size(48.dp))
                             }
 
                             Text(

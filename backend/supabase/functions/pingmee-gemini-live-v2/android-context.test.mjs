@@ -23,7 +23,7 @@ test("Gemini 4 Live keeps supported MINIMAL audio and VAD configuration", () => 
   assert.deepEqual(setup.generationConfig.responseModalities, ["AUDIO"]);
   assert.deepEqual(setup.generationConfig.thinkingConfig, { thinkingLevel: "MINIMAL" });
   assert.deepEqual(setup.realtimeInputConfig.automaticActivityDetection, {
-    endOfSpeechSensitivity: "END_SENSITIVITY_HIGH", silenceDurationMs: 650,
+    endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 120, silenceDurationMs: 1000,
   });
   assert.deepEqual(setup.inputAudioTranscription, {});
   assert.equal("outputAudioTranscription" in setup, false);
@@ -32,15 +32,61 @@ test("Gemini 4 Live keeps supported MINIMAL audio and VAD configuration", () => 
 
 test("Voice presets preserve legacy request aliases and accept six explicit names", () => {
   const now = new Date("2027-01-01T08:30:00Z");
-  const styles = { Auto: "Kore", Female: "Kore", Male: "Puck", Kore: "Kore",
+  const styles = { Auto: "Zephyr", Female: "Kore", Male: "Puck", Kore: "Kore",
     Zephyr: "Zephyr", Leda: "Leda", Aoede: "Aoede", Puck: "Puck", Charon: "Charon" };
   for (const [style, voice] of Object.entries(styles)) {
     const session = parseSession({ ...android, style }, now);
     assert.equal(session.voice, voice);
     assert.equal(makeSetup(session).setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, voice);
   }
-  assert.equal(parseSession(android, now).voice, "Kore");
+  assert.equal(parseSession(android, now).voice, "Zephyr");
   assert.throws(() => parseSession({ ...android, style: "arbitrary_voice" }, now), /invalid_voice_style/);
+});
+
+test("Adaptive voice conditions all thirteen app locales without gender inference", () => {
+  const now = new Date("2027-01-01T08:30:00Z");
+  const expected = {
+    en: "en-IN", "hi-IN": "hi", "ta-IN": "ta", es: "es", fr: "fr", ar: "ar",
+    ja: "ja", ko: "ko", ru: "ru", de: "de", it: "it", pt: "pt-BR", id: "id",
+  };
+  for (const [locale, languageCode] of Object.entries(expected)) {
+    const setup = makeSetup(parseSession({ ...android, locale }, now)).setup;
+    assert.equal(setup.generationConfig.speechConfig.languageCode, languageCode);
+    assert.equal(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, "Zephyr");
+    assert.match(setup.systemInstruction.parts[0].text, /Never infer or comment on the user's gender/);
+    assert.match(setup.systemInstruction.parts[0].text, /latest spoken language or language mix/);
+  }
+});
+
+test("Explicit region and saved voice beat timezone hints; unsupported locale is safe", () => {
+  const now = new Date("2027-01-01T08:30:00Z");
+  const speech = (locale, timezone, style) => makeSetup(parseSession({ ...android, locale, timezone, style }, now))
+    .setup.generationConfig.speechConfig;
+  assert.equal(speech("en-GB", "Asia/Kolkata", "Puck").languageCode, "en-GB");
+  assert.equal(speech("en-GB", "Asia/Kolkata", "Puck").voiceConfig.prebuiltVoiceConfig.voiceName, "Puck");
+  assert.equal(speech("en", "Europe/London", "Female").languageCode, "en-GB");
+  assert.equal(speech("en", "Australia/Sydney", "Male").languageCode, "en-AU");
+  assert.equal(speech("en", "Asia/Calcutta", "Auto").languageCode, "en-IN");
+  assert.equal(speech("pt", "Europe/Lisbon", "Auto").languageCode, "pt-PT");
+  assert.equal(speech("pt-BR", "Europe/Lisbon", "Auto").languageCode, "pt-BR");
+  assert.equal(speech("en-CA", "Asia/Kolkata", "Auto").languageCode, "en");
+  assert.equal("languageCode" in speech("zz", "Asia/Kolkata", "Auto"), false);
+});
+
+test("Speech detects local and global languages independently of UI language", () => {
+  const now = new Date("2027-01-01T08:30:00Z");
+  const supported = { "mr-IN":"mr", "bn-IN":"bn", "gu-IN":"gu", "pa-IN":"pa", "te-IN":"te",
+    "kn-IN":"kn", "ml-IN":"ml", "or-IN":"or", "as-IN":"as", "ur-PK":"ur", "ne-NP":"ne",
+    "zh-TW":"zh-Hant", "zh-CN":"zh-Hans", "sw-KE":"sw", "vi-VN":"vi", "tr-TR":"tr", "he-IL":"he" };
+  for (const [locale, languageCode] of Object.entries(supported)) {
+    const setup = makeSetup(parseSession({ ...android, locale }, now)).setup;
+    assert.equal(setup.generationConfig.speechConfig.languageCode, languageCode);
+  }
+  const text = prompt({ ...android, locale:"en" }, now);
+  assert.match(text, /Automatically detect the language from each utterance/);
+  assert.match(text, /without asking the user to select, identify or switch language/);
+  assert.match(text, /do not pretend to understand a request/);
+  assert.match(text, /identical reminder already exists and no new alarm was created/);
 });
 
 test("Natural confirmations retain factual accuracy and machine receipts are not spoken aloud", () => {
@@ -56,6 +102,46 @@ test("Natural confirmations retain factual accuracy and machine receipts are not
   assert.match(text, /past_time.*invalid_time.*not_found.*multiple_matches.*missing_announcement.*timezone_mismatch.*invalid_input.*stale_state/);
   assert.match(text, /Never invent a reason absent from the receipt/);
   assert.match(text, /rename or update changing what is announced, return updated_language and updated_announcement_text together/);
+});
+
+test("Announcement framing gives exact phrases precedence over optional semantic tone", () => {
+  const text = prompt(android, "2027-01-01T08:30:00Z");
+  assert.match(text, /Exact dictated announcement wording takes precedence over category, priority, event type/);
+  assert.match(text, /preserve the dictated phrase verbatim: no formalising, translating, polishing, adding names, or adding, removing or rewriting tags/);
+  assert.match(text, /“bolna: uth ja bhai, gym jana hai” → announcement_text: “uth ja bhai, gym jana hai”/);
+  assert.match(text, /exact phrase exceeds 240 characters, ask for a shorter phrase/);
+  assert.match(text, /High or Urgent, or the task concerns Bills.*\[urgent\] or \[firm\]/);
+  assert.match(text, /Birthday, Anniversary.*celebratory.*\[happy\]/);
+  assert.match(text, /Health, medicine and Family.*caring.*\[calm\]/);
+  assert.match(text, /Fitness, Study and habits.*upbeat.*\[happy\] or \[firm\]/);
+  assert.match(text, /Work and Personal default to relaxed, everyday speech/);
+  assert.match(text, /10–15 spoken words, never more than 15 for generated wording/);
+  assert.match(text, /at most one leading tone tag: \[calm\], \[urgent\], \[happy\] or \[firm\]/);
+  assert.match(text, /at most one optional \[pause\] between natural clauses/);
+  assert.match(text, /entire announcement including tags within 240 characters/);
+  assert.match(text, /\[calm\] दवाई लेने का समय हो गया है।/);
+  assert.match(text, /\[urgent\] ज़रूरी याद-दिलानी! \[pause\] आज बिजली का बिल भरना है।/);
+  assert.match(text, /never in titles, notes, questions, or live confirmations/);
+});
+
+test("Personal, edited, and Family announcement fields document the optional framing without changing shape", () => {
+  const session = parseSession(android, new Date("2027-01-01T08:30:00Z"), true);
+  const {setup} = makeSetup({...session, familyEnabled: true, guest: false});
+  const tools = Object.fromEntries(setup.tools[0].functionDeclarations.map(t => [t.name, t.parameters]));
+  const task = tools.create_tasks.properties.tasks.items;
+  const update = tools.update_or_cancel_task;
+  const family = tools.assign_family_reminder;
+  for (const field of [task.properties.announcement_text, update.properties.updated_announcement_text, family.properties.announcement_text]) {
+    assert.equal(field.type, "STRING");
+    assert.match(field.description, /verbatim without adding, removing or rewriting tags/);
+    assert.match(field.description, /240-character limit includes tags/);
+  }
+  assert.equal(task.properties.announcement_text.maxLength, 240);
+  assert.equal(update.properties.updated_announcement_text.maxLength, 240);
+  assert.ok(task.required.includes("announcement_text"));
+  assert.ok(family.required.includes("announcement_text"));
+  assert.ok(!update.required.includes("updated_announcement_text"));
+  assert.ok(!("tone" in task.properties) && !("tone" in family.properties));
 });
 
 test("Calendar parameters preserve next_occurrence only for relative-calendar clients", () => {
@@ -130,6 +216,7 @@ test("Guest Speak keeps family tools unavailable", () => {
 test("Fresh anonymous guest with minor Auth clock skew gets an ephemeral token", async () => {
   const clockNow = Date.parse("2027-01-01T08:30:00.000Z");
   const authCreatedAt = new Date(clockNow + 500).toISOString();
+  let mintedSetup, mintCalls = 0;
   const handler = createSessionHandler({
     env: (k) => (k === "GEMINI_API_KEY" ? "test-key" : undefined),
     clock: () => new Date(clockNow),
@@ -142,7 +229,11 @@ test("Fresh anonymous guest with minor Auth clock skew gets an ephemeral token",
       },
     },
     quota: { begin: async () => true, settle: async () => true },
-    request: async () => Response.json({ name: "auth_tokens/test-guest-token" }),
+    request: async (_url, init) => {
+      mintCalls++;
+      mintedSetup = JSON.parse(init.body).bidiGenerateContentSetup;
+      return Response.json({ name: "auth_tokens/test-guest-token" });
+    },
   });
   const res = await handler(new Request("https://example.invalid/functions/v1/pingmee-gemini-live-v2", {
     method: "POST",
@@ -152,6 +243,9 @@ test("Fresh anonymous guest with minor Auth clock skew gets an ephemeral token",
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.equal(data.token, "auth_tokens/test-guest-token");
+  assert.equal(mintCalls, 1);
+  assert.deepEqual(mintedSetup, data.setup);
+  assert.equal(data.setup.generationConfig.speechConfig.languageCode, "hi");
 });
 
 for (const [name, body, expected] of [

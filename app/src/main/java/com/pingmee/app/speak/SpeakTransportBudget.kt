@@ -1,5 +1,6 @@
 package com.pingmee.app.speak
 
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -13,6 +14,11 @@ internal object SpeakTransportBudget {
     const val CONNECT_TIMEOUT_MS = 30_000L
     const val MIC_BUFFER_FRAMES = 31_000 / FRAME_DURATION_MS
     const val SOCKET_HIGH_WATER_BYTES = 192_000L
+    const val INCOMING_MESSAGE_CAPACITY = 96
+    // 60 seconds of raw 24 kHz mono PCM = 2.88 MB. Separate byte cap keeps
+    // burst buffering safe even when provider packet sizes vary dramatically.
+    const val PLAYBACK_MAX_BYTES = 24_000 * 2 * 60
+    const val PLAYBACK_PACKET_CAPACITY = 3_072
     private const val DRAIN_TIMEOUT_MS = 4_000L
 
     suspend fun awaitSocketDrain(
@@ -30,5 +36,25 @@ internal object SpeakTransportBudget {
             }
             isCurrent()
         } ?: false
+    }
+}
+
+/** Only queued/in-flight PCM bytes are counted; never retain a second audio copy. */
+internal class SpeakPcmQueueBudget(private val maxBytes: Int = SpeakTransportBudget.PLAYBACK_MAX_BYTES) {
+    private val pending = AtomicInteger(0)
+    val pendingBytes: Int get() = pending.get()
+    val hasPending: Boolean get() = pendingBytes > 0
+
+    fun reserve(bytes: Int): Boolean {
+        if (bytes <= 0 || bytes % 2 != 0 || bytes > maxBytes) return false
+        while (true) {
+            val used = pending.get()
+            if (bytes > maxBytes - used) return false
+            if (pending.compareAndSet(used, used + bytes)) return true
+        }
+    }
+
+    fun release(bytes: Int) {
+        pending.addAndGet(-bytes)
     }
 }
